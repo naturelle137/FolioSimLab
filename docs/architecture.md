@@ -176,6 +176,15 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
   dividends in other currencies are recorded as rejected), foreign
   withholding tax, exchange calendars, `available_at` filtering of bars.
 
+## Portfolio setup UI
+
+The overview lists created simulation portfolios. Under Depots, the setup form
+uses instruments with cached bars and the saved tax profile. It offers the
+implemented hold, target-weight, passive, core-satellite and hybrid strategies;
+a comparison creates passive and hybrid portfolios with matching settings. Creation does not run a
+backtest. The simulator currently uses its shipped example broker fees, not
+edits made in settings; the form says so explicitly.
+
 ## Performance API
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and
