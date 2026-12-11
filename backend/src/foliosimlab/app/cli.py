@@ -41,6 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
     backup.add_parser("list", help="list backups")
     restore = backup.add_parser("restore", help="restore a backup zip (keeps a pre-restore backup)")
     restore.add_argument("path", type=Path)
+    research = sub.add_parser("research", help="reproducible research runs").add_subparsers(
+        dest="research_command", required=True
+    )
+    wf = research.add_parser("walkforward", help="walk-forward run with purging and embargo")
+    wf.add_argument("--config", type=Path, required=True, help="YAML or JSON walk-forward config")
+    wf.add_argument("--output", type=Path, default=None, help="write the JSON report here")
     sub.add_parser("mcp", help="start the MCP server (not yet implemented)")
     sub.add_parser("version", help="print the version")
     return parser
@@ -92,6 +98,43 @@ def backup_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def research_walkforward(config: Path, output: Path | None) -> int:
+    from foliosimlab.api.portfolios import _FUNDS, _TYPES
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.core.instruments import Instrument
+    from foliosimlab.data.instruments import InstrumentMaster
+    from foliosimlab.data.store import MarketStore
+    from foliosimlab.research.walkforward import parse_spec, report_json, run_walkforward
+
+    try:
+        spec = parse_spec(config.read_text(encoding="utf-8"))
+        data_dir = resolve_data_dir()
+        engine = make_engine(data_dir)
+        run_migrations(engine)
+        master = InstrumentMaster(engine)
+        instruments = {}
+        for iid in {*spec.sim.instruments, spec.benchmark}:
+            m = master.get(iid)
+            if m is None or m.type not in _TYPES:
+                raise ValueError(f"instrument {iid!r} unknown or not modelled")
+            instruments[iid] = Instrument(
+                iid, _TYPES[m.type], m.currency, m.isin, None,
+                _FUNDS[m.fund_tax_type] if m.fund_tax_type else None, m.dividend_country,
+            )  # fmt: skip
+        report = run_walkforward(spec, MarketStore(data_dir), instruments)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"foliosimlab research: {exc}", file=sys.stderr)
+        return 1
+    text = report_json(report)
+    if output is None:
+        print(text, end="")
+    else:
+        output.write_text(text, encoding="utf-8")
+        print(f"report {report['config_hash']} -> {output}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "version":
@@ -100,6 +143,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "mcp":
         print("foliosimlab mcp: not yet implemented", file=sys.stderr)
         return 2
+    if args.command == "research":
+        return research_walkforward(args.config, args.output)
     if args.command == "backup":
         return backup_command(args)
     if args.command == "desktop":
