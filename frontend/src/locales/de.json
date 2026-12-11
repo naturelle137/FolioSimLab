@@ -117,5 +117,38 @@
         "fx_pair_not_modelled": "Währungspaar nicht modelliert"
       }
     }
+  },
+  "wizard": {
+    "title": "Neues Depot",
+    "intro": "Erstelle eine Simulation mit historischen Daten. Das Depot startet ohne ausgeführte Simulation.",
+    "empty": "Noch keine Depots vorhanden.",
+    "noData": "Bitte zuerst Kursdaten laden.",
+    "name": "Depotname",
+    "instrument": "Instrument",
+    "choose": "Bitte wählen",
+    "startDate": "Startdatum",
+    "capital": "Startkapital (€)",
+    "savings": "Monatlicher Sparbetrag (€)",
+    "savingsDay": "Sparplan: Tag im Monat",
+    "dividend": "Dividenden",
+    "reinvest": "Wieder anlegen",
+    "payout": "Auszahlen",
+    "split": "Aufteilen",
+    "share": "Anteil wieder angelegt (0 bis 1)",
+    "broker": "Broker-Beispielprofil",
+    "feeNote": "Die Gebühren sind Beispielwerte. Änderungen in den Einstellungen werden für Simulationen noch nicht verwendet.",
+    "strategy": "Strategie",
+    "hold": "Halten",
+    "target": "Zielgewicht",
+    "strategyNote": "Halten lässt Geld uninvestiert. Zielgewicht investiert verfügbares Geld in das gewählte Instrument.",
+    "comparison": "Vergleichsgruppe: Halten und Zielgewicht unter gleichen Bedingungen",
+    "taxNote": "Das gespeicherte Steuerprofil wird übernommen.",
+    "create": "Depot erstellen",
+    "loadFailed": "Daten konnten nicht geladen werden.",
+    "saveFailed": "Depot konnte nicht erstellt werden. Bitte Eingaben prüfen und erneut versuchen.",
+    "partial": "Ein Teil der Vergleichsgruppe wurde erstellt. Erneut versuchen, um die Gruppe zu vervollständigen.",
+    "neobroker": "Neobroker",
+    "direktbank": "Direktbank",
+    "filialbank": "Filialbank"
   }
 }

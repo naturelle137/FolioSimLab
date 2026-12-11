@@ -152,3 +152,12 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
 - Not modelled yet: non-EUR instruments (rejected `currency_not_modelled`;
   dividends in other currencies are recorded as rejected), foreign
   withholding tax, exchange calendars, `available_at` filtering of bars.
+
+## Portfolio setup UI
+
+The overview lists created simulation portfolios. Under Depots, the setup form
+uses instruments with cached bars and the saved tax profile. It offers the
+implemented hold and single-instrument target-weight strategies; a comparison
+creates one portfolio for each with matching settings. Creation does not run a
+backtest. The simulator currently uses its shipped example broker fees, not
+edits made in settings; the form says so explicitly.

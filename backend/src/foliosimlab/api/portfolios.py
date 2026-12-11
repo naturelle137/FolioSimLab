@@ -179,6 +179,18 @@ def _create(request: Request, body: PortfolioIn) -> str:
     return pid
 
 
+@router.get("/api/portfolios")
+def list_portfolios(request: Request) -> list[dict[str, str]]:
+    with request.app.state.engine.connect() as c:
+        rows = c.execute(
+            text(
+                "SELECT p.id, p.name FROM portfolio p JOIN sim_portfolio s ON s.portfolio_id=p.id "
+                "ORDER BY p.created_at, p.id"
+            )
+        )
+        return [{"portfolio_id": row.id, "name": row.name} for row in rows]
+
+
 @router.post("/api/portfolios", status_code=201)
 def create_portfolio(request: Request, body: PortfolioIn) -> dict[str, str]:
     return {"portfolio_id": _create(request, body)}
