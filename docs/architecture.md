@@ -132,8 +132,8 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
   guardrail. `execution=next_open` raises `SimNotModelled` (bars have no opens).
 - Per day: start capital and savings deposits → splits, then dividends
   (gross = quantity × per-share value, tax via `TaxEngine`, mode applied to the
-  net) → `Strategy.propose` (`strategy/base.py`: `hold`, `target_weights`) →
-  guardrails (universe, EUR only, no shorting, cash, max weight) → execution
+  net) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
+  only, no shorting, cash, configurable limits, see below) → execution
   at the raw close of the day with fees (fractional quantities down to 1e-6) →
   tax settlement. Only a bar *on* the day is tradable: a stale or missing price
   rejects the order with `price_stale` / `price_missing`; nothing is
@@ -149,6 +149,29 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
   `POST /api/portfolios/{id}/advance` (202, background job; one per portfolio),
   `GET /api/jobs/{id}` (`done_days`/`total_days`), `GET /api/portfolios/{id}`,
   `GET /api/portfolios/{id}/decisions`.
+- Strategies (`strategy/`): `StrategyAgent` = `observe(ctx)` → `propose()` →
+  `explain()`; strategies never write events and never see guardrails.
+  Kinds: `passive` (world-ETF benchmark, buys with every cashflow),
+  `core_satellite` (ETF core + equal-weight stocks, cashflow rebalancing
+  first, optional band sells), `hybrid` (value + quality + 12-1 momentum
+  ranking from price data only; minimum score advantage before a switch,
+  raised by the unrealised-gain share × 26.375 % when `tax_aware`), plus the
+  test strategies `hold` and `target_weights`. Config is versioned YAML
+  (`version: 1`, see `docs/strategies.md`), accepted as `strategy_yaml` by the
+  API and stored as parsed JSON; `kind@version` is the strategy reference.
+  "Hold" is an explicit `Side.HOLD` proposal with a rationale.
+- Hard guardrails (`SimConfig`, enforced in `Simulator` per order, whatever a
+  strategy proposes; a violation rejects the order and logs
+  `guardrail_*`): no short (`guardrail_no_short`), no leverage
+  (`insufficient_cash`), `max_position_weight`, `max_single_stock_weight`,
+  `max_direct_stock_allocation`, `min_cash_weight` (cash left after a buy),
+  `max_monthly_turnover` (sold value per calendar month ÷ portfolio value).
+- Decision records: besides one `proposal` record per order (outcome
+  `executed`/`rejected`, linking its `strategy_decision`), every decision day
+  stores a `strategy` record (outcome `decided`/`hold`) with `as_of`,
+  `strategy_version`, `inputs`, `proposals`, `alternatives`, `chosen`,
+  `rationale {key, params}` (i18n key `strategy.<kind>.<case>`) and
+  `data_refs` (bars used). `GET /api/portfolios/{id}/decisions[?day=]`.
 - Not modelled yet: non-EUR instruments (rejected `currency_not_modelled`;
   dividends in other currencies are recorded as rejected), foreign
   withholding tax, exchange calendars, `available_at` filtering of bars.

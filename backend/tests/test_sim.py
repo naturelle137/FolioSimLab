@@ -200,8 +200,14 @@ class Scripted:
     def __init__(self, script: dict[date, list[Proposal]]) -> None:
         self.script = script
 
-    def propose(self, ctx: StepContext) -> list[Proposal]:
-        return self.script.get(ctx.day, [])
+    def observe(self, ctx: StepContext) -> None:
+        self.ctx = ctx
+
+    def propose(self) -> list[Proposal]:
+        return self.script.get(self.ctx.day, [])
+
+    def explain(self) -> None:
+        return None
 
 
 def scripted(w: World, monkeypatch: pytest.MonkeyPatch, script: dict[date, list[Proposal]]) -> None:

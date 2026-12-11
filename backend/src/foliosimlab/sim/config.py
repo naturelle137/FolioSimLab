@@ -11,6 +11,14 @@ from typing import Any
 from foliosimlab.tax.fees import EXAMPLE_PROFILES
 from foliosimlab.tax.profile import TaxProfile
 
+GUARDRAIL_FIELDS = (
+    "max_position_weight",
+    "max_single_stock_weight",
+    "max_direct_stock_allocation",
+    "min_cash_weight",
+    "max_monthly_turnover",
+)
+
 
 class SimNotModelled(ValueError):
     """A requested setup the engine does not model; it never approximates silently."""
@@ -42,7 +50,13 @@ class SimConfig:
     freistellungsauftrag_share: Decimal = Decimal("1")
     execution: Execution = Execution.CLOSE
     strategy: dict[str, Any] = field(default_factory=lambda: {"kind": "hold"})
-    max_position_weight: Decimal | None = None  # hard guardrail on buys, e.g. 0.5
+    # Hard guardrails, enforced by the engine on every order whatever the strategy proposes.
+    # Weights are fractions of the portfolio value (cash included).
+    max_position_weight: Decimal | None = None  # any instrument, e.g. 0.5
+    max_single_stock_weight: Decimal | None = None  # any single stock
+    max_direct_stock_allocation: Decimal | None = None  # all stocks together
+    min_cash_weight: Decimal | None = None  # cash left after a buy
+    max_monthly_turnover: Decimal | None = None  # sold value per calendar month
 
     def __post_init__(self) -> None:
         if not self.instruments:
@@ -55,10 +69,12 @@ class SimConfig:
             raise ValueError("reinvest_share must be within 0..1")
         if self.broker_profile not in EXAMPLE_PROFILES:
             raise ValueError(f"unknown broker profile {self.broker_profile!r}")
-        if self.max_position_weight is not None and not (
-            Decimal(0) < self.max_position_weight <= Decimal(1)
-        ):
-            raise ValueError("max_position_weight must be within (0, 1]")
+        for name in GUARDRAIL_FIELDS:
+            v = getattr(self, name)
+            if v is not None and not (Decimal(0) < v <= Decimal(1) if name != "min_cash_weight"
+                                      else Decimal(0) <= v < Decimal(1)):  # fmt: skip
+                raise ValueError(f"{name} must be within (0, 1]" if name != "min_cash_weight"
+                                 else "min_cash_weight must be within [0, 1)")  # fmt: skip
         if self.execution is not Execution.CLOSE:
             raise SimNotModelled("execution at the next open needs open prices (not modelled)")
         self.tax_profile()  # validates the tax fields
@@ -81,14 +97,12 @@ class SimConfig:
             "freistellungsauftrag_share": str(self.freistellungsauftrag_share),
             "execution": self.execution.value,
             "strategy": self.strategy,
-            "max_position_weight": (
-                None if self.max_position_weight is None else str(self.max_position_weight)
-            ),
+            **{n: None if (v := getattr(self, n)) is None else str(v) for n in GUARDRAIL_FIELDS},
         }
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> SimConfig:
-        mpw = d.get("max_position_weight")
+        guards = {n: None if d.get(n) is None else Decimal(d[n]) for n in GUARDRAIL_FIELDS}
         return cls(
             instruments=tuple(d["instruments"]),
             start_date=date.fromisoformat(d["start_date"]),
@@ -103,5 +117,5 @@ class SimConfig:
             freistellungsauftrag_share=Decimal(d["freistellungsauftrag_share"]),
             execution=Execution(d["execution"]),
             strategy=dict(d["strategy"]),
-            max_position_weight=None if mpw is None else Decimal(mpw),
+            **guards,
         )
