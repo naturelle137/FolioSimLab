@@ -21,7 +21,7 @@ from foliosimlab.core.events import (
     Withdrawal,
 )
 from foliosimlab.core.money import round_cents
-from foliosimlab.data.store import MarketStore
+from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.metrics import (
     cagr,
     daily_returns,
@@ -75,10 +75,12 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
                         tax.process(e)
                 tax = deepcopy(tax)
                 costs = Decimal(0)
+                stale = False
                 for iid, qty in sorted(state.positions().items()):
                     price = store.price_as_of(iid, day, MAX_STALENESS_DAYS)
                     if price.close is None:
                         raise ValueError("performance.price_missing")
+                    stale = stale or price.status is AsOfStatus.STALE
                     sale = Sell(
                         portfolio_id=pid,
                         event_time=at,
@@ -96,6 +98,8 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
                         elif isinstance(event, TaxRefund):
                             costs -= event.amount.amount
                 flags = sorted({f.code for f in tax.flags})
+                if stale:
+                    flags.append("performance.price_stale")
                 net = str(Decimal(row.total_cents).scaleb(-2) - costs)
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]

@@ -184,6 +184,10 @@ def test_missing_and_stale_prices_stop_the_trade_with_reason(
     assert [e.price for e in w.ledger.events("p") if isinstance(e, Buy)] == [D("10.00")]
     with w.sim.db.connect() as c:
         rows = c.execute(text("select day, unpriced from valuation_snapshot order by day")).all()
+    result = TestClient(create_app(tmp_path)).get("/api/portfolios/p/performance").json()
+    assert "performance.price_stale" in result["valuations"][2]["flags"]
+    assert result["valuations"][3]["value"] is None
+    assert result["metrics"]["twr"] is None
     # A is valued at its last known close while stale, and unpriced once the bar is too old.
     assert [(r[0], r[1]) for r in rows] == [
         ("2021-01-04", 0), ("2021-01-20", 0), ("2021-01-22", 0), ("2021-02-20", 1),
