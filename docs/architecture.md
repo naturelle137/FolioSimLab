@@ -234,3 +234,6 @@ because the ECB adapter currently supplies FX rates, not interest rates.
 `GET /api/compare?ids=a,b` returns TWR indices rebased to one on the first
 common observation date. Ratios and monetary values are decimal strings.
 These statistics describe simulations, not investment advice.
+
+## MCP
+The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).

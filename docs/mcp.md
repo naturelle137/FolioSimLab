@@ -1,0 +1,44 @@
+# MCP server
+
+FolioSimLab exposes local simulation data to MCP clients. Results describe simulations
+and are not investment, tax or legal advice; each tool result includes
+`disclaimer: true`. No real broker or delete tool exists. Write tools create or advance
+persistent simulations. Backtests and advances return a job ID; poll `get_job` for
+completion or errors. Decimal amounts should be supplied as strings.
+
+## Stdio
+
+Install the backend with `uv sync --frozen` in `backend`, then configure Claude Desktop
+(or any MCP client supporting stdio) with the absolute path to the Python environment's
+`foliosimlab` executable. Set `FOLIOSIMLAB_DATA_DIR` to use a specific data directory.
+Example Claude Desktop configuration (replace paths; JSON backslashes on Windows must
+be escaped):
+
+```json
+{"mcpServers": {"foliosimlab": {"command": "/absolute/path/to/backend/.venv/bin/foliosimlab", "args": ["mcp"]}}}
+```
+
+On Windows use `C:\\path\\to\\backend\\.venv\\Scripts\\foliosimlab.exe`; on macOS and
+Linux use `.venv/bin/foliosimlab`. For bundled installations use the absolute path to
+the installed FolioSimLab executable with the same `mcp` argument, for example
+`C:\\path\\to\\FolioSimLab.exe`, `/Applications/FolioSimLab.app/Contents/MacOS/FolioSimLab`,
+or `/path/to/FolioSimLab` on Linux. Bundle distribution is a separate roadmap item;
+verify the executable path for the installed release.
+
+Claude Code: `claude mcp add --transport stdio foliosimlab -- /absolute/path/to/foliosimlab mcp`
+(use the platform-specific executable path above). Other clients can use the same
+command and argument in their stdio server configuration.
+
+## Streamable HTTP
+
+Start `foliosimlab serve --port 8000 --mcp-http` and connect an MCP streamable HTTP
+client to `http://127.0.0.1:8000/mcp/`. HTTP is disabled by default; the application
+binds to loopback only. Only enable it for trusted local clients: they can read local
+portfolio data and run simulations. Example Claude Code configuration:
+
+```sh
+claude mcp add --transport http foliosimlab http://127.0.0.1:8000/mcp/
+```
+
+The `foliosimlab://portfolios` resource provides summaries. The
+`explain_last_decision` prompt supplies the latest recorded decision and a disclaimer.
