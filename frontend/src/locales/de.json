@@ -140,8 +140,8 @@
     "strategy": "Strategie",
     "hold": "Halten",
     "target": "Zielgewicht",
-    "strategyNote": "Halten lässt Geld uninvestiert. Zielgewicht investiert verfügbares Geld in das gewählte Instrument.",
-    "comparison": "Vergleichsgruppe: Halten und Zielgewicht unter gleichen Bedingungen",
+    "strategyNote": "Halten lässt Geld uninvestiert. Passiv und Zielgewicht investieren in das gewählte Instrument. Kern und Satelliten verteilt nach festen Gewichten; Hybrid wählt Satelliten anhand historischer Kursmerkmale.",
+    "comparison": "Vergleichsgruppe: Passiv und Hybrid unter gleichen Bedingungen",
     "taxNote": "Das gespeicherte Steuerprofil wird übernommen.",
     "create": "Depot erstellen",
     "loadFailed": "Daten konnten nicht geladen werden.",
@@ -149,6 +149,12 @@
     "partial": "Ein Teil der Vergleichsgruppe wurde erstellt. Erneut versuchen, um die Gruppe zu vervollständigen.",
     "neobroker": "Neobroker",
     "direktbank": "Direktbank",
-    "filialbank": "Filialbank"
+    "filialbank": "Filialbank",
+    "target_weights": "Zielgewicht",
+    "passive": "Passiv",
+    "core_satellite": "Kern und Satelliten",
+    "hybrid": "Hybrid",
+    "satellites": "Weitere Instrumente für Satelliten (Mehrfachauswahl)",
+    "satellitesRequired": "Bitte mindestens ein weiteres Instrument auswählen."
   }
 }

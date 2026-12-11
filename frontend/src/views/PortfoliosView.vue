@@ -13,7 +13,7 @@ const portfolios = ref<Portfolio[]>([])
 const instruments = ref<Instrument[]>([])
 const tax = ref<Tax>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
 const form = ref({ name: '', start_date: '', start_capital: '10000', savings_amount: '0', savings_day: 1,
-  dividend_mode: 'reinvest', reinvest_share: '0.5', broker_profile: 'neobroker', instrument: '', strategy: 'hold', comparison: false })
+  dividend_mode: 'reinvest', reinvest_share: '0.5', broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
 const error = ref('')
 const saving = ref(false)
 const created = ref<string[]>([])
@@ -30,16 +30,26 @@ async function submit() {
   saving.value = true
   error.value = ''
   const f = form.value
-  const strategies = f.comparison ? ['hold', 'target_weights'] : [f.strategy]
+  const strategies = f.comparison ? ['passive', 'hybrid'] : [f.strategy]
+  const satellites = f.satellites.filter((id) => id !== f.instrument)
+  if ((f.comparison || f.strategy === 'hybrid' || f.strategy === 'core_satellite') && !satellites.length) {
+    error.value = 'satellitesRequired'
+    saving.value = false
+    return
+  }
   try {
     for (const strategy of strategies) {
       if (created.value.includes(strategy)) continue
-      const name = f.comparison ? `${f.name} (${t(strategy === 'hold' ? 'wizard.hold' : 'wizard.target')})` : f.name
+      const name = f.comparison ? `${f.name} (${t(`wizard.${strategy}`)})` : f.name
       await apiSend('POST', '/portfolios', { name, config: {
-        instruments: [f.instrument], start_date: f.start_date, start_capital: f.start_capital,
+        instruments: [f.instrument, ...satellites], start_date: f.start_date, start_capital: f.start_capital,
         savings_amount: f.savings_amount, savings_day: f.savings_day, dividend_mode: f.dividend_mode,
         reinvest_share: f.reinvest_share, broker_profile: f.broker_profile, ...tax.value,
-        strategy: strategy === 'hold' ? { kind: 'hold' } : { kind: 'target_weights', weights: { [f.instrument]: '1' } },
+        strategy: strategy === 'hold' ? { kind: 'hold' } : strategy === 'target_weights'
+          ? { kind: 'target_weights', weights: { [f.instrument]: '1' } } : strategy === 'passive'
+            ? { kind: 'passive', instrument: f.instrument } : strategy === 'hybrid'
+              ? { kind: 'hybrid', core: f.instrument, universe: satellites, holdings: Math.min(3, satellites.length) }
+              : { kind: 'core_satellite', core: f.instrument, core_weight: '0.7', satellites },
       } })
       created.value.push(strategy)
     }
@@ -145,8 +155,20 @@ async function submit() {
         <label class="field">{{ $t('wizard.strategy') }}<select
           v-model="form.strategy"
           :disabled="form.comparison"
-        ><option value="hold">{{ $t('wizard.hold') }}</option><option value="target_weights">{{ $t('wizard.target') }}</option></select></label>
+        ><option value="hold">{{ $t('wizard.hold') }}</option><option value="target_weights">{{ $t('wizard.target_weights') }}</option><option value="passive">{{ $t('wizard.passive') }}</option><option value="core_satellite">{{ $t('wizard.core_satellite') }}</option><option value="hybrid">{{ $t('wizard.hybrid') }}</option></select></label>
         <p>{{ $t('wizard.strategyNote') }}</p>
+        <label
+          v-if="form.comparison || form.strategy === 'hybrid' || form.strategy === 'core_satellite'"
+          class="field"
+        >{{ $t('wizard.satellites') }}<select
+          v-model="form.satellites"
+          multiple
+          required
+        ><option
+          v-for="i in instruments.filter((item) => item.instrument_id !== form.instrument)"
+          :key="i.instrument_id"
+          :value="i.instrument_id"
+        >{{ `${i.name} (${i.instrument_id})` }}</option></select></label>
         <label class="field check"><input
           v-model="form.comparison"
           type="checkbox"

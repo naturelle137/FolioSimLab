@@ -20,7 +20,7 @@ for (const width of [1440, 390]) {
           portfolios.push({ ...body, portfolio_id: String(portfolios.length + 1) })
           return json({ portfolio_id: String(portfolios.length) }, 201)
         }
-        case 'GET /api/data/status': return json({ instruments: updated ? [{ instrument_id: 'SYN1', name: 'Synthetik ETF', bar_count: 10, state: 'ok', gaps: [], errors: [], first_bar: '2020-01-01', last_bar: '2020-01-10', staleness_days: 0 }] : [], fx: [], fx_attribution: '', as_of: '2020-01-10' })
+        case 'GET /api/data/status': return json({ instruments: updated ? [{ instrument_id: 'SYN1', name: 'Synthetik ETF', bar_count: 10, state: 'ok', gaps: [], errors: [], first_bar: '2020-01-01', last_bar: '2020-01-10', staleness_days: 0 }, { instrument_id: 'SYN2', name: 'Synthetik Aktie', bar_count: 10, state: 'ok', gaps: [], errors: [], first_bar: '2020-01-01', last_bar: '2020-01-10', staleness_days: 0 }] : [], fx: [], fx_attribution: '', as_of: '2020-01-10' })
         case 'POST /api/data/update': updated = true; return json({ state: 'running', total: 1, done: 0, current: 'SYN1', errors: [] }, 202)
         case 'GET /api/data/update': return json({ state: updated ? 'done' : 'idle', total: 1, done: 1, current: null, errors: [] })
         default: return json({}, 404)
@@ -38,6 +38,7 @@ for (const width of [1440, 390]) {
     await page.getByLabel('Startkapital (€)').fill('1234.56')
     await page.getByLabel('Monatlicher Sparbetrag (€)').fill('50.25')
     await page.getByLabel('Vergleichsgruppe', { exact: false }).check()
+    await page.getByLabel('Weitere Instrumente', { exact: false }).selectOption('SYN2')
     const fields = page.locator('form .field')
     const boxes = await fields.evaluateAll((elements) => elements.map((element) => {
       const rect = element.getBoundingClientRect()
@@ -54,12 +55,12 @@ for (const width of [1440, 390]) {
     expect(nav.y + nav.height <= main.y + 1 || nav.x + nav.width <= main.x + 1).toBe(true)
     await page.screenshot({ path: `../docs/pr-artifacts/agent-8604-13/wizard-${width}.png`, fullPage: true })
     await page.getByRole('button', { name: 'Depot erstellen' }).click()
-    await expect(page.getByText('Vergleich (Halten)')).toBeVisible()
+    await expect(page.getByText('Vergleich (Passiv)')).toBeVisible()
     expect(portfolios).toHaveLength(2)
     expect(portfolios[0]!.config.start_capital).toBe('1234.56')
     expect(portfolios[0]!.config.church_tax_rate).toBe('0.09')
     await page.getByRole('link', { name: 'Übersicht', exact: true }).click()
-    await expect(page.getByText('Vergleich (Zielgewicht)')).toBeVisible()
+    await expect(page.getByText('Vergleich (Hybrid)')).toBeVisible()
     await page.screenshot({ path: `../docs/pr-artifacts/agent-8604-13/overview-${width}.png`, fullPage: true })
   })
 }

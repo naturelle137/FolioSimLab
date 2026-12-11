@@ -180,7 +180,7 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
 
 The overview lists created simulation portfolios. Under Depots, the setup form
 uses instruments with cached bars and the saved tax profile. It offers the
-implemented hold and single-instrument target-weight strategies; a comparison
-creates one portfolio for each with matching settings. Creation does not run a
+implemented hold, target-weight, passive, core-satellite and hybrid strategies;
+a comparison creates passive and hybrid portfolios with matching settings. Creation does not run a
 backtest. The simulator currently uses its shipped example broker fees, not
 edits made in settings; the form says so explicitly.
