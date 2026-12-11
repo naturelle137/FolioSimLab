@@ -34,7 +34,7 @@ from foliosimlab.perf.metrics import (
     volatility,
     xirr,
 )
-from foliosimlab.sim.engine import MAX_STALENESS_DAYS
+from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from foliosimlab.tax.fees import EXAMPLE_PROFILES
 
@@ -68,7 +68,7 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
         net = None
         flags = []
         if not row.unpriced:
-            tax = TaxEngine(pid, instruments, cfg.tax_profile())
+            tax = TaxEngine(pid, instruments, cfg.tax_profile(), fund_prices(store))
             try:
                 for e in history:
                     if not isinstance(e, TaxPaid | TaxRefund):
