@@ -38,6 +38,16 @@ for (const width of [1440, 390]) {
     await page.getByLabel('Startkapital (€)').fill('1234.56')
     await page.getByLabel('Monatlicher Sparbetrag (€)').fill('50.25')
     await page.getByLabel('Vergleichsgruppe', { exact: false }).check()
+    const fields = page.locator('form .field')
+    const boxes = await fields.evaluateAll((elements) => elements.map((element) => {
+      const rect = element.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
+    }))
+    for (let i = 0; i < boxes.length; i++) {
+      expect(boxes[i]!.left).toBeGreaterThanOrEqual(0)
+      expect(boxes[i]!.right).toBeLessThanOrEqual(width)
+      if (i) expect(boxes[i]!.top).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 1)
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const nav = (await page.locator('nav').boundingBox())!
     const main = (await page.locator('main').boundingBox())!
