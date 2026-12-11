@@ -79,7 +79,7 @@ async function submit() {
         v-for="p in portfolios"
         :key="p.portfolio_id"
       >
-        {{ p.name }}
+        <RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink>
       </li>
     </ul>
   </section>

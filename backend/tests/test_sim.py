@@ -345,6 +345,17 @@ def test_api_backtest_job_progress_and_continuation(tmp_path: Path) -> None:
         {"instrument_id": "S", "quantity": "160.000000"}  # (1100 + 5 * 100) / 10 sh, no fees
     ]
     assert p["cash"] == {"EUR": "0.00"} and p["total_value"] == "1600.00"
+    listed = client.get("/api/portfolios").json()
+    assert (listed[0]["portfolio_id"], listed[0]["name"]) == (pid, p["name"])
+    holdings = client.get(f"/api/portfolios/{pid}/holdings").json()
+    assert holdings[0]["cost"] == "1600.00"
+    assert D(holdings[0]["value"]) == D("1600.00")
+    assert sum(D(lot["cost"]) for lot in holdings[0]["lots"]) == D("1600.00")
+    journal = client.get(f"/api/portfolios/{pid}/journal").json()
+    assert journal[0]["type"] == "Deposit"
+    assert any(event["type"] == "Buy" for event in journal)
+    assert client.get("/api/portfolios/unknown/holdings").status_code == 404
+    assert client.get("/api/portfolios/unknown/journal").status_code == 404
     # Continuation to the latest data appends to the same portfolio.
     job2 = wait(client.post(f"/api/portfolios/{pid}/advance", json={}).json()["job_id"])
     assert (job2["state"], job2["total_days"], job2["last_day"]) == ("done", 6, "2021-12-04")
