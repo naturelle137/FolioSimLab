@@ -1,0 +1,41 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from foliosimlab import __version__
+from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.app.paths import resolve_data_dir
+
+ENV_STATIC_DIR = "FOLIOSIMLAB_STATIC_DIR"
+
+
+class Health(BaseModel):
+    version: str
+    data_dir: str
+
+
+def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> FastAPI:
+    data_dir = resolve_data_dir() if data_dir is None else data_dir
+    if static_dir is None and os.environ.get(ENV_STATIC_DIR):
+        static_dir = Path(os.environ[ENV_STATIC_DIR])
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+
+    app = FastAPI(title="FolioSimLab", version=__version__)
+    app.state.engine = engine
+
+    @app.get("/api/health")
+    def health() -> Health:
+        return Health(version=__version__, data_dir=str(data_dir))
+
+    # Mounted last so /api routes win.
+    if static_dir is not None and static_dir.is_dir():
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
+    return app
