@@ -126,23 +126,23 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
     _seed(d, "p1", "7.00")
     before = _replay(d, "p1")
     with engine.begin() as c:  # pretend the DB is one revision behind
-        c.execute(text("DROP TABLE setting"))
-        c.execute(text("UPDATE alembic_version SET version_num='0004'"))
+        c.execute(text("DROP TABLE scheduler_run"))
+        c.execute(text("UPDATE alembic_version SET version_num='0006'"))
     old = backup.create_backup(d)
-    assert old.schema_revision == "0004"
+    assert old.schema_revision == "0006"
     backup.restore_backup(engine, d, old.path)
-    assert backup.head_revision() == "0005"
+    assert backup.head_revision() == "0007"
     with _engine(d).connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0005"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
     assert _replay(d, "p1") == before
 
     # automatic backup before a migration on startup
     with engine.begin() as c:
-        c.execute(text("DROP TABLE setting"))
-        c.execute(text("UPDATE alembic_version SET version_num='0004'"))
+        c.execute(text("DROP TABLE scheduler_run"))
+        c.execute(text("UPDATE alembic_version SET version_num='0006'"))
     create_app(d)
     names = [i.name for i in backup.list_backups(d)]
-    assert any("pre-migration-0004" in n for n in names)
+    assert any("pre-migration-0006" in n for n in names)
 
 
 def test_retention(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
