@@ -1,0 +1,55 @@
+"""Headless smoke test of a built bundle: start, GET /api/health, GET /, stop.
+
+Usage: python packaging/smoke.py <path-to-executable>
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+
+def get(url: str) -> tuple[int, str]:
+    with urllib.request.urlopen(url, timeout=10) as r:
+        return r.status, r.read().decode()
+
+
+def main(exe: str) -> int:
+    stuck = False
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp)
+        env = {**os.environ, "FOLIOSIMLAB_DATA_DIR": str(data)}
+        proc = subprocess.Popen([exe, "desktop", "--headless"], env=env)
+        try:
+            info = data / "instance.json"
+            deadline = time.monotonic() + 90
+            while not info.is_file():
+                if proc.poll() is not None or time.monotonic() > deadline:
+                    print("FAIL: server did not start", file=sys.stderr)
+                    return 1
+                time.sleep(0.25)
+            base = f"http://127.0.0.1:{json.loads(info.read_text())['port']}/"
+            status, body = get(base + "api/health")
+            assert status == 200 and '"version"' in body, body
+            status, body = get(base)
+            assert status == 200 and 'id="app"' in body, "frontend not served"
+            print("smoke ok: health + frontend")
+        finally:
+            proc.terminate()  # SIGTERM on POSIX (clean shutdown); hard stop on Windows
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                stuck = True
+    if stuck:
+        print("FAIL: shutdown timed out", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1]))
