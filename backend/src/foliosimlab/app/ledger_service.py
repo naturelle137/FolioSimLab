@@ -101,10 +101,11 @@ class LedgerService:
     def add_instrument(self, i: Instrument) -> None:
         with self.engine.begin() as c:
             c.execute(
-                text("INSERT INTO instrument VALUES (:id,:isin,:ticker,:type,:cur,:ft)"),
+                text("INSERT INTO instrument VALUES (:id,:isin,:ticker,:type,:cur,:ft,:dc)"),
                 {
                     "id": i.id, "isin": i.isin, "ticker": i.ticker, "type": i.type.value,
                     "cur": i.currency, "ft": i.fund_type.value if i.fund_type else None,
+                    "dc": i.dividend_country,
                 },
             )  # fmt: skip
 
@@ -117,7 +118,7 @@ class LedgerService:
             raise LedgerError(f"unknown instrument {instrument_id}")
         return Instrument(
             r.id, InstrumentType(r.type), r.currency, r.isin, r.ticker,
-            FundType(r.fund_type) if r.fund_type else None,
+            FundType(r.fund_type) if r.fund_type else None, r.dividend_country,
         )  # fmt: skip
 
     # -- ledger --------------------------------------------------------------

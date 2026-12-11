@@ -27,6 +27,28 @@ TEILFREISTELLUNG: dict[FundType, Decimal] = {
     FundType.OTHER: Decimal("0"),
 }
 
+# Vorabpauschale (§ 18 InvStG): Basisertrag = value at year start x 70 % x Basiszins
+# (§ 18 Abs. 1 Satz 2 InvStG). The Basiszins is the BMF-published yield of federal
+# securities on the first trading day of the year (§ 18 Abs. 4 InvStG). A value <= 0
+# yields no Vorabpauschale (§ 18 Abs. 1 Satz 1 InvStG: Basisertrag cannot be negative).
+BASISERTRAG_FACTOR = Decimal("0.7")  # § 18 Abs. 1 Satz 2 InvStG
+BASISZINS: dict[int, Decimal] = {
+    2018: Decimal("0.0087"),  # BMF letter of 4 Jan 2018 (BStBl I 2018, 249)
+    2019: Decimal("0.0052"),  # BMF letter, Basiszins zum 2 Jan 2019
+    2020: Decimal("0.0007"),  # BMF letter of 29 Jan 2020 (BStBl I 2020, 218)
+    2021: Decimal("-0.0045"),  # BMF letter, Basiszins zum 4 Jan 2021 (negative: no Vorabpauschale)
+    2022: Decimal("-0.0005"),  # BMF letter, Basiszins zum 3 Jan 2022 (negative: no Vorabpauschale)
+    2023: Decimal("0.0255"),  # BMF letter of 4 Jan 2023 (BStBl I 2023, 178)
+    2024: Decimal("0.0229"),  # BMF letter of 5 Jan 2024
+    2025: Decimal("0.0253"),  # BMF letter of 10 Jan 2025 (BStBl I 2025, 273)
+    2026: Decimal("0.0320"),  # BMF letter of 13 Jan 2026
+}
+
+
+def basiszins_for(year: int) -> Decimal | None:
+    """Published Basiszins of ``year``; ``None`` where no BMF value is recorded."""
+    return BASISZINS.get(year)
+
 
 @dataclass(frozen=True, slots=True)
 class TaxYearRules:

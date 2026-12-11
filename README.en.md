@@ -27,6 +27,9 @@ Early development. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) 
 [Architecture](docs/architecture.md). Downloads will appear under
 [Releases](https://github.com/naturelle137/FolioSimLab/releases).
 
+## Installation
+Packages and the macOS first-launch step (Gatekeeper): [docs/packaging.md](docs/packaging.md).
+
 ## Development
 See [AGENTS.md](AGENTS.md) and [development strategy](docs/strategy.md).
 Local checks: `scripts/check.sh`.

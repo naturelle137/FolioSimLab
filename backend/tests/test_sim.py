@@ -14,7 +14,16 @@ from sqlalchemy import Engine, text
 from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.app.server import create_app
-from foliosimlab.core.events import Buy, Deposit, Fee, Sell, Split, TaxPaid, Withdrawal
+from foliosimlab.core.events import (
+    Buy,
+    Deposit,
+    DividendPaid,
+    Fee,
+    Sell,
+    Split,
+    TaxPaid,
+    Withdrawal,
+)
 from foliosimlab.core.instruments import Instrument, InstrumentType
 from foliosimlab.data.instruments import Instrument as MasterInstrument
 from foliosimlab.data.instruments import InstrumentMaster
@@ -156,6 +165,30 @@ def test_dividend_payout_and_split_modes(tmp_path: Path) -> None:
             # fee 1.00 -> 36.48 / 10 = 3.648 sh
             assert out == D("37.47") and st.positions()["S"] == D("153.548")
         assert not any(d.outcome == "rejected" for d in list_decisions(w.engine, "p"))
+
+
+def test_foreign_dividend_books_withholding_and_pays_net(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    w.ledger.add_instrument(Instrument("U", InstrumentType.STOCK, "EUR", dividend_country="US"))
+    bars(w, "U", {date(2021, 1, 4): "10.00", date(2021, 2, 4): "10.00"})
+    action(w, "U", date(2021, 2, 4), CorporateActionKind.DIVIDEND, "0.50")
+    cfg = SimConfig(
+        ("U",), date(2021, 1, 1), D("1500"), dividend_mode=DividendMode.PAYOUT,
+        strategy={"kind": "target_weights", "weights": {"U": "1"}},
+    )  # fmt: skip
+    w.sim.create("p", "t", cfg, NOW)
+    w.sim.advance("p")
+    # 149.9 sh * 0.50 = 74.95 gross; US 15 % = 11.2425 -> 11.24 withheld; net 63.71.
+    # Income 74.95 is inside the Sparer-Pauschbetrag: no German tax, credit waits in the pot.
+    div = next(e for e in w.ledger.events("p") if isinstance(e, DividendPaid))
+    assert (div.gross.amount, div.withholding.amount, div.net.amount) == (
+        D("74.95"),
+        D("11.24"),
+        D("63.71"),
+    )
+    out = sum(e.amount.amount for e in w.ledger.events("p") if isinstance(e, Withdrawal))
+    assert out == D("63.71")
+    assert not any(isinstance(e, TaxPaid) for e in w.ledger.events("p"))
 
 
 def test_missing_and_stale_prices_stop_the_trade_with_reason(

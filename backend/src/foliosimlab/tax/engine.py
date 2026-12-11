@@ -8,13 +8,30 @@ calendar year of ``event_time`` as given. At a year change the Sparer-
 Pauschbetrag usage resets and unused loss pots carry forward.
 
 Not modelled (each raises a queryable :class:`TaxFlag`, never a silent guess):
-Vorabpauschale, foreign withholding-tax credit, pre-2018 fund taxation,
+Vorabpauschale without a fund price source or Basiszins, withholding tax of unknown source country
+or inside funds, pre-2018 fund taxation,
 fees in acquisition cost, unknown fund type, tax rules beyond the table.
+
+Foreign withholding tax (§ 32d Abs. 5 EStG, § 43a Abs. 3 EStG): the withholding
+recorded on a stock dividend whose source country has a rule in
+``tax.withholding`` is credited up to the treaty rate and up to the German
+tax on that dividend; the credits accumulate in a per-year pot and reduce the
+cumulative Kapitalertragsteuer (Soli and church tax follow the reduced tax). A
+credit that finds no tax (e.g. dividend inside the Sparer-Pauschbetrag) waits
+in the pot for later tax of the same year and lapses at the year end; the
+excess over the treaty rate is not refunded (flag ``withholding_refund_not_modelled``).
+
+Vorabpauschale (§ 18 InvStG): at the first event or trading day of a year the
+previous year's Vorabpauschale of every fund lot is computed from the fund
+prices (``fund_prices``), taxed like other income after Teilfreistellung
+(§ 20 InvStG) and recorded on the lot; a later sale subtracts the recorded
+amount from the gain (§ 19 Abs. 1 InvStG).
 Non-EUR amounts raise :class:`TaxNotModelled` (no FX in v1).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 
 from foliosimlab.core.events import (
@@ -28,20 +45,34 @@ from foliosimlab.core.events import (
     TaxRefund,
 )
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
-from foliosimlab.core.ledger import LedgerState
+from foliosimlab.core.ledger import LedgerState, RealisedLot
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.tax.profile import TaxProfile
-from foliosimlab.tax.rules import TEILFREISTELLUNG, TaxYearRules, rules_for
+from foliosimlab.tax.rules import (
+    BASISERTRAG_FACTOR,
+    FUND_REGIME_FROM,
+    TEILFREISTELLUNG,
+    TaxYearRules,
+    basiszins_for,
+    rules_for,
+)
+from foliosimlab.tax.withholding import rule_for as withholding_rule
 
 EUR = "EUR"
 ZERO = Decimal(0)
 
-VORABPAUSCHALE = "vorabpauschale_not_modelled"
-WITHHOLDING_CREDIT = "withholding_credit_not_modelled"
+VORABPAUSCHALE = "vorabpauschale_not_modelled"  # no fund price source or no Basiszins for the year
+WITHHOLDING_CREDIT = "withholding_credit_not_modelled"  # unknown country / inside a fund
+WITHHOLDING_REFUND = "withholding_refund_not_modelled"  # withheld above the treaty rate
 PRE_2018_FUND = "pre_2018_fund_taxation_not_modelled"
 FEES_IN_COST = "fees_in_acquisition_cost_not_modelled"
 FUND_TYPE_UNKNOWN = "fund_type_unknown_no_teilfreistellung"
 RULES_EXTRAPOLATED = "tax_rules_extrapolated"
+
+
+# (value at first trading day, value at last trading day) per unit of a fund in a
+# calendar year; ``None`` when a price is missing (stops the step, no invented prices).
+FundPrices = Callable[[str, int], tuple[Decimal, Decimal] | None]
 
 
 class TaxNotModelled(ValueError):
@@ -76,6 +107,7 @@ class _Year:
     rules: TaxYearRules
     stock: Decimal = ZERO  # net stock gains(+)/losses(-) this year
     other: Decimal = ZERO  # net other income after Teilfreistellung
+    credit: Decimal = ZERO  # creditable foreign withholding tax accumulated this year
     paid: dict[str, Decimal] = field(
         default_factory=lambda: {"kapest": ZERO, "soli": ZERO, "kist": ZERO}
     )
@@ -87,7 +119,13 @@ class TaxEngine:
         portfolio_id: str,
         instruments: dict[str, Instrument],
         profile: TaxProfile | None = None,
+        fund_prices: FundPrices | None = None,
     ) -> None:
+        self.fund_prices = fund_prices
+        self._vorab_year: int | None = None  # last year whose Vorabpauschale is settled up to
+        self._last_seq = 0
+        self._taxed: dict[int, Decimal] = {}  # lot_id -> Vorabpauschale already taxed (§ 19 Abs. 1)
+        self._dist: dict[int, Decimal] = {}  # lot_id -> distributions per unit, current year
         self.profile = profile or TaxProfile()
         self.instruments = instruments
         self.flags: list[TaxFlag] = []
@@ -112,10 +150,20 @@ class TaxEngine:
     def run(self, events: list[LedgerEvent]) -> list[LedgerEvent]:
         return [t for e in events for t in self.process(e)]
 
+    def start_day(self, day: date) -> list[LedgerEvent]:
+        """Settle the Vorabpauschale due at the start of ``day``'s year (idempotent per year)."""
+        return self._vorab_roll(day.year, datetime.combine(day, time(0), tzinfo=UTC))
+
     def process(self, e: LedgerEvent) -> list[LedgerEvent]:
         n_real = len(self._state.realised)
         if isinstance(e, TaxPaid | TaxRefund):
             raise TaxNotModelled("input ledger must not already contain tax events")
+        out = self._vorab_roll(e.event_time.year, e.event_time)
+        self._last_seq = e.sequence
+        pre = {x.lot_id: x.quantity for x in self._state.lots} if isinstance(e, Sell) else {}
+        return out + self._process(e, n_real, pre)
+
+    def _process(self, e: LedgerEvent, n_real: int, pre: dict[int, Decimal]) -> list[LedgerEvent]:
         # The mirror state counts only tax-free events, so it is fed a local gap-free
         # sequence; flags and ``causation_id`` keep the caller's ledger sequence.
         self._state.apply(replace(e, sequence=self._state.last_sequence + 1))
@@ -135,21 +183,22 @@ class TaxEngine:
             case Sell():
                 for r in self._state.realised[n_real:]:
                     self._need_eur(r.currency)
-                    self._add(cur, r.instrument_id, r.pnl, e)
+                    self._add(cur, r.instrument_id, r.pnl - self._untax(r, pre), e)
                 self._fund_flags(e, e.instrument_id)
                 taxable = True
             case DividendPaid():
                 self._need_eur(e.gross.currency)
                 if e.withholding.amount > 0:
-                    self._flag(WITHHOLDING_CREDIT, e, e.instrument_id)
+                    self._credit_withholding(cur, e)
                 self._add(cur, e.instrument_id, e.gross.amount, e, dividend=True)
-                self._fund_flags(e, e.instrument_id, vorab=False)
+                self._record_distribution(e)
+                self._fund_flags(e, e.instrument_id)
                 taxable = True
             case InterestPaid(amount=a):
                 self._need_eur(a.currency)
                 cur.other += a.amount
                 taxable = True
-        return self._settle(e) if taxable else []
+        return self._settle(e.sequence, e.event_time) if taxable else []
 
     # -- internals -------------------------------------------------------
     def _inst(self, instrument_id: str) -> Instrument:
@@ -171,12 +220,24 @@ class TaxEngine:
         if f not in self.flags:
             self.flags.append(f)
 
-    def _fund_flags(self, e: LedgerEvent, iid: str, vorab: bool = True) -> None:
+    def _credit_withholding(self, cur: _Year, e: DividendPaid) -> None:
+        """Add the creditable part of the withholding to the year's credit pot."""
+        rule = withholding_rule(self._inst(e.instrument_id).dividend_country, e.event_time.year)
+        if rule is None or self._is_fund(e.instrument_id):
+            self._flag(WITHHOLDING_CREDIT, e, e.instrument_id)
+            return
+        w, g = e.withholding.amount, e.gross.amount
+        k = self.profile.church_tax_rate
+        german_tax = round_cents(g * cur.rules.kapest_rate / (1 + cur.rules.kapest_rate * k))
+        cap = min(round_cents(g * rule.treaty_rate), german_tax)
+        cur.credit += min(w, cap)
+        if w > rule.treaty_rate * g:
+            self._flag(WITHHOLDING_REFUND, e, e.instrument_id)
+
+    def _fund_flags(self, e: LedgerEvent, iid: str) -> None:
         inst = self._inst(iid)
         if inst.type is not InstrumentType.ETF:
             return
-        if vorab and e.event_time.year >= 2018:
-            self._flag(VORABPAUSCHALE, e, iid)
         if e.event_time.year < 2018:
             self._flag(PRE_2018_FUND, e, iid)
         if inst.fund_type is None:
@@ -196,6 +257,90 @@ class TaxEngine:
         ft = inst.fund_type or FundType.OTHER
         rate = TEILFREISTELLUNG[ft] if cur.rules.fund_regime_2018 else ZERO
         cur.other += round_cents(amount * (1 - rate))
+
+    # -- Vorabpauschale (§ 18, § 19 InvStG) --------------------------------------
+    def _untax(self, r: RealisedLot, pre: dict[int, Decimal]) -> Decimal:
+        """Vorabpauschale already taxed on the sold part of a lot (§ 19 Abs. 1 InvStG)."""
+        taxed = self._taxed.get(r.lot_id, ZERO)
+        if not taxed:
+            return ZERO
+        part = (
+            taxed
+            if r.quantity == pre[r.lot_id]
+            else round_cents(taxed * r.quantity / pre[r.lot_id])
+        )
+        self._taxed[r.lot_id] = taxed - part
+        return part
+
+    def _record_distribution(self, e: DividendPaid) -> None:
+        if not self._is_fund(e.instrument_id):
+            return
+        qty = self._state.position(e.instrument_id)
+        if qty > 0:
+            for lot in self._state.lots:
+                if lot.instrument_id == e.instrument_id:
+                    self._dist[lot.lot_id] = self._dist.get(lot.lot_id, ZERO) + e.gross.amount / qty
+
+    def _vorab_roll(self, year: int, at: datetime) -> list[LedgerEvent]:
+        """Settle the Vorabpauschale of every finished year before ``year`` (§ 18 Abs. 3 InvStG:
+        deemed received on the first trading day of the following year)."""
+        last, self._vorab_year = self._vorab_year, max(year, self._vorab_year or year)
+        out: list[LedgerEvent] = []
+        for y in range(last if last is not None else year, year):
+            when = at if y + 1 == year else datetime(y + 1, 1, 1, tzinfo=UTC)
+            if self._vorab_for_year(y):
+                out += self._settle(f"vorabpauschale:{y}", when)
+        return out
+
+    def _vorab_for_year(self, y: int) -> bool:
+        """Add the Vorabpauschale of year ``y`` to the open year; True when income was added."""
+        dist, self._dist = self._dist, {}
+        funds = [x for x in self._state.lots if self._is_fund(x.instrument_id)]
+        if y < FUND_REGIME_FROM or not funds:
+            return False
+        zins = basiszins_for(y)
+        if zins is None or self.fund_prices is None:
+            for iid in sorted({x.instrument_id for x in funds}):
+                self.flags.append(TaxFlag(VORABPAUSCHALE, y + 1, self._last_seq, iid))
+            return False
+        if zins <= 0:  # § 18 Abs. 1 InvStG: no Basisertrag, hence no Vorabpauschale
+            return False
+        self._roll_year(y + 1)
+        cur = self._cur
+        assert cur is not None
+        added = False
+        for lot in funds:
+            self._need_eur(lot.currency)
+            prices = self.fund_prices(lot.instrument_id, y)
+            if prices is None:
+                raise TaxNotModelled(
+                    f"fund price missing for Vorabpauschale {lot.instrument_id} {y}"
+                )
+            start, end = prices
+            basis = start * lot.quantity * BASISERTRAG_FACTOR * zins
+            distributed = dist.get(lot.lot_id, ZERO) * lot.quantity
+            gain = (end - start) * lot.quantity
+            vorab = max(ZERO, min(basis, gain + distributed) - distributed)
+            if (
+                lot.acquired_at.year == y
+            ):  # § 18 Abs. 2 InvStG: 1/12 less per full month before purchase
+                vorab = vorab * (13 - lot.acquired_at.month) / 12
+            vorab = round_cents(vorab)
+            if vorab == 0:
+                continue
+            self._taxed[lot.lot_id] = self._taxed.get(lot.lot_id, ZERO) + vorab
+            inst = self._inst(lot.instrument_id)
+            if inst.fund_type is None:
+                self._flag_at(FUND_TYPE_UNKNOWN, y + 1, lot.instrument_id)
+            rate = TEILFREISTELLUNG[inst.fund_type or FundType.OTHER]
+            cur.other += round_cents(vorab * (1 - rate))  # § 20 InvStG
+            added = True
+        return added
+
+    def _flag_at(self, code: str, year: int, iid: str) -> None:
+        f = TaxFlag(code, year, self._last_seq, iid)
+        if f not in self.flags:
+            self.flags.append(f)
 
     def _roll_year(self, year: int) -> None:
         if self._cur is not None and self._cur.year == year:
@@ -230,6 +375,7 @@ class TaxEngine:
         # Steuer is e / (4 + k) (= 25 % * e / (1 + 25 % * k)); KiSt = k * Steuer.
         k = p.church_tax_rate
         kapest = round_cents(base * rules.kapest_rate / (1 + rules.kapest_rate * k))
+        kapest = max(kapest - cur.credit, ZERO)  # § 32d Abs. 5 / § 43a Abs. 3 EStG
         soli = round_cents(kapest * rules.soli_rate)  # SolZG § 4
         kist = round_cents(kapest * k)
         s = YearSummary(
@@ -246,7 +392,7 @@ class TaxEngine:
         )
         return s, stock_out, other_out
 
-    def _settle(self, e: LedgerEvent) -> list[LedgerEvent]:
+    def _settle(self, cause: int | str, at: datetime) -> list[LedgerEvent]:
         cur = self._cur
         assert cur is not None
         s = self._compute(cur)[0]
@@ -257,11 +403,13 @@ class TaxEngine:
             if delta == 0:
                 continue
             cur.paid[kind] = want
-            out.append(self._tax_event(e.portfolio_id, e.event_time, kind, delta, e.sequence))
+            out.append(self._tax_event(self._state.portfolio_id, at, kind, delta, cause))
         return out
 
     @staticmethod
-    def _tax_event(pid: str, at: datetime, kind: str, delta: Decimal, cause: int) -> LedgerEvent:
+    def _tax_event(
+        pid: str, at: datetime, kind: str, delta: Decimal, cause: int | str
+    ) -> LedgerEvent:
         cls = TaxPaid if delta > 0 else TaxRefund
         return cls(
             portfolio_id=pid,

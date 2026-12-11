@@ -43,6 +43,7 @@ def read_universe(path: Path = STARTER_PATH) -> list[Instrument]:
                 type=InstrumentType(r["type"]),
                 isin=isin,
                 fund_tax_type=FundTaxType(ftt) if ftt else None,
+                dividend_country=r.get("dividend_country"),
                 tickers=dict(r.get("tickers", {})),
             )
         )

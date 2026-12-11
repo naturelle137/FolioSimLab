@@ -27,9 +27,19 @@ dev = [
   "httpx>=0.28",
   "types-pyyaml>=6.0.12.20261206",
 ]
+packaging = [
+    "pillow>=11",
+    "pip-licenses>=5.0",
+    "pyinstaller>=6.11",
+]
 
 [project.scripts]
 foliosimlab = "foliosimlab.app.cli:main"
+
+[project.optional-dependencies]
+desktop = [
+    "pywebview>=5.3 ; sys_platform != 'linux'",
+]
 
 [build-system]
 requires = ["hatchling"]

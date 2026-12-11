@@ -143,6 +143,7 @@ def _sync_instruments(request: Request, ids: list[str]) -> None:
                     m.isin,
                     None,
                     _FUNDS[m.fund_tax_type] if m.fund_tax_type else None,
+                    m.dividend_country,
                 )  # fmt: skip
             )
 
@@ -186,6 +187,18 @@ def _create(request: Request, body: PortfolioIn) -> str:
     except ValueError as exc:
         raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
     return pid
+
+
+@router.get("/api/portfolios")
+def list_portfolios(request: Request) -> list[dict[str, str]]:
+    with request.app.state.engine.connect() as c:
+        rows = c.execute(
+            text(
+                "SELECT p.id, p.name FROM portfolio p JOIN sim_portfolio s ON s.portfolio_id=p.id "
+                "ORDER BY p.created_at, p.id"
+            )
+        )
+        return [{"portfolio_id": row.id, "name": row.name} for row in rows]
 
 
 @router.post("/api/portfolios", status_code=201)
