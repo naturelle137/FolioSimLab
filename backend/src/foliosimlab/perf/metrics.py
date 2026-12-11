@@ -1,0 +1,238 @@
+"""Pure performance metrics over a dated value series and external cash flows.
+
+Inputs and outputs are ``Decimal``; floats appear only inside the XIRR root-finder
+and the result is quantised back to ``Decimal``. No I/O, no market data.
+
+Conventions (shared by all functions):
+
+* A *series* is a date-ordered sequence of ``(date, value)`` end-of-day portfolio
+  values (NAV). Dates must be strictly increasing.
+* A *flow* is ``(date, amount)``: an external cash flow, positive = deposit into the
+  portfolio, negative = withdrawal. A flow on day ``t`` is assumed to occur at the end
+  of day ``t`` and is already contained in ``V_t``.
+* Day count: actual/365 (calendar days) for XIRR and CAGR.
+* Annualisation: 252 trading days per year for volatility, Sharpe and Sortino; the
+  annual risk-free rate is converted to a daily one by simple division ``rf / 252``.
+* Standard deviation: sample (n - 1).
+* Not investment advice; these are descriptive statistics of a simulation.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal
+
+Series = Sequence[tuple[date, Decimal]]
+Flows = Sequence[tuple[date, Decimal]]
+
+TRADING_DAYS = 252
+DAYS_PER_YEAR = 365
+_Q = Decimal("0.0000000001")  # 10 decimal places for ratios
+
+
+def _q(x: Decimal) -> Decimal:
+    return x.quantize(_Q)
+
+
+def _check(series: Series) -> None:
+    for (a, _), (b, _) in zip(series, series[1:], strict=False):
+        if b <= a:
+            raise ValueError("series dates must be strictly increasing")
+
+
+def _flow_by_day(flows: Flows) -> dict[date, Decimal]:
+    out: dict[date, Decimal] = {}
+    for d, amt in flows:
+        out[d] = out.get(d, Decimal(0)) + amt
+    return out
+
+
+def daily_returns(series: Series, flows: Flows = ()) -> list[tuple[date, Decimal]]:
+    """Flow-neutral period returns ``r_t = (V_t - F_t) / V_{t-1} - 1``.
+
+    Periods whose opening value is zero (or negative) have no defined return and are
+    skipped. Periods are consecutive observations, not necessarily calendar days.
+    """
+    _check(series)
+    fl = _flow_by_day(flows)
+    out: list[tuple[date, Decimal]] = []
+    for (_, prev), (d, cur) in zip(series, series[1:], strict=False):
+        if prev <= 0:
+            continue
+        out.append((d, (cur - fl.get(d, Decimal(0))) / prev - 1))
+    return out
+
+
+def twr_index(series: Series, flows: Flows = ()) -> list[tuple[date, Decimal]]:
+    """Daily-linked TWR wealth index starting at 1 on the first date."""
+    if not series:
+        return []
+    idx = Decimal(1)
+    out = [(series[0][0], idx)]
+    for d, r in daily_returns(series, flows):
+        idx *= 1 + r
+        out.append((d, idx))
+    return out
+
+
+def twr(series: Series, flows: Flows = ()) -> Decimal | None:
+    """Time-weighted return: product of ``1 + r_t`` minus 1 (neutral to external flows).
+
+    ``None`` for fewer than two points or when no period return is defined.
+    """
+    rets = daily_returns(series, flows)
+    if not rets:
+        return None
+    idx = Decimal(1)
+    for _, r in rets:
+        idx *= 1 + r
+    return _q(idx - 1)
+
+
+def _xnpv(rate: float, cfs: list[tuple[float, float]]) -> float:
+    return float(sum(a / (1 + rate) ** t for t, a in cfs))
+
+
+def xirr(series: Series, flows: Flows = ()) -> Decimal | None:
+    """Money-weighted annual return (XIRR), actual/365, investor perspective.
+
+    Cash flows: the first value as an outflow, every external flow negated (deposit =
+    outflow), the last value as inflow. Returns ``None`` when there are fewer than two
+    points, no sign change, or no root in ``(-0.9999, 1e6)``. Root found by bisection.
+    """
+    _check(series)
+    if len(series) < 2:
+        return None
+    return xirr_cashflows(
+        [(series[0][0], -series[0][1])]
+        + [(d, -a) for d, a in flows if series[0][0] < d <= series[-1][0]]
+        + [(series[-1][0], series[-1][1])]
+    )
+
+
+def xirr_cashflows(cashflows: Sequence[tuple[date, Decimal]]) -> Decimal | None:
+    """XIRR of raw dated cash flows (negative = paid in, positive = received)."""
+    cfs = [(d, a) for d, a in cashflows if a != 0]
+    if not any(a > 0 for _, a in cfs) or not any(a < 0 for _, a in cfs):
+        return None
+    t0 = min(d for d, _ in cfs)
+    fl = [((d - t0).days / DAYS_PER_YEAR, float(a)) for d, a in cfs]
+    lo, hi = -0.9999, 1e6
+    f_lo, f_hi = _xnpv(lo, fl), _xnpv(hi, fl)
+    if f_lo * f_hi > 0 or math.isnan(f_lo) or math.isnan(f_hi):
+        return None
+    for _ in range(300):
+        mid = (lo + hi) / 2
+        f_mid = _xnpv(mid, fl)
+        if (f_mid > 0) == (f_lo > 0):
+            lo, f_lo = mid, f_mid
+        else:
+            hi = mid
+    return _q(Decimal((lo + hi) / 2))
+
+
+def cagr(series: Series) -> Decimal | None:
+    """Compound annual growth rate ``(V_end / V_start) ** (365 / days) - 1``.
+
+    Flow-free: external flows distort it; use :func:`xirr` or :func:`twr` then.
+    ``None`` if fewer than two points, non-positive start/end or zero span.
+    """
+    _check(series)
+    if len(series) < 2:
+        return None
+    (d0, v0), (d1, v1) = series[0], series[-1]
+    days = (d1 - d0).days
+    if v0 <= 0 or v1 <= 0 or days <= 0:
+        return None
+    return _q((v1 / v0) ** (Decimal(DAYS_PER_YEAR) / days) - 1)
+
+
+def _mean(xs: Sequence[Decimal]) -> Decimal:
+    return sum(xs, Decimal(0)) / len(xs)
+
+
+def _sample_std(xs: Sequence[Decimal]) -> Decimal:
+    m = _mean(xs)
+    return (sum(((x - m) ** 2 for x in xs), Decimal(0)) / (len(xs) - 1)).sqrt()
+
+
+def volatility(returns: Sequence[Decimal]) -> Decimal | None:
+    """Annualised volatility: sample std of period returns times sqrt(252).
+
+    ``None`` for fewer than two returns.
+    """
+    if len(returns) < 2:
+        return None
+    return _q(_sample_std(returns) * Decimal(TRADING_DAYS).sqrt())
+
+
+def max_drawdown(series: Series) -> tuple[Decimal, int]:
+    """Maximum drawdown and longest time under water.
+
+    Drawdown ``V_t / max(V_0..V_t) - 1`` (<= 0). Returns ``(depth, days)``: the worst
+    drawdown (``0`` when none) and the longest calendar-day span from a peak until a
+    value at or above it is regained (or the series end if never regained).
+    Pass :func:`twr_index` values to make it neutral to external flows.
+    """
+    _check(series)
+    if not series:
+        return Decimal(0), 0
+    peak_d, peak = series[0]
+    depth = Decimal(0)
+    longest = 0
+    underwater = False
+    for d, v in series[1:]:
+        if v >= peak:
+            if peak_d != d and underwater:
+                longest = max(longest, (d - peak_d).days)
+            peak_d, peak, underwater = d, v, False
+            continue
+        underwater = True
+        if peak > 0:
+            depth = min(depth, v / peak - 1)
+        longest = max(longest, (d - peak_d).days)
+    return _q(depth), longest
+
+
+def sharpe(returns: Sequence[Decimal], risk_free: Decimal = Decimal(0)) -> Decimal | None:
+    """Annualised Sharpe: ``mean(r - rf/252) / sample_std(r - rf/252) * sqrt(252)``.
+
+    ``risk_free`` is an annual rate. ``None`` for fewer than two returns or zero std.
+    """
+    if len(returns) < 2:
+        return None
+    ex = [r - risk_free / TRADING_DAYS for r in returns]
+    sd = _sample_std(ex)
+    if sd == 0:
+        return None
+    return _q(_mean(ex) / sd * Decimal(TRADING_DAYS).sqrt())
+
+
+def sortino(returns: Sequence[Decimal], risk_free: Decimal = Decimal(0)) -> Decimal | None:
+    """Annualised Sortino: ``mean(ex) / downside_dev * sqrt(252)``.
+
+    ``ex = r - rf/252``; downside deviation ``sqrt(mean(min(ex, 0)^2))`` over all
+    periods (target = risk-free). ``None`` for no returns or no downside.
+    """
+    if not returns:
+        return None
+    ex = [r - risk_free / TRADING_DAYS for r in returns]
+    dd = (sum((min(x, Decimal(0)) ** 2 for x in ex), Decimal(0)) / len(ex)).sqrt()
+    if dd == 0:
+        return None
+    return _q(_mean(ex) / dd * Decimal(TRADING_DAYS).sqrt())
+
+
+def turnover(traded_values: Sequence[Decimal], series: Series) -> Decimal | None:
+    """Turnover = sum(|traded value|) / mean(NAV) over the series.
+
+    ``None`` when the series is empty or its average NAV is not positive.
+    """
+    if not series:
+        return None
+    avg = _mean([v for _, v in series])
+    if avg <= 0:
+        return None
+    return _q(sum((abs(t) for t in traded_values), Decimal(0)) / avg)
