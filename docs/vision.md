@@ -1,7 +1,9 @@
 # Vision
 
-FolioSimLab — Open Investment Simulation Laboratory. Free, non-commercial,
-open-source (EUPL-1.2), local-first.
+FolioSimLab — Open Investment Simulation Laboratory. Free, open-source
+(EUPL-1.2), local-first. Non-commercial is a project goal (no paid tiers,
+no ads, no data selling), not a licence condition: EUPL-1.2 stays the
+licence.
 
 ## Product
 A local desktop application in which autonomous, rule-based and later
