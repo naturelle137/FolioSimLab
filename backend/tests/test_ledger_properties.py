@@ -11,11 +11,14 @@ from hypothesis import strategies as st
 
 from foliosimlab.core.events import (
     Buy,
+    CashMerger,
+    Delisting,
     Deposit,
     DividendPaid,
     Fee,
     LedgerEvent,
     Sell,
+    SpinOff,
     Split,
     TaxPaid,
     Withdrawal,
@@ -44,7 +47,11 @@ def valid_events(draw: st.DrawFn) -> list[LedgerEvent]:
         cash = state.cash.get("EUR", D(0))
         inst = draw(st.sampled_from(INSTRUMENTS))
         held = state.position(inst)
-        kind = draw(st.sampled_from(["dep", "wd", "buy", "sell", "fee", "div", "split", "tax"]))
+        kind = draw(
+            st.sampled_from(
+                ["dep", "wd", "buy", "sell", "fee", "div", "split", "tax", "spin", "close"]
+            )
+        )
 
         def cents(hi: int) -> D:
             return D(draw(st.integers(1, hi))) / 100
@@ -76,6 +83,17 @@ def valid_events(draw: st.DrawFn) -> list[LedgerEvent]:
         elif kind == "split":
             e = Split(**common, instrument_id=inst, numerator=draw(st.integers(1, 5)),
                       denominator=draw(st.integers(1, 5)))  # fmt: skip
+        elif kind == "spin" and held > 0:
+            child = next(i for i in INSTRUMENTS if i != inst)
+            e = SpinOff(**common, instrument_id=inst, child_instrument_id=child,
+                        ratio=D(draw(st.integers(1, 30))) / 10,
+                        cost_share=D(draw(st.integers(0, 100))) / 100)  # fmt: skip
+        elif kind == "close" and held > 0:
+            price = D(draw(st.integers(0, 1_000_000))) / 10000
+            if draw(st.booleans()):
+                e = Delisting(**common, instrument_id=inst, settlement_price=price, currency="EUR")
+            else:
+                e = CashMerger(**common, instrument_id=inst, cash_per_share=price, currency="EUR")
         if e is not None:
             state.apply(e)
             events.append(e)
@@ -101,6 +119,11 @@ def check_reconciliation(events: list[LedgerEvent], s: LedgerState) -> None:
                 bought += c
             case Sell():
                 p = round_cents(e.quantity * e.price)
+                cash += p
+                proceeds += p
+            case Delisting() | CashMerger():
+                # quantity is the whole position (golden tests pin the exact amounts)
+                p = sum((r.proceeds for r in s.realised if r.sell_sequence == e.sequence), D(0))
                 cash += p
                 proceeds += p
     assert s.cash.get("EUR", D(0)) == cash

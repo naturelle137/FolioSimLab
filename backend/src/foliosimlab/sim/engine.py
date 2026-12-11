@@ -35,18 +35,21 @@ from sqlalchemy import Connection, Engine, text
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
     Buy,
+    CashMerger,
+    Delisting,
     Deposit,
     DividendPaid,
     Fee,
     LedgerEvent,
     Sell,
+    SpinOff,
     Split,
     TaxPaid,
     TaxRefund,
     Withdrawal,
 )
 from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio
-from foliosimlab.core.ledger import LedgerState
+from foliosimlab.core.ledger import LedgerError, LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
@@ -144,6 +147,11 @@ class Simulator:
         portfolio = self.ledger.get_portfolio(portfolio_id)
         instruments = {i: self.ledger.get_instrument(i) for i in cfg.instruments}
         history = self.ledger.events(portfolio_id)
+        for e in history:  # spin-off children are held but not configured
+            if isinstance(e, SpinOff):
+                instruments.setdefault(
+                    e.child_instrument_id, self.ledger.get_instrument(e.child_instrument_id)
+                )
         tax = TaxEngine(portfolio_id, instruments, cfg.tax_profile(), fund_prices(self.store))
         for e in history:  # rebuild the tax state by replay; its outputs are already booked
             if not isinstance(e, TaxPaid | TaxRefund):
@@ -207,6 +215,17 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, Decimal | date):
         return str(v) if isinstance(v, Decimal) else v.isoformat()
     return v
+
+
+# Same-day order: split, spin-off, dividend (on the post-split quantity), then the
+# actions that end the position.
+_ACTION_ORDER = {
+    CorporateActionKind.SPLIT: 0,
+    CorporateActionKind.SPIN_OFF: 1,
+    CorporateActionKind.DIVIDEND: 2,
+    CorporateActionKind.CASH_MERGER: 3,
+    CorporateActionKind.DELISTING: 3,
+}
 
 
 class _Day:
@@ -444,9 +463,7 @@ class _Day:
         for a in found:
             if a.ex_date > self.prev:
                 seen.setdefault((a.ex_date, a.kind), a)
-        return sorted(
-            seen.values(), key=lambda a: (a.ex_date, a.kind is not CorporateActionKind.SPLIT)
-        )
+        return sorted(seen.values(), key=lambda a: (a.ex_date, _ACTION_ORDER[a.kind]))
 
     def _corporate_actions(self) -> None:
         for iid in self.cfg.instruments:
@@ -467,8 +484,55 @@ class _Day:
                             data_ref=ref,
                         )  # fmt: skip
                     )
-                else:
+                elif a.kind is CorporateActionKind.DIVIDEND:
                     self._dividend(iid, held * a.value, ref)
+                else:
+                    self._structural(iid, a, ref)
+
+    def _structural(self, iid: str, a: CorporateAction, ref: str) -> None:
+        """Spin-off, delisting and cash merger; missing inputs stop the action visibly."""
+        did = self._decision_id()
+        kind = a.kind.value
+        info: dict[str, object] = {"instrument_id": iid, "value": str(a.value), "data_ref": ref}
+
+        def reject(reason: str) -> None:
+            self._record(did, kind, "rejected", reason, info)
+
+        if a.kind is CorporateActionKind.SPIN_OFF:
+            child = a.child_instrument_id
+            info["child_instrument_id"] = child
+            if child is None or a.cost_share is None:
+                return reject("spin_off_data_incomplete")  # cost basis split is never guessed
+            try:
+                self.instruments.setdefault(child, self.sim.ledger.get_instrument(child))
+            except LedgerError:
+                return reject("child_instrument_unknown")
+            self.emit(
+                SpinOff(
+                    portfolio_id=self.pid,
+                    event_time=self.at,
+                    instrument_id=iid,
+                    child_instrument_id=child,
+                    ratio=a.value,
+                    cost_share=a.cost_share,
+                    decision_id=did,
+                    data_ref=ref,
+                )  # fmt: skip
+            )
+        else:
+            if self.instruments[iid].currency != self.base:
+                return reject("currency_not_modelled")
+            ev: LedgerEvent
+            if a.kind is CorporateActionKind.DELISTING:
+                ev = Delisting(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
+                               settlement_price=a.value, currency=self.base,
+                               decision_id=did, data_ref=ref)  # fmt: skip
+            else:
+                ev = CashMerger(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
+                                cash_per_share=a.value, currency=self.base,
+                                decision_id=did, data_ref=ref)  # fmt: skip
+            self.emit(ev)
+        self._record(did, kind, "executed", None, info)
 
     def _dividend(self, iid: str, gross_raw: Decimal, ref: str) -> None:
         did = self._decision_id()
