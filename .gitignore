@@ -23,5 +23,7 @@ Thumbs.db
 .vscode/
 playwright-report/
 test-results/
+packaging/build/
+packaging/out/
 .cache/
 *.whl

@@ -1,0 +1,158 @@
+"""Desktop launcher: local server, native window (or browser), single instance.
+
+Windows (WebView2) and macOS (WKWebView) open a native window through
+``pywebview``; Linux, or any platform without ``pywebview``, opens the default
+browser. A second launch does not start a second server: it opens the running
+instance's URL and exits.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import signal
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+from types import FrameType
+from typing import IO
+
+from foliosimlab.app.paths import resolve_data_dir
+
+HOST = "127.0.0.1"
+LOCK_NAME = "instance.lock"
+INFO_NAME = "instance.json"
+START_TIMEOUT_S = 30.0
+
+
+class InstanceLock:
+    """Exclusive advisory lock on a file in the data dir; released on process exit."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._fh: IO[bytes] | None = None
+
+    def acquire(self) -> bool:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fh = self.path.open("a+b")
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            return False
+        self._fh = fh
+        return True
+
+    def release(self) -> None:
+        if self._fh is None:
+            return
+        with contextlib.suppress(OSError):
+            if sys.platform == "win32":
+                import msvcrt
+
+                self._fh.seek(0)
+                msvcrt.locking(self._fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+        self._fh.close()
+        self._fh = None
+
+
+def default_static_dir() -> Path | None:
+    """Built frontend inside a PyInstaller bundle (``<bundle>/web``), else ``None``."""
+    root = getattr(sys, "_MEIPASS", None)
+    return Path(root) / "web" if root else None
+
+
+def read_running_url(data_dir: Path) -> str | None:
+    try:
+        info = json.loads((data_dir / INFO_NAME).read_text())
+        return f"http://{HOST}:{int(info['port'])}/"
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _open_window(url: str, stop: threading.Event) -> None:
+    """Block until the user closes the window (native) or the process is told to stop."""
+    if sys.platform in ("win32", "darwin"):
+        try:
+            import webview  # type: ignore[import-not-found,unused-ignore]
+        except ImportError:
+            webview = None
+        if webview is not None:
+            webview.create_window("FolioSimLab", url, width=1280, height=840)
+            webview.start()
+            return
+    webbrowser.open(url)
+    stop.wait()
+
+
+def run_desktop(
+    data_dir: Path | None = None,
+    static_dir: Path | None = None,
+    port: int | None = None,
+    headless: bool = False,
+) -> int:
+    import uvicorn
+
+    from foliosimlab.app.cli import free_port
+    from foliosimlab.app.server import create_app
+
+    data_dir = resolve_data_dir() if data_dir is None else data_dir
+    lock = InstanceLock(data_dir / LOCK_NAME)
+    if not lock.acquire():
+        url = read_running_url(data_dir)
+        print(f"FolioSimLab already running: {url}", file=sys.stderr, flush=True)
+        if url and not headless:
+            webbrowser.open(url)
+        return 0
+    try:
+        static_dir = default_static_dir() if static_dir is None else static_dir
+        app = create_app(data_dir=data_dir, static_dir=static_dir)
+        port = free_port() if port is None else port
+        server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=port, log_level="info"))
+        stop = threading.Event()
+        thread = threading.Thread(target=server.run, name="uvicorn", daemon=True)
+        thread.start()
+        deadline = time.monotonic() + START_TIMEOUT_S
+        while not server.started and thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if not server.started:
+            print("FolioSimLab: server failed to start", file=sys.stderr, flush=True)
+            server.should_exit = True
+            return 1
+        url = f"http://{HOST}:{port}/"
+        (data_dir / INFO_NAME).write_text(json.dumps({"port": port}))
+        print(f"FolioSimLab: {url}", flush=True)
+
+        def _on_signal(_signum: int, _frame: FrameType | None) -> None:
+            stop.set()
+
+        signal.signal(signal.SIGINT, _on_signal)
+        signal.signal(signal.SIGTERM, _on_signal)
+        try:
+            if headless:
+                while not stop.wait(0.2) and thread.is_alive():
+                    pass
+            else:
+                _open_window(url, stop)
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+            with contextlib.suppress(OSError):
+                (data_dir / INFO_NAME).unlink()
+        return 0
+    finally:
+        lock.release()

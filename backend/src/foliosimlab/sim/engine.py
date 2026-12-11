@@ -57,7 +57,7 @@ from foliosimlab.sim.clock import savings_due_date, savings_key, trading_days
 from foliosimlab.sim.config import DividendMode, SimConfig
 from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
 from foliosimlab.strategy.factory import make_strategy
-from foliosimlab.tax.engine import TaxEngine
+from foliosimlab.tax.engine import FundPrices, TaxEngine
 from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
 from foliosimlab.tax.withholding import rule_for as withholding_rule
 
@@ -147,10 +147,12 @@ class Simulator:
         portfolio = self.ledger.get_portfolio(portfolio_id)
         instruments = {i: self.ledger.get_instrument(i) for i in cfg.instruments}
         history = self.ledger.events(portfolio_id)
-        tax = TaxEngine(portfolio_id, instruments, cfg.tax_profile())
+        tax = TaxEngine(portfolio_id, instruments, cfg.tax_profile(), fund_prices(self.store))
         for e in history:  # rebuild the tax state by replay; its outputs are already booked
             if not isinstance(e, TaxPaid | TaxRefund):
                 tax.process(e)
+        if last is not None:
+            tax.start_day(last)  # the Vorabpauschale due by ``last`` is already booked
         done = {
             e.causation_id for e in history if isinstance(e, Deposit) and e.causation_id is not None
         }
@@ -171,6 +173,26 @@ class Simulator:
     ) -> AdvanceResult:
         """A historical run is an ``advance`` to ``end``; continuation is the same call later."""
         return self.advance(portfolio_id, end, progress)
+
+
+def fund_prices(store: MarketStore) -> FundPrices:
+    """Per-unit fund value at the first and last trading day of a year (§ 18 Abs. 1 InvStG).
+
+    Closes are split-adjusted to the year-end share count; ``None`` if a price is missing.
+    """
+
+    def prices(iid: str, year: int) -> tuple[Decimal, Decimal] | None:
+        end = store.price_as_of(iid, date(year, 12, 31), MAX_STALENESS_DAYS)
+        first = next((b for b in store.bars(iid) if b.day >= date(year, 1, 1)), None)
+        if end.close is None or first is None or first.day > date(year, 12, 31):
+            return None
+        start = first.close
+        for a in store.corporate_actions(iid, date(year, 12, 31)):
+            if a.kind is CorporateActionKind.SPLIT and a.value > 0 and a.ex_date.year == year:
+                start = start / a.value
+        return start, end.close
+
+    return prices
 
 
 def _cost_basis(w: LedgerState) -> dict[str, Decimal]:
@@ -222,8 +244,11 @@ class _Day:
         e = replace(e, sequence=self.w.last_sequence + 1)
         self.w.apply(e)
         self.events.append(e)
+        return self._book(self.tax.process(e))
+
+    def _book(self, taxes: list[LedgerEvent]) -> list[LedgerEvent]:
         out: list[LedgerEvent] = []
-        for t in self.tax.process(e):
+        for t in taxes:
             t = replace(t, sequence=self.w.last_sequence + 1)
             self.w.apply(t)
             self.events.append(t)
@@ -272,6 +297,7 @@ class _Day:
 
     # -- the day -------------------------------------------------------------
     def run(self) -> list[LedgerEvent]:
+        self._book(self.tax.start_day(self.day))  # Vorabpauschale of the previous year
         savings_today = self._cashflows()
         self._corporate_actions()
         values, _ = self.values()

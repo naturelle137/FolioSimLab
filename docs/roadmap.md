@@ -15,8 +15,9 @@ Closed loop on real data, usable on all three platforms.
 - **German taxes and fees (v1 scope):** KapESt + Soli (+ optional KiSt),
   Sparer-Pauschbetrag, loss pots (stocks / other), Teilfreistellung for
   equity funds, configurable broker fee profiles. Unimplemented cases
-  (Vorabpauschale; withholding tax of unknown source country or inside funds)
-  are flagged visibly. Foreign withholding credit on stock dividends: v0.2.0.
+  (withholding tax of unknown source country or inside funds) are flagged
+  visibly; Vorabpauschale arrives in v0.2.0. Foreign withholding credit on
+  stock dividends: v0.2.0.
 - **Market data:** provider ports with capabilities/licence metadata,
   CSV import, Yahoo adapter (daily OHLCV, dividends, splits), ECB FX, local
   Parquet cache, freshness and gap reporting, curated starter universe
