@@ -244,3 +244,20 @@ failures leave stored bars unchanged (nothing is invented) and mark the run
 results as JSON); `GET /api/scheduler/runs`, `POST /api/scheduler/run`
 (202, manual run, 409 while one is running). Runs that were interrupted by a
 crash are closed as `failed` at the next start.
+
+## Telegram notifications (implemented, `app/notifications.py`)
+Opt-in, off by default, outbound only. `Notifier` port with a Telegram Bot API
+adapter (`sendMessage`, stdlib `urllib` behind an injectable `Transport`; tests
+use a fake). Settings (`setting` key `notifications`): `enabled`, `chat_id`,
+`events` (`daily_summary`, `new_decision`, `data_problem`). The bot token is
+stored only in `<data_dir>/secrets/telegram_token` (mode 0600): not in SQLite,
+so not in backups; the API never returns it (`token_set` only). It is never
+logged: failures are reduced to a message key + HTTP status. After each
+scheduler run one message with the selected events is sent; the outcome
+(`sent`/`skipped`/`failed` + key) is stored in the run's `detail.notification`
+and shown in the settings section; a failure never changes the run status or
+blocks it. REST: `GET/PUT /api/notifications` (token `null` keeps, `""`
+removes), `POST /api/notifications/test` (works while disabled; 422 if
+token/chat id missing, 502 with the key on failure). The message text is German
+(v0.1.x) and ends with "Simulation, keine Anlageberatung". Opting in to put the
+token into backups is not implemented.

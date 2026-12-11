@@ -1,0 +1,88 @@
+"""``/api/notifications``: opt-in Telegram settings (token write-only) and a test message."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Literal, get_args
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field, field_validator
+
+from foliosimlab.app import notifications as n
+
+router = APIRouter()
+Event = Literal["daily_summary", "new_decision", "data_problem"]
+
+
+class NotificationsOut(BaseModel):
+    enabled: bool
+    chat_id: str
+    events: list[Event]
+    token_set: bool
+    last_result: dict[str, Any] | None = None  # outcome of the latest scheduler run's message
+
+
+class NotificationsIn(BaseModel):
+    enabled: bool = False
+    chat_id: str = Field(default="", max_length=64)
+    events: list[Event] = ["daily_summary", "new_decision", "data_problem"]
+    token: str | None = Field(default=None, max_length=200)  # None keeps, "" removes
+
+    @field_validator("chat_id")
+    @classmethod
+    def _chat_id(cls, v: str) -> str:
+        v = v.strip()
+        if v and not re.fullmatch(r"-?\d+|@[A-Za-z0-9_]{4,}", v):
+            raise ValueError("chat_id must be a number or @channel")
+        return v
+
+
+def _out(request: Request) -> NotificationsOut:
+    s = n.load_settings(request.app.state.engine)
+    runs = request.app.state.scheduler.runs(1)
+    return NotificationsOut(
+        last_result=runs[0]["detail"].get("notification") if runs else None,
+        enabled=s.enabled,
+        chat_id=s.chat_id,
+        events=[e for e in s.events if e in get_args(Event)],  # type: ignore[misc]
+        token_set=n.load_token(request.app.state.data_dir) is not None,
+    )
+
+
+@router.get("/api/notifications")
+def get_notifications(request: Request) -> NotificationsOut:
+    return _out(request)
+
+
+@router.put("/api/notifications")
+def put_notifications(body: NotificationsIn, request: Request) -> NotificationsOut:
+    data_dir = request.app.state.data_dir
+    token = None if body.token is None else body.token.strip()
+    if token and not re.fullmatch(r"\d+:[A-Za-z0-9_-]+", token):
+        raise HTTPException(422, "notifications.token_format")  # never echo the value
+    if token == "":
+        n.clear_token(data_dir)
+    elif token:
+        n.save_token(data_dir, token)
+    n.save_settings(
+        request.app.state.engine,
+        n.NotificationSettings(body.enabled, body.chat_id, [str(e) for e in body.events]),
+    )
+    return _out(request)
+
+
+@router.post("/api/notifications/test")
+def send_test(request: Request) -> dict[str, str]:
+    """Send a test message with the stored settings, regardless of the enable flag."""
+    s = n.load_settings(request.app.state.engine)
+    token = n.load_token(request.app.state.data_dir)
+    if not (s.chat_id and token):
+        raise HTTPException(422, "notifications.incomplete")
+    transport = request.app.state.scheduler.notify_transport
+    try:
+        n.TelegramNotifier(token, s.chat_id, transport).send(
+            "FolioSimLab: Testnachricht. Benachrichtigungen funktionieren."
+        )
+    except n.NotificationError as exc:
+        raise HTTPException(502, exc.key) from None
+    return {"status": "sent"}

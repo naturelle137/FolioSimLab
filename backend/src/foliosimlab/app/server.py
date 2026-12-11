@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from foliosimlab import __version__
 from foliosimlab.api.backups import router as backups_router
 from foliosimlab.api.data import router as data_router
+from foliosimlab.api.notifications import router as notifications_router
 from foliosimlab.api.performance import router as performance_router
 from foliosimlab.api.portfolios import Jobs
 from foliosimlab.api.portfolios import router as portfolios_router
@@ -60,6 +61,7 @@ def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> 
     )
     app.include_router(data_router)
     app.include_router(scheduler_router)
+    app.include_router(notifications_router)
     app.include_router(portfolios_router)
     app.include_router(performance_router)
     app.include_router(settings_router)

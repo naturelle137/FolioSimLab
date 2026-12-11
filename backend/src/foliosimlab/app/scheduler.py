@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import Engine, text
 
 from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.notifications import Transport, notify_run, urllib_transport
 from foliosimlab.data.ports import FxProvider, MarketDataProvider
 from foliosimlab.data.store import MarketStore
 from foliosimlab.data.update import UpdateProgress, update_all
@@ -82,7 +83,9 @@ class Scheduler:
         provider_factory: Callable[[], tuple[MarketDataProvider, FxProvider]],
         progress: UpdateProgress,
         clock: Callable[[], datetime] = datetime.now,
+        notify_transport: Transport = urllib_transport,
     ) -> None:
+        self.notify_transport = notify_transport
         self.engine, self.data_dir = engine, data_dir
         self.provider_factory, self.progress, self.clock = provider_factory, progress, clock
         self._lock = threading.Lock()
@@ -143,6 +146,7 @@ class Scheduler:
             ).lastrowid
         detail: dict[str, Any] = {"data_errors": [], "portfolios": []}
         status = "ok"
+        first_decision = self._last_decision_rowid()
         try:
             self._update_data(detail)
             self._advance_all(detail)
@@ -151,12 +155,22 @@ class Scheduler:
         except Exception as exc:  # keep the history row meaningful, never kill the loop
             log.exception("scheduler run failed")
             detail["error"], status = repr(exc), "failed"
+        detail["decisions"] = self._last_decision_rowid() - first_decision
+        # Opt-in Telegram message; a failure is recorded in the history, never blocks the run.
+        detail["notification"] = notify_run(
+            self.engine, self.data_dir, detail, status, started.date().isoformat(),
+            self.notify_transport,
+        )  # fmt: skip
         with self.engine.begin() as c:
             c.execute(
                 text("UPDATE scheduler_run SET finished_at=:f, status=:s, detail=:d WHERE id=:i"),
                 {"f": self.clock().isoformat(), "s": status, "d": json.dumps(detail), "i": rid},
             )
         return int(rid)
+
+    def _last_decision_rowid(self) -> int:
+        with self.engine.connect() as c:
+            return int(c.execute(text("SELECT COALESCE(MAX(rowid), 0) FROM decision")).scalar_one())
 
     def _portfolio_ids(self) -> list[str]:
         with self.engine.connect() as c:
