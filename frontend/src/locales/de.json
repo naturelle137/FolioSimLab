@@ -1,5 +1,8 @@
 {
-  "app": { "name": "FolioSimLab", "logoAlt": "FolioSimLab-Logo" },
+  "app": {
+    "name": "FolioSimLab",
+    "logoAlt": "FolioSimLab-Logo"
+  },
   "nav": {
     "label": "Hauptnavigation",
     "overview": "Übersicht",
@@ -8,10 +11,111 @@
     "settings": "Einstellungen"
   },
   "views": {
-    "overview": { "title": "Übersicht", "placeholder": "Hier erscheint bald die Übersicht deiner Simulationen." },
-    "portfolios": { "title": "Depots", "placeholder": "Hier erscheinen bald deine simulierten Depots." },
-    "data": { "title": "Daten", "placeholder": "Hier erscheint bald die Verwaltung der Marktdaten." },
-    "settings": { "title": "Einstellungen", "placeholder": "Hier erscheinen bald die Einstellungen." }
+    "overview": {
+      "title": "Übersicht",
+      "placeholder": "Hier erscheint bald die Übersicht deiner Simulationen."
+    },
+    "portfolios": {
+      "title": "Depots",
+      "placeholder": "Hier erscheinen bald deine simulierten Depots."
+    },
+    "data": {
+      "title": "Daten",
+      "placeholder": "Hier erscheint bald die Verwaltung der Marktdaten."
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "placeholder": "Hier erscheinen bald die Einstellungen."
+    }
   },
-  "footer": { "disclaimer": "Keine Anlageberatung" }
+  "footer": {
+    "disclaimer": "Keine Anlageberatung"
+  },
+  "disclaimer": {
+    "title": "Bitte vor der Nutzung lesen",
+    "noAdvice": "FolioSimLab ist ein Simulationswerkzeug und keine Anlageberatung. Simulationen und Rückblicke sagen nichts über künftige Erträge voraus.",
+    "noOrders": "Es werden keine echten Orders erteilt und keine Verbindung zu Brokern aufgebaut. Alle Depots sind rein simuliert.",
+    "thirdPartyData": "Marktdaten stammen von Dritten (z. B. Yahoo Finance, EZB) und können Lücken oder Fehler enthalten.",
+    "accept": "Verstanden und akzeptiert",
+    "saveFailed": "Die Zustimmung konnte nicht gespeichert werden. Bitte erneut versuchen."
+  },
+  "settings": {
+    "intro": "Steuerprofil und Gebührenprofile gelten für neue Simulationen. Alle Werte sind Annahmen, keine Steuer- oder Anlageberatung.",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "saved": "Gespeichert.",
+    "invalid": "Ungültige Eingabe. Bitte Werte prüfen.",
+    "saveFailed": "Speichern fehlgeschlagen.",
+    "loadFailed": "Einstellungen konnten nicht geladen werden.",
+    "tax": {
+      "title": "Steuerprofil",
+      "churchTax": "Kirchensteuer",
+      "churchNone": "Keine",
+      "church8": "8 % (Bayern, Baden-Württemberg)",
+      "church9": "9 % (übrige Länder)",
+      "joint": "Zusammenveranlagung (doppelter Sparer-Pauschbetrag)",
+      "share": "Anteil des Freistellungsauftrags bei diesem Broker (0 bis 1)",
+      "shareHint": "Sparer-Pauschbetrag: 1.000 € einzeln, 2.000 € zusammen (§ 20 Abs. 9 EStG). 1 = voller Betrag, 0,5 = die Hälfte."
+    },
+    "fees": {
+      "title": "Broker-Gebührenprofile",
+      "exampleNote": "Mitgelieferte Profile sind Beispiele mit erfundenen Werten und keine Preise eines echten Brokers.",
+      "example": "(Beispiel)",
+      "name": "Name",
+      "flat": "Fixgebühr pro Order (€)",
+      "percent": "Anteil am Ordervolumen (0,0025 = 0,25 %)",
+      "minimum": "Mindestgebühr (€)",
+      "maximum": "Höchstgebühr (€)",
+      "savings_plan_flat": "Sparplan: Fixgebühr (€)",
+      "savings_plan_percent": "Sparplan: Anteil am Volumen",
+      "free_savings_plans": "Sparpläne kostenlos",
+      "edit": "Bearbeiten",
+      "add": "Profil hinzufügen"
+    },
+    "storage": {
+      "title": "Datenspeicher",
+      "dataDir": "Datenordner",
+      "portableOn": "Portabler Modus ist aktiv: Alle Daten liegen neben dem Programm.",
+      "portableOff": "Portabler Modus ist aus. Zum Aktivieren die Datei {flag} neben das Programm legen."
+    }
+  },
+  "data": {
+    "intro": "Zustand der Kursdaten: Aktualität, Lücken und Fehler. Aktualisieren lädt das Startuniversum von den Datenquellen.",
+    "update": "Daten aktualisieren",
+    "progress": "Fortschritt der Aktualisierung",
+    "running": "Aktualisierung läuft: {done} von {total} ({current})",
+    "finished": "Aktualisierung beendet: {done} von {total}",
+    "loadFailed": "Datenstatus konnte nicht geladen werden.",
+    "instruments": "Instrumente",
+    "fx": "Wechselkurse (EZB)",
+    "empty": "Noch keine Daten. Mit „Daten aktualisieren“ das Startuniversum laden.",
+    "state": {
+      "ok": "Aktuell",
+      "stale": "Veraltet",
+      "no_data": "Keine Daten"
+    },
+    "col": {
+      "instrument": "Instrument",
+      "state": "Status",
+      "firstBar": "Erster Kurs",
+      "lastBar": "Letzter Kurs",
+      "bars": "Kurse",
+      "staleness": "Alter (Tage)",
+      "gaps": "Lücken",
+      "errors": "Fehler",
+      "pair": "Währungspaar"
+    }
+  },
+  "errors": {
+    "data": {
+      "error": {
+        "network": "Netzwerkfehler",
+        "bad_response": "Unerwartete Antwort der Datenquelle",
+        "no_data": "Keine Daten von der Quelle",
+        "rate_limited": "Datenquelle drosselt Anfragen",
+        "unknown_instrument": "Instrument unbekannt",
+        "fx_pair_not_modelled": "Währungspaar nicht modelliert"
+      }
+    }
+  }
 }

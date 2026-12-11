@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import DisclaimerDialog from '@/components/DisclaimerDialog.vue'
 import { NAV_ITEMS } from '@/router'
 </script>
 
 <template>
   <div class="shell">
+    <DisclaimerDialog />
     <header class="shell-header">
       <img
         class="logo"
