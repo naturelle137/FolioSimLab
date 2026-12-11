@@ -143,6 +143,7 @@ def _sync_instruments(request: Request, ids: list[str]) -> None:
                     m.isin,
                     None,
                     _FUNDS[m.fund_tax_type] if m.fund_tax_type else None,
+                    m.dividend_country,
                 )  # fmt: skip
             )
 

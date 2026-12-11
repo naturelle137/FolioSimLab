@@ -18,7 +18,9 @@ Rules and assumptions (documented in ``docs/architecture.md``):
     ex-date; duplicates from several providers collapse to one per
     (ex-date, kind), the provider with the smallest id winning.
   * Fractional quantities down to 1e-6 (savings plans); amounts round down.
-  * Dividends carry no foreign withholding (providers deliver gross only).
+  * Providers deliver dividends gross. Foreign withholding is derived from the
+    instrument's source country (``tax.withholding``); stocks of unknown country and
+    funds carry none (the tax engine's flags stay).
 """
 
 from __future__ import annotations
@@ -60,6 +62,7 @@ from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, 
 from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.tax.engine import FundPrices, TaxEngine
 from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
+from foliosimlab.tax.withholding import rule_for as withholding_rule
 
 QTY = Decimal("0.000001")
 START_CAPITAL = "start_capital"
@@ -543,20 +546,27 @@ class _Day:
             self._record(did, "dividend", "rejected", "currency_not_modelled",
                          {"instrument_id": iid, "gross": str(gross), "data_ref": ref})  # fmt: skip
             return
+        inst = self.instruments[iid]
+        rule = (
+            withholding_rule(inst.dividend_country, self.at.year)
+            if inst.type is InstrumentType.STOCK
+            else None
+        )
+        withheld = round_cents(gross * rule.withheld_rate) if rule else Decimal("0.00")
         taxes = self.emit(
             DividendPaid(
                 portfolio_id=self.pid,
                 event_time=self.at,
                 instrument_id=iid,
                 gross=Money(gross, self.base),
-                withholding=Money(Decimal("0.00"), self.base),
-                net=Money(gross, self.base),
+                withholding=Money(withheld, self.base),
+                net=Money(gross - withheld, self.base),
                 decision_id=did,
                 data_ref=ref,
             )  # fmt: skip
         )
         div_seq = self.w.last_sequence - len(taxes)
-        net = gross
+        net = gross - withheld
         for t in taxes:
             if isinstance(t, TaxPaid):
                 net -= t.amount.amount
