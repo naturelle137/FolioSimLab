@@ -25,6 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="start the local server")
     serve.add_argument("--port", type=int, default=None, help="port (default: a free port)")
     serve.add_argument("--static-dir", type=Path, default=None, help="built frontend directory")
+    serve.add_argument("--mcp-http", action="store_true", help="enable local MCP HTTP endpoint")
     desktop = sub.add_parser("desktop", help="start the desktop app (window or browser)")
     desktop.add_argument("--port", type=int, default=None, help="port (default: a free port)")
     desktop.add_argument("--static-dir", type=Path, default=None, help="built frontend directory")
@@ -41,7 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     backup.add_parser("list", help="list backups")
     restore = backup.add_parser("restore", help="restore a backup zip (keeps a pre-restore backup)")
     restore.add_argument("path", type=Path)
-    sub.add_parser("mcp", help="start the MCP server (not yet implemented)")
+    sub.add_parser("mcp", help="start the MCP server over stdio")
     sub.add_parser("version", help="print the version")
     return parser
 
@@ -98,8 +99,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(__version__)
         return 0
     if args.command == "mcp":
-        print("foliosimlab mcp: not yet implemented", file=sys.stderr)
-        return 2
+        from foliosimlab.app.server import create_app
+        from foliosimlab.mcp.server import make_mcp
+
+        make_mcp(create_app()).run(transport="stdio")
+        return 0
     if args.command == "backup":
         return backup_command(args)
     if args.command == "desktop":
@@ -114,7 +118,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from foliosimlab.app.server import create_app
 
     port = args.port if args.port is not None else free_port()
-    app = create_app(static_dir=args.static_dir)
+    app = create_app(static_dir=args.static_dir, mcp_http=args.mcp_http)
     print(f"FolioSimLab: http://{HOST}:{port}/", flush=True)
     uvicorn.run(app, host=HOST, port=port, log_level="info")
     return 0

@@ -32,4 +32,20 @@ def test_static_served_and_api_wins(tmp_path: Path) -> None:
 
 def test_cli_version_and_mcp(capsys: object) -> None:
     assert main(["version"]) == 0
-    assert main(["mcp"]) == 2
+
+
+def test_list_simulation_portfolios(tmp_path: Path) -> None:
+    from sqlalchemy import text
+
+    app = create_app(tmp_path)
+    with app.state.engine.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO portfolio VALUES ('p', 'Test', 'EUR', '2020-01-01', "
+                "'2020-01-01', 'hold@1', 0)"
+            )
+        )
+        c.execute(text("INSERT INTO sim_portfolio VALUES ('p', '{}', NULL)"))
+    response = TestClient(app).get("/api/portfolios")
+    assert response.status_code == 200
+    assert response.json() == [{"portfolio_id": "p", "name": "Test"}]

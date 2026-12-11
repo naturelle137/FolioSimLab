@@ -234,3 +234,6 @@ The portfolio views use `GET /api/portfolios` for simulated portfolios,
 `GET /api/portfolios/{id}/holdings` for ledger lots and as-of valuations,
 and `GET /api/portfolios/{id}/journal` for immutable events. Missing prices
 remain unavailable; the journal does not modify the ledger.
+
+## MCP
+The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).

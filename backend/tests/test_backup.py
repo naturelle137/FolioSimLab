@@ -125,26 +125,28 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
     engine = _fresh(d)
     _seed(d, "p1", "7.00")
     before = _replay(d, "p1")
-    with engine.begin() as c:  # pretend the DB is one revision behind (0006 added a column)
+    with engine.begin() as c:  # pretend the DB is one revision behind
+        c.execute(text("DROP TABLE setting"))
         c.execute(text("ALTER TABLE instrument DROP COLUMN dividend_country"))
         c.execute(text("ALTER TABLE instruments DROP COLUMN dividend_country"))
-        c.execute(text("UPDATE alembic_version SET version_num='0005'"))
+        c.execute(text("UPDATE alembic_version SET version_num='0004'"))
     old = backup.create_backup(d)
-    assert old.schema_revision == "0005"
+    assert old.schema_revision == "0004"
     backup.restore_backup(engine, d, old.path)
-    assert backup.head_revision() == "0006"
+    head = backup.head_revision()
     with _engine(d).connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == head
     assert _replay(d, "p1") == before
 
     # automatic backup before a migration on startup
     with engine.begin() as c:
+        c.execute(text("DROP TABLE setting"))
         c.execute(text("ALTER TABLE instrument DROP COLUMN dividend_country"))
         c.execute(text("ALTER TABLE instruments DROP COLUMN dividend_country"))
-        c.execute(text("UPDATE alembic_version SET version_num='0005'"))
+        c.execute(text("UPDATE alembic_version SET version_num='0004'"))
     create_app(d)
     names = [i.name for i in backup.list_backups(d)]
-    assert any("pre-migration-0005" in n for n in names)
+    assert any("pre-migration-0004" in n for n in names)
 
 
 def test_retention(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
