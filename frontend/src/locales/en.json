@@ -1,1 +1,89 @@
-{}
+{
+  "disclaimer": {
+    "title": "Please read before use",
+    "noAdvice": "FolioSimLab is a simulation tool, not investment advice. Simulations and backtests say nothing about future returns.",
+    "noOrders": "No real orders are placed and no broker connection is made. All portfolios are purely simulated.",
+    "thirdPartyData": "Market data comes from third parties (e.g. Yahoo Finance, ECB) and may contain gaps or errors.",
+    "accept": "Understood and accepted",
+    "saveFailed": "Your acceptance could not be saved. Please try again."
+  },
+  "settings": {
+    "intro": "Tax profile and fee profiles apply to new simulations. All values are assumptions, not tax or investment advice.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Saved.",
+    "invalid": "Invalid input. Please check the values.",
+    "saveFailed": "Saving failed.",
+    "loadFailed": "Settings could not be loaded.",
+    "tax": {
+      "title": "Tax profile",
+      "churchTax": "Church tax",
+      "churchNone": "None",
+      "church8": "8 % (Bavaria, Baden-Württemberg)",
+      "church9": "9 % (other states)",
+      "joint": "Joint assessment (doubled saver's allowance)",
+      "share": "Share of the exemption order at this broker (0 to 1)",
+      "shareHint": "Sparer-Pauschbetrag: €1,000 single, €2,000 joint (§ 20 Abs. 9 EStG). 1 = full amount, 0.5 = half."
+    },
+    "fees": {
+      "title": "Broker fee profiles",
+      "exampleNote": "Shipped profiles are examples with invented values, not the prices of any real broker.",
+      "example": "(example)",
+      "name": "Name",
+      "flat": "Flat fee per order (€)",
+      "percent": "Share of order value (0.0025 = 0.25 %)",
+      "minimum": "Minimum fee (€)",
+      "maximum": "Maximum fee (€)",
+      "savings_plan_flat": "Savings plan: flat fee (€)",
+      "savings_plan_percent": "Savings plan: share of value",
+      "free_savings_plans": "Free savings plans",
+      "edit": "Edit",
+      "add": "Add profile"
+    },
+    "storage": {
+      "title": "Data storage",
+      "dataDir": "Data folder",
+      "portableOn": "Portable mode is active: all data lives next to the program.",
+      "portableOff": "Portable mode is off. To enable it, place the file {flag} next to the program."
+    }
+  },
+  "data": {
+    "intro": "State of the price data: freshness, gaps and errors. Updating loads the starter universe from the data sources.",
+    "update": "Update data",
+    "progress": "Update progress",
+    "running": "Update running: {done} of {total} ({current})",
+    "finished": "Update finished: {done} of {total}",
+    "loadFailed": "Data status could not be loaded.",
+    "instruments": "Instruments",
+    "fx": "Exchange rates (ECB)",
+    "empty": "No data yet. Use “Update data” to load the starter universe.",
+    "state": {
+      "ok": "Current",
+      "stale": "Stale",
+      "no_data": "No data"
+    },
+    "col": {
+      "instrument": "Instrument",
+      "state": "Status",
+      "firstBar": "First price",
+      "lastBar": "Last price",
+      "bars": "Prices",
+      "staleness": "Age (days)",
+      "gaps": "Gaps",
+      "errors": "Errors",
+      "pair": "Currency pair"
+    }
+  },
+  "errors": {
+    "data": {
+      "error": {
+        "network": "Network error",
+        "bad_response": "Unexpected response from data source",
+        "no_data": "No data from source",
+        "rate_limited": "Data source is rate limiting",
+        "unknown_instrument": "Unknown instrument",
+        "fx_pair_not_modelled": "Currency pair not modelled"
+      }
+    }
+  }
+}
