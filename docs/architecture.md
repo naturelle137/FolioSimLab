@@ -70,7 +70,8 @@ Parquet under `<data_dir>/market/` (`decimal128(20,8)`, rows carry provider,
 fetched_at, source_ref) and read via DuckDB. `MarketStore.price_as_of` returns
 `ok`/`stale`/`missing`, never interpolated. Instrument master and provider
 error log live in SQLite (migration 0003). `GET /api/data/status` reports last
-bar, staleness, gaps and errors per instrument. Not yet modelled: exchange
+bar, staleness, gaps and errors per instrument plus ECB FX freshness. Adapters:
+Yahoo (`yfinance`) and ECB FX, see `docs/data-sources.md`. Not yet modelled: exchange
 calendars (gaps use a calendar-day threshold) and `available_at` filtering.
 
 ## Ledger (implemented)
