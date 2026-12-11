@@ -27,7 +27,7 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - `core/` — domain: instruments, money, ledger events, positions, tax lots,
   cash. Pure, no I/O.
 - `tax/` — versioned German tax rules per tax year (KapESt, Soli, KiSt,
-  Sparer-Pauschbetrag, loss pots, Teilfreistellung, later Vorabpauschale,
+  Sparer-Pauschbetrag, loss pots, Teilfreistellung, Vorabpauschale,
   withholding tax). Fee models per broker profile.
 - `data/` — provider ports (`MarketDataProvider`, `FxProvider`,
   `FundamentalProvider`) with declared capabilities and licence metadata;
@@ -110,9 +110,16 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
   offset everything (§ 20(6) EStG); loss pots carry across years, the
   allowance resets at the year change. Tax year = calendar year of `event_time`.
 - Flags (`TaxFlag`, queryable by event sequence or code, UI key
-  `tax.flag.<code>`): Vorabpauschale, withholding-tax credit, pre-2018 fund
+  `tax.flag.<code>`): Vorabpauschale without fund prices or Basiszins,
+  withholding-tax credit, pre-2018 fund
   taxation, fees not in acquisition cost, unknown fund type, extrapolated
   rules. Non-EUR amounts raise `TaxNotModelled` (no FX in v1).
+- Vorabpauschale (§ 18 InvStG, `rules.BASISZINS` per year with the BMF letter
+  cited): on the first event/trading day of a year (`TaxEngine.start_day`) the
+  previous year's amount is computed per fund lot from `fund_prices` (first and
+  last close of the year), after Teilfreistellung added to the open year's
+  income and recorded on the lot (`_taxed`); a sale subtracts it from the gain
+  (§ 19 Abs. 1). Missing prices stop the step (`TaxNotModelled`).
 - `fees.py`: `FeeProfile` (flat, percent with min/max, savings-plan fee, free
   savings plans) and three *example* profiles (`neobroker`, `direktbank`,
   `filialbank`) with invented values, not real broker prices.
