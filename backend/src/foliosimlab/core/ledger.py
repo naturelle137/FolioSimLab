@@ -106,7 +106,7 @@ class LedgerState:
         return {
             "portfolio_id": self.portfolio_id,
             "last_sequence": self.last_sequence,
-            "cash": {k: str(v) for k, v in sorted(self.cash.items())},
+            "cash": {k: str(round_cents(v)) for k, v in sorted(self.cash.items())},
             "lots": [
                 [x.lot_id, x.instrument_id, x.acquired_at.isoformat(), str(x.quantity),
                  str(x.cost), x.currency]
