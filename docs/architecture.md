@@ -62,3 +62,24 @@ executable (repo root in dev) selects `<that dir>/data`; else the
 `platformdirs` user data dir. SQLite file `foliosimlab.sqlite`; Alembic
 migrations run on server startup. `foliosimlab serve --static-dir DIR` (or
 `FOLIOSIMLAB_STATIC_DIR`) serves a built frontend at `/`.
+
+## Ledger (implemented)
+- `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
+  types (`events.py`) and `LedgerState` (`ledger.py`), a deterministic fold
+  over events: cash per currency, FIFO tax lots (partial sells, split
+  adjustment, cost basis preserved), realised P/L per consumed lot.
+- Rounding: cent amounts round half-even; a partial sell takes
+  `round(lot.cost * taken / lot.quantity)`, the last lot of a sell takes the
+  remainder, so cost and proceeds reconcile to the cent. Fees are cash-only
+  (not added to lot cost basis; tax module must flag this).
+- Invariants (violation raises `LedgerError`, the whole `record()` batch is
+  rolled back): no negative cash unless `Portfolio.allow_negative_cash`, no
+  selling more than held (hence no shorting), cent-exact positive amounts,
+  gap-free sequence, non-decreasing `event_time`, known instruments.
+- Persistence (migration `0002`): `ledger_event` is append-only (SQLite
+  triggers reject UPDATE/DELETE); `ledger_cash`, `ledger_lot`,
+  `ledger_realised` are derived (money as integer cents) and updated in the
+  same transaction as the events. `LedgerService.rebuild()` recomputes them
+  by replay and equals the incremental state.
+- API: `LedgerService.record(events)`, `state(portfolio_id, as_of)` (latest
+  from derived tables, historical by replay), `events()`, `rebuild()`.

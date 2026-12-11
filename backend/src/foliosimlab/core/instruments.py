@@ -1,0 +1,39 @@
+"""Instruments and portfolios (pure domain objects)."""
+
+from dataclasses import dataclass
+from datetime import date, datetime
+from enum import StrEnum
+
+
+class InstrumentType(StrEnum):
+    STOCK = "stock"
+    ETF = "etf"
+
+
+class FundType(StrEnum):
+    """Fund class for the German partial exemption (InvStG § 20); tax logic lives in ``tax/``."""
+
+    EQUITY = "equity"
+    MIXED = "mixed"
+    OTHER = "other"
+
+
+@dataclass(frozen=True, slots=True)
+class Instrument:
+    id: str  # internal id, stable across tickers/ISIN changes
+    type: InstrumentType
+    currency: str
+    isin: str | None = None
+    ticker: str | None = None
+    fund_type: FundType | None = None  # only meaningful for ETFs
+
+
+@dataclass(frozen=True, slots=True)
+class Portfolio:
+    id: str
+    name: str
+    created_at: datetime
+    start_date: date
+    base_currency: str = "EUR"
+    strategy_ref: str | None = None
+    allow_negative_cash: bool = False

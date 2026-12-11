@@ -1,0 +1,227 @@
+"""Materialised ledger state: cash, FIFO tax lots, realised P/L.
+
+State is a pure function of the event sequence (``LedgerState.replay``); the
+persistence layer must reproduce it bit-exactly, incrementally or by rebuild.
+
+Tax-relevant lot semantics (FIFO, partial sells, split adjustment) follow the
+German rule that identical securities in one custody account are sold in the
+order of acquisition (§ 20 Abs. 4 Satz 7 EStG). Fees are booked as cash only
+and are *not* added to lot cost basis (acquisition-cost treatment is not
+modelled yet; the tax module must flag it).
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+from decimal import ROUND_HALF_EVEN, Decimal
+from typing import Any
+
+from foliosimlab.core.events import (
+    Buy,
+    Deposit,
+    DividendPaid,
+    Fee,
+    InterestPaid,
+    LedgerEvent,
+    Sell,
+    Split,
+    TaxPaid,
+    TaxRefund,
+    Withdrawal,
+)
+from foliosimlab.core.money import Money, round_cents
+
+QTY_QUANTUM = Decimal("1e-12")
+
+
+class LedgerError(ValueError):
+    """An event violates a ledger invariant; nothing is applied."""
+
+
+@dataclass(frozen=True, slots=True)
+class Lot:
+    lot_id: int  # sequence of the opening Buy
+    instrument_id: str
+    acquired_at: datetime
+    quantity: Decimal
+    cost: Decimal  # total cost basis, cent-exact
+    currency: str
+
+
+@dataclass(frozen=True, slots=True)
+class RealisedLot:
+    """The part of one lot consumed by one Sell."""
+
+    sell_sequence: int
+    lot_id: int
+    instrument_id: str
+    sold_at: datetime
+    quantity: Decimal
+    cost: Decimal
+    proceeds: Decimal
+    currency: str
+
+    @property
+    def pnl(self) -> Decimal:
+        return self.proceeds - self.cost
+
+
+@dataclass(slots=True)
+class LedgerState:
+    portfolio_id: str
+    allow_negative_cash: bool = False
+    last_sequence: int = 0
+    last_event_time: datetime | None = None
+    cash: dict[str, Decimal] = field(default_factory=dict)
+    lots: list[Lot] = field(default_factory=list)  # FIFO order (by lot_id)
+    realised: list[RealisedLot] = field(default_factory=list)
+
+    @classmethod
+    def replay(
+        cls, portfolio_id: str, events: Iterable[LedgerEvent], allow_negative_cash: bool = False
+    ) -> "LedgerState":
+        state = cls(portfolio_id, allow_negative_cash)
+        for e in events:
+            state.apply(e)
+        return state
+
+    def position(self, instrument_id: str) -> Decimal:
+        return sum((x.quantity for x in self.lots if x.instrument_id == instrument_id), Decimal(0))
+
+    def positions(self) -> dict[str, Decimal]:
+        out: dict[str, Decimal] = {}
+        for x in self.lots:
+            out[x.instrument_id] = out.get(x.instrument_id, Decimal(0)) + x.quantity
+        return out
+
+    def realised_pnl(self) -> dict[str, Decimal]:
+        """Realised P/L per currency."""
+        out: dict[str, Decimal] = {}
+        for r in self.realised:
+            out[r.currency] = out.get(r.currency, Decimal(0)) + r.pnl
+        return out
+
+    def to_dict(self) -> dict[str, Any]:
+        """Canonical text form; equal dicts mean bit-exact equal states."""
+        return {
+            "portfolio_id": self.portfolio_id,
+            "last_sequence": self.last_sequence,
+            "cash": {k: str(v) for k, v in sorted(self.cash.items())},
+            "lots": [
+                [x.lot_id, x.instrument_id, x.acquired_at.isoformat(), str(x.quantity),
+                 str(x.cost), x.currency]
+                for x in self.lots
+            ],
+            "realised": [
+                [r.sell_sequence, r.lot_id, r.instrument_id, r.sold_at.isoformat(),
+                 str(r.quantity), str(r.cost), str(r.proceeds), r.currency]
+                for r in self.realised
+            ],
+        }  # fmt: skip
+
+    # -- apply -----------------------------------------------------------
+    def apply(self, e: LedgerEvent) -> None:
+        """Validate and apply one event atomically (state unchanged on error)."""
+        if e.portfolio_id != self.portfolio_id:
+            raise LedgerError("event belongs to another portfolio")
+        if e.event_time.tzinfo is None:
+            raise LedgerError("event_time must be timezone-aware")
+        if e.sequence != self.last_sequence + 1:
+            raise LedgerError(f"expected sequence {self.last_sequence + 1}, got {e.sequence}")
+        if self.last_event_time is not None and e.event_time < self.last_event_time:
+            raise LedgerError("event_time must not go backwards")
+
+        cash = dict(self.cash)
+        lots = list(self.lots)
+        realised = list(self.realised)
+
+        def credit(m: Money) -> None:
+            if not m.is_cent_exact():
+                raise LedgerError(f"amount not cent-exact: {m.amount}")
+            cash[m.currency] = cash.get(m.currency, Decimal(0)) + m.amount
+
+        def positive(m: Money) -> None:
+            if m.amount <= 0:
+                raise LedgerError("amount must be positive")
+
+        match e:
+            case Deposit(amount=a) | TaxRefund(amount=a) | InterestPaid(amount=a):
+                positive(a)
+                credit(a)
+            case Withdrawal(amount=a) | Fee(amount=a) | TaxPaid(amount=a):
+                positive(a)
+                credit(Money(-a.amount, a.currency))
+            case DividendPaid(gross=g, withholding=w, net=n):
+                if not (g.currency == w.currency == n.currency):
+                    raise LedgerError("dividend currencies differ")
+                if g.amount < 0 or w.amount < 0 or g.amount - w.amount != n.amount:
+                    raise LedgerError("dividend must satisfy gross - withholding == net >= 0")
+                credit(n)
+            case Buy():
+                self._check_trade(e.quantity, e.price)
+                cost = round_cents(e.quantity * e.price)
+                credit(Money(-cost, e.currency))
+                lots.append(
+                    Lot(e.sequence, e.instrument_id, e.event_time, e.quantity, cost, e.currency)
+                )
+            case Sell():
+                self._check_trade(e.quantity, e.price)
+                self._sell(e, cash, lots, realised)
+            case Split():
+                if e.numerator <= 0 or e.denominator <= 0:
+                    raise LedgerError("split ratio must be positive")
+                lots = [
+                    replace(
+                        x,
+                        quantity=(x.quantity * e.numerator / e.denominator).quantize(
+                            QTY_QUANTUM, rounding=ROUND_HALF_EVEN
+                        ),
+                    )
+                    if x.instrument_id == e.instrument_id
+                    else x
+                    for x in lots
+                ]
+            case _:
+                raise LedgerError(f"unknown event type {type(e).__name__}")
+
+        if not self.allow_negative_cash and any(v < 0 for v in cash.values()):
+            raise LedgerError("cash would become negative")
+
+        self.cash, self.lots, self.realised = cash, lots, realised
+        self.last_sequence = e.sequence
+        self.last_event_time = e.event_time
+
+    @staticmethod
+    def _check_trade(quantity: Decimal, price: Decimal) -> None:
+        if quantity <= 0 or price <= 0:
+            raise LedgerError("quantity and price must be positive")
+
+    @staticmethod
+    def _sell(
+        e: Sell, cash: dict[str, Decimal], lots: list[Lot], realised: list[RealisedLot]
+    ) -> None:
+        held = sum((x.quantity for x in lots if x.instrument_id == e.instrument_id), Decimal(0))
+        if e.quantity > held:
+            raise LedgerError(f"cannot sell {e.quantity} of {e.instrument_id}, held {held}")
+        total = round_cents(e.quantity * e.price)
+        remaining, allocated = e.quantity, Decimal(0)
+        for i, lot in enumerate(list(lots)):
+            if remaining == 0:
+                break
+            if lot.instrument_id != e.instrument_id:
+                continue
+            if lot.currency != e.currency:
+                raise LedgerError("sell currency differs from lot currency")
+            take = min(lot.quantity, remaining)
+            last = take == remaining
+            cost = lot.cost if take == lot.quantity else round_cents(lot.cost * take / lot.quantity)
+            proceeds = total - allocated if last else round_cents(total * take / e.quantity)
+            allocated += proceeds
+            remaining -= take
+            realised.append(
+                RealisedLot(e.sequence, lot.lot_id, lot.instrument_id, e.event_time, take,
+                            cost, proceeds, e.currency)
+            )  # fmt: skip
+            lots[i] = replace(lot, quantity=lot.quantity - take, cost=lot.cost - cost)
+        lots[:] = [x for x in lots if x.quantity > 0]
+        cash[e.currency] = cash.get(e.currency, Decimal(0)) + total
