@@ -215,7 +215,8 @@ class LedgerState:
     def _spin_off(e: SpinOff, lots: list[Lot]) -> list[Lot]:
         """Cost basis moves proportionally to the child lots (parent keeps the remainder).
 
-        Child lot ids are ``(spin-off sequence << 32) | parent lot id`` (unique, derived);
+        Child lot ids are ``(spin-off sequence << 32) + n`` with ``n`` the child's index (unique,
+        also for lots that are themselves spin-off children);
         ``lots`` stays ordered by ``lot_id``, FIFO within an instrument is by acquisition time.
         """
         if e.ratio <= 0 or not Decimal(0) <= e.cost_share <= 1:
@@ -234,7 +235,7 @@ class LedgerState:
             if qty > 0:
                 children.append(
                     Lot(
-                        (e.sequence << 32) | x.lot_id,
+                        (e.sequence << 32) + len(children),
                         e.child_instrument_id,
                         x.acquired_at,
                         qty,

@@ -83,6 +83,17 @@ def test_spin_off_splits_cost_basis_per_lot_and_keeps_acquisition_dates() -> Non
     assert len({x.lot_id for x in s.lots}) == 4
 
 
+def test_chained_spin_offs_keep_lot_ids_unique() -> None:
+    # S -> C, then C -> S, then S -> C again: children of children must not collide
+    back = (SpinOff, 5, {"instrument_id": "C", "child_instrument_id": "S", "ratio": D("1"),
+                         "cost_share": D("0.5")})  # fmt: skip
+    again = (SpinOff, 6, {"instrument_id": "S", "child_instrument_id": "C", "ratio": D("1"),
+                          "cost_share": D("0.5")})  # fmt: skip
+    _, s = ledger(*base_events(), spin(), back, again)
+    assert len({x.lot_id for x in s.lots}) == len(s.lots) == 10  # 2 + 2 + 2 + 4
+    assert sum((x.cost for x in s.lots), D(0)) == D("2200.00")  # basis only moves
+
+
 def test_spin_off_child_sells_fifo_by_acquisition_date() -> None:
     from foliosimlab.core.events import Sell
 
