@@ -280,5 +280,8 @@ The portfolio views use `GET /api/portfolios` for simulated portfolios,
 and `GET /api/portfolios/{id}/journal` for immutable events. Missing prices
 remain unavailable; the journal does not modify the ledger.
 
+## Strategy config versions (implemented, `sim/versions.py`)
+See [Strategies](strategies.md#config-versions-per-portfolio): immutable versions (migration 0008) with effective date and reason, decisions reference `config_version`, REST and the portfolio "Strategie" tab.
+
 ## MCP
 The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).

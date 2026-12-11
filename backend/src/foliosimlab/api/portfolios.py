@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import threading
 import uuid
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -24,7 +24,8 @@ from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
-from foliosimlab.strategy.factory import parse_strategy_yaml
+from foliosimlab.sim.versions import ConfigVersion, add_version, diff, guardrails_of, list_versions
+from foliosimlab.strategy.factory import make_strategy, parse_strategy_yaml
 
 router = APIRouter()
 
@@ -352,6 +353,7 @@ class DecisionOut(BaseModel):
     outcome: str
     reason_key: str | None
     payload: dict[str, Any]
+    config_version: int
 
 
 @router.get("/api/portfolios/{pid}/decisions")
@@ -360,3 +362,97 @@ def get_decisions(request: Request, pid: str, day: date | None = None) -> list[D
         DecisionOut.model_validate(d, from_attributes=True)
         for d in list_decisions(request.app.state.engine, pid, day)
     ]
+
+
+class VersionOut(BaseModel):
+    version: int
+    effective_from: date
+    created_at: str
+    reason: str
+    strategy: dict[str, Any]
+    guardrails: dict[str, str | None]
+
+
+class VersionIn(BaseModel):
+    """Omitted parts stay as in the current version; ``guardrails`` replaces the whole set."""
+
+    reason: str = Field(min_length=1)
+    strategy: dict[str, Any] | None = None
+    strategy_yaml: str | None = None
+    guardrails: dict[str, Decimal | None] | None = None
+
+
+_STRATEGY_INSTRUMENT_KEYS = ("instrument", "core", "satellites", "universe", "weights")
+
+
+def _out(v: ConfigVersion) -> VersionOut:
+    return VersionOut(version=v.version, effective_from=v.effective_from, created_at=v.created_at,
+                      reason=v.reason, strategy=v.strategy, guardrails=v.guardrails)  # fmt: skip
+
+
+def _known(request: Request, pid: str) -> Simulator:
+    sim = _sim(request)
+    try:
+        sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    return sim
+
+
+@router.get("/api/portfolios/{pid}/strategy-versions")
+def get_strategy_versions(request: Request, pid: str) -> list[VersionOut]:
+    _known(request, pid)
+    return [_out(v) for v in list_versions(request.app.state.engine, pid)]
+
+
+@router.get("/api/portfolios/{pid}/strategy-versions/diff")
+def diff_strategy_versions(
+    request: Request, pid: str, to: int, base: int | None = None
+) -> list[dict[str, Any]]:
+    """Changes from version ``base`` (default ``to - 1``) to version ``to``."""
+    _known(request, pid)
+    by_no = {v.version: v for v in list_versions(request.app.state.engine, pid)}
+    old, new = by_no.get(to - 1 if base is None else base), by_no.get(to)
+    if old is None or new is None:
+        raise HTTPException(404, "sim.version_unknown")
+    return diff(old, new)
+
+
+@router.post("/api/portfolios/{pid}/strategy-versions", status_code=201)
+def create_strategy_version(request: Request, pid: str, body: VersionIn) -> VersionOut:
+    """Append a version effective from the next simulation step; earlier versions stay."""
+    sim = _known(request, pid)
+    jobs: Jobs = request.app.state.jobs
+    with jobs.lock:
+        if any(j.portfolio_id == pid and j.state == "running" for j in jobs.by_id.values()):
+            raise HTTPException(409, "sim.job_running")
+    current = list_versions(request.app.state.engine, pid)[-1]
+    cfg = sim.config(pid)
+    try:
+        strategy = current.strategy
+        if body.strategy_yaml is not None:
+            strategy = parse_strategy_yaml(body.strategy_yaml)
+        elif body.strategy is not None:
+            strategy = body.strategy
+        guards = {n: getattr(cfg, n) for n in current.guardrails}
+        if body.guardrails is not None:
+            guards = {n: body.guardrails.get(n) for n in current.guardrails}
+        new_cfg = replace(cfg, strategy=strategy, **guards)  # validates the guardrails
+        make_strategy(new_cfg.strategy)
+    except SimNotModelled as exc:
+        raise HTTPException(422, f"sim.not_modelled:{exc}") from exc
+    except ValueError as exc:
+        raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
+    for key in _STRATEGY_INSTRUMENT_KEYS:
+        ref = strategy.get(key)
+        names = ref.keys() if isinstance(ref, dict) else ref if isinstance(ref, list) else [ref]
+        for iid in names:
+            if isinstance(iid, str) and iid not in cfg.instruments:
+                raise HTTPException(422, f"sim.instrument_not_in_portfolio:{iid}")
+    new_guards = guardrails_of(new_cfg)
+    if strategy == current.strategy and new_guards == current.guardrails:
+        raise HTTPException(422, "sim.config_unchanged")
+    last = sim.last_day(pid)
+    effective = cfg.start_date if last is None else last + timedelta(days=1)
+    return _out(add_version(request.app.state.engine, pid, effective, body.reason.strip(),
+                            strategy, new_guards))  # fmt: skip

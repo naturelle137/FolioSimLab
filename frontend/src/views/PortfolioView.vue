@@ -4,11 +4,12 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { apiGet, apiSend } from '@/api/client'
+import StrategyTab from '@/components/StrategyTab.vue'
 
 interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string } }; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
-interface Decision { id: string; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
+interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; lots: { id: number; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown> }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null }
@@ -44,6 +45,7 @@ const freshness = ref(false)
 const failed = ref(false)
 const loading = ref(true)
 const filter = ref('')
+const tab = ref<'overview' | 'strategy'>('overview')
 const date = ref('')
 const job = ref<Job | null>(null)
 const chart = ref<HTMLElement>()
@@ -101,7 +103,7 @@ async function advance(to: string | null) {
   try { job.value = await apiSend<Job>('POST', `/portfolios/${id.value}/advance`, { to }); await poll() } catch { failed.value = true }
 }
 const resize = () => plot?.resize()
-watch(id, load)
+watch(id, () => { tab.value = 'overview'; void load() })
 watch([loading, chart], draw, { flush: 'post' })
 onMounted(() => { window.addEventListener('resize', resize); void load() })
 onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(timer); plot?.dispose() })
@@ -180,8 +182,37 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </p>
       </div>
     </section>
+    <div
+      v-if="id && selected"
+      class="tabs"
+      role="tablist"
+      :aria-label="$t('portfolio.tabs')"
+    >
+      <button
+        v-for="name in (['overview', 'strategy'] as const)"
+        :id="`tab-${name}`"
+        :key="name"
+        type="button"
+        role="tab"
+        :aria-selected="tab === name"
+        :class="{ active: tab === name }"
+        @click="tab = name"
+      >
+        {{ name === 'overview' ? $t('portfolio.tabOverview') : $t('portfolio.tabStrategy') }}
+      </button>
+    </div>
+    <div
+      v-if="id && selected && tab === 'strategy'"
+      role="tabpanel"
+      aria-labelledby="tab-strategy"
+    >
+      <StrategyTab
+        :portfolio-id="id"
+        @changed="load"
+      />
+    </div>
     <section
-      v-if="!loading && portfolios.length"
+      v-if="!loading && portfolios.length && (!id || tab === 'overview')"
       class="card"
     >
       <h2>{{ id ? $t('portfolio.valueChart') : $t('portfolio.compare') }}</h2><div
@@ -191,7 +222,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         :aria-label="id ? $t('portfolio.valueChart') : $t('portfolio.compare')"
       />
     </section>
-    <template v-if="id && selected">
+    <template v-if="id && selected && tab === 'overview'">
       <section class="card">
         <h2>{{ $t('portfolio.positions') }}</h2><div class="table-wrap">
           <table>
@@ -249,7 +280,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           v-for="d in decisions"
           :key="d.id"
         >
-          <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }}</h3><p>{{ rationale(d) }}</p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
+          <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p>{{ rationale(d) }}</p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
             {{ $t('portfolio.noAlternatives') }}
           </p><ul v-else>
             <li
@@ -272,6 +303,8 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
   </div>
 </template>
 <style scoped>
+.tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
+.tabs button[aria-selected='true'] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-weight: var(--font-weight-bold); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); }
 .summary { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 .chart { width: 100%; height: 20rem; }

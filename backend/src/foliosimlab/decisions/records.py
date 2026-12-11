@@ -27,16 +27,19 @@ class DecisionRecord:
     outcome: str
     reason_key: str | None = None
     payload: dict[str, Any] = field(default_factory=dict)
+    config_version: int = 1  # strategy config version (``sim.versions``) it was made under
 
 
 def insert_decisions(c: Connection, records: list[DecisionRecord]) -> None:
     for r in records:
         c.execute(
-            text("INSERT INTO decision VALUES (:id,:p,:day,:o,:k,:s,:out,:rk,:pl)"),
+            text("INSERT INTO decision (id, portfolio_id, day, ordinal, kind, strategy_ref, "
+                 "outcome, reason_key, payload, config_version) "
+                 "VALUES (:id,:p,:day,:o,:k,:s,:out,:rk,:pl,:cv)"),
             {
                 "id": r.id, "p": r.portfolio_id, "day": r.day.isoformat(), "o": r.ordinal,
                 "k": r.kind, "s": r.strategy_ref, "out": r.outcome, "rk": r.reason_key,
-                "pl": json.dumps(r.payload, sort_keys=True),
+                "pl": json.dumps(r.payload, sort_keys=True), "cv": r.config_version,
             },
         )  # fmt: skip
 
@@ -54,7 +57,7 @@ def list_decisions(
         return [
             DecisionRecord(
                 r.id, r.portfolio_id, date.fromisoformat(r.day), r.ordinal, r.kind,
-                r.strategy_ref, r.outcome, r.reason_key, json.loads(r.payload),
+                r.strategy_ref, r.outcome, r.reason_key, json.loads(r.payload), r.config_version,
             )
             for r in rows
         ]  # fmt: skip
