@@ -1,0 +1,122 @@
+"""Provider ports and the plain data types that cross them.
+
+Providers fetch; they never decide domain semantics. Every row that leaves a
+provider carries its provider id and a source reference so that provenance
+survives into the Parquet cache.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+from typing import Protocol, runtime_checkable
+
+
+class InstrumentType(StrEnum):
+    EQUITY = "equity"
+    ETF = "etf"
+    FUND = "fund"
+    BOND = "bond"
+    OTHER = "other"
+
+
+class FundTaxType(StrEnum):
+    """Fund classes of InvStG section 20 (Teilfreistellung); rates live in ``tax/``."""
+
+    EQUITY_FUND = "equity_fund"  # Aktienfonds, InvStG section 2 (6)
+    MIXED_FUND = "mixed_fund"  # Mischfonds, InvStG section 2 (7)
+    REAL_ESTATE_FUND = "real_estate_fund"  # Immobilienfonds, InvStG section 2 (9)
+    FOREIGN_REAL_ESTATE_FUND = "foreign_real_estate_fund"
+    OTHER_FUND = "other_fund"  # no Teilfreistellung
+
+
+@dataclass(frozen=True)
+class ProviderCapabilities:
+    provider_id: str
+    has_delisted: bool
+    has_corporate_actions: bool
+    has_publication_timestamp: bool
+    redistribution_allowed: bool
+    licence_id: str
+    rate_limit_per_minute: int | None = None  # None: not rate limited
+
+
+@dataclass(frozen=True)
+class InstrumentRef:
+    instrument_id: str
+    currency: str
+    isin: str | None = None
+    ticker: str | None = None  # provider specific symbol
+
+
+@dataclass(frozen=True)
+class Bar:
+    """One daily bar. ``close`` is the raw (unadjusted) price.
+
+    ``adj_factor`` multiplies the raw close to give the adjusted close; None if
+    the provider does not deliver one (never invented).
+    """
+
+    instrument_id: str
+    day: date
+    close: Decimal
+    adj_factor: Decimal | None
+    volume: Decimal | None
+    provider: str
+    source_ref: str
+
+
+class CorporateActionKind(StrEnum):
+    DIVIDEND = "dividend"  # value = gross cash per share, instrument currency
+    SPLIT = "split"  # value = new shares per old share (2 = 2-for-1)
+
+
+@dataclass(frozen=True)
+class CorporateAction:
+    instrument_id: str
+    ex_date: date
+    kind: CorporateActionKind
+    value: Decimal
+    provider: str
+    source_ref: str
+
+
+@dataclass(frozen=True)
+class FxRate:
+    base: str
+    quote: str
+    day: date
+    rate: Decimal  # units of ``quote`` per one ``base``
+    provider: str
+    source_ref: str
+
+
+@runtime_checkable
+class MarketDataProvider(Protocol):
+    def capabilities(self) -> ProviderCapabilities: ...
+
+    def instruments(self) -> list[InstrumentRef]: ...
+
+    def bars(self, instrument_id: str, start: date, end: date) -> list[Bar]: ...
+
+    def corporate_actions(
+        self, instrument_id: str, start: date, end: date
+    ) -> list[CorporateAction]: ...
+
+
+@runtime_checkable
+class FxProvider(Protocol):
+    def capabilities(self) -> ProviderCapabilities: ...
+
+    def rates(self, base: str, quote: str, start: date, end: date) -> list[FxRate]: ...
+
+
+class ProviderError(Exception):
+    """Provider failure; ``key`` is the i18n message key shown to users."""
+
+    def __init__(self, key: str, detail: str = "") -> None:
+        super().__init__(f"{key}: {detail}" if detail else key)
+        self.key = key
+        self.detail = detail

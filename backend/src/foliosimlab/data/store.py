@@ -1,0 +1,216 @@
+"""Parquet cache (daily bars, corporate actions) queried through DuckDB.
+
+Layout under ``<data_dir>/market/``: ``bars/<provider>__<instrument>.parquet``
+and ``actions/<provider>__<instrument>.parquet``. Every row carries provider,
+fetched_at and source_ref. Prices are ``decimal128(20, 8)``; floats never occur.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
+
+DEC = pa.decimal128(20, 8)
+DEC_SCALE = 8
+
+BAR_SCHEMA = pa.schema(
+    [
+        ("instrument_id", pa.string()),
+        ("day", pa.date32()),
+        ("close", DEC),
+        ("adj_factor", DEC),
+        ("volume", DEC),
+        ("provider", pa.string()),
+        ("fetched_at", pa.timestamp("us", tz="UTC")),
+        ("source_ref", pa.string()),
+    ]
+)
+ACTION_SCHEMA = pa.schema(
+    [
+        ("instrument_id", pa.string()),
+        ("ex_date", pa.date32()),
+        ("kind", pa.string()),
+        ("value", DEC),
+        ("provider", pa.string()),
+        ("fetched_at", pa.timestamp("us", tz="UTC")),
+        ("source_ref", pa.string()),
+    ]
+)
+
+_SAFE = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def check_scale(value: Decimal) -> Decimal:
+    """Reject values needing more than 8 decimals instead of rounding silently."""
+    exp = value.as_tuple().exponent
+    if isinstance(exp, int) and exp < -DEC_SCALE:
+        raise ValueError(f"more than {DEC_SCALE} decimals: {value}")
+    return value
+
+
+class AsOfStatus(StrEnum):
+    OK = "ok"  # bar on the requested day
+    STALE = "stale"  # latest earlier bar, older than the requested day
+    MISSING = "missing"  # nothing on/before the day, or older than max staleness
+
+
+@dataclass(frozen=True)
+class AsOfResult:
+    status: AsOfStatus
+    requested: date
+    bar_date: date | None = None
+    close: Decimal | None = None
+    adj_factor: Decimal | None = None
+    staleness_days: int | None = None
+    provider: str | None = None
+
+
+class MarketStore:
+    def __init__(self, data_dir: Path) -> None:
+        self.root = data_dir / "market"
+        self.bars_dir = self.root / "bars"
+        self.actions_dir = self.root / "actions"
+
+    def _file(self, base: Path, provider: str, instrument_id: str) -> Path:
+        return base / f"{_SAFE.sub('_', provider)}__{_SAFE.sub('_', instrument_id)}.parquet"
+
+    def _read(self, sql: str, params: list[object]) -> list[tuple[object, ...]]:
+        with duckdb.connect(":memory:") as con:
+            return con.execute(sql, params).fetchall()
+
+    # -- writes -------------------------------------------------------------
+    def write_bars(self, bars: Sequence[Bar], fetched_at: datetime) -> int:
+        """Upsert by (provider, instrument, day); later fetches replace earlier rows."""
+        if fetched_at.tzinfo is None:
+            raise ValueError("fetched_at must be timezone-aware")
+        groups: dict[tuple[str, str], list[Bar]] = {}
+        for b in bars:
+            groups.setdefault((b.provider, b.instrument_id), []).append(b)
+        self.bars_dir.mkdir(parents=True, exist_ok=True)
+        for (provider, instrument), rows in groups.items():
+            path = self._file(self.bars_dir, provider, instrument)
+            merged: dict[date, dict[str, Any]] = {r["day"]: r for r in self._existing(path)}
+            for b in rows:
+                merged[b.day] = {
+                    "instrument_id": instrument,
+                    "day": b.day,
+                    "close": check_scale(b.close),
+                    "adj_factor": None if b.adj_factor is None else check_scale(b.adj_factor),
+                    "volume": None if b.volume is None else check_scale(b.volume),
+                    "provider": provider,
+                    "fetched_at": fetched_at.astimezone(UTC),
+                    "source_ref": b.source_ref,
+                }
+            ordered = [merged[d] for d in sorted(merged)]
+            pq.write_table(pa.Table.from_pylist(ordered, schema=BAR_SCHEMA), path)
+        return len(bars)
+
+    def write_actions(self, actions: Sequence[CorporateAction], fetched_at: datetime) -> int:
+        if fetched_at.tzinfo is None:
+            raise ValueError("fetched_at must be timezone-aware")
+        groups: dict[tuple[str, str], list[CorporateAction]] = {}
+        for a in actions:
+            groups.setdefault((a.provider, a.instrument_id), []).append(a)
+        self.actions_dir.mkdir(parents=True, exist_ok=True)
+        for (provider, instrument), rows in groups.items():
+            path = self._file(self.actions_dir, provider, instrument)
+            merged: dict[tuple[date, str], dict[str, Any]] = {
+                (r["ex_date"], r["kind"]): r for r in self._existing(path)
+            }
+            for a in rows:
+                merged[(a.ex_date, a.kind.value)] = {
+                    "instrument_id": instrument,
+                    "ex_date": a.ex_date,
+                    "kind": a.kind.value,
+                    "value": check_scale(a.value),
+                    "provider": provider,
+                    "fetched_at": fetched_at.astimezone(UTC),
+                    "source_ref": a.source_ref,
+                }
+            ordered = [merged[k] for k in sorted(merged, key=lambda k: (k[0], k[1]))]
+            pq.write_table(pa.Table.from_pylist(ordered, schema=ACTION_SCHEMA), path)
+        return len(actions)
+
+    @staticmethod
+    def _existing(path: Path) -> list[dict[str, Any]]:
+        return pq.read_table(path).to_pylist() if path.is_file() else []
+
+    # -- reads --------------------------------------------------------------
+    def bar_dates(self, instrument_id: str) -> list[date]:
+        """Distinct bar dates over all providers, ascending."""
+        if not any(self.bars_dir.glob("*.parquet")):
+            return []
+        rows = self._read(
+            "select distinct day from read_parquet(?) where instrument_id = ? order by day",
+            [self._glob(self.bars_dir), instrument_id],
+        )
+        return [r[0] for r in rows]  # type: ignore[misc]
+
+    def bars(self, instrument_id: str, provider: str | None = None) -> list[Bar]:
+        if not any(self.bars_dir.glob("*.parquet")):
+            return []
+        rows = self._read(
+            "select day, close, adj_factor, volume, provider, source_ref "
+            "from read_parquet(?) where instrument_id = ? and (? is null or provider = ?) "
+            "order by day, provider",
+            [self._glob(self.bars_dir), instrument_id, provider, provider],
+        )
+        return [Bar(instrument_id, *r) for r in rows]  # type: ignore[arg-type]
+
+    def corporate_actions(self, instrument_id: str, as_of: date) -> list[CorporateAction]:
+        if not any(self.actions_dir.glob("*.parquet")):
+            return []
+        rows = self._read(
+            "select ex_date, kind, value, provider, source_ref from read_parquet(?) "
+            "where instrument_id = ? and ex_date <= ? order by ex_date, kind",
+            [self._glob(self.actions_dir), instrument_id, as_of],
+        )
+        return [
+            CorporateAction(instrument_id, d, CorporateActionKind(k), v, p, s)  # type: ignore[arg-type]
+            for d, k, v, p, s in rows
+        ]
+
+    def price_as_of(
+        self,
+        instrument_id: str,
+        day: date,
+        max_staleness_days: int = 5,
+        provider: str | None = None,
+    ) -> AsOfResult:
+        """Latest bar on/before ``day``. Never interpolated, never looked ahead.
+
+        A bar older than ``max_staleness_days`` calendar days counts as missing.
+        Several providers on the same date: the most recently fetched wins.
+        """
+        if not any(self.bars_dir.glob("*.parquet")):
+            return AsOfResult(AsOfStatus.MISSING, day)
+        rows = self._read(
+            "select day, close, adj_factor, provider from read_parquet(?) "
+            "where instrument_id = ? and day <= ? and (? is null or provider = ?) "
+            "order by day desc, fetched_at desc limit 1",
+            [self._glob(self.bars_dir), instrument_id, day, provider, provider],
+        )
+        if not rows:
+            return AsOfResult(AsOfStatus.MISSING, day)
+        bar_day, close, adj, prov = rows[0]
+        age = (day - bar_day).days  # type: ignore[operator]
+        if age > max_staleness_days:
+            return AsOfResult(AsOfStatus.MISSING, day, staleness_days=age)
+        status = AsOfStatus.OK if age == 0 else AsOfStatus.STALE
+        return AsOfResult(status, day, bar_day, close, adj, age, prov)  # type: ignore[arg-type]
+
+    @staticmethod
+    def _glob(directory: Path) -> str:
+        return (directory / "*.parquet").as_posix()

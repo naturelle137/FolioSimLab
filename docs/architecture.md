@@ -63,6 +63,16 @@ executable (repo root in dev) selects `<that dir>/data`; else the
 migrations run on server startup. `foliosimlab serve --static-dir DIR` (or
 `FOLIOSIMLAB_STATIC_DIR`) serves a built frontend at `/`.
 
+## Market data (implemented, `data/`)
+Ports `MarketDataProvider` / `FxProvider` with `ProviderCapabilities`; CSV
+adapter (`docs/data-import.md`). Bars and corporate actions are cached as
+Parquet under `<data_dir>/market/` (`decimal128(20,8)`, rows carry provider,
+fetched_at, source_ref) and read via DuckDB. `MarketStore.price_as_of` returns
+`ok`/`stale`/`missing`, never interpolated. Instrument master and provider
+error log live in SQLite (migration 0003). `GET /api/data/status` reports last
+bar, staleness, gaps and errors per instrument. Not yet modelled: exchange
+calendars (gaps use a calendar-day threshold) and `available_at` filtering.
+
 ## Ledger (implemented)
 - `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
   types (`events.py`) and `LedgerState` (`ledger.py`), a deterministic fold
