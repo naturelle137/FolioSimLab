@@ -1,0 +1,239 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { apiGet, apiSend } from '@/api/client'
+
+interface Gap { after: string; before: string; days: number }
+interface Err { provider: string; occurred_at: string; message_key: string; detail: string }
+interface Instrument {
+  instrument_id: string; name: string; state: string; first_bar: string | null; last_bar: string | null
+  bar_count: number; staleness_days: number | null; gaps: Gap[]; errors: Err[]
+}
+interface Fx { base: string; quote: string; last_day: string | null; staleness_days: number | null; state: string }
+interface Status { as_of: string; instruments: Instrument[]; fx: Fx[]; fx_attribution: string }
+interface Update { state: string; total: number; done: number; current: string | null; errors: { subject: string; message_key: string; detail: string }[] }
+
+const { t, te } = useI18n()
+const status = ref<Status | null>(null)
+const update = ref<Update>({ state: 'idle', total: 0, done: 0, current: null, errors: [] })
+const failed = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+
+const running = computed(() => update.value.state === 'running')
+const msg = (key: string, detail: string) => (te(`errors.${key}`) ? t(`errors.${key}`) : detail)
+const stateLabel = (s: string) => (te(`data.state.${s}`) ? t(`data.state.${s}`) : s)
+
+async function refresh() {
+  try {
+    status.value = await apiGet<Status>('/data/status')
+    failed.value = false
+  } catch {
+    failed.value = true
+  }
+}
+
+async function poll() {
+  try {
+    update.value = await apiGet<Update>('/data/update')
+  } catch {
+    failed.value = true
+    return
+  }
+  if (update.value.state === 'running') {
+    timer = setTimeout(poll, 500)
+  } else {
+    await refresh()
+  }
+}
+
+async function start() {
+  failed.value = false
+  try {
+    update.value = await apiSend<Update>('POST', '/data/update')
+  } catch {
+    // 409 = an update is already running: just follow it
+  }
+  await poll()
+}
+
+onMounted(async () => {
+  await refresh()
+  await poll() // pick up an update that is already running
+})
+onUnmounted(() => clearTimeout(timer))
+</script>
+
+<template>
+  <div>
+    <section class="card">
+      <h1>{{ $t('views.data.title') }}</h1>
+      <p class="muted">
+        {{ $t('data.intro') }}
+      </p>
+      <button
+        type="button"
+        class="primary"
+        :disabled="running"
+        @click="start"
+      >
+        {{ $t('data.update') }}
+      </button>
+      <div
+        v-if="running || update.state === 'done'"
+        class="progress"
+        role="status"
+      >
+        <progress
+          :max="Math.max(update.total, 1)"
+          :value="update.done"
+          :aria-label="$t('data.progress')"
+        />
+        <span>
+          {{ running ? $t('data.running', { done: update.done, total: update.total, current: update.current ?? '–' }) : $t('data.finished', { done: update.done, total: update.total }) }}
+        </span>
+      </div>
+      <ul
+        v-if="update.errors.length"
+        class="error"
+      >
+        <li
+          v-for="(e, i) in update.errors"
+          :key="i"
+        >
+          {{ `${e.subject}: ${msg(e.message_key, e.detail)}` }}
+        </li>
+      </ul>
+      <p
+        v-if="failed"
+        class="error"
+        role="alert"
+      >
+        {{ $t('data.loadFailed') }}
+      </p>
+    </section>
+
+    <section
+      class="card"
+      aria-labelledby="inst-h"
+    >
+      <h2 id="inst-h">
+        {{ $t('data.instruments') }}
+      </h2>
+      <p
+        v-if="status && !status.instruments.length"
+        class="muted"
+      >
+        {{ $t('data.empty') }}
+      </p>
+      <div
+        v-else-if="status"
+        class="table-wrap"
+      >
+        <table>
+          <thead>
+            <tr>
+              <th>{{ $t('data.col.instrument') }}</th>
+              <th>{{ $t('data.col.state') }}</th>
+              <th>{{ $t('data.col.firstBar') }}</th>
+              <th>{{ $t('data.col.lastBar') }}</th>
+              <th class="num">
+                {{ $t('data.col.bars') }}
+              </th>
+              <th class="num">
+                {{ $t('data.col.staleness') }}
+              </th>
+              <th class="num">
+                {{ $t('data.col.gaps') }}
+              </th>
+              <th>{{ $t('data.col.errors') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="i in status.instruments"
+              :key="i.instrument_id"
+            >
+              <td>{{ i.name }} <span class="muted">{{ i.instrument_id }}</span></td>
+              <td :class="i.state === 'ok' ? 'ok' : i.state === 'no_data' ? 'error' : 'muted'">
+                {{ stateLabel(i.state) }}
+              </td>
+              <td>{{ i.first_bar ?? '–' }}</td>
+              <td>{{ i.last_bar ?? '–' }}</td>
+              <td class="num">
+                {{ i.bar_count }}
+              </td>
+              <td class="num">
+                {{ i.staleness_days ?? '–' }}
+              </td>
+              <td class="num">
+                {{ i.gaps.length }}
+              </td>
+              <td>
+                <span
+                  v-for="(e, n) in i.errors"
+                  :key="n"
+                  class="error"
+                >{{ msg(e.message_key, e.detail) }}<br></span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section
+      v-if="status && status.fx.length"
+      class="card"
+      aria-labelledby="fx-h"
+    >
+      <h2 id="fx-h">
+        {{ $t('data.fx') }}
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ $t('data.col.pair') }}</th>
+              <th>{{ $t('data.col.state') }}</th>
+              <th>{{ $t('data.col.lastBar') }}</th>
+              <th class="num">
+                {{ $t('data.col.staleness') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="f in status.fx"
+              :key="f.quote"
+            >
+              <td>{{ `${f.base}/${f.quote}` }}</td>
+              <td :class="f.state === 'ok' ? 'ok' : f.state === 'no_data' ? 'error' : 'muted'">
+                {{ stateLabel(f.state) }}
+              </td>
+              <td>{{ f.last_day ?? '–' }}</td>
+              <td class="num">
+                {{ f.staleness_days ?? '–' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">
+        {{ status.fx_attribution }}
+      </p>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+progress {
+  accent-color: var(--color-primary);
+}
+</style>

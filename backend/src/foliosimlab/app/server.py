@@ -13,6 +13,7 @@ from foliosimlab import __version__
 from foliosimlab.api.data import router as data_router
 from foliosimlab.api.portfolios import Jobs
 from foliosimlab.api.portfolios import router as portfolios_router
+from foliosimlab.api.settings import router as settings_router
 from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.paths import resolve_data_dir
 from foliosimlab.data.update import UpdateProgress, default_providers
@@ -40,6 +41,7 @@ def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> 
     app.state.provider_factory = default_providers  # tests swap in offline providers
     app.include_router(data_router)
     app.include_router(portfolios_router)
+    app.include_router(settings_router)
 
     @app.get("/api/health")
     def health() -> Health:
