@@ -6,6 +6,7 @@ from the events with ``rebuild()``.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import fields, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -120,12 +121,21 @@ class LedgerService:
         )  # fmt: skip
 
     # -- ledger --------------------------------------------------------------
-    def record(self, events: list[LedgerEvent]) -> list[LedgerEvent]:
+    def record(
+        self,
+        events: list[LedgerEvent],
+        within: Callable[[Connection], None] | None = None,
+    ) -> list[LedgerEvent]:
         """Validate and append ``events`` (one portfolio) atomically; returns them sequenced.
 
         Any invariant violation raises ``LedgerError`` and nothing is stored.
+        ``within`` runs in the same transaction after the events (the simulation
+        writes decisions and snapshots there, so a day is stored all or nothing).
         """
         if not events:
+            if within is not None:
+                with self.engine.begin() as c:
+                    within(c)
             return []
         pid = events[0].portfolio_id
         if any(e.portfolio_id != pid for e in events):
@@ -154,6 +164,8 @@ class LedgerService:
                     },
                 )  # fmt: skip
             self._write_derived(c, state)
+            if within is not None:
+                within(c)
         return out
 
     def events(self, portfolio_id: str, as_of: datetime | None = None) -> list[LedgerEvent]:

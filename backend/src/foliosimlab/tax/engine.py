@@ -13,7 +13,7 @@ fees in acquisition cost, unknown fund type, tax rules beyond the table.
 Non-EUR amounts raise :class:`TaxNotModelled` (no FX in v1).
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 
@@ -116,7 +116,9 @@ class TaxEngine:
         n_real = len(self._state.realised)
         if isinstance(e, TaxPaid | TaxRefund):
             raise TaxNotModelled("input ledger must not already contain tax events")
-        self._state.apply(e)
+        # The mirror state counts only tax-free events, so it is fed a local gap-free
+        # sequence; flags and ``causation_id`` keep the caller's ledger sequence.
+        self._state.apply(replace(e, sequence=self._state.last_sequence + 1))
         year = e.event_time.year
         self._roll_year(year)
         assert self._cur is not None
