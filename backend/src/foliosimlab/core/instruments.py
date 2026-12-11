@@ -15,6 +15,8 @@ class FundType(StrEnum):
 
     EQUITY = "equity"
     MIXED = "mixed"
+    REAL_ESTATE = "real_estate"  # mainly domestic real estate
+    REAL_ESTATE_FOREIGN = "real_estate_foreign"
     OTHER = "other"
 
 
