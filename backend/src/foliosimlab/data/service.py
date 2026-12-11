@@ -23,6 +23,26 @@ class IngestReport:
     issues: list[QualityIssue]
 
 
+def log_provider_error(
+    engine: Engine, provider: str, instrument_id: str | None, exc: ProviderError, now: datetime
+) -> None:
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "insert into provider_errors "
+                "(provider, instrument_id, occurred_at, message_key, detail) "
+                "values (:p, :i, :t, :k, :d)"
+            ),
+            {
+                "p": provider,
+                "i": instrument_id,
+                "t": now.isoformat(),
+                "k": exc.key,
+                "d": exc.detail,
+            },
+        )
+
+
 def ingest(
     provider: MarketDataProvider,
     store: MarketStore,
@@ -39,15 +59,7 @@ def ingest(
         bars = provider.bars(instrument_id, start, end)
         actions = provider.corporate_actions(instrument_id, start, end)
     except ProviderError as exc:
-        with engine.begin() as c:
-            c.execute(
-                text(
-                    "insert into provider_errors "
-                    "(provider, instrument_id, occurred_at, message_key, detail) "
-                    "values (:p, :i, :t, :k, :d)"
-                ),
-                {"p": pid, "i": instrument_id, "t": now.isoformat(), "k": exc.key, "d": exc.detail},
-            )
+        log_provider_error(engine, pid, instrument_id, exc, now)
         raise
     issues = check_bars(bars)
     stored = store.write_bars(usable_bars(bars), now)
@@ -121,4 +133,37 @@ def data_status(
     return out
 
 
-__all__ = ["Gap", "IngestReport", "InstrumentStatus", "data_status", "find_gaps", "ingest"]
+@dataclass(frozen=True)
+class FxStatus:
+    base: str
+    quote: str
+    last_day: date | None
+    staleness_days: int | None
+    state: str  # ok | stale | no_data
+
+
+def fx_status(store: MarketStore, currencies: list[str], as_of: date) -> list[FxStatus]:
+    out = []
+    for quote in sorted(currencies):
+        days = [r.day for r in store.fx_rates("EUR", quote) if r.day <= as_of]
+        if not days:
+            out.append(FxStatus("EUR", quote, None, None, "no_data"))
+            continue
+        age = (as_of - max(days)).days
+        out.append(
+            FxStatus("EUR", quote, max(days), age, "stale" if age > STALE_AFTER_DAYS else "ok")
+        )
+    return out
+
+
+__all__ = [
+    "FxStatus",
+    "Gap",
+    "IngestReport",
+    "InstrumentStatus",
+    "data_status",
+    "find_gaps",
+    "fx_status",
+    "ingest",
+    "log_provider_error",
+]

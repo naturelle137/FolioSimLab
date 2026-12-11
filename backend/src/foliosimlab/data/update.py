@@ -1,0 +1,89 @@
+"""One-shot data update: starter universe -> instrument master -> Yahoo bars + ECB FX."""
+
+from __future__ import annotations
+
+import threading
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import Engine
+
+from foliosimlab.data.ecb import EcbFxProvider
+from foliosimlab.data.ports import FxProvider, MarketDataProvider, ProviderError
+from foliosimlab.data.service import ingest, log_provider_error
+from foliosimlab.data.store import MarketStore
+from foliosimlab.data.universe import load_universe, read_universe
+from foliosimlab.data.yahoo import YahooProvider
+
+DEFAULT_SINCE = date(2010, 1, 1)
+OVERLAP_DAYS = 7  # refetch the tail so late corrections replace cached rows
+
+
+@dataclass
+class UpdateError:
+    subject: str  # instrument id or "EUR/<quote>"
+    message_key: str
+    detail: str
+
+
+@dataclass
+class UpdateProgress:
+    """Mutable progress shared between the worker and API polling."""
+
+    state: str = "idle"  # idle | running | done
+    total: int = 0
+    done: int = 0
+    current: str | None = None
+    errors: list[UpdateError] = field(default_factory=list)
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+
+def default_providers() -> tuple[MarketDataProvider, FxProvider]:
+    universe = read_universe()
+    tickers = {i.id: i.tickers["yahoo"] for i in universe if "yahoo" in i.tickers}
+    return YahooProvider(tickers, {i.id: i.currency for i in universe}), EcbFxProvider()
+
+
+def update_all(
+    engine: Engine,
+    store: MarketStore,
+    market: MarketDataProvider,
+    fx: FxProvider,
+    today: date,
+    since: date = DEFAULT_SINCE,
+    progress: UpdateProgress | None = None,
+    now: datetime | None = None,
+) -> UpdateProgress:
+    """Load the starter universe and refresh bars and FX rates. Failures are collected per
+    subject (and logged to ``provider_errors``) so one bad ticker never stops the rest."""
+    progress = UpdateProgress() if progress is None else progress
+    now = datetime.now(UTC) if now is None else now
+    instruments = load_universe(engine)
+    fx_pid = fx.capabilities().provider_id
+    quotes = sorted({i.currency for i in instruments} - {"EUR"})
+    progress.total = len(instruments) + len(quotes)
+    progress.done, progress.errors, progress.state = 0, [], "running"
+
+    for inst in instruments:
+        progress.current = inst.id
+        days = store.bar_dates(inst.id)
+        start = max(since, days[-1] - timedelta(days=OVERLAP_DAYS)) if days else since
+        try:
+            ingest(market, store, engine, inst.id, start, today, now)
+        except ProviderError as exc:  # already logged by ingest
+            progress.errors.append(UpdateError(inst.id, exc.key, exc.detail))
+        progress.done += 1
+
+    for quote in quotes:
+        progress.current = f"EUR/{quote}"
+        known = [r.day for r in store.fx_rates("EUR", quote)]
+        start = max(since, max(known) - timedelta(days=OVERLAP_DAYS)) if known else since
+        try:
+            store.write_fx(fx.rates("EUR", quote, start, today), now)
+        except ProviderError as exc:
+            log_provider_error(engine, fx_pid, None, exc, now)
+            progress.errors.append(UpdateError(f"EUR/{quote}", exc.key, exc.detail))
+        progress.done += 1
+
+    progress.current, progress.state = None, "done"
+    return progress

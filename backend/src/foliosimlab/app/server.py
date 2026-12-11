@@ -13,6 +13,7 @@ from foliosimlab import __version__
 from foliosimlab.api.data import router as data_router
 from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.paths import resolve_data_dir
+from foliosimlab.data.update import UpdateProgress, default_providers
 
 ENV_STATIC_DIR = "FOLIOSIMLAB_STATIC_DIR"
 
@@ -32,6 +33,8 @@ def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> 
     app = FastAPI(title="FolioSimLab", version=__version__)
     app.state.engine = engine
     app.state.data_dir = data_dir
+    app.state.update_progress = UpdateProgress()
+    app.state.provider_factory = default_providers  # tests swap in offline providers
     app.include_router(data_router)
 
     @app.get("/api/health")
