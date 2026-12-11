@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Project gate: the same steps CI runs. Parts that do not exist yet are skipped.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+for f in README.md README.en.md AGENTS.md LICENSE docs/vision.md docs/roadmap.md docs/architecture.md; do
+  [[ -f $f ]] || { echo "missing $f" >&2; exit 1; }
+done
+
+if [[ -f backend/pyproject.toml ]]; then
+  echo "== backend"
+  (cd backend && uv sync --frozen --all-extras --dev \
+    && uv run ruff check . && uv run ruff format --check . \
+    && uv run mypy && uv run pytest -q)
+fi
+
+if [[ -f frontend/package.json ]]; then
+  echo "== frontend"
+  (cd frontend && corepack pnpm install --frozen-lockfile \
+    && corepack pnpm lint && corepack pnpm typecheck \
+    && corepack pnpm test && corepack pnpm build)
+fi
+echo "gate ok"

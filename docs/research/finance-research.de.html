@@ -1,0 +1,685 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finanzwissenschaftliche Vertiefung für AI Trading Sim</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#edf2f7;color:#17263a;font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1220px;margin:auto;background:white;padding:48px 56px 70px}h1{font-size:clamp(2rem,4vw,3.4rem);line-height:1.12;letter-spacing:-.04em;border-bottom:3px solid #245ba6;padding-bottom:24px;margin-top:8px}h2{font-size:1.8rem;line-height:1.25;margin-top:45px;padding-top:24px;border-top:1px solid #dce4ec;letter-spacing:-.02em}h3{font-size:1.3rem;margin:28px 0 10px}p{margin:12px 0 16px}nav{background:#f4f7fa;padding:20px 24px;border-radius:10px}nav ol{columns:2;column-gap:35px;margin-bottom:0}nav li{break-inside:avoid;margin:5px 0}a{color:#245ba6;text-decoration:none}a:hover{text-decoration:underline}.cite{font-size:.8em;white-space:nowrap;vertical-align:baseline}.tablewrap{overflow-x:auto;margin:18px 0 24px}table{width:100%;border-collapse:collapse;font-size:.88rem;line-height:1.5}th,td{text-align:left;vertical-align:top;padding:11px 12px;border-bottom:1px solid #dce4ec}th{background:#edf3f9;color:#24476e}tr:nth-child(even) td{background:#f8fafc}table td:first-child{min-width:120px}#quellen li{margin:6px 0;overflow-wrap:anywhere}button{float:right;padding:8px 12px;background:white;border:1px solid #dce4ec;border-radius:6px;color:#245ba6;cursor:pointer}@media(max-width:700px){main{padding:24px 18px}nav ol{columns:1}table{min-width:680px}h2{font-size:1.5rem}}@media print{body{background:white}main{max-width:none;padding:0}nav,button{display:none}table{font-size:8pt}tr{break-inside:avoid}thead{display:table-header-group}h2,h3{break-after:avoid}.tablewrap{overflow:visible}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><main><button onclick="window.print()">Drucken / PDF</button><h1>Finanzwissenschaftliche Vertiefung für AI Trading Sim</h1><nav aria-label="Inhaltsverzeichnis"><strong>Inhalt</strong><ol><li><a href="#abschnitt-1">Ausgangspunkt, Projektstatus und zentrale Schlussfolgerungen</a></li><li><a href="#abschnitt-2">Strategien und empirische Evidenz</a></li><li><a href="#abschnitt-4">Portfolioaufbau, Krisen, Rebalancing und defensive Vergleichsinstrumente</a></li><li><a href="#abschnitt-9">Kennzahlenkatalog und Aussagekraft</a></li><li><a href="#abschnitt-10">Qualitative, makroökonomische und ETF-spezifische Einflussfaktoren</a></li><li><a href="#abschnitt-13">Deutschland: Steuern, Kosten, reale Rendite und Cashflows</a></li><li><a href="#abschnitt-15">Priorisierung, virtuelle Hypothesen und offene Forschungsentscheidungen</a></li><li><a href="#quellen">Quellenverzeichnis</a></li></ol></nav>
+<h2 id="abschnitt-1">Ausgangspunkt, Projektstatus und zentrale Schlussfolgerungen</h2>
+<p>Das Ideen- und Konzeptpapier <strong>AI Trading Sim, Version 0.1 vom 11.12.2026</strong>, wurde für diese Recherche tatsächlich ausgelesen, insbesondere die Abschnitte zu Anlagezielen, Analysemodellen, Krisenreaktionen, Portfolio/Cashflow, Steuern/Gebühren, parallelen Strategien und Erfolgskontrolle. Die nachfolgende Untersuchung behandelt ausschließlich die finanzwirtschaftliche Seite; technische Architektur, Datenbeschaffung, Programmierung und KI-Implementierung bleiben bewusst ausgeklammert.</p>
+<p>Für die Einordnung ist die Trennung zwischen Projektfestlegung, Konsequenz, Vorschlag und offener Entscheidung wichtig:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Kategorie</th>
+<th>Einordnung nach Projektpapier und Recherche</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bestehende Projektfestlegung</strong></td>
+<td>Langfristiger Vermögensaufbau über Jahrzehnte; Aktien und ETFs als Kern; keine Hebelprodukte, Leerverkäufe, Daytrading oder spekulativen Hochrisikostrategien; Sparraten, Ausschüttungen, Entnahmen, Kosten und deutsche Steuern berücksichtigen; Halten/Nichtstun als echte Handlungsalternative; mehrere parallele Strategien; breite ETFs als mögliche Basis und Einzelaktien als mögliche Ergänzung.</td>
+</tr>
+<tr>
+<td><strong>Abgeleitete Konsequenz</strong></td>
+<td>Die wichtigste Benchmark muss ein günstiges, breit diversifiziertes Aktienportfolio sein. Jede aktive Strategie muss ihren Mehrwert <strong>nach Kosten, Steuern, Turnover und zusätzlichem Risiko</strong> beweisen. Kurzfristige Signale sollten primär der Ausführungs- oder Risikosteuerung dienen und nicht die langfristige Strategie dominieren.</td>
+</tr>
+<tr>
+<td><strong>Neue Entwicklungsvorschläge</strong></td>
+<td>Faktororientierte Long-only-Strategien, GARP, Quality/Profitability, Quality-Value-Momentum-Multifaktor, Dividendenwachstum statt bloßer hoher Dividendenrendite, systematische Rebalancingvarianten sowie defensive Vergleichsportfolios mit Anleihen/Geldmarkt und optional Gold als eigenständige Vergleichsdepots.</td>
+</tr>
+<tr>
+<td><strong>Offene Entscheidungen</strong></td>
+<td>Aktienquote, Core-/Satellite-Gewichte, Einzelaktienobergrenzen, Faktorintensität, Rebalancingregel, gewünschtes Drawdown-/Sequence-Risk-Profil, Entnahmelogik sowie die Frage, ob defensive Instrumente nur Benchmark oder dauerhafter Teil des Projektumfangs werden sollen.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Die übergeordnete finanzwissenschaftliche Schlussfolgerung lautet: <strong>Ein breit diversifiziertes, kostengünstiges, langfristig gehaltenes Aktienportfolio ist für den Privatanleger die ökonomisch stärkste Nullhypothese.</strong> Aktive Abweichungen sind nicht grundsätzlich irrational, aber die empirische Hürde ist hoch. In Europa zeigen sowohl SPIVA als auch Morningstar eine starke Abnahme der Erfolgsquote aktiver Aktienfonds mit zunehmendem Betrachtungszeitraum. Im Morningstar Active/Passive Barometer lag die Erfolgsquote aktiver Aktienfonds über die untersuchten europäischen Kategorien bis Juni 2026 bei 28,4 % über ein Jahr, 15,2 % über fünf und 11,9 % über zehn Jahre. <a class="cite" href="#quelle-1">[1]</a> SPIVA meldete für 2025 Mehrheits-Unterperformance in 18 von 21 europäischen Aktienfondskategorien; bei EUR-denominierten globalen Aktienfonds lagen 71 % im Jahr 2025 hinter ihrer Benchmark. <a class="cite" href="#quelle-2">[2]</a></p>
+<p>Das ist kein Beweis, dass aktive Titelselektion oder Faktoren prinzipiell nicht funktionieren. Es zeigt vielmehr, dass <strong>Brutto-Alpha, Netto-Alpha und Anlegererfolg drei unterschiedliche Größen</strong> sind. Kosten sind dabei ein struktureller Gegenwind: ESMA ermittelte für 2024 laufende Kosten von durchschnittlich 1,28 % bei aktiven Aktien-UCITS, gegenüber 0,22 % bei passiven Nicht-ETF-Fonds und 0,21 % bei Aktien-ETFs; über den betrachteten Zehnjahreshorizont lagen die entsprechenden Werte bei 1,39 %, 0,28 % und 0,26 %. <a class="cite" href="#quelle-3">[3]</a></p>
+<p>Aus Projektsicht sollte daher nicht gefragt werden: „Welche Strategie maximiert historische Rendite?“, sondern: <strong>Welche Abweichung vom globalen Marktportfolio besitzt eine robuste ökonomische Begründung, reproduzierbare internationale Evidenz und genügend Bruttoertrag, um Kosten, Steuern, Modellfehler und schlechte Regime zu überleben?</strong></p>
+<h2 id="abschnitt-2">Strategien und empirische Evidenz</h2>
+<p>Die akademische Literatur spricht stärker für einige breit definierte Renditefaktoren als für eine große Menge isolierter Kennzahlen. Value, Profitabilität/Quality, Investment, Momentum und in abgeschwächter Form Size gehören zu den am intensivsten untersuchten Mustern. Fama und French zeigen, dass ein Modell aus Markt, Size, Value, Profitabilität und Investment viele bekannte Querschnittsmuster gemeinschaftlich erklärt; Hou, Xue und Zhang kommen mit einem alternativen Investment-/Profitabilitätsmodell zu ähnlichen Ergebnissen. <a class="cite" href="#quelle-4">[4]</a> <a class="cite" href="#quelle-5">[5]</a> Gleichzeitig ist Vorsicht vor „Factor Mining“ zwingend: Harvey, Liu und Zhu argumentieren, dass wegen hunderter getesteter Faktoren deutlich strengere Signifikanzhürden nötig sind. <a class="cite" href="#quelle-6">[6]</a> McLean und Pontiff fanden bei 97 publizierten Renditeprädiktoren im Durchschnitt 26 % niedrigere Renditen außerhalb der ursprünglichen Stichprobe und 58 % niedrigere Renditen nach Veröffentlichung. <a class="cite" href="#quelle-7">[7]</a></p>
+<h3 id="abschnitt-3">Strategie-Vergleichsmatrix</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Strategie</th>
+<th>Ökonomischer Mechanismus</th>
+<th>Evidenz</th>
+<th>Typischer Horizont</th>
+<th>Hauptproblem</th>
+<th>Rolle für AI Trading Sim</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Globales passives Indexinvestieren</strong></td>
+<td>Marktrendite ohne Versuch, Gewinner ex ante auszuwählen; sehr breite Diversifikation</td>
+<td><strong>Sehr hoch</strong> als Benchmark und kosteneffiziente Umsetzung; aktive Fonds schlagen passive Alternativen langfristig nur selten. <a class="cite" href="#quelle-2">[2]</a> <a class="cite" href="#quelle-1">[1]</a> <a class="cite" href="#quelle-3">[3]</a></td>
+<td>10–40 Jahre</td>
+<td>Marktgewichtung kann zeitweise stark konzentriert sein; volle Marktdrawdowns</td>
+<td><strong>Primäre Referenzstrategie</strong></td>
+</tr>
+<tr>
+<td><strong>Core-Satellite</strong></td>
+<td>Breiter Markt als Kern; begrenzte aktive Faktor-/Aktienwetten</td>
+<td><strong>Hoch als Portfoliokonzept</strong>, aktive Satelliten jedoch nur so gut wie deren Evidenz</td>
+<td>5–40 Jahre</td>
+<td>Satellites können Rendite des Core verschlechtern; versteckte Überschneidungen</td>
+<td>Sehr geeignet, wenn Satellite-Gewicht begrenzt und Look-through berücksichtigt wird</td>
+</tr>
+<tr>
+<td><strong>Value</strong></td>
+<td>Niedriger Preis relativ zu Fundamentaldaten bedeutet ceteris paribus höhere erwartete Rendite; zusätzlich Risiko-/Behavioral-Erklärungen</td>
+<td><strong>Hoch, aber regimeabhängig</strong>; international und theoretisch gut dokumentiert. <a class="cite" href="#quelle-4">[4]</a> <a class="cite" href="#quelle-8">[8]</a></td>
+<td>3–15 Jahre</td>
+<td>Sehr lange Durststrecken, Value Traps, Messprobleme bei immateriellen Vermögenswerten</td>
+<td>Starker Kandidat, besonders kombiniert mit Quality</td>
+</tr>
+<tr>
+<td><strong>Quality / Profitabilität</strong></td>
+<td>Höhere nachhaltige Ertragskraft und effizienter Kapitaleinsatz; Markt bewertet Qualität teilweise nicht vollständig</td>
+<td><strong>Sehr hoch</strong> für Profitabilitätsdimension; Novy-Marx findet Bruttogewinnprofitabilität mit ähnlich hoher Querschnittserklärung wie Book-to-Market. <a class="cite" href="#quelle-9">[9]</a> <a class="cite" href="#quelle-10">[10]</a></td>
+<td>2–10 Jahre</td>
+<td>Hohe Qualität kann bereits teuer sein</td>
+<td>Sehr starker Kandidat</td>
+</tr>
+<tr>
+<td><strong>Growth</strong></td>
+<td>Überdurchschnittliches Gewinn-/Cashflow-Wachstum</td>
+<td><strong>Gemischt</strong>: starkes Unternehmenswachstum ist nicht gleich hohe Aktienrendite; hohe Erwartungen können Rendite vorwegnehmen</td>
+<td>3–10 Jahre</td>
+<td>Bewertungsrisiko, Duration, Erwartungsübertreibung</td>
+<td>Nicht isoliert; besser als GARP</td>
+</tr>
+<tr>
+<td><strong>GARP</strong></td>
+<td>Wachstum kombiniert mit Bewertung und Profitabilität</td>
+<td><strong>Plausibel und mit mehreren robusten Faktoren kompatibel</strong>, aber keine einheitliche akademische Definition</td>
+<td>2–10 Jahre</td>
+<td>Viele frei wählbare Parameter → Data-Mining-Risiko</td>
+<td>Sehr interessanter Hybrid</td>
+</tr>
+<tr>
+<td><strong>Size</strong></td>
+<td>Kleine Unternehmen weisen historisch höhere Durchschnittsrenditen auf</td>
+<td><strong>Mittel</strong>; stark abhängig von Qualität, Liquidität und Microcaps</td>
+<td>5–15 Jahre</td>
+<td>Illiquidität, Kosten, schwache „Junk Small Caps“</td>
+<td>Eher ergänzend als alleiniger Faktor</td>
+</tr>
+<tr>
+<td><strong>Momentum</strong></td>
+<td>Unterreaktion, langsam diffundierende Information und Verhaltensmechanismen</td>
+<td><strong>Sehr hoch</strong> im Querschnitt; klassische Gewinnerstrategien zeigten positive 3–12-Monats-Folgerenditen. <a class="cite" href="#quelle-11">[11]</a> <a class="cite" href="#quelle-12">[12]</a></td>
+<td>3–12 Monate</td>
+<td>Hoher Turnover, Momentum-Crashes, Steuern/Kosten</td>
+<td>Besonders als Ranking-/Bestätigungssignal geeignet</td>
+</tr>
+<tr>
+<td><strong>Low Volatility / Low Beta</strong></td>
+<td>Anleger bevorzugen/überzahlen möglicherweise hochvolatile „Lottery“-Aktien; institutionelle Hebelbeschränkungen</td>
+<td><strong>Mittel bis hoch</strong>, teilweise durch Profitabilität/Investment erklärt. <a class="cite" href="#quelle-13">[13]</a></td>
+<td>2–10 Jahre</td>
+<td>Sektor- und Bewertungsbias; kann bei starken Bullenmärkten hinterherhinken</td>
+<td>Eher Risikofaktor als Renditemotor</td>
+</tr>
+<tr>
+<td><strong>Multifaktor</strong></td>
+<td>Kombination gering korrelierter Prämien reduziert Regimeabhängigkeit</td>
+<td><strong>Hoch</strong>, sofern nur robuste Faktoren verwendet werden</td>
+<td>3–15 Jahre</td>
+<td>Faktor-Crowding, Komplexität, unbeabsichtigte Gegenwetten</td>
+<td>Einer der stärksten Kandidaten</td>
+</tr>
+<tr>
+<td><strong>Dividendenrendite</strong></td>
+<td>Ausschüttung als Teil des Total Returns</td>
+<td><strong>Mittel</strong>; hohe Rendite kann finanzielle Schwäche signalisieren</td>
+<td>3–15 Jahre</td>
+<td>Yield Traps, sektorale Konzentration, steuerlich früh realisierte Erträge</td>
+<td>Nicht als Hauptstrategie</td>
+</tr>
+<tr>
+<td><strong>Dividendenwachstum</strong></td>
+<td>Nachhaltige Ausschüttungen als Proxy für Profitabilität und Kapitaldisziplin</td>
+<td><strong>Mittel bis hoch</strong>, aber häufig Quality-Exposition</td>
+<td>5–20 Jahre</td>
+<td>Verzicht auf profitable Reinvestition kann Wachstum schwächen</td>
+<td>Sinnvoll als Quality-Unterstrategie</td>
+</tr>
+<tr>
+<td><strong>Aktive Titelselektion</strong></td>
+<td>Nutzung unternehmensspezifischer Fehlbewertungen</td>
+<td><strong>Gemischt bis schwach auf Aggregatebene</strong>; mögliche Skill-Ausnahmen, aber geringe Persistenz und Diversifikationsrisiko</td>
+<td>3–10 Jahre</td>
+<td>Auswahlfehler, Konzentration, positive Schiefe der Aktienrenditen</td>
+<td>Satellite, nicht Basis</td>
+</tr>
+<tr>
+<td><strong>Contrarian / Reversal</strong></td>
+<td>Überreaktion auf schlechte Nachrichten bzw. extreme Bewertung</td>
+<td><strong>Mittel</strong>, stark horizont- und zustandsabhängig</td>
+<td>Monate bis Jahre</td>
+<td>„Falling knife“, fundamentale Verschlechterung</td>
+<td>Nur mit Fundamental-/Quality-Filter</td>
+</tr>
+<tr>
+<td><strong>Buy-and-hold</strong></td>
+<td>Minimiert Kosten, Steuern und Verhaltensfehler</td>
+<td><strong>Sehr hoch</strong> als Ausführungsprinzip</td>
+<td>10–40 Jahre</td>
+<td>Kann fundamentale Verschlechterungen ignorieren, wenn dogmatisch</td>
+<td>Standardoption „Halten“</td>
+</tr>
+<tr>
+<td><strong>Market Timing</strong></td>
+<td>Aktienquote anhand Bewertung, Makro oder technischer Signale variieren</td>
+<td><strong>Schwach bis mittel</strong> für kurzfristiges Timing; langfristige Bewertungen enthalten Information über erwartete Renditen, aber wenig über den genauen Wendepunkt</td>
+<td>Monate bis 10 Jahre</td>
+<td>Fehlende Wiedereinstiegssicherheit, doppelte Timingentscheidung</td>
+<td>Nur vorsichtig und graduell</td>
+</tr>
+<tr>
+<td><strong>Trend-/Momentum-Timing</strong></td>
+<td>Persistenz von Preisbewegungen</td>
+<td><strong>Hoch in Cross-Asset-Forschung</strong>, aber weniger überzeugend als alleiniger Aktien-Buy/Sell-Mechanismus. <a class="cite" href="#quelle-14">[14]</a></td>
+<td>1–12 Monate</td>
+<td>Whipsaws, Turnover</td>
+<td>Risikokontext/Timing, nicht Kernthese</td>
+</tr>
+</tbody>
+</table></div>
+<p>Die für das Projekt besonders relevante Unterscheidung ist <strong>Cross-Section versus Time Series</strong>. Momentum kann beispielsweise relativ robust anzeigen, welche Aktien gegenüber anderen zuletzt Stärke zeigen; daraus folgt nicht, dass es ebenso zuverlässig vorhersagt, ob „der Markt“ im nächsten Quartal steigt. Dasselbe gilt für Bewertung: Ein niedriger Multiplikator kann innerhalb eines Querschnitts höhere erwartete Rendite signalisieren, ist aber kein präziser Crash- oder Wendepunktindikator.</p>
+<p>Auch <strong>Unternehmenswachstum und Aktienrendite dürfen nicht gleichgesetzt werden</strong>. Der heutige Aktienkurs diskontiert erwartete zukünftige Cashflows. Ein sehr schnell wachsendes Unternehmen kann deshalb eine schlechte Aktie sein, wenn der Einstiegspreis noch optimistischere Erwartungen voraussetzt. Umgekehrt kann ein langsam wachsendes Unternehmen hohe Renditen liefern, wenn der Markt zuvor noch schlechtere Ergebnisse eingepreist hat. Fama/French formulieren diesen Zusammenhang explizit über Bewertung, Profitabilität und Investition. <a class="cite" href="#quelle-8">[8]</a></p>
+<p>Für aktive Einzelaktienstrategien ist zudem die extreme Schiefe der Renditeverteilung fundamental. Bessembinder fand für US-Aktien seit 1926, dass die besten rund 4 % der Unternehmen den gesamten Netto-Vermögenszuwachs des Aktienmarkts gegenüber kurzfristigen Treasury Bills erklärten; die Mehrheit der einzelnen Aktien blieb über ihre Lebensdauer hinter Treasury Bills zurück. <a class="cite" href="#quelle-15">[15]</a> Daraus folgt für das Projekt nicht „keine Einzelaktien“, sondern: <strong>breite Diversifikation besitzt einen zusätzlichen Wert, weil sie die Chance erhöht, die wenigen extremen Langfristgewinner tatsächlich zu besitzen.</strong></p>
+<h2 id="abschnitt-4">Portfolioaufbau, Krisen, Rebalancing und defensive Vergleichsinstrumente</h2>
+<p>Das bestehende Core-Satellite-Konzept wird durch die Forschung eher gestützt als widerlegt. Die wichtigste finanzwissenschaftliche Begründung liegt allerdings nicht darin, dass ein ETF-Kern „sicher“ wäre. Er ist vielmehr eine robuste Methode, <strong>unsystematisches Einzelwertrisiko günstig zu eliminieren</strong>, während eine begrenzte Satellite-Komponente bewusste Faktor- oder Informationswetten erlaubt.</p>
+<p>Die in Version 0.1 gezeigte beispielhafte 70/20/7/3-Allokation besitzt keine empirische Sonderstellung und sollte weiterhin ausdrücklich als Illustration behandelt werden. Die Forschung liefert keinen universellen optimalen Anteil für Einzelaktien oder Faktor-Satelliten.</p>
+<p>Eine wichtige Ergänzung des bisherigen Projektgedankens ist die <strong>Look-through-Konzentration</strong>. Ein Anleger mit Welt-ETF plus direkter Position in einer bereits stark gewichteten Mega-Cap erhöht nicht nur das „Aktiengewicht“, sondern dasselbe Unternehmensrisiko zweimal. Index- und Direktgewicht sollten deshalb ökonomisch gemeinsam betrachtet werden. UCITS-Regeln begrenzen zwar einzelne Emittentengewichte auf Fondsebene und erlauben für Indexreplikation unter Voraussetzungen höhere Grenzen, sie beseitigen jedoch keine Anleger-Konzentration über mehrere Fonds und Direktpositionen hinweg. <a class="cite" href="#quelle-16">[16]</a></p>
+<h3 id="abschnitt-5">Rebalancing</h3>
+<p>Rebalancing ist kein eigenständiger „Renditefaktor“. Seine primäre Funktion ist die <strong>Wiederherstellung des gewünschten Risikoprofils</strong>. Starre sehr häufige Umschichtungen erzeugen unnötigen Turnover; niemalsiges Rebalancing kann dagegen zu einer stark veränderten Aktien-/Faktorallokation führen. Für AI Trading Sim wäre ein Vergleich zwischen Kalenderrebalancing, Schwellenrebalancing und cashflow-basiertem Rebalancing finanzwissenschaftlich interessanter als die Annahme einer einzigen optimalen Regel.</p>
+<p>Cashflow-Rebalancing verdient besondere Priorität: Sparraten und Ausschüttungen können zunächst in untergewichtete Segmente gelenkt werden, bevor bestehende Positionen verkauft werden. Für einen deutschen Privatanleger reduziert das potentiell realisierte Kursgewinne, Steuerzahlungen und Transaktionsaufwand. Das ist eine abgeleitete Konsequenz aus der deutschen Besteuerung, keine universelle Aussage über Bruttorenditen.</p>
+<h3 id="abschnitt-6">Krisenreaktionen und Nichtstun</h3>
+<p>Das Projektpapier behandelt „Halten“ zu Recht als aktive Entscheidung. Die empirische Evidenz zu Privatanlegern unterstützt diese Vorsicht: Barber und Odean fanden bei 66.465 US-Haushalten 1991–1996, dass die am stärksten handelnde Gruppe lediglich 11,4 % jährlich erzielte, während der Markt 17,9 % erreichte; der durchschnittliche Haushalt drehte rund 75 % seines Aktienportfolios pro Jahr um. <a class="cite" href="#quelle-17">[17]</a> Das konkrete historische Ausmaß ist nicht eins zu eins auf Deutschland 2026 übertragbar, aber die Mechanismen Overconfidence, Kosten und unnötiger Turnover sind allgemein relevant.</p>
+<p>Damit sollte eine Krise nicht automatisch eine „Verkaufsphase“ sein. Finanzwirtschaftlich sinnvoller ist die im Konzeptpapier bereits angelegte Ursachenzerlegung: marktweiter Bewertungsrückgang, Unternehmensschaden, Bilanzrisiko, strukturelle Disruption oder bloß veränderte Risikoaversion. <strong>Drawdown ist zunächst ein Ergebnis, keine Information über seinen kausalen Ursprung.</strong></p>
+<p>Ebenso problematisch ist pauschales „Buy the Dip“. Ein Kursrückgang verbessert die erwartete Rendite nur, wenn die Reduktion des Preises nicht durch eine mindestens ebenso große Verschlechterung der Cashflow-Aussichten kompensiert wird. Deshalb sind Bewertung und Fundamentaldaten gemeinsam zu beurteilen.</p>
+<h3 id="abschnitt-7">Markt-Timing</h3>
+<p>Bewertungskennzahlen haben auf langen Horizonten Prognoseinformation über durchschnittliche zukünftige Renditen. Eine aktuelle Untersuchung zu institutionellen Erwartungen fand etwa, dass eine 10%ige Erhöhung des CAPE mit rund 59 Basispunkten geringerer langfristiger erwarteter Aktienprämie verbunden war; eine Regression auf realisierte Zehnjahresrenditen ergab eine ähnliche Größenordnung. <a class="cite" href="#quelle-18">[18]</a> Das ist ökonomisch relevant für <strong>langfristige Renditeannahmen</strong>, aber kein Beleg dafür, dass ein Anleger zuverlässig vor einem Crash verkaufen und danach am richtigen Tag wieder einsteigen kann.</p>
+<p>Für das Projekt folgt daraus: Bewertung kann die erwartete Rendite und gegebenenfalls graduelle Risikobudgets beeinflussen; binäre „Markt rein/Markt raus“-Entscheidungen sollten eine deutlich höhere Evidenzhürde haben.</p>
+<h3 id="abschnitt-8">Anleihen, Geldmarkt, Tages-/Festgeld und Gold</h3>
+<p>Diese Instrumente sind bislang nicht Kern des Projekts und sollten ohne explizite Entscheidung nicht dazu erklärt werden. Als Vergleichs- und Diversifikationsinstrumente sind sie jedoch finanzwissenschaftlich nützlich.</p>
+<p>Kurzlaufende hochwertige Anleihen, Geldmarkt und Bankeinlagen besitzen primär eine <strong>Stabilitäts-, Liquiditäts- und Liability-Matching-Funktion</strong>, nicht denselben langfristigen Renditetreiber wie Aktien. Länger laufende Nominalanleihen besitzen zusätzlich erhebliches Zins- und Inflationsrisiko. Die oft angenommene dauerhaft negative Aktien-/Anleihenkorrelation ist keine Naturkonstante; Forschung zeigt ausgeprägte Regimewechsel, insbesondere in Abhängigkeit von Inflation und Realzinsen. <a class="cite" href="#quelle-19">[19]</a> <a class="cite" href="#quelle-20">[20]</a></p>
+<p>Gold produziert keinen operativen Cashflow und sollte daher nicht wie Aktie oder Anleihe bewertet werden. Historische Forschung für US-, UK- und deutsche Märkte fand Gold im Durchschnitt als Aktien-Hedge und in extremen Aktienmarktphasen teilweise als Safe Haven, wobei die Safe-Haven-Eigenschaft zeitlich begrenzt war. <a class="cite" href="#quelle-21">[21]</a> Das spricht für Gold als <strong>möglichen Diversifikator</strong>, nicht für eine automatische strategische Pflichtquote.</p>
+<h2 id="abschnitt-9">Kennzahlenkatalog und Aussagekraft</h2>
+<p>Für das Projekt sollte eine Kennzahl nicht deshalb relevant werden, weil sie leicht verfügbar ist. Entscheidend sind <strong>ökonomischer Mechanismus, empirische Replikation, Zeithorizont und inkrementeller Informationsgehalt</strong>. Mehrere hoch korrelierte Kennzahlen derselben ökonomischen Dimension liefern keine unabhängigen Signale.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Kennzahl/Faktor</th>
+<th>Erwarteter Zusammenhang</th>
+<th style="text-align:right">Relevanter Horizont</th>
+<th>Evidenzstärke</th>
+<th>Wesentliche Einschränkung</th>
+<th>Mögliche Rolle</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ROIC</strong></td>
+<td>Hoher nachhaltiger ROIC → hohe Unternehmensqualität</td>
+<td style="text-align:right">3–10 J.</td>
+<td>Hoch als Profitabilitäts-/Quality-Konzept</td>
+<td>Vergleichbarkeit durch Goodwill, Akquisitionen und Rechnungslegung</td>
+<td>Kerngröße Quality</td>
+</tr>
+<tr>
+<td><strong>ROE</strong></td>
+<td>Höher tendenziell positiv</td>
+<td style="text-align:right">3–10 J.</td>
+<td>Mittel–hoch</td>
+<td>Kann durch hohe Verschuldung künstlich steigen</td>
+<td>Ergänzend, nicht isoliert</td>
+</tr>
+<tr>
+<td><strong>Gross/Operating Profitability</strong></td>
+<td>Höhere Profitabilität → historisch höhere Querschnittsrendite</td>
+<td style="text-align:right">1–5 J.</td>
+<td><strong>Sehr hoch</strong>; Profitabilitätsprämie robust dokumentiert. <a class="cite" href="#quelle-9">[9]</a> <a class="cite" href="#quelle-22">[22]</a></td>
+<td>Branchenvergleich nötig</td>
+<td>Kernsignal</td>
+</tr>
+<tr>
+<td><strong>FCF / FCF-Marge</strong></td>
+<td>Stabil hoher positiver FCF spricht für ökonomische Qualität</td>
+<td style="text-align:right">2–10 J.</td>
+<td>Hoch qualitativ, weniger eindeutig als eigenständiger Faktor</td>
+<td>Wachstumsunternehmen investieren bewusst hohen Cashflow</td>
+<td>Fundamentalfilter</td>
+</tr>
+<tr>
+<td><strong>Margenentwicklung</strong></td>
+<td>Steigende/nachhaltige Margen positiv</td>
+<td style="text-align:right">1–5 J.</td>
+<td>Mittel–hoch</td>
+<td>Zyklik und Mean Reversion</td>
+<td>Trend der Unternehmensqualität</td>
+</tr>
+<tr>
+<td><strong>Umsatzwachstum</strong></td>
+<td>Positiv für Unternehmenswachstum, aber nicht automatisch Aktienrendite</td>
+<td style="text-align:right">2–10 J.</td>
+<td>Mittel</td>
+<td>Bereits eingepreiste Erwartungen</td>
+<td>Nur mit Bewertung</td>
+</tr>
+<tr>
+<td><strong>EPS-/FCF-Wachstum</strong></td>
+<td>Positiv, wenn nachhaltig und nicht durch Buybacks/Accounting verzerrt</td>
+<td style="text-align:right">1–5 J.</td>
+<td>Mittel–hoch</td>
+<td>Basis- und Zykluseffekte</td>
+<td>Growth-Komponente</td>
+</tr>
+<tr>
+<td><strong>KGV / Forward-KGV</strong></td>
+<td>Niedriger ceteris paribus → höhere erwartete Rendite</td>
+<td style="text-align:right">3–10 J.</td>
+<td>Hoch als Value-Dimension</td>
+<td>Negative/zyklische Gewinne; sektorabhängig</td>
+<td>Bewertung</td>
+</tr>
+<tr>
+<td><strong>EV/EBITDA</strong></td>
+<td>Niedriger → günstiger, berücksichtigt Finanzierung besser als KGV</td>
+<td style="text-align:right">3–10 J.</td>
+<td>Mittel–hoch</td>
+<td>Capex und Working Capital fehlen</td>
+<td>Sektorvergleich</td>
+</tr>
+<tr>
+<td><strong>FCF-Yield</strong></td>
+<td>Höher → höhere implizite Cashflow-Rendite</td>
+<td style="text-align:right">3–10 J.</td>
+<td>Hoch plausibel</td>
+<td>Extrem zyklisch bei rohstoff-/kapitalintensiven Firmen</td>
+<td>Value/Quality</td>
+</tr>
+<tr>
+<td><strong>Verschuldung</strong></td>
+<td>Extreme Verschuldung erhöht Distress-Risiko</td>
+<td style="text-align:right">1–10 J.</td>
+<td>Hoch für Risiko</td>
+<td>Optimales Niveau branchenabhängig</td>
+<td>Risikofilter</td>
+</tr>
+<tr>
+<td><strong>Zinsdeckung</strong></td>
+<td>Niedrige Deckung → erhöhtes Refinanzierungsrisiko</td>
+<td style="text-align:right">1–5 J.</td>
+<td>Hoch für Risiko</td>
+<td>Gewinne/EBIT können zyklisch sein</td>
+<td>Ausschluss-/Warnsignal</td>
+</tr>
+<tr>
+<td><strong>Aktienverwässerung / Net Issuance</strong></td>
+<td>Starke Emissionen historisch eher negativ</td>
+<td style="text-align:right">1–5 J.</td>
+<td>Mittel–hoch; Issuance gehört zu etablierten Anomalien. <a class="cite" href="#quelle-23">[23]</a> <a class="cite" href="#quelle-24">[24]</a></td>
+<td>Kapitalaufnahme kann bei hohem ROIC wertschaffend sein</td>
+<td>Kapitalallokationssignal</td>
+</tr>
+<tr>
+<td><strong>Buybacks</strong></td>
+<td>Positiv nur bei angemessener Bewertung und finanzieller Tragfähigkeit</td>
+<td style="text-align:right">1–5 J.</td>
+<td>Mittel</td>
+<td>Schuldenfinanzierte oder überteuerte Buybacks zerstören Wert</td>
+<td>Kapitalallokation</td>
+</tr>
+<tr>
+<td><strong>Gewinnrevisionen</strong></td>
+<td>Positive Revisionen tendenziell positive Folgerendite</td>
+<td style="text-align:right">Monate–2 J.</td>
+<td>Hoch als Informations-/Momentumkomponente</td>
+<td>Analystenherding, Datenrevisionen</td>
+<td>Frühindikator</td>
+</tr>
+<tr>
+<td><strong>Ausschüttungsquote</strong></td>
+<td>Moderate, gedeckte Ausschüttung nachhaltiger</td>
+<td style="text-align:right">3–10 J.</td>
+<td>Hoch für Dividendensicherheit</td>
+<td>Wachstumsphase entscheidend</td>
+<td>Dividendenqualität</td>
+</tr>
+<tr>
+<td><strong>Dividendenrendite</strong></td>
+<td>Hohe Rendite kann Value signalisieren</td>
+<td style="text-align:right">3–10 J.</td>
+<td>Mittel</td>
+<td>Yield Trap; Dividende ist kein Zusatzgewinn</td>
+<td>Sekundärsignal</td>
+</tr>
+<tr>
+<td><strong>12–1 / 12–2 Momentum</strong></td>
+<td>Gewinner tendieren über Monate zur Fortsetzung</td>
+<td style="text-align:right">3–12 Mon.</td>
+<td><strong>Sehr hoch</strong>. <a class="cite" href="#quelle-11">[11]</a></td>
+<td>Crash-/Reversal-Risiko, Turnover</td>
+<td>Ranking/Bestätigung</td>
+</tr>
+<tr>
+<td><strong>Relative Stärke</strong></td>
+<td>Ähnlich Momentum</td>
+<td style="text-align:right">3–12 Mon.</td>
+<td>Hoch</td>
+<td>Vergleichsbenchmark wichtig</td>
+<td>Timing/Ranking</td>
+</tr>
+<tr>
+<td><strong>Gleitende Durchschnitte</strong></td>
+<td>Trendfilter</td>
+<td style="text-align:right">Wochen–Monate</td>
+<td>Mittel</td>
+<td>In alten Stichproben positiv, in reiferen Märkten deutlich schwächer. <a class="cite" href="#quelle-25">[25]</a> <a class="cite" href="#quelle-26">[26]</a></td>
+<td>Risikokontext</td>
+</tr>
+<tr>
+<td><strong>RSI</strong></td>
+<td>Überkauft/überverkauft</td>
+<td style="text-align:right">Tage–Wochen</td>
+<td>Schwach–mittel</td>
+<td>Schwellen stark datenabhängig</td>
+<td>Kein Kernsignal</td>
+</tr>
+<tr>
+<td><strong>MACD</strong></td>
+<td>Trend-/Momentumfilter</td>
+<td style="text-align:right">Wochen–Monate</td>
+<td>Schwach–mittel; internationale Studien zeigen uneinheitliche Nettoergebnisse. <a class="cite" href="#quelle-27">[27]</a></td>
+<td>Parameter- und Kostenrisiko</td>
+<td>Ergänzend</td>
+</tr>
+<tr>
+<td><strong>ATR</strong></td>
+<td>Höher → höhere kurzfristige Volatilität</td>
+<td style="text-align:right">Tage–Monate</td>
+<td>Hoch als Volatilitätsmaß, nicht als Renditeprädiktor</td>
+<td>Keine Richtung</td>
+<td>Positions-/Risikokontext</td>
+</tr>
+<tr>
+<td><strong>Volumen</strong></td>
+<td>Kann Informationsgehalt von Kursbewegungen ergänzen</td>
+<td style="text-align:right">Tage–Monate</td>
+<td>Mittel</td>
+<td>Marktstrukturabhängig</td>
+<td>sekundär</td>
+</tr>
+<tr>
+<td><strong>Beta</strong></td>
+<td>Markt-Sensitivität</td>
+<td style="text-align:right">Jahre</td>
+<td>Hoch als Risikomaß</td>
+<td>Kein vollständiges Risikomaß</td>
+<td>Portfoliorisiko</td>
+</tr>
+<tr>
+<td><strong>Volatilität</strong></td>
+<td>Höher → größere Streuung, nicht automatisch höhere Rendite</td>
+<td style="text-align:right">Monate–Jahre</td>
+<td>Hoch als Risiko</td>
+<td>Normalverteilungsannahme problematisch</td>
+<td>Risikobudget</td>
+</tr>
+<tr>
+<td><strong>Max Drawdown</strong></td>
+<td>Historisch größter Peak-to-Trough-Verlust</td>
+<td style="text-align:right">Jahre</td>
+<td>Hoch deskriptiv</td>
+<td>Stark stichprobenabhängig</td>
+<td>Anleger-/Strategieverträglichkeit</td>
+</tr>
+<tr>
+<td><strong>Time under Water</strong></td>
+<td>Dauer bis zur Erholung</td>
+<td style="text-align:right">Jahre</td>
+<td>Hoch deskriptiv</td>
+<td>keine Prognose</td>
+<td>besonders relevant für Verhalten/Entnahme</td>
+</tr>
+<tr>
+<td><strong>CVaR / Expected Shortfall</strong></td>
+<td>mittlerer Verlust im Tail</td>
+<td style="text-align:right">Monate–Jahre</td>
+<td>Hoch als Tail-Risikokonzept</td>
+<td>Schätzung instabil bei wenig Daten</td>
+<td>Ergänzung zu Volatilität</td>
+</tr>
+<tr>
+<td><strong>Korrelation</strong></td>
+<td>Niedrigere Korrelation → Diversifikation</td>
+<td style="text-align:right">Jahre</td>
+<td>Hoch</td>
+<td>Nicht konstant; steigt in Stressphasen oft an</td>
+<td>Portfolioebene</td>
+</tr>
+<tr>
+<td><strong>Tracking Difference</strong></td>
+<td>Tatsächliche Renditedifferenz ETF–Index</td>
+<td style="text-align:right">Jahre</td>
+<td><strong>Sehr hoch praktisch</strong></td>
+<td>Kann positiv/negativ schwanken</td>
+<td>Wichtiger als TER allein</td>
+</tr>
+<tr>
+<td><strong>Tracking Error</strong></td>
+<td>Volatilität der Abweichung vom Index</td>
+<td style="text-align:right">Monate–Jahre</td>
+<td>Hoch</td>
+<td>Misst Streuung, nicht systematische Unterrendite</td>
+<td>Replikationsqualität</td>
+</tr>
+<tr>
+<td><strong>Turnover</strong></td>
+<td>Höher → tendenziell höhere Kosten/Steuern</td>
+<td style="text-align:right">Jahre</td>
+<td>Sehr hoch</td>
+<td>Bruttovorteil kann Turnover rechtfertigen</td>
+<td>zentrale Netto-Kennzahl</td>
+</tr>
+<tr>
+<td><strong>TWR</strong></td>
+<td>Strategieperformance unabhängig von externen Cashflows</td>
+<td style="text-align:right">beliebig</td>
+<td>Sehr hoch</td>
+<td>nicht persönliche Anlegererfahrung</td>
+<td>Strategievergleich</td>
+</tr>
+<tr>
+<td><strong>XIRR</strong></td>
+<td>Geldgewichtete persönliche Rendite</td>
+<td style="text-align:right">Jahre</td>
+<td>Sehr hoch</td>
+<td>stark vom Ein-/Auszahlungszeitpunkt abhängig</td>
+<td>Anlegererfolg</td>
+</tr>
+</tbody>
+</table></div>
+<p>Bei ROIC, ROE oder Marge existieren keine seriösen universellen Schwellen wie „ROIC &gt; 15 % = kaufen“. Kapitalintensität, Konjunktur, Branche, Rechnungslegung, Wettbewerb und Bewertung verändern ihre Bedeutung. Der relevante Informationsgehalt liegt typischerweise in <strong>Niveau + Trend + Stabilität + sektorrelativer Position + Bewertung</strong>.</p>
+<p>Profitabilität besitzt besonders gute Evidenz. Novy-Marx zeigte, dass Gross Profitability in der untersuchten US-Stichprobe ungefähr dieselbe Prognosekraft für Querschnittsrenditen wie Book-to-Market aufwies. <a class="cite" href="#quelle-9">[9]</a> Spätere Forschung zeigte, dass cash-basierte operative Profitabilität gegenüber accrual-lastigen Profitabilitätsgrößen zusätzlichen Informationsgehalt besitzt. <a class="cite" href="#quelle-22">[22]</a> Für AI Trading Sim spricht das gegen ein einzelnes „Quality Score“-Label und für eine ökonomische Zerlegung in Profitabilität, Kapitalproduktivität, Bilanzqualität, Reinvestition und Bewertung.</p>
+<p>Technische Indikatoren sollten dagegen nicht als gleichrangige fundamentale „Fakten“ behandelt werden. Historische Moving-Average- und Breakout-Regeln funktionierten in frühen Stichproben teilweise bemerkenswert gut, doch spätere Forschung dokumentiert deutliche zeitliche Erosion und starke Sensitivität gegenüber Kosten, Daten-Snooping und Marktentwicklung. <a class="cite" href="#quelle-25">[25]</a> <a class="cite" href="#quelle-27">[27]</a> <a class="cite" href="#quelle-26">[26]</a> <strong>Momentum als Renditefaktor</strong> besitzt wesentlich stärkere Evidenz als beliebige RSI- oder MACD-Schwellen.</p>
+<h2 id="abschnitt-10">Qualitative, makroökonomische und ETF-spezifische Einflussfaktoren</h2>
+<p>Qualitative Unternehmensfaktoren sind nicht deshalb unwissenschaftlich, weil sie schwerer numerisch messbar sind. Wettbewerbsvorteil, Managementqualität, Governance, technologische Disruption, Marktstruktur und Kapitalallokation bestimmen langfristige Cashflows. Ihre Schwierigkeit liegt in der <strong>Messbarkeit und ex-ante-Reproduzierbarkeit</strong>. Ein Narrativ, das erst nach dem Erfolg eines Unternehmens formuliert wird, besitzt keinen prognostischen Wert.</p>
+<p>Für das Projekt empfiehlt sich deshalb eine klare Trennung zwischen beobachtbaren Tatsachen und Interpretation: Marktanteilsentwicklung, ROIC, Preis-/Mengeneffekte, Forschungsintensität oder Verwässerung sind beobachtbar; „starker Burggraben“ oder „visionäres Management“ sind Hypothesen, die durch solche Fakten gestützt werden müssen.</p>
+<h3 id="abschnitt-11">Makroökonomie</h3>
+<p>Zinsen wirken über mehrere Kanäle: Diskontierung künftiger Cashflows, Finanzierungskosten, Konsum- und Investitionsnachfrage sowie relative Attraktivität von Aktien und Anleihen. Langduration-Growth-Titel reagieren ceteris paribus stärker auf Änderungen des Diskontsatzes, allerdings werden reale Marktbewegungen gleichzeitig von Gewinnrevisionen und Risikoaversion bestimmt. Deshalb ist „steigende Zinsen = Aktien fallen“ keine stabile deterministische Regel.</p>
+<p>Inflation wirkt ebenfalls heterogen. Sie kann Nominalumsätze erhöhen, gleichzeitig aber Margen, reale Nachfrage und Bewertungsmultiplikatoren drücken. Neuere Forschung zeigt, dass weder Aktien noch Bonds oder reale Assets alle Inflationsarten und Horizonte zuverlässig absichern; insbesondere Core- und Energieinflation wirken unterschiedlich. <a class="cite" href="#quelle-19">[19]</a> <a class="cite" href="#quelle-28">[28]</a></p>
+<p>Kreditspreads sind nützlich als Stress- und Finanzierungskostenindikator. Währungen beeinflussen die in Euro gemessene Rendite ausländischer Vermögenswerte, sind aber bei multinationalen Unternehmen nicht mit deren wirtschaftlicher Währungsexposition identisch. Umsatz-, Kosten-, Finanzierungs- und Bilanzwährung können auseinanderfallen.</p>
+<p>Geopolitik sollte primär über konkrete ökonomische Transmissionen analysiert werden: Lieferketten, Energiepreise, Sanktionen, Kapitalkosten, Nachfrage, Produktionsstandorte oder Marktzugang. Ein abstrakter „Geopolitikscore“ ohne Wirkmechanismus birgt hohe Narrativ- und Overfitting-Gefahr.</p>
+<h3 id="abschnitt-12">ETF-Merkmale</h3>
+<p>Für UCITS-ETFs ist die <strong>TER allein unzureichend</strong>. Wirtschaftlich wichtiger ist die realisierte Tracking Difference. Replikation, Quellensteuern, Indexumschichtungen, Wertpapierleihe, Cash Drag und Transaktionskosten können dazu führen, dass zwei ETFs mit gleichem Index und ähnlicher TER unterschiedliche Nettoergebnisse erzielen.</p>
+<p>ESMA definiert Tracking Error als Volatilität der Renditedifferenz zwischen Fonds und Benchmark. Physische Replikation kann durch Transaktionskosten, illiquide Indexbestandteile und Sampling zusätzliche Abweichungen erzeugen; synthetische Replikation kann die Nachbildung verbessern, bringt dafür Derivate-/Kontrahentenrisiken mit sich. <a class="cite" href="#quelle-29">[29]</a> <a class="cite" href="#quelle-30">[30]</a> Für einen Privatanleger ist daher eine Bewertung nach <strong>Indexmethodik, Tracking Difference, Tracking Error, Fondsgröße/Liquidität, Replikation, Wertpapierleihe, Domizil und Steuerwirkung</strong> sachgerechter als eine reine TER-Rangliste.</p>
+<p>Besonders relevant ist die Indexmethodik. „Passiv“ bedeutet nicht „ohne Entscheidung“. Branchen-, Themen-, Faktor-, Equal-Weight- oder ESG-Indizes beinhalten aktive Regelentscheidungen darüber, welche Titel aufgenommen und wie sie gewichtet werden. Forschung charakterisiert solche ETFs daher als unterschiedlich stark vom globalen marktkapitalisierten Portfolio abweichend. <a class="cite" href="#quelle-31">[31]</a></p>
+<p>Für das Projekt sollte ein breiter Markt-ETF deshalb nicht mit jedem beliebigen ETF gleichgesetzt werden. Ein Themen-ETF kann ökonomisch eher einer konzentrierten aktiven Strategie ähneln als einem passiven Weltportfolio.</p>
+<h2 id="abschnitt-13">Deutschland: Steuern, Kosten, reale Rendite und Cashflows</h2>
+<p>Für einen in Deutschland unbeschränkt steuerpflichtigen Privatanleger beträgt der besondere Einkommensteuersatz auf Kapitalerträge grundsätzlich <strong>25 %</strong>; ausländische Quellensteuern können nach den gesetzlichen bzw. DBA-Regeln begrenzt anrechenbar sein. <a class="cite" href="#quelle-32">[32]</a> Hinzu kommt der Solidaritätszuschlag auf die Kapitalertragsteuer; Kirchensteuer verändert die effektive Belastung bei Kirchensteuerpflicht zusätzlich. <a class="cite" href="#quelle-33">[33]</a> <a class="cite" href="#quelle-34">[34]</a> Ohne Kirchensteuer ergibt sich aus 25 % Kapitalertragsteuer plus 5,5 % Solidaritätszuschlag auf diese Steuer rechnerisch eine Belastung von <strong>26,375 %</strong>, soweit keine Freibeträge, Verluste oder Teilfreistellungen greifen.</p>
+<p>Der Sparer-Pauschbetrag beträgt derzeit 1.000 € pro Person bzw. 2.000 € für zusammen veranlagte Ehegatten/Lebenspartner. <a class="cite" href="#quelle-35">[35]</a></p>
+<p>Investmentfonds unterscheiden sich steuerlich von direkt gehaltenen Aktien. Ein Investmentfonds gilt nach geltendem InvStG als Aktienfonds, wenn er gemäß seinen Anlagebedingungen fortlaufend mehr als 50 % seines Aktivvermögens in Kapitalbeteiligungen hält. <a class="cite" href="#quelle-36">[36]</a> Für private Anleger sind bei Aktienfonds <strong>30 % der Erträge steuerfrei</strong>. <a class="cite" href="#quelle-37">[37]</a> Die effektive Belastung eines entsprechenden Fondsanlegerertrags liegt deshalb ohne Kirchensteuer bei vollständiger Steuerpflicht vereinfacht bei rund 18,46 % des Bruttoertrags vor Berücksichtigung spezieller Quellensteuer-/Fondseffekte und des Sparer-Pauschbetrags.</p>
+<p>Für thesaurierende und teilweise ausschüttende Fonds ist die Vorabpauschale relevant. Nach § 18 InvStG basiert der Basisertrag auf 70 % des veröffentlichten Basiszinses und ist durch die tatsächliche positive Wertentwicklung einschließlich Ausschüttungen begrenzt. <a class="cite" href="#quelle-38">[38]</a> Für 2026 hat das BMF einen Basiszins von <strong>3,20 %</strong> festgestellt; die Vorabpauschale für 2026 gilt am 4. Januar 2027 als zugeflossen. <a class="cite" href="#quelle-39">[39]</a> <a class="cite" href="#quelle-40">[40]</a></p>
+<p>Diese Regeln erzeugen für das Projekt mehrere finanzwirtschaftliche Konsequenzen. Erstens ist <strong>Steuerstundung wirtschaftlich wertvoll</strong>, weil nicht gezahlte Steuer weiter investiert bleibt. Zweitens ist Dividendenorientierung für einen deutschen Anleger nicht automatisch steueroptimal: Eine Ausschüttung realisiert laufend steuerpflichtigen Ertrag, während nicht ausgeschüttete Unternehmensgewinne oder nicht realisierte Kursgewinne teilweise länger im Vermögen arbeiten können. Drittens kann übermäßiges Rebalancing mit Verkäufen nicht nur Transaktionskosten, sondern auch vorgezogene Steuerzahlungen verursachen.</p>
+<p>Das bedeutet nicht, dass Dividenden schlecht sind. Es bedeutet nur, dass <strong>Dividende, Aktienrückkauf, Reinvestition und Kursgewinn aus Sicht des Unternehmens und des Anlegers unterschiedliche Steuer- und Kapitalallokationswirkungen haben.</strong> Entscheidend bleibt die Gesamtrendite.</p>
+<p>Für die Strategieevaluation sollte deshalb mindestens zwischen folgenden Ebenen unterschieden werden:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Ebene</th>
+<th>Aussage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Brutto-Total-Return</strong></td>
+<td>Wertentwicklung einschließlich Ausschüttungen vor Kosten und persönlichen Steuern</td>
+</tr>
+<tr>
+<td><strong>Nach Produktkosten</strong></td>
+<td>Effekt des Fonds-/ETF- und ggf. Handelsaufwands</td>
+</tr>
+<tr>
+<td><strong>Nach persönlichen Steuern</strong></td>
+<td>Für den tatsächlichen deutschen Anleger relevant</td>
+</tr>
+<tr>
+<td><strong>Reale Nettorendite</strong></td>
+<td>Nach Steuern, Kosten und Inflation; ökonomisch entscheidend für Kaufkraft</td>
+</tr>
+<tr>
+<td><strong>TWR</strong></td>
+<td>Vergleich der Strategien unabhängig von Ein-/Auszahlungen</td>
+</tr>
+<tr>
+<td><strong>XIRR</strong></td>
+<td>tatsächliche geldgewichtete Anlegererfahrung mit Sparraten/Entnahmen</td>
+</tr>
+</tbody>
+</table></div>
+<p>TWR und XIRR können erheblich auseinanderfallen, ohne dass eine Berechnung falsch ist. XIRR gewichtet Perioden stärker, in denen viel Kapital investiert war, und ist deshalb besonders für Spar- und Entnahmephasen relevant.</p>
+<h3 id="abschnitt-14">Sparphase und Entnahmephase</h3>
+<p>Während der Sparphase können Kursrückgänge bei konstantem langfristigem Ertragspotenzial sogar vorteilhaft sein, weil neue Sparraten günstiger investieren. In der Entnahmephase kehrt sich das Problem teilweise um: Früh eintretende Verluste können zusammen mit Verkäufen zur Finanzierung des Konsums das Portfolio dauerhaft schwächen. Das ist das <strong>Sequence-of-Returns-Risiko</strong>.</p>
+<p>Es lässt sich nicht sinnvoll allein durch CAGR erfassen. Zwei Portfolios können dieselbe geometrische Langfristrendite besitzen, aber völlig unterschiedliche Entnahmeergebnisse, wenn die schlechten Jahre unterschiedlich angeordnet sind. Deshalb sollten Entnahmedepots zusätzlich Überlebenswahrscheinlichkeit, Restvermögensverteilung, maximale reale Entnahmekürzung und Time Under Water auswerten.</p>
+<p>Aktuelle Morningstar-Simulationen illustrieren die Größenordnung, sind aber keine universelle Regel: Für ein 30-jähriges Szenario mit inflationsbereinigten konstanten Entnahmen und 90 % Erfolgswahrscheinlichkeit lag die modellierte Startentnahmerate bei 3,9 %; längere Horizonte reduzierten sie auf etwa 3,5 % für 35 und 3,3 % für 40 Jahre. <a class="cite" href="#quelle-41">[41]</a> <a class="cite" href="#quelle-42">[42]</a> Flexible Entnahmen können höhere Anfangs- oder Lebenszeitentnahmen ermöglichen, verlangen dafür variable Konsumausgaben. <a class="cite" href="#quelle-43">[43]</a> Für das Projekt sollten solche Zahlen deshalb als <strong>Szenarien, nicht als feste „4-%-Regel“</strong> behandelt werden.</p>
+<h2 id="abschnitt-15">Priorisierung, virtuelle Hypothesen und offene Forschungsentscheidungen</h2>
+<p>Aus der Gesamtevidenz ergibt sich eine klare Hierarchie der finanzwissenschaftlichen Bedeutung.</p>
+<p><strong>Priorität A</strong> sollten breite Diversifikation, Kosten, Steuern, Total Return, Profitabilität/Quality, Bewertung, Momentum, Verschuldung, Konzentration, Drawdown/Erholungsdauer und Anleger-Cashflows erhalten. Diese Größen besitzen entweder starke empirische Evidenz oder einen unmittelbar zwingenden wirtschaftlichen Zusammenhang mit dem Nettoanlageerfolg. Die Kombination Value + Quality/Profitability + Momentum ist wissenschaftlich wesentlich besser begründet als ein großer Katalog frei gewichteter technischer Indikatoren. Value und Momentum weisen zudem über Märkte und Assetklassen hinweg unterschiedliche bzw. teilweise negative gemeinsame Bewegungsmuster auf, was die Kombination wirtschaftlich interessant macht. <a class="cite" href="#quelle-44">[44]</a></p>
+<p><strong>Priorität B</strong> verdienen Kapitalallokation, Gewinnrevisionen, Margentrends, Verwässerung, Dividendenqualität, Low Volatility, Size sowie makroökonomische Kontextvariablen. Sie können starken Zusatznutzen liefern, sind aber stärker von Definition, Branche und Regime abhängig.</p>
+<p><strong>Priorität C</strong> sollten einzelne technische Oszillatoren, komplexe Chartregeln, kurzfristige Volumensignale und mechanisches Makro-Timing erhalten. Sie können als Timing- oder Risikoinformation getestet werden, sollten aufgrund schwächerer Robustheit aber nicht denselben Status wie Profitabilität, Value oder Momentum erhalten.</p>
+<p>Für parallele virtuelle Depots ergeben sich daraus konkrete, falsifizierbare finanzwirtschaftliche Hypothesen:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Virtuelles Depot / Hypothese</th>
+<th>Zu testende Aussage</th>
+<th>Entscheidend für Bewertung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Global Passive</strong></td>
+<td>Ein günstiges globales Aktienportfolio stellt die schwer zu schlagende Baseline dar</td>
+<td>Netto-TWR, Drawdown, Turnover</td>
+</tr>
+<tr>
+<td><strong>Quality</strong></td>
+<td>Profitablere, finanziell stabile Unternehmen liefern bessere risikoadjustierte Nettoergebnisse als der Gesamtmarkt</td>
+<td>Faktorbereinigung, Bewertungskontrolle</td>
+</tr>
+<tr>
+<td><strong>Value</strong></td>
+<td>Niedrig bewertete Unternehmen erzielen langfristig höhere Renditen, aber tiefere/längere relative Drawdowns</td>
+<td>5-/10-Jahres-Rolling Returns</td>
+</tr>
+<tr>
+<td><strong>Quality + Value</strong></td>
+<td>Quality-Filter reduziert Value Traps und verbessert Value risikoadjustiert</td>
+<td>Netto-Alpha versus reines Value</td>
+</tr>
+<tr>
+<td><strong>Momentum</strong></td>
+<td>Cross-sectional Momentum verbessert Rendite, wird aber durch Turnover/Steuern deutlich geschwächt</td>
+<td>Brutto versus netto</td>
+</tr>
+<tr>
+<td><strong>Quality + Value + Momentum</strong></td>
+<td>Mehrere robuste Signale erzeugen stabilere Ergebnisse über Regime als Einzelfaktoren</td>
+<td>Worst-decile-Perioden, Drawdown</td>
+</tr>
+<tr>
+<td><strong>GARP</strong></td>
+<td>Profitables Wachstum zu moderater Bewertung schlägt reines Growth</td>
+<td>Bewertungs- und Sektorkontrolle</td>
+</tr>
+<tr>
+<td><strong>Core-Satellite</strong></td>
+<td>Begrenzte aktive Satelliten verbessern Rendite/Risiko, ohne Diversifikationsvorteil des Core wesentlich zu zerstören</td>
+<td>Look-through-Konzentration</td>
+</tr>
+<tr>
+<td><strong>Dividendenwachstum</strong></td>
+<td>Nachhaltiges Dividendenwachstum funktioniert primär als Quality-Signal und nicht durch die Ausschüttung selbst</td>
+<td>Total Return nach Steuer</td>
+</tr>
+<tr>
+<td><strong>High Dividend Yield</strong></td>
+<td>Hohe Dividendenrendite allein ist Quality-/Value-Hybriden unterlegen</td>
+<td>Kürzungen, Verschuldung, Steuerdrag</td>
+</tr>
+<tr>
+<td><strong>Buy-and-hold</strong></td>
+<td>Geringer Turnover schlägt häufiges fundamental/technisch ausgelöstes Handeln nach Kosten und Steuern</td>
+<td>Steuerstundung, Turnover</td>
+</tr>
+<tr>
+<td><strong>Cashflow-Rebalancing</strong></td>
+<td>Rebalancing durch Sparraten/Ausschüttungen ist netto effizienter als häufige Verkäufe</td>
+<td>Steuerzahlungen, Tracking zur Zielallokation</td>
+</tr>
+<tr>
+<td><strong>Kalender vs. Schwellen-Rebalancing</strong></td>
+<td>Schwellenregeln reduzieren unnötigen Turnover bei ähnlicher Risikokontrolle</td>
+<td>Nettoertrag und Abweichung</td>
+</tr>
+<tr>
+<td><strong>Crisis Hold</strong></td>
+<td>Fortgesetztes Halten und Sparen ist gegenüber diskretionärem Krisenverkauf robust</td>
+<td>Wieder-Einstiegsfehler</td>
+</tr>
+<tr>
+<td><strong>Adaptive Crisis</strong></td>
+<td>Fundamentale Verschlechterung statt Kursverlust allein verbessert Verkaufsentscheidungen</td>
+<td>Counterfactual Hold-versus-Sell</td>
+</tr>
+<tr>
+<td><strong>Valuation Timing</strong></td>
+<td>Bewertung verbessert langfristige Renditeannahmen, aber kaum präzises kurzfristiges Timing</td>
+<td>Forecast Horizon</td>
+</tr>
+<tr>
+<td><strong>Technical Overlay</strong></td>
+<td>Momentum/Trend als Overlay liefert mehr Wert als RSI/MACD als eigenständige Strategie</td>
+<td>Out-of-sample netto</td>
+</tr>
+<tr>
+<td><strong>Defensives Vergleichsportfolio</strong></td>
+<td>Aktien + hochwertige Anleihen/Geldmarkt reduzieren Drawdown und Sequence Risk auf Kosten erwarteter Rendite</td>
+<td>reale Netto-Zielerreichung</td>
+</tr>
+<tr>
+<td><strong>Gold-Diversifikator</strong></td>
+<td>Kleine Goldbeimischung reduziert bestimmte Krisenrisiken, ohne dauerhaft Rendite zu erhöhen</td>
+<td>Regimeabhängigkeit</td>
+</tr>
+</tbody>
+</table></div>
+<p>Die wichtigste methodische Schutzvorkehrung ist dabei, <strong>nicht aus dem besten historischen Depot rückwirkend die „richtige“ Strategie abzuleiten</strong>. Finanzfaktoren sind stark korreliert, unterschiedliche Definitionen derselben Idee erzeugen zahlreiche Testmöglichkeiten, und zehn Depots über dieselben Marktjahre sind keine zehn unabhängigen Experimente. Die Literatur zum Factor Zoo und zur Post-Publication-Decay zeigt, wie leicht historische Effekte überschätzt werden können. <a class="cite" href="#quelle-6">[6]</a> <a class="cite" href="#quelle-7">[7]</a></p>
+<p>Für neue Faktoren sollte deshalb ein strenger Prüfpfad gelten: ökonomische Begründung, Point-in-Time-Daten, internationale Replikation, unterschiedliche Regime, Out-of-Sample-Zeitraum, Nettoergebnis nach realistischen Kosten und Steuern und erst danach Vergleich mit der passiven Benchmark. Hoher historischer t-Wert allein genügt nicht.</p>
+<p>Bei der Einzelaktienauswahl ist außerdem zwischen <strong>Renditesignal und Risikosignal</strong> zu trennen. Hohe Verschuldung, schwache Liquidität oder hohe ATR können gute Warnsignale sein, ohne deshalb unmittelbar negative erwartete Rendite vorherzusagen. Umgekehrt kann ein Value- oder Momentum-Signal höhere erwartete Rendite anzeigen, ohne ein geringeres Verlust- oder Drawdownrisiko zu implizieren.</p>
+<p>Damit bleiben mehrere projektseitige Entscheidungen bewusst offen: die Höhe des Aktienrisikos; ob defensive Assets nur als Referenz oder als zulässiger Portfoliobestandteil gelten; wie groß eine aktive Satellite-Komponente sein darf; welches direkte und Look-through-Unternehmensgewicht noch akzeptabel ist; ob Faktorabweichungen strategisch dauerhaft oder taktisch variabel sein sollen; wie stark Steuereffizienz gegenüber laufenden Ausschüttungen gewichtet wird; und wie Spar- und spätere Entnahmephase voneinander getrennt werden.</p>
+<p>Die im bisherigen Konzept genannte Zielrendite von 5–7 % beziehungsweise bevorzugt 6 % sollte nach dieser Recherche weiterhin <strong>nicht zu einer Strategieannahme erhoben werden</strong>. Ein sinnvollerer wissenschaftlicher Aufbau ist, nominale und reale Nettorendite als Ergebnis einer Strategie-Risiko-Kombination zu behandeln und anschließend die Wahrscheinlichkeit der Zielerreichung zu messen. Renditeziele dürfen nicht dazu führen, dass bei niedrigen erwarteten Kapitalmarktrenditen künstlich mehr Risiko übernommen wird.</p>
+<p>Die stärkste finanzwirtschaftliche Leitidee für die weitere Projektentwicklung lautet damit: <strong>Der globale Markt ist die Nullhypothese; Abweichungen benötigen Beweise. Qualität/Profitabilität, Bewertung und Momentum besitzen die beste Grundlage für solche Tests. Diversifikation, Kosten, Steuern, Turnover und Verhalten sind keine Nebenbedingungen, sondern zentrale Determinanten des tatsächlichen Anlageerfolgs.</strong></p>
+<section id="quellen"><h2>Quellenverzeichnis</h2><ol><li id="quelle-1"><a href="https://www.morningstar.com/en-gb/business/insights/research/european-active-passive-barometer">Morningstar – European Active/Passive Barometer</a></li><li id="quelle-2"><a href="https://www.spglobal.com/spdji/en/spiva/article/spiva-europe-year-end-2025/">SPIVA Europe Year-End 2025</a></li><li id="quelle-3"><a href="https://www.esma.europa.eu/sites/default/files/2026-03/ESMA50-1949966494-4065_Market_Report_-_Costs_and_Performance_of_EU_Retail_Investment_Products.pdf#page=18">ESMA – Costs and performance of EU retail investment products</a></li><li id="quelle-4"><a href="https://www.sciencedirect.com/science/article/pii/S0304405X14002323">A five-factor asset pricing model</a></li><li id="quelle-5"><a href="https://academic.oup.com/rfs/article-abstract/28/3/650/1574802?login=true">Digesting Anomalies: An Investment Approach</a></li><li id="quelle-6"><a href="https://academic.oup.com/rfs/article-abstract/29/1/5/1843824?login=false">… and the Cross-Section of Expected Returns</a></li><li id="quelle-7"><a href="https://www.onlinelibrary.wiley.com/doi/full/10.1111/jofi.12365">Does Academic Research Destroy Stock Return Predictability?</a></li><li id="quelle-8"><a href="https://www.sciencedirect.com/science/article/pii/S0304405X06001164">Profitability, investment and average returns</a></li><li id="quelle-9"><a href="https://www.sciencedirect.com/science/article/pii/S0304405X13000044">The other side of value: The gross profitability premium</a></li><li id="quelle-10"><a href="https://www.aqr.com/insights/research/working-paper/quality-minus-junk">Quality Minus Junk</a></li><li id="quelle-11"><a href="https://onlinelibrary.wiley.com/doi/full/10.1111/j.1540-6261.1993.tb04702.x">Returns to Buying Winners and Selling Losers: Implications for Stock Market Efficiency</a></li><li id="quelle-12"><a href="https://academic.oup.com/rfs/article-abstract/15/1/143/1619967">Cross-Sectional and Time-Series Determinants of Momentum Returns</a></li><li id="quelle-13"><a href="https://academic.oup.com/rfs/article-abstract/29/1/69/1843682">Dissecting Anomalies with a Five-Factor Model</a></li><li id="quelle-14"><a href="https://www.sciencedirect.com/science/article/pii/S0304405X11002613.">Time series momentum</a></li><li id="quelle-15"><a href="https://ideas.repec.org/a/eee/jfinec/v129y2018i3p440-457.html">Do stocks outperform Treasury bills?</a></li><li id="quelle-16"><a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A02009L0065-20260416">EUR-Lex – UCITS-Richtlinie</a></li><li id="quelle-17"><a href="https://onlinelibrary.wiley.com/doi/full/10.1111/0022-1082.00226">Trading Is Hazardous to Your Wealth: The Common Stock Investment Performance of Individual Investors</a></li><li id="quelle-18"><a href="https://academic.oup.com/rfs/article/37/6/1887/7623643">Equity Return Expectations and Portfolios: Evidence from Large Asset Managers</a></li><li id="quelle-19"><a href="https://academic.oup.com/rfs/article/39/3/702/8203077">Getting to the Core: Inflation Risks Within and Across Asset Classes</a></li><li id="quelle-20"><a href="https://academic.oup.com/jfec/article-abstract/14/3/617/1751218">Macro-Finance Determinants of the Long-Run Stock–Bond Correlation: The DCC-MIDAS Specification</a></li><li id="quelle-21"><a href="https://brianmlucey.com/wp-content/uploads/2011/05/gold_safehavenorhedge_fr.pdf#page=1">Gold: Safe Haven or Hedge</a></li><li id="quelle-22"><a href="https://www.sciencedirect.com/science/article/pii/S0304405X16300307">Accruals, cash flows, and operating profitability in the cross section of stock returns</a></li><li id="quelle-23"><a href="https://academic.oup.com/rfs/article/30/4/1270/2965095">Mispricing Factors</a></li><li id="quelle-24"><a href="https://academic.oup.com/raps/article-abstract/13/1/181/6648407">Why Do Predicted Stock Issuers Earn Low Returns?</a></li><li id="quelle-25"><a href="https://onlinelibrary.wiley.com/doi/10.1111/j.1540-6261.1992.tb04681.x">Simple Technical Trading Rules and the Stochastic Properties of Stock Returns</a></li><li id="quelle-26"><a href="https://www.sciencedirect.com/science/article/pii/S0378426613004664">The rise and fall of technical trading rule success</a></li><li id="quelle-27"><a href="https://www.sciencedirect.com/science/article/pii/S1057521913001269">Drivers of technical trend-following rules’ profitability in world stock markets</a></li><li id="quelle-28"><a href="https://academic.oup.com/jfec/article-abstract/23/3/nbaf008/8155382">One Asset Does Not Fit All: Inflation Hedging by Index and Horizon</a></li><li id="quelle-29"><a href="https://www.esma.europa.eu/sites/default/files/library/2015/11/2012-44_0.pdf#page=7">ESMA – Guidelines ETFs and other UCITS issues, consultation paper</a></li><li id="quelle-30"><a href="https://www.ecb.europa.eu/press/financial-stability-publications/fsr/special/html/ecb.fsrart201811_3.ga.html">Counterparty and liquidity risks in exchange-traded funds</a></li><li id="quelle-31"><a href="https://academic.oup.com/rof/article/25/5/1433/6342430?guestAccessKey=1d7c53f6-f75c-48af-a727-ad5007e6d611">The Active World of Passive Investing</a></li><li id="quelle-32"><a href="https://www.gesetze-im-internet.de/estg/__32d.html">§ 32d EStG</a></li><li id="quelle-33"><a href="https://www.gesetze-im-internet.de/solzg_1995/__1.html">§ 1 SolzG 1995</a></li><li id="quelle-34"><a href="https://bzst.de/DE/Privatpersonen/Kapitalertraege/KirchensteuerAbgeltungssteuer/kirchensteuerabgeltungssteuer_node.html?lv2=90764">BZSt – Kirchensteuer auf Kapitalerträge</a></li><li id="quelle-35"><a href="https://www.gesetze-im-internet.de/estg/__20.html">§ 20 EStG</a></li><li id="quelle-36"><a href="https://www.gesetze-im-internet.de/invstg_2018/__2.html">§ 2 InvStG</a></li><li id="quelle-37"><a href="https://www.gesetze-im-internet.de/invstg_2018/__20.html">§ 20 InvStG</a></li><li id="quelle-38"><a href="https://www.gesetze-im-internet.de/invstg_2018/__18.html">§ 18 InvStG</a></li><li id="quelle-39"><a href="https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2026-01-13-basiszins-berechnung-vorabpauschale.pdf?__blob=publicationFile&amp;v=4#page=1">BMF – Basiszins 2026 (PDF)</a></li><li id="quelle-40"><a href="https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2026-01-13-basiszins-berechnung-vorabpauschale.html">BMF – Basiszins zur Berechnung der Vorabpauschale 2026</a></li><li id="quelle-41"><a href="https://www.morningstar.com/retirement/whats-safe-retirement-withdrawal-rate-2026">What’s a Safe Retirement Withdrawal Rate for 2026?</a></li><li id="quelle-42"><a href="https://www.morningstar.com/retirement/how-much-can-you-safely-withdraw-if-you-retire-early">What Is a Safe Withdrawal Rate for Early Retirement?</a></li><li id="quelle-43"><a href="https://www.morningstar.com/content/cs-assets/v3/assets/blt9415ea4cc4157833/bltb73b87c5d0c70ead/The_State_of_Retirement_Income_2025.pdf#page=12">The State of Retirement Income: 2025</a></li><li id="quelle-44"><a href="https://users.nber.org/~confer/2008/si2008/AP/pedersen.pdf#page=1">Value and Momentum Everywhere</a></li></ol></section></main></body></html>

@@ -1,0 +1,57 @@
+# Architecture
+
+Modular monolith with ports/adapters; heavy ML/LLM work moves to worker
+processes later. Decisions below are binding until replaced by an ADR in
+`docs/adr/`.
+
+## Stack (ADR-0001)
+| Layer | Choice |
+| --- | --- |
+| Language (core) | Python 3.12, managed with `uv` (`backend/`) |
+| API | FastAPI on `127.0.0.1` only, OpenAPI as contract |
+| UI | Vue 3 + TypeScript + Vite, `vue-i18n`, Pinia, ECharts (`frontend/`) |
+| State DB | SQLite (ledger events, portfolios, decisions, config), migrations via Alembic |
+| Market data | Parquet files queried with DuckDB |
+| Money | `decimal.Decimal`, integer minor units at storage boundaries; never float |
+| MCP | official `mcp` Python SDK; stdio (`foliosimlab mcp`) and streamable HTTP on localhost |
+| Desktop shell | PyInstaller one-folder bundle; native window via `pywebview` on Windows (WebView2) and macOS (WKWebView); Linux opens the default browser (app mode) |
+| Packaging | GitHub Actions native builds: Windows Inno Setup installer + portable zip, macOS arm64 `.dmg` (unsigned, ad-hoc), Linux AppImage + `tar.gz` |
+| Tests | pytest + hypothesis (backend), Vitest + Playwright (frontend) |
+| Lint/format | ruff, mypy (strict for `core`), ESLint, Prettier, vue-tsc |
+
+Rejected: forking Qlib/LEAN/NautilusTrader/Portfolio Performance (wrong
+product core); Electron (size); Tauri (extra Rust toolchain for no MVP gain;
+revisit if pywebview limits us); vectorbt (Commons Clause).
+
+## Modules (`backend/src/foliosimlab/`)
+- `core/` — domain: instruments, money, ledger events, positions, tax lots,
+  cash. Pure, no I/O.
+- `tax/` — versioned German tax rules per tax year (KapESt, Soli, KiSt,
+  Sparer-Pauschbetrag, loss pots, Teilfreistellung, later Vorabpauschale,
+  withholding tax). Fee models per broker profile.
+- `data/` — provider ports (`MarketDataProvider`, `FxProvider`,
+  `FundamentalProvider`) with declared capabilities and licence metadata;
+  adapters (CSV import, Yahoo via yfinance, ECB FX); `Observation` with
+  `observed_at`/`available_at`/`source`; quality checks.
+- `sim/` — simulation clock, scheduler of savings plans/dividends/corporate
+  actions, execution model (raw prices, costs), backtest and forward paper
+  trading share one engine.
+- `strategy/` — `StrategyAgent.observe/propose/explain`; versioned YAML
+  configs; hard risk guardrails enforced outside strategies.
+- `perf/` — TWR, XIRR, CAGR, volatility, max drawdown, Sharpe/Sortino,
+  turnover, costs, taxes, net liquidation value, benchmark comparison.
+- `decisions/` — immutable decision records: inputs, alternatives,
+  rationale, strategy version, data snapshot.
+- `api/` — FastAPI routers; `mcp/` — MCP server over the same application
+  services; `app/` — launcher, paths, portable mode, desktop window.
+
+## Rules
+- Ledger events are the economic truth; positions, lots, cash and snapshots
+  are materialised and rebuildable by replay (bit-exact).
+- Only `sim/` writes ledger events; strategies and models only propose.
+- No real-order adapters. Secrets outside config files; no telemetry.
+- Data dir: OS user data dir, or `./data` next to the executable when a
+  `portable.flag` file exists.
+- All UI strings via i18n keys; all colours via design tokens
+  (`frontend/src/theme/`). Themes: `light` (MVP), `dark`, `hc-light`,
+  `hc-dark` (v0.9.0).

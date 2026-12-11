@@ -1,2 +1,37 @@
-# FolioSimLab
-Open Investment Simulation Laboratory
+<p align="center"><img src="assets/brand/source/logo-mark-wordmark.png" alt="FolioSimLab" width="560"></p>
+
+**Deutsch** · [English](README.en.md)
+
+# FolioSimLab – Open Investment Simulation Laboratory
+
+FolioSimLab ist ein freies, nicht-kommerzielles Open-Source-Programm, in dem
+virtuelle Anleger dauerhafte Aktien- und ETF-Depots mit echten Marktdaten,
+realistischen deutschen Steuern und Gebühren, Sparplänen und Ausschüttungen
+verwalten – und sich mit passiven Vergleichsdepots messen. Jede Entscheidung
+wird begründet; „Nichts tun" ist eine vollwertige Option.
+
+> **Keine Anlageberatung.** FolioSimLab ist ein Simulations- und Lernwerkzeug.
+> Es führt niemals echte Orders aus.
+
+## Eigenschaften (Ziel v0.1.0)
+- Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
+- Installer **und** portable Version, bringt alle Abhängigkeiten mit
+- Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
+- Deutsche Abgeltungsteuer, Sparer-Pauschbetrag, Verlusttöpfe, Teilfreistellung, Brokergebühren
+- Kennzahlen wie TWR, XIRR, CAGR, maximaler Drawdown, Sharpe
+- MCP-Server für KI-Assistenten
+- Oberfläche auf Deutsch (Englisch ab v0.9.0), helles Design (dunkel und Hochkontrast ab v0.9.0)
+
+## Status
+Frühe Entwicklung. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+[Architektur](docs/architecture.md). Downloads erscheinen unter
+[Releases](https://github.com/naturelle137/FolioSimLab/releases).
+
+## Entwicklung
+Siehe [AGENTS.md](AGENTS.md) und [Entwicklungsstrategie](docs/strategy.md).
+Prüfungen lokal: `scripts/check.sh`.
+
+## Lizenz
+[EUPL-1.2](LICENSE). Marktdaten werden zur Laufzeit von Datenanbietern
+bezogen und gelten deren Nutzungsbedingungen; sie sind nicht Teil dieses
+Projekts.

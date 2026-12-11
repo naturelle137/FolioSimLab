@@ -1,0 +1,695 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Technische Vertiefung für AI Trading Sim: Produktstrategie, Architektur und KI-Technologien</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#edf2f7;color:#17263a;font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1220px;margin:auto;background:white;padding:48px 56px 70px}h1{font-size:clamp(2rem,4vw,3.4rem);line-height:1.12;letter-spacing:-.04em;border-bottom:3px solid #245ba6;padding-bottom:24px;margin-top:8px}h2{font-size:1.8rem;line-height:1.25;margin-top:45px;padding-top:24px;border-top:1px solid #dce4ec;letter-spacing:-.02em}h3{font-size:1.3rem;margin:28px 0 10px}p{margin:12px 0 16px}nav{background:#f4f7fa;padding:20px 24px;border-radius:10px}nav ol{columns:2;column-gap:35px;margin-bottom:0}nav li{break-inside:avoid;margin:5px 0}a{color:#245ba6;text-decoration:none}a:hover{text-decoration:underline}.cite{font-size:.8em;white-space:nowrap;vertical-align:baseline}.tablewrap{overflow-x:auto;margin:18px 0 24px}table{width:100%;border-collapse:collapse;font-size:.88rem;line-height:1.5}th,td{text-align:left;vertical-align:top;padding:11px 12px;border-bottom:1px solid #dce4ec}th{background:#edf3f9;color:#24476e}tr:nth-child(even) td{background:#f8fafc}table td:first-child{min-width:120px}#quellen li{margin:6px 0;overflow-wrap:anywhere}button{float:right;padding:8px 12px;background:white;border:1px solid #dce4ec;border-radius:6px;color:#245ba6;cursor:pointer}@media(max-width:700px){main{padding:24px 18px}nav ol{columns:1}table{min-width:680px}h2{font-size:1.5rem}}@media print{body{background:white}main{max-width:none;padding:0}nav,button{display:none}table{font-size:8pt}tr{break-inside:avoid}thead{display:table-header-group}h2,h3{break-after:avoid}.tablewrap{overflow:visible}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}pre{background:#f4f7fa;border:1px solid #dce4ec;border-radius:8px;padding:18px 22px;overflow-x:auto;font:14px/1.5 "DejaVu Sans Mono",Consolas,monospace;white-space:pre;tab-size:4}code{font-family:"DejaVu Sans Mono",Consolas,monospace;font-size:.9em}pre code{font-size:inherit}p code,li code,td code{background:#edf3f9;padding:2px 4px;border-radius:3px;overflow-wrap:anywhere}#quellen a{overflow-wrap:anywhere}@media print{pre{font-size:8pt;white-space:pre-wrap;break-inside:avoid}}</style></head><body><main><button onclick="window.print()">Drucken / PDF</button><h1>Technische Vertiefung für AI Trading Sim: Produktstrategie, Architektur und KI-Technologien</h1><nav aria-label="Inhaltsverzeichnis"><strong>Inhalt</strong><ol><li><a href="#abschnitt-1">Projektfestlegungen und daraus folgende technische Leitplanken</a></li><li><a href="#abschnitt-2">Produktstrategie: Build, Reuse, Fork oder Integration</a></li><li><a href="#abschnitt-3">Architekturvarianten und bevorzugte technische Richtung</a></li><li><a href="#abschnitt-4">ML-, NN-, LLM- und KI-Technologien</a></li><li><a href="#abschnitt-5">Datenversorgung, Point-in-Time und Open-Source-Grenzen</a></li><li><a href="#abschnitt-6">Lizenz-, Packaging- und Betriebsmodell</a></li><li><a href="#abschnitt-7">Entscheidungsmatrix, MVP und Forschungsroadmap</a></li><li><a href="#abschnitt-8">Offene Entscheidungen und zentrale Blocker</a></li><li><a href="#quellen">Quellenverzeichnis</a></li></ol></nav>
+<p>Stand der Recherche: <strong>11. Dezember 2026</strong>. Grundlage sind die beiden bereitgestellten Projektquellen <code>AI_Trading_Sim_Ideen_und_Konzeptpapier(1).html</code> und <code>AI_Trading_Sim_Finanzwissenschaftliche_Recherche(1).html</code>, die für diese Recherche aus den angegebenen Pfaden tatsächlich ausgelesen wurden. Die technische Untersuchung übernimmt deren bestehende Festlegungen, ohne die dort nur als mögliche Weiterentwicklungen formulierten Finanzinstrumente oder Anlagestrategien zu verfestigen.</p>
+<p>Die neue Vorgabe, dass AI Trading Sim vollständig kostenlos und Open Source werden soll, verändert vor allem die Auswahl wiederverwendbarer Komponenten, Modelle und Datenquellen. „Kostenlos nutzbar“, „Quelltext verfügbar“, „Open Weights“ und „Open Source“ müssen dabei strikt getrennt werden: Beispielsweise ist vectorbt inzwischen mit einer Commons-Clause-Einschränkung versehen und damit für ein strikt Open-Source-orientiertes Produkt problematisch, während TimesFM 3.0 zwar Apache-2.0-Quellcode besitzt, die herunterladbaren Modellgewichte aber nur nichtkommerziell und nicht für Produktion verwendet werden dürfen. <a class="cite" href="#quelle-1">[1]</a> <a class="cite" href="#quelle-2">[2]</a> <a class="cite" href="#quelle-3">[3]</a> <a class="cite" href="#quelle-4">[4]</a> <a class="cite" href="#quelle-5">[5]</a></p>
+<h2 id="abschnitt-1">Projektfestlegungen und daraus folgende technische Leitplanken</h2>
+<p>Aus den Projektquellen sind für die weitere technische Konzeption insbesondere folgende Punkte bereits festgelegt: lokaler Betrieb als Primärmodell; reale externe Daten, aber keine realen Orders; persistente parallele virtuelle Depots ohne regelmäßigen Reset; langfristiger statt hochfrequenter Anlagehorizont; Halten als vollwertige Aktion; deterministische Behandlung von Depotbuchhaltung, Steuern, Gebühren und Cashflows; nachvollziehbare Prognosen und Empfehlungen; mehrere konkurrierende Modelle beziehungsweise Strategien; Point-in-Time-fähige Evaluation; und möglichst frühe produktive Nutzbarkeit.</p>
+<p>Daraus folgt zunächst, dass <strong>kein bestehendes Trading-Framework sinnvoll als komplette Applikation übernommen werden sollte</strong>. Fast alle untersuchten Frameworks optimieren auf Backtesting, Signalgenerierung oder Orderausführung. Das Projekt benötigt dagegen zusätzlich eine langlebige persönliche Simulationsbuchhaltung, steuerliche Zustandsautomaten, persistente Cashflows, Modell- und Datenprovenienz sowie eine zeitlich fortgeschriebene Welt, die nicht nach einem Backtest endet. Qlib etwa besitzt zwar explizite Point-in-Time-Unterstützung und getrennte Komponenten für Daten, Forecast-Modelle, Portfolio-Strategien und Backtesting, sein Kernmodell bleibt aber ein quantitativer Forschungsworkflow. <a class="cite" href="#quelle-6">[6]</a> <a class="cite" href="#quelle-7">[7]</a> <a class="cite" href="#quelle-8">[8]</a> <a class="cite" href="#quelle-9">[9]</a></p>
+<p>Ein zweiter wichtiger Schluss ist, dass <strong>Simulation und Forschung dieselbe ökonomische Realitätsschicht benutzen sollten</strong>. Wird die produktive Depotlogik separat vom Backtester implementiert, entstehen zwangsläufig Differenzen bei Dividenden, Splits, Steuern, Gebühren, Cash-Reservierungen und Rundung. LEAN illustriert, wie umfangreich allein Corporate-Action-Semantik wird: Splits, Dividenden, Delistings und verschiedene Preisnormalisierungsmodi verändern sowohl Portfoliozustand als auch historische Dateninterpretation. <a class="cite" href="#quelle-10">[10]</a> Ein gemeinsamer Ledger- und Event-Kern ist daher für AI Trading Sim technisch deutlich attraktiver als „ein Backtester plus eine zweite Simulatorimplementierung“.</p>
+<p>Drittens sollte Machine Learning nicht die Systemautorität über Buchhaltung oder Steuerrecht erhalten. Die bereits im Konzept vorgesehene Trennung zwischen deterministischen Regeln und probabilistischen Modellen ist technisch sehr gut begründet: ML kann Schätzungen, Rankings, Wahrscheinlichkeitsverteilungen und Unsicherheiten produzieren; verbindliche Zustandsübergänge gehören dagegen in testbare Software. Das erleichtert zugleich Reproduzierbarkeit, Modellwechsel und Fehleranalyse.</p>
+<h2 id="abschnitt-2">Produktstrategie: Build, Reuse, Fork oder Integration</h2>
+<p>Für AI Trading Sim ergibt sich kein überzeugender „Fork-eines-großen-Projekts“-Kandidat. Am stärksten erscheint eine <strong>Build-the-core / Reuse-the-libraries / Integrate-specialized-engines</strong>-Strategie.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Projekt / Technologie</th>
+<th>Lizenz / Status</th>
+<th>Technisch wertvoll für AI Trading Sim</th>
+<th>Wesentliche Grenze</th>
+<th>Einschätzung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Qlib</strong></td>
+<td>MIT</td>
+<td>PIT-Daten, ML-Workflow, Dataset-/Feature-Abstraktionen, Forecast→Portfolio-Workflow</td>
+<td>stark Research-/Alpha-orientiert, eigenes Datenformat und chinesische Beispieluniversen</td>
+<td><strong>Integration/Referenz</strong>, kein Fork</td>
+</tr>
+<tr>
+<td><strong>FinRL</strong></td>
+<td>MIT; ursprüngliches FinRL heute explizit Research-/Education-Schicht, neuere Entwicklung Richtung FinRL-X</td>
+<td>RL-Umgebungen, standardisierte Agent/Environment-Trennung</td>
+<td>RL-zentriertes Design passt nicht zum primären Produktkern</td>
+<td><strong>PoC-Bibliothek</strong></td>
+</tr>
+<tr>
+<td><strong>LEAN</strong></td>
+<td>Apache-2.0</td>
+<td>ausgereifte Event- und Corporate-Action-Logik, Backtests, lokale Engine</td>
+<td>C#-Schwergewicht; QuantConnect-Marktdaten lokal nicht grundsätzlich kostenlos</td>
+<td><strong>Referenz oder isolierte Engine</strong>, kein Kern</td>
+</tr>
+<tr>
+<td><strong>NautilusTrader</strong></td>
+<td>LGPL-3.0</td>
+<td>deterministische event-driven Architektur, Event Store, Replay, Portfolio-/Execution-Modell</td>
+<td>auf professionelle Trading-Infrastruktur und Ausführung optimiert; beträchtliche Integrationskomplexität</td>
+<td><strong>starke Architekturreferenz</strong>, evtl. Adapter</td>
+</tr>
+<tr>
+<td><strong>Backtrader</strong></td>
+<td>GPL-3.0</td>
+<td>einfacher event-driven Backtester</td>
+<td>ältere Architektur, GPL-Kopplung, langfristige Produktentwicklung wenig attraktiv</td>
+<td><strong>nicht als Kern</strong></td>
+</tr>
+<tr>
+<td><strong>Zipline-reloaded</strong></td>
+<td>Apache-2.0</td>
+<td>historisch bewährtes Event-/Pipeline-Modell</td>
+<td>aktuelles Projekt selbst bezeichnet Entwicklung weitgehend als Wartung/Kompatibilität; Corporate-Action-Parität weiterhin zu qualifizieren</td>
+<td><strong>nur Vergleich/Tests</strong></td>
+</tr>
+<tr>
+<td><strong>Portfolio Performance</strong></td>
+<td>EPL-1.0</td>
+<td>langlebige lokale Portfoliohistorie, Dividenden, Gebühren, Steuern, TWR/IRR, Desktop-UX</td>
+<td>kein ML-/Simulationsframework; eigene Java/Eclipse-Architektur</td>
+<td><strong>wertvolle Domänenreferenz</strong></td>
+</tr>
+<tr>
+<td><strong>vectorbt</strong></td>
+<td>Apache-2.0 + Commons Clause</td>
+<td>extrem schnelle vektorisierte Forschung</td>
+<td>Verkauf bestimmter darauf basierender Produkte/Dienste eingeschränkt; damit kein sauberer OSI-Open-Source-Baustein</td>
+<td><strong>nicht als verbindliche Abhängigkeit</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>Qlib ist MIT-lizenziert; FinRL ebenfalls. <a class="cite" href="#quelle-11">[11]</a> <a class="cite" href="#quelle-12">[12]</a> <a class="cite" href="#quelle-13">[13]</a> LEAN verwendet Apache-2.0 und ist lokal kompilierbar. <a class="cite" href="#quelle-14">[14]</a> <a class="cite" href="#quelle-15">[15]</a> NautilusTrader steht unter LGPL-3.0 und hat inzwischen eine explizite Event-Sourcing-Schicht mit Capture, Replay, Kausalitätsmetadaten und Wiederherstellung. <a class="cite" href="#quelle-16">[16]</a> <a class="cite" href="#quelle-17">[17]</a> Backtrader ist GPL-3.0. <a class="cite" href="#quelle-18">[18]</a> <a class="cite" href="#quelle-19">[19]</a> Das aktuelle Zipline-reloaded wird unter Apache-2.0 gepflegt, wobei das Projekt neue Vorhaben ausdrücklich auf neuere ML4T-Bibliotheken verweist und selbst verbleibende Corporate-Action-/Lifecycle-Grenzen dokumentiert. <a class="cite" href="#quelle-20">[20]</a> <a class="cite" href="#quelle-21">[21]</a> <a class="cite" href="#quelle-22">[22]</a> Portfolio Performance ist aktuell als lokales Open-Source-Desktopprogramm unter EPL-1.0 verfügbar und bildet Transaktionen, Dividenden, Gebühren und Steuern ab. <a class="cite" href="#quelle-23">[23]</a> <a class="cite" href="#quelle-24">[24]</a> <a class="cite" href="#quelle-25">[25]</a></p>
+<p>Besonders nützlich ist Portfolio Performance nicht als Codebasis, sondern als <strong>Domänenvergleich</strong>. Seine Dokumentation trennt beispielsweise Portfolioperformance von instrumentenbezogener Performance und behandelt Steuern auf Portfolioebene als realen Geldabfluss. <a class="cite" href="#quelle-26">[26]</a> Das ist strukturell nahe an den bereits festgelegten Anforderungen von AI Trading Sim.</p>
+<p>LEAN ist technisch beeindruckend, aber als vollständiger Unterbau voraussichtlich zu schwer. Seine lokale Engine ist Open Source; die QuantConnect-Daten selbst sind jedoch ein getrenntes Produkt. Die offizielle Dokumentation weist darauf hin, dass lokale Daten-Downloads eine bezahlte Organisation beziehungsweise Downloadlizenz voraussetzen können. <a class="cite" href="#quelle-27">[27]</a> <a class="cite" href="#quelle-28">[28]</a> Für ein vollständig kostenfreies Projekt kann deshalb nicht angenommen werden, dass LEANs eigener Datenökosystempfad kostenlos mitübernommen werden kann.</p>
+<h3>Empfohlene Produktstrategie als neuer Vorschlag</h3>
+<p>Die technisch plausibelste neue Strategie ist:</p>
+<p><strong>Eigenen Domänenkern bauen; permissiv lizenzierte Analyse- und ML-Komponenten wiederverwenden; spezialisierte Frameworks nur hinter Adaptern integrieren.</strong></p>
+<p>Das bedeutet konkret:</p>
+<pre><code class="language-text">AI Trading Sim
+│
+├── eigener Domänenkern
+│   ├── Ledger / Portfolio
+│   ├── Tax &amp; Fee Engine
+│   ├── Corporate Actions
+│   ├── Simulation Clock
+│   ├── Decision Records
+│   └── Experiment / Provenance
+│
+├── austauschbare Bibliotheken
+│   ├── PyTorch / LightGBM / CatBoost
+│   ├── CVXPY
+│   ├── Chronos-2
+│   ├── Arelle
+│   └── llama.cpp / Ollama
+│
+└── optionale externe Engines
+    ├── Qlib
+    ├── NautilusTrader
+    ├── LEAN
+    └── RL-Umgebungen
+</code></pre>
+<p>Ein echter Fork von Qlib, LEAN oder NautilusTrader würde dagegen deren bestehende Produktannahmen tief in AI Trading Sim einschleppen und langfristig hohe Merge- und Wartungskosten verursachen. Diese Einschätzung ist eine Architekturfolgerung aus den dokumentierten Aufgabenbereichen der Projekte, nicht eine Feststellung der jeweiligen Projekte selbst. <a class="cite" href="#quelle-7">[7]</a> <a class="cite" href="#quelle-9">[9]</a> <a class="cite" href="#quelle-17">[17]</a> <a class="cite" href="#quelle-10">[10]</a></p>
+<h2 id="abschnitt-3">Architekturvarianten und bevorzugte technische Richtung</h2>
+<h3>Modularer Monolith</h3>
+<p>Für die erste produktive Version ist ein <strong>modularer Monolith mit klaren Ports/Adaptern</strong> die stärkste Option.</p>
+<pre><code class="language-text">                     ┌──────────────────────────┐
+                     │       Local UI/API        │
+                     └────────────┬─────────────┘
+                                   │
+                     ┌────────────▼─────────────┐
+                     │     Application Layer     │
+                     │ commands / queries / jobs │
+                     └────────────┬─────────────┘
+                                   │
+        ┌──────────────────────────┼──────────────────────────┐
+        │                          │                          │
+┌───────▼────────┐       ┌─────────▼────────┐       ┌─────────▼────────┐
+│ Portfolio Core │       │ Decision Engine  │       │ Research / ML   │
+│ Ledger / Tax   │       │ policy / scores  │       │ train / eval    │
+│ Fees / Cash    │       │ evidence         │       │ registry        │
+└───────┬────────┘       └─────────┬────────┘       └─────────┬────────┘
+        │                          │                          │
+        └──────────────────────────┼──────────────────────────┘
+                                   │
+                         ┌─────────▼─────────┐
+                         │ Domain Event Bus  │
+                         └─────────┬─────────┘
+                                   │
+               ┌───────────────────┼────────────────────┐
+               │                   │                    │
+       ┌───────▼────────┐    ┌─────▼────────┐     ┌─────▼────────┐
+       │ SQLite       │    │ DuckDB      │     │ Parquet      │
+       │ state/ledger │    │ analytics   │     │ datasets     │
+       └──────────────┘    └──────────────┘     └──────────────┘
+</code></pre>
+<p>SQLite eignet sich für den transaktionalen lokalen Zustand: die Bibliothek ist eingebettet und ihr auslieferbarer Code ist Public Domain. <a class="cite" href="#quelle-29">[29]</a> <a class="cite" href="#quelle-30">[30]</a> DuckDB ist dagegen ein in-process OLAP-System unter MIT und kann Parquet direkt lesen und schreiben. <a class="cite" href="#quelle-31">[31]</a> <a class="cite" href="#quelle-32">[32]</a> <a class="cite" href="#quelle-33">[33]</a> Apache Parquet ist ein offenes spaltenorientiertes Format, das sich für große, unveränderliche Roh- und Feature-Snapshots eignet. <a class="cite" href="#quelle-34">[34]</a></p>
+<p>Daraus ergibt sich eine saubere Aufgabenteilung:</p>
+<p><strong>SQLite</strong>: Portfolios, Transaktionen, Steuerzustände, Simulation Runs, Entscheidungen, Scheduler-Metadaten, Konfiguration.</p>
+<p><strong>Parquet</strong>: Marktzeitreihen, Fundamental-Snapshots, Feature-Sets, Modellinputs, Backtest-Ausgaben.</p>
+<p><strong>DuckDB</strong>: analytische Queries über Parquet und gegebenenfalls SQLite-Exporte, Cross-Sectional-Feature Engineering und Evaluation.</p>
+<p>Diese Dreiteilung vermeidet sowohl eine „alles in einer riesigen SQLite-Datei“-Architektur als auch einen unnötigen externen Datenbankserver.</p>
+<h3>Event-driven mit Event Sourcing</h3>
+<p>Für Depot- und Simulationszustände sollte <strong>event-driven</strong> von Anfang an vorgesehen werden; vollständiges Event Sourcing kann schrittweise eingeführt werden.</p>
+<p>Beispiel:</p>
+<pre><code class="language-text">DividendDeclared
+      ↓
+DividendEntitlementCreated
+      ↓
+DividendPaid
+      ↓
+WithholdingTaxApplied
+      ↓
+CashLedgerChanged
+      ↓
+PortfolioValuationChanged
+</code></pre>
+<p>Damit lassen sich Vorgänge reproduzieren, erklären und erneut auswerten. NautilusTrader zeigt inzwischen sehr konkret, wie Command-, Order-, Account- und Position-Ereignisse mit Kausalitäts- und Korrelationsinformationen aufgezeichnet und wieder abgespielt werden können. <a class="cite" href="#quelle-17">[17]</a> Für AI Trading Sim wäre allerdings ein kleinerer fachlicher Event Store ausreichend.</p>
+<p>Ein praktikabler Kompromiss wäre:</p>
+<p><code>ledger_event</code> bleibt die unveränderliche wirtschaftliche Wahrheit; daraus werden materialisierte Tabellen wie <code>position</code>, <code>tax_lot</code>, <code>cash_balance</code> und <code>portfolio_snapshot</code> erzeugt. Modellvorhersagen werden ebenfalls unveränderlich gespeichert, verändern den Ledger aber erst über eine explizite Simulationstransaktion.</p>
+<h3>Getrennte Prozesse</h3>
+<p>Getrennte Prozesse sind dort sinnvoll, wo Fehler oder Ressourcenverbrauch isoliert werden sollen:</p>
+<pre><code class="language-text">core-server
+├── SQLite
+├── Scheduler
+├── Decision Engine
+└── REST/WebSocket API
+
+worker-ml
+├── PyTorch
+├── LightGBM/CatBoost
+└── GPU optional
+
+worker-llm
+└── llama.cpp / Ollama
+
+worker-ingest
+└── Provider adapters / ESEF / XBRL
+</code></pre>
+<p>Dies muss kein Microservice-System sein. Prozesse können lokal laufen und über localhost, Unix Domain Sockets oder eine kleine Job-Tabelle kommunizieren. Der Vorteil ist, dass ein GPU-OOM oder ein abgestürztes LLM die Depotbuchhaltung nicht beschädigt.</p>
+<h3>Desktop oder lokale Web-App</h3>
+<p>Für eine frühe Version erscheint eine <strong>lokale Web-Anwendung</strong> technisch günstiger als ein nativer Desktop-Client. Backend und ML bleiben Python-nah, während die Oberfläche vom Browser gerendert wird. Erst später kann dieselbe lokale Web-App mit einem Desktop-Wrapper ausgeliefert werden.</p>
+<p>Die offene Entscheidung ist damit nicht „Browser oder Desktop“, sondern eher:</p>
+<p><code>lokaler Server + Browser</code> versus <code>lokaler Server + gebündelter Desktop-WebView</code>.</p>
+<p>Das Projekt sollte deshalb die Backend-API unabhängig vom Frontend halten.</p>
+<h2 id="abschnitt-4">ML-, NN-, LLM- und KI-Technologien</h2>
+<p>Für dieses Projekt empfiehlt sich keine einzelne „AI Engine“, sondern eine <strong>Modellhierarchie mit expliziten Baselines</strong>.</p>
+<h3>Klassische Baselines und tabellarisches ML</h3>
+<p>Diese Ebene sollte verbindlich vor allen komplexeren Modellen stehen:</p>
+<pre><code class="language-text">naive / historical baseline
+        ↓
+linear / regularized models
+        ↓
+LightGBM / CatBoost
+        ↓
+specialized neural models
+        ↓
+foundation models / multimodal models
+</code></pre>
+<p>LightGBM ist MIT-lizenziert und weiterhin aktiv gepflegt. <a class="cite" href="#quelle-35">[35]</a> CatBoost steht unter Apache-2.0 und unterstützt neben numerischen auch kategorische, Text- und Embedding-Features. <a class="cite" href="#quelle-36">[36]</a> <a class="cite" href="#quelle-37">[37]</a> Beide sind deshalb sehr gute erste produktive Kandidaten für Querschnittsrankings, Regressionsmodelle, Klassifikation und Metamodelle.</p>
+<p>Ein besonders sinnvoller Modelltyp wäre <strong>Ranking statt absolute Kursprognose</strong>. Ein Lernziel könnte beispielsweise nur eine relative Reihenfolge innerhalb des zeitgenössischen Universums erzeugen. Das reduziert die Anforderung, langfristige absolute Renditen präzise zu schätzen, beseitigt jedoch weder Leakage noch Regimewechsel.</p>
+<h3>Probabilistische Prognosen</h3>
+<p>Die Entscheidungsmaschine sollte nicht nur Punktwerte entgegennehmen, sondern ein neutrales Forecast-Interface, beispielsweise:</p>
+<pre><code class="language-python">ForecastResult:
+    entity_id
+    as_of_time
+    horizon
+    target
+    mean
+    quantiles
+    variance
+    calibration_status
+    model_version
+    feature_snapshot_id
+    evidence_refs
+</code></pre>
+<p>DeepAR ist ein frühes Beispiel eines globalen probabilistischen Modells über viele verwandte Zeitreihen. <a class="cite" href="#quelle-38">[38]</a> Temporal Fusion Transformers kombinieren statische Variablen, bekannte zukünftige Kovariaten und historische Zeitreihen mit Multi-Horizon-Ausgaben und interpretierbaren Auswahlmechanismen. <a class="cite" href="#quelle-39">[39]</a> Diese Architekturen sind eher <strong>Forschungsreferenzen</strong> als zwingende Produktabhängigkeiten.</p>
+<p>Kalibrierung sollte separat gemessen werden. Adaptive-Conformal-Verfahren wurden auch für nicht-stationäre mehrstufige Zeitreihenprognosen entwickelt und können als zusätzliche Kalibrierungsschicht untersucht werden. <a class="cite" href="#quelle-40">[40]</a></p>
+<h3>Zeitreihen-Fundamentmodelle</h3>
+<p><strong>Chronos-2</strong> ist derzeit besonders interessant, weil sowohl die offizielle Implementierung als auch das veröffentlichte Modell unter Apache-2.0 stehen. <a class="cite" href="#quelle-41">[41]</a> <a class="cite" href="#quelle-42">[42]</a> <a class="cite" href="#quelle-43">[43]</a> Es sollte deshalb als optionaler Zero-/Few-Shot-Benchmark getestet werden.</p>
+<p><strong>TimesFM</strong> erfordert eine Versionsdifferenzierung: Der Quellcode ist Apache-2.0; die Modelle bis 2.5 werden vom Projekt weiterhin als Apache-2.0 bezeichnet, während TimesFM 3.0 heruntergeladene Gewichte unter einer separaten Non-Commercial-Lizenz stehen. Diese untersagt insbesondere kommerzielle beziehungsweise produktive Nutzung der selbst gehosteten Gewichte. <a class="cite" href="#quelle-3">[3]</a> <a class="cite" href="#quelle-4">[4]</a> <a class="cite" href="#quelle-5">[5]</a> Für die neue Open-Source-Vorgabe ist TimesFM 3.0 deshalb <strong>kein geeigneter obligatorischer Bestandteil</strong>. Ein experimenteller Adapter ist möglich, aber der Kern darf nicht davon abhängen.</p>
+<p>Wichtig ist zudem ein weniger offensichtlicher Leakage-Punkt: Bei vortrainierten Zeitreihenmodellen kann das Pretraining Daten enthalten, die zeitlich später liegen als der simulierte Entscheidungszeitpunkt. Der TimesFM-3.0-Model-Card nennt unter anderem Wikipedia-Pageviews bis November 2023 und Google-Trends-Daten bis Ende 2022. <a class="cite" href="#quelle-4">[4]</a> Ein Backtest „als ob 2018“ mit einem 2026 veröffentlichten Foundation Model ist deshalb nicht automatisch point-in-time sauber. Das betrifft nicht nur direkte Überschneidungen der Zielzeitreihe; auch allgemeines Training kann zukünftige Strukturinformationen enthalten. Solche Modelle sollten daher getrennt als <strong>contemporary pretrained benchmark</strong> gekennzeichnet werden und nicht mit historisch sauber neu trainierten Modellen vermischt werden.</p>
+<h3>Eigene temporale, multimodale und Graph-Modelle</h3>
+<p>Eine spätere proprietäre Neuentwicklung im Sinne von „selbst entwickelter Open-Source-Code“ ist technisch möglich, sollte aber erst erfolgen, wenn Baselines demonstrieren, wo tatsächlich Informationsverlust entsteht.</p>
+<p>Ein plausibles Forschungsmodell könnte folgende Eingänge kombinieren:</p>
+<pre><code class="language-text">Unternehmenszeitreihe ──────┐
+Fundamental-Snapshots ──────┤
+Text-Embeddings ────────────┤
+Makrozeitreihen ────────────┼──► Temporal Encoder
+ETF-/Sektorbeziehungen ─────┤        │
+Unternehmensgraph ──────────┘        ▼
+                                Graph / Cross-Section
+                                         │
+                                         ▼
+                              probabilistische Outputs
+</code></pre>
+<p>Graphmodelle könnten Firmen-, Sektor-, Lieferketten-, ETF- oder Eigentumsbeziehungen modellieren. Es gibt bereits Forschung zu temporalen heterogenen Graphnetzen für Finanzzeitreihen; die Übertragbarkeit auf die Anforderungen dieses Projekts wäre aber erst empirisch zu beweisen. <a class="cite" href="#quelle-44">[44]</a></p>
+<p>Der wesentliche Forschungsaufwand liegt weniger im Neural-Network-Code als in <strong>zeitkorrekt erzeugten Graphen</strong>. Wird beispielsweise die heutige ETF-Zusammensetzung rückwirkend auf 2015 angewandt, entsteht wieder Leakage.</p>
+<h3>Lokales LLM, RAG und strukturierte Extraktion</h3>
+<p>Die LLM-Rolle sollte für AI Trading Sim primär <strong>Textverarbeitung und Erklärung</strong>, nicht Portfolioautorität sein.</p>
+<p>Sinnvolle Aufgaben:</p>
+<ul>
+<li>ESEF-/Geschäftsbericht-Inhalte in strukturierte Ereignisse überführen,</li>
+<li>Unterschiede zwischen Berichtsperioden zusammenfassen,</li>
+<li>relevante Textstellen suchen,</li>
+<li>Evidenz für ein numerisches Modell zugänglich machen,</li>
+<li>Entscheidungserklärungen aus bereits berechneten Fakten erzeugen,</li>
+<li>Nachrichten oder Meldungen klassifizieren.</li>
+</ul>
+<p><code>llama.cpp</code> ist MIT-lizenziert und bietet lokale C/C++-Inference. <a class="cite" href="#quelle-45">[45]</a> <a class="cite" href="#quelle-46">[46]</a> Ollama ist ebenfalls MIT-lizenziert und kann als benutzerfreundlichere lokale Laufzeitschicht dienen. <a class="cite" href="#quelle-47">[47]</a> <a class="cite" href="#quelle-48">[48]</a> Die Runtime-Lizenz sagt jedoch nichts über die Modellgewichte aus; diese müssen separat geprüft werden.</p>
+<p>Qwen3 bietet beispielsweise Modelle mit Apache-2.0-Gewichten und wird offiziell unter anderem von llama.cpp und Ollama unterstützt. <a class="cite" href="#quelle-49">[49]</a> <a class="cite" href="#quelle-50">[50]</a> Solche Modelle eignen sich deutlich besser als solche mit „research only“ oder „non-commercial“-Gewichten.</p>
+<p>Für RAG sollte nicht nur Text als Chunk gespeichert werden. Besser ist eine zweigleisige Repräsentation:</p>
+<pre><code class="language-text">Document Store
+├── Originaldokument + Hash
+├── Seiten/Abschnitte
+├── Embeddings
+└── Volltextindex
+
+Knowledge Layer
+├── entities
+├── facts
+├── periods
+├── publication timestamps
+├── source references
+└── confidence / extraction method
+</code></pre>
+<p>Das LLM darf dann Fakten vorschlagen, aber eine extrahierte Kennzahl wird erst nach Schema- und Plausibilitätsprüfung zum strukturierten Datensatz.</p>
+<h3>Agenten ohne LLM</h3>
+<p>„Agent“ sollte nicht mit „LLM-Agent“ gleichgesetzt werden. Für dieses Projekt sind deterministische Agenten beziehungsweise Policy-Objekte oft geeigneter:</p>
+<pre><code class="language-text">StrategyAgent
+    observe(snapshot)
+    propose_actions()
+    explain()
+</code></pre>
+<p>Ein Agent kann etwa auf LightGBM-Scores plus CVXPY-Optimierung beruhen und vollständig ohne Sprache funktionieren.</p>
+<p>CVXPY steht unter Apache-2.0. <a class="cite" href="#quelle-51">[51]</a> <a class="cite" href="#quelle-52">[52]</a> Damit lassen sich Portfolioentscheidungen als explizite Optimierungsprobleme formulieren, während ML nur Parameter beziehungsweise erwartete Verteilungen liefert.</p>
+<h3>Online Learning und Champion-Challenger</h3>
+<p>Online Learning sollte nicht bedeuten, dass das Produktionsmodell nach jeder neuen Beobachtung automatisch verändert wird.</p>
+<p>Robuster wäre:</p>
+<pre><code class="language-text">Production Champion
+        │
+        ├──── live predictions ───► logged
+        │
+        ▼
+historical outcomes
+        │
+        ▼
+candidate training
+        │
+        ▼
+Challenger(s)
+        │
+        ▼
+walk-forward evaluation
+        │
+        ▼
+promotion gate
+</code></pre>
+<p>Damit bleiben Modellwechsel nachvollziehbar und rückrollbar. Jede Modellversion benötigt mindestens:</p>
+<p><code>code_commit</code>, <code>training_dataset_hash</code>, <code>feature_schema</code>, <code>training_cutoff</code>, <code>hyperparameters</code>, <code>random_seed</code>, <code>metrics</code>, <code>calibration</code>, <code>license_metadata</code>.</p>
+<h3>Reinforcement Learning und Offline RL</h3>
+<p>RL ist technisch machbar, sollte aber <strong>nicht MVP-kritisch</strong> sein. FinRL liefert genau die typische Trennung aus Daten-, Environment- und Agent-Schicht und modelliert auch Kosten und Portfolioeinschränkungen. <a class="cite" href="#quelle-53">[53]</a> <a class="cite" href="#quelle-54">[54]</a> Für AI Trading Sim ist das als Forschungsadapter brauchbar.</p>
+<p>Die zentrale Gefahr ist jedoch das Simulationsmodell. Ein RL-Agent optimiert seine Policy gegen die Regeln und historischen Daten seiner Umwelt; fehlerhafte Kosten-, Steuer-, Corporate-Action- oder Liquiditätsmodelle werden aktiv ausgenutzt.</p>
+<p>Offline RL hat zusätzlich Distribution-Shift-Probleme. Conservative Q-Learning wurde explizit entwickelt, um die Überschätzung außerhalb der beobachteten Datenverteilung zu reduzieren. <a class="cite" href="#quelle-55">[55]</a> Selbst solche Verfahren lösen aber nicht die zentrale Frage, ob historische Märkte eine valide Interventionsumgebung für die zu lernende Policy darstellen.</p>
+<p>Daher ein sinnvolles <strong>Abbruchkriterium für RL</strong>:</p>
+<p>Wenn ein RL-Challenger nach realistischen Kosten, Steuern und mehreren zeitlich getrennten Walk-Forward-Folds keinen stabilen Mehrwert gegenüber einer einfacheren Policy erzielt, wird RL nicht produktiv übernommen.</p>
+<p>Dasselbe Prinzip sollte für Foundation Models, multimodale Netze und GNNs gelten.</p>
+<h2 id="abschnitt-5">Datenversorgung, Point-in-Time und Open-Source-Grenzen</h2>
+<p>Hier liegt der größte technische Blocker des gesamten Projekts.</p>
+<p>Es existieren kostenlose und rechtlich vergleichsweise gut nutzbare <strong>Makro- und regulatorische Daten</strong>, aber kein ähnlich klarer kostenloser Universalfeed für die vollständige gewünschte Kombination aus europäischen Aktienkursen, historischen Universen, Delistings, Corporate Actions, Unternehmensfundamentaldaten, Veröffentlichungstimestamps und historischen ETF-Holdings.</p>
+<h3>Makrodaten</h3>
+<p>Eurostat stellt kostenlose REST-Webservices bereit. Allerdings enthält die Eurostat-Datenbank laut eigener Dokumentation immer nur die aktuelle Dataset-Version und keine Historie vergangener Versionen. <a class="cite" href="#quelle-56">[56]</a> Für Point-in-Time-Forschung muss AI Trading Sim deshalb eigene unveränderliche Snapshots erzeugen.</p>
+<p>Die Wiederverwendung von Eurostat-Daten ist grundsätzlich erlaubt, sofern die Quelle genannt wird; für bestimmte Drittstaaten- und Drittquellendaten gelten Ausnahmen. <a class="cite" href="#quelle-57">[57]</a></p>
+<p>Der ECB Data Portal API ist noch besser für PIT-Zwecke: Er unterstützt <code>includeHistory=true</code>, wodurch frühere Versionen und Revisionen einer Serie abgerufen werden können. <a class="cite" href="#quelle-58">[58]</a> Öffentlich verfügbare ESCB-Statistiken dürfen nach der aktuellen Wiederverwendungspolitik kostenlos wiederverwendet werden, sofern die Quelle genannt und die veröffentlichten Daten nicht verändert werden; Drittquellendaten sind ausgenommen. <a class="cite" href="#quelle-59">[59]</a></p>
+<h3>Unternehmensberichte und XBRL/ESEF</h3>
+<p>ESMA pflegt ESEF-Taxonomien und ein Reporting Manual für elektronische IFRS-Jahresberichte. <a class="cite" href="#quelle-60">[60]</a> <a class="cite" href="#quelle-61">[61]</a> Arelle ist ein Apache-2.0-lizenzierter, zertifizierter XBRL-Prozessor mit Inline-XBRL- und ESEF-Unterstützung sowie CLI, Python API und Webservice. <a class="cite" href="#quelle-62">[62]</a> Für AI Trading Sim ist Arelle deshalb ein klarer <strong>Reuse-Kandidat</strong> statt einer eigenen XBRL-Engine.</p>
+<p><code>filings.xbrl.org</code> stellt ESEF-Filings einschließlich xBRL-JSON und API kostenlos bereit und gibt derzeit an, keine Beschränkungen für die Datennutzung zu haben. <a class="cite" href="#quelle-63">[63]</a> <a class="cite" href="#quelle-64">[64]</a> Es gibt jedoch einen erheblichen Deutschland-Blocker: Das Projekt nennt Deutschland ausdrücklich unter den Ländern, bei denen ESEF-Filings nicht zuverlässig automatisch entdeckt und heruntergeladen werden können. <a class="cite" href="#quelle-63">[63]</a></p>
+<p>Das deutsche Unternehmensregister enthält Rechnungslegungsunterlagen und Jahresfinanzberichte und akzeptiert für entsprechende Inlandsemittenten ESEF/XHTML. <a class="cite" href="#quelle-65">[65]</a> <a class="cite" href="#quelle-66">[66]</a> Seine Nutzungsbedingungen begrenzen jedoch bestimmte Formen systematischer Weiterverwendung; insbesondere wird Nutzern untersagt, bestimmte abgerufene Registerdaten zum Aufbau oder Betrieb eines parallelen Registers zu verwenden. <a class="cite" href="#quelle-67">[67]</a> Einige hinterlegte Jahresabschlussunterlagen sind zudem nur nach Bezahlung abrufbar. <a class="cite" href="#quelle-68">[68]</a> <a class="cite" href="#quelle-69">[69]</a></p>
+<p>Damit ist <strong>„vollständige deutsche Fundamentalhistorie frei herunterladbar und im Open-Source-Projekt redistributierbar“ derzeit nicht als gesichert anzusehen</strong>.</p>
+<h3>Marktpreise, Corporate Actions und historische Universen</h3>
+<p>Deutsche Börse vertreibt hochwertige historische Xetra-/Eurex-Daten explizit über einen Marketplace. <a class="cite" href="#quelle-70">[70]</a> <a class="cite" href="#quelle-71">[71]</a> Die Vertragsbedingungen sehen eine nicht übertragbare und nicht unterlizenzierbare Nutzung nach jeweiligem Order Form vor; Weiterverwendung außerhalb der ausdrücklich gewährten Nutzung ist eingeschränkt. <a class="cite" href="#quelle-72">[72]</a> Für andere Market-Data-Produkte existieren separate Vereinbarungen und Preislisten. <a class="cite" href="#quelle-73">[73]</a></p>
+<p>Damit ist eine Architektur, die Xetra-Rohhistorie in einem öffentlich herunterladbaren Open-Source-Datensatz mitliefert, nicht mit der kostenlosen Projektvorgabe vereinbar.</p>
+<p>ESMA FIRDS kann dagegen als frei zugängliche Quelle für regulatorische Instrumentenreferenzdaten dienen und stellt Full- und Delta-Dateien bereit. <a class="cite" href="#quelle-74">[74]</a> <a class="cite" href="#quelle-75">[75]</a> FIRDS ersetzt aber keine Kurs- und Fundamentalhistorie.</p>
+<h3>ETF-Holdings</h3>
+<p>Für aktuelle und historische ETF-Portfolios gibt es keine von den untersuchten EU-Stellen bereitgestellte, vollständige und standardisierte freie historische Datenquelle. Kommerzielle beziehungsweise freemium Feed-Anbieter bieten zwar Fondsfeeds, aber beispielsweise FE fundinfo trennt einen kostenlosen eingeschränkten Zugang von umfangreicheren kostenpflichtigen Zugriffsstufen. <a class="cite" href="#quelle-76">[76]</a></p>
+<p>Für das Projekt bedeutet das: historische ETF-Holdings müssen zunächst als <strong>optional und providerabhängig</strong> modelliert werden. Ein Pflichtfeature des MVP sollte daraus nicht entstehen.</p>
+<h3>Konsequenz für die Datenarchitektur</h3>
+<p>Die Datenschnittstelle darf Anbieter nicht mit Domänendaten verwechseln.</p>
+<pre><code class="language-python">class MarketDataProvider:
+    capabilities() -&gt; ProviderCapabilities
+    instruments(as_of) -&gt; Iterable[InstrumentRef]
+    prices(request) -&gt; Dataset
+    corporate_actions(request) -&gt; Dataset
+
+class FundamentalProvider:
+    filings(request) -&gt; Iterable[Filing]
+    facts(request) -&gt; Dataset
+
+class FundProvider:
+    fund_metadata(request) -&gt; Dataset
+    holdings(request) -&gt; Dataset
+</code></pre>
+<p><code>ProviderCapabilities</code> sollte ausdrücklich deklarieren:</p>
+<pre><code class="language-text">has_delisted
+has_historical_universe
+has_revision_history
+has_publication_timestamp
+has_corporate_actions
+has_historical_holdings
+redistribution_allowed
+commercial_use_allowed
+rate_limit
+license_id
+</code></pre>
+<p>Ein Modell darf dann beispielsweise nur dann als <code>PIT_STRICT</code> gelten, wenn alle von ihm konsumierten Features einen gültigen <code>available_at</code>-Zeitpunkt besitzen.</p>
+<p>Empfohlenes Datenobjekt:</p>
+<pre><code class="language-text">Observation
+├── entity_id
+├── field_id
+├── period_start
+├── period_end
+├── value
+├── observed_at
+├── available_at
+├── revised_at
+├── source_uri
+├── source_hash
+├── provider
+├── license_ref
+└── ingest_time
+</code></pre>
+<p>Diese Struktur ist wichtiger als die Wahl des DataFrames-Frameworks.</p>
+<h2 id="abschnitt-6">Lizenz-, Packaging- und Betriebsmodell</h2>
+<p>Eine endgültige Projektlizenz ist laut Auftrag <strong>offen</strong>. Es lässt sich aber bereits ein belastbarer technischer Rahmen formulieren.</p>
+<p>Die EUPL 1.2 ist eine von der EU veröffentlichte Copyleft-Lizenz. Ihre offizielle Kompatibilitätsliste enthält unter anderem GPL-2.0/3.0, AGPL-3.0, EPL-1.0, LGPL-2.1/3.0 und MPL-2.0. <a class="cite" href="#quelle-77">[77]</a> <a class="cite" href="#quelle-78">[78]</a> Die EUPL behandelt darüber hinaus Kommunikation über Netzwerke als relevante Distribution/Communication und ist damit in dieser Hinsicht AGPL-artiger als GPL. <a class="cite" href="#quelle-79">[79]</a> <a class="cite" href="#quelle-80">[80]</a></p>
+<p>MIT und Apache-2.0 sind permissive Open-Source-Lizenzen; Qlib, FinRL, DuckDB, Ollama und llama.cpp sind Beispiele für MIT, während LEAN, Arelle, CatBoost und CVXPY Apache-2.0 nutzen. <a class="cite" href="#quelle-11">[11]</a> <a class="cite" href="#quelle-13">[13]</a> <a class="cite" href="#quelle-31">[31]</a> <a class="cite" href="#quelle-47">[47]</a> <a class="cite" href="#quelle-46">[46]</a> <a class="cite" href="#quelle-15">[15]</a> <a class="cite" href="#quelle-62">[62]</a> <a class="cite" href="#quelle-36">[36]</a> <a class="cite" href="#quelle-52">[52]</a> PyTorch verwendet BSD-3-Clause für den Projektcode. <a class="cite" href="#quelle-81">[81]</a></p>
+<p>Die endgültige Lizenzwahl sollte daher nicht mit „welche Bibliotheken dürfen überhaupt verwendet werden?“ vermischt werden. Notwendig ist ein <strong>automatisches Software-Bill-of-Materials- und Lizenzinventar</strong> mit mindestens:</p>
+<pre><code class="language-text">component
+version
+source
+license
+bundled?
+modified?
+dynamic/runtime dependency?
+model weights?
+training data?
+redistribution terms?
+notice required?
+source-offer required?
+</code></pre>
+<p>Besonders wichtig: <strong>Modellgewichte sind eigene Artefakte</strong>. Eine MIT-lizenzierte Runtime wie Ollama macht ein damit geladenes Modell nicht MIT-lizenziert. <a class="cite" href="#quelle-47">[47]</a> <a class="cite" href="#quelle-5">[5]</a></p>
+<p>Dasselbe gilt für Daten. Open-Source-Code kann problemlos einen Adapter zu einer Datenquelle enthalten, deren Datensätze selbst nicht redistributierbar sind. Der Installer darf dann aber nicht stillschweigend lizenzpflichtige Daten mitliefern.</p>
+<p>Eine gute Release-Struktur wäre daher:</p>
+<pre><code class="language-text">ai-trading-sim/
+├── source code
+├── database migrations
+├── test fixtures / synthetic data
+├── example public datasets
+├── model manifests
+├── NOTICE / third-party licenses
+└── documentation
+
+nicht automatisch enthalten:
+├── proprietäre Marktdaten
+├── nicht redistributierbare Reports
+└── Modelle mit inkompatibler Lizenz
+</code></pre>
+<h3>Scheduling</h3>
+<p>Für einen lokalen Einzelbenutzer reicht zunächst ein eingebetteter Scheduler. APScheduler unterstützt synchrone und asynchrone Scheduler, wiederkehrende Jobs und persistierbare Job Stores. <a class="cite" href="#quelle-82">[82]</a> Ein schweres Workflow-System wie Airflow wäre im MVP unverhältnismäßig.</p>
+<h3>Backup und Reproduzierbarkeit</h3>
+<p>Backup sollte logisch zwischen drei Klassen unterscheiden:</p>
+<pre><code class="language-text">critical/
+    portfolio.sqlite
+    config/
+    model_registry/
+    decision_log/
+
+reconstructable/
+    feature_cache/
+    derived_parquet/
+
+external_cache/
+    downloaded_raw_data/
+</code></pre>
+<p>Ein Backup muss nicht zwingend Terabytes rekonstruierbarer Marktdaten enthalten, sollte aber Hashes und Provenienz enthalten, damit die Simulation später exakt nachvollzogen werden kann.</p>
+<h3>Sicherheit</h3>
+<p>Weil das System keine realen Orders ausführt, ist das Sicherheitsprofil deutlich einfacher als bei einem Brokerage-System. Dennoch werden API-Schlüssel, möglicherweise personenbezogene Portfolioeinstellungen und aus dem Internet geladene Dokumente verarbeitet.</p>
+<p>Mindestens nötig sind:</p>
+<ul>
+<li>Secrets außerhalb der normalen Konfigurationsdateien,</li>
+<li>localhost-only als Default,</li>
+<li>keine ungefragte Telemetrie,</li>
+<li>sichere Parsergrenzen für externe Dokumente,</li>
+<li>Hashing aller Rohdaten,</li>
+<li>explizite Model-/Provider-Downloads,</li>
+<li>reproduzierbare Builds und Dependency Locking,</li>
+<li>migrationssichere SQLite-Backups.</li>
+</ul>
+<p>LLM-Ausgaben sollten insbesondere nie direkt SQL, Dateisystembefehle oder Depotbuchungen ohne validierte Tool-Schnittstellen auslösen.</p>
+<h2 id="abschnitt-7">Entscheidungsmatrix, MVP und Forschungsroadmap</h2>
+<h3>Architekturentscheidungsmatrix</h3>
+<p>Bewertung als technische Einschätzung auf einer Skala von 1 = ungünstig bis 5 = günstig:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Variante</th>
+<th style="text-align:right">MVP-Geschwindigkeit</th>
+<th style="text-align:right">Langfristige Wartbarkeit</th>
+<th style="text-align:right">Reproduzierbarkeit</th>
+<th style="text-align:right">ML-Flexibilität</th>
+<th style="text-align:right">Open-Source-Risiko</th>
+<th>Gesamtbild</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qlib-Fork</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">5</td>
+<td>Forschung stark, Produktkern schwach</td>
+</tr>
+<tr>
+<td>LEAN-Fork</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">5</td>
+<td>mächtig, aber überdimensioniert</td>
+</tr>
+<tr>
+<td>NautilusTrader-Fork</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">4</td>
+<td>gute Engine, falscher Produktschwerpunkt</td>
+</tr>
+<tr>
+<td>Portfolio-Performance-Fork</td>
+<td style="text-align:right">2</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">4</td>
+<td>Portfolio-UX stark, ML schwach</td>
+</tr>
+<tr>
+<td>eigene Microservices</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">3</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">5</td>
+<td style="text-align:right">5</td>
+<td>zu früh zu komplex</td>
+</tr>
+<tr>
+<td><strong>modularer eigener Monolith + Adapter</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td>stärkster Ausgangspunkt</td>
+</tr>
+<tr>
+<td>Monolith + spätere Worker-Prozesse</td>
+<td style="text-align:right"><strong>4</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td style="text-align:right"><strong>5</strong></td>
+<td>wahrscheinlich sinnvoller Zielpfad</td>
+</tr>
+</tbody>
+</table></div>
+<p>Diese Matrix ist ein neuer Architekturvorschlag, keine bestehende Projektfestlegung.</p>
+<h3>MVP-Vertikalschnitt</h3>
+<p>Der erste produktive Vertikalschnitt sollte bewusst ein vollständiger, kleiner Lebenszyklus sein:</p>
+<pre><code class="language-text">öffentliche Datenquelle
+       ↓
+Provider Adapter
+       ↓
+PIT-normalisierte Daten
+       ↓
+einfache Features
+       ↓
+Baseline-Modell
+       ↓
+Decision Engine
+       ↓
+Kaufen / Halten / Verkaufen
+       ↓
+Virtual Portfolio Ledger
+       ↓
+Gebühren / deutsche Steuerlogik
+       ↓
+Performance + Benchmark
+       ↓
+Entscheidungsbegründung
+       ↓
+lokale UI
+</code></pre>
+<p>Dabei sind <strong>keine</strong> GNNs, kein RL, kein großes LLM und kein Foundation Model nötig.</p>
+<p>Ein sinnvoller erster Modellvergleich wäre:</p>
+<p><code>Naive Baseline → lineares Modell → LightGBM/CatBoost → optional Chronos-2</code>.</p>
+<p>Chronos-2 kann wegen seiner Apache-2.0-Lizenz sauber als experimenteller Benchmark eingebaut werden. <a class="cite" href="#quelle-41">[41]</a> <a class="cite" href="#quelle-43">[43]</a></p>
+<h3>Technische PoCs</h3>
+<p>Die wichtigsten PoCs sind nicht die spektakulärsten KI-Themen, sondern die Punkte mit dem höchsten Architektur- oder Machbarkeitsrisiko:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>PoC</th>
+<th>Fragestellung</th>
+<th>Erfolgsbedingung</th>
+<th>Abbruchsignal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>PIT Data PoC</strong></td>
+<td>Lassen sich Daten inkl. <code>available_at</code> reproduzierbar historisieren?</td>
+<td>mindestens ein vollständiges Universum ohne Zukunftsinformation</td>
+<td>zentrale Datenquellen besitzen keine ausreichend genaue Veröffentlichungszeit</td>
+</tr>
+<tr>
+<td><strong>Ledger PoC</strong></td>
+<td>Reproduziert Event-Replay exakt denselben Depotzustand?</td>
+<td>bit-/cent-genaue Deterministik</td>
+<td>Zustände müssen manuell korrigiert werden</td>
+</tr>
+<tr>
+<td><strong>Corporate Actions PoC</strong></td>
+<td>Dividenden, Splits, Delistings, Cash korrekt?</td>
+<td>Invarianten und Golden Tests bestehen</td>
+<td>Provider liefert Ereignisse nicht zuverlässig</td>
+</tr>
+<tr>
+<td><strong>Tax PoC</strong></td>
+<td>Versionierte deutsche Steuerregeln als deterministischer State Machine</td>
+<td>reproduzierbare Referenzfälle</td>
+<td>Regelmodell erweist sich als nicht eindeutig modellierbar</td>
+</tr>
+<tr>
+<td><strong>Model Baseline PoC</strong></td>
+<td>Gibt es überhaupt stabiles Vorhersagesignal?</td>
+<td>Walk-forward-Mehrwert gegenüber Baseline</td>
+<td>kein stabiler Out-of-Sample-Vorteil</td>
+</tr>
+<tr>
+<td><strong>Chronos-2 PoC</strong></td>
+<td>Mehrwert eines TS-Foundation-Modells?</td>
+<td>besser kalibriert oder genauer als einfache Baselines</td>
+<td>nur marginaler Gewinn bei deutlich höherem Compute</td>
+</tr>
+<tr>
+<td><strong>LLM Extraction PoC</strong></td>
+<td>Strukturierte ESEF-/Text-Extraktion mit Belegen?</td>
+<td>hohe Feldgenauigkeit + Source Span</td>
+<td>Halluzinations-/Parsingrate wirtschaftlich nicht beherrschbar</td>
+</tr>
+<tr>
+<td><strong>RL PoC</strong></td>
+<td>zusätzlicher Nutzen sequenzieller Optimierung?</td>
+<td>stabile Verbesserung über mehrere Epochen/Folds</td>
+<td>hohe Varianz oder simulatorspezifische Exploits</td>
+</tr>
+</tbody>
+</table></div>
+<h3>Aufwandsschätzung</h3>
+<p>Als reine Engineering-Schätzung unter folgenden Annahmen: ein erfahrener Entwickler mit Python/SQL/ML-Kenntnissen; Desktop-Weboberfläche; nur wenige Datenprovider; kein produktionsreifes RL; keine eigenständige große Modellvortrainierung.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Arbeitspaket</th>
+<th style="text-align:right">Größenordnung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Domänenmodell, Ledger, Migrationen</td>
+<td style="text-align:right">4–7 Personenwochen</td>
+</tr>
+<tr>
+<td>Tax-/Fee-Grundgerüst</td>
+<td style="text-align:right">3–6 PW</td>
+</tr>
+<tr>
+<td>Datenadapter + Provenienz + PIT</td>
+<td style="text-align:right">5–10 PW</td>
+</tr>
+<tr>
+<td>Corporate Actions</td>
+<td style="text-align:right">3–6 PW</td>
+</tr>
+<tr>
+<td>Backtest-/Simulationskern</td>
+<td style="text-align:right">4–7 PW</td>
+</tr>
+<tr>
+<td>Performance/Evaluation</td>
+<td style="text-align:right">3–5 PW</td>
+</tr>
+<tr>
+<td>erste ML-Pipeline</td>
+<td style="text-align:right">3–5 PW</td>
+</tr>
+<tr>
+<td>lokale UI/API</td>
+<td style="text-align:right">4–8 PW</td>
+</tr>
+<tr>
+<td>Packaging/Installer/Backup</td>
+<td style="text-align:right">2–4 PW</td>
+</tr>
+<tr>
+<td>CI, Tests, SBOM, Lizenzprüfung</td>
+<td style="text-align:right">2–4 PW</td>
+</tr>
+</tbody>
+</table></div>
+<p>Ein <strong>brauchbarer erster vertikaler Stand</strong> liegt damit grob in der Größenordnung von <strong>33–62 Personenwochen</strong>, wenn das System wirklich belastbar und nicht nur ein Notebook-Prototyp werden soll. Das ist keine externe Marktzahl, sondern eine Engineering-Schätzung aus dem hier vorgeschlagenen Zuschnitt.</p>
+<p>Komplexere Forschungsstränge kommen danach hinzu:</p>
+<ul>
+<li>lokales LLM/RAG: etwa 4–8 PW für belastbaren ersten Stand,</li>
+<li>Foundation-Model-Benchmarking: etwa 2–5 PW,</li>
+<li>Champion-Challenger/Model Registry: etwa 3–6 PW,</li>
+<li>Graphmodell-Prototyp: etwa 6–12 PW,</li>
+<li>Offline-RL-Forschungsstrang: etwa 6–15 PW,</li>
+<li>eigene größere multimodale Architektur: ab etwa 12 PW bis weit darüber.</li>
+</ul>
+<h3>Roadmap als neuer Vorschlag</h3>
+<p><strong>Phase A – vertrauenswürdiger Simulator.</strong> Eigenes Ledger, Events, SQLite, deterministische Portfolio- und Cashflowlogik, Provider-Schnittstellen, erste Preis-/Fundamentaldaten, Tests, lokale UI. Kein „AI first“.</p>
+<p><strong>Phase B – reproduzierbare Forschung.</strong> Parquet/DuckDB, Feature-Snapshots, Walk-forward-Runner, Benchmarks, Modellregister, Baselines, LightGBM/CatBoost, strikte PIT-Metadaten.</p>
+<p><strong>Phase C – probabilistische Modelle.</strong> Quantile, Kalibrierung, Chronos-2-Vergleich, Unsicherheitsmodellierung, Champion-Challenger.</p>
+<p><strong>Phase D – Text und Wissensschicht.</strong> Arelle/ESEF, lokale Embeddings, RAG, Qwen- oder vergleichbares Apache-lizenziertes Modell über llama.cpp/Ollama, strukturierte Extraktion und Quellenbelege. Arelle ist für ESEF/XBRL bereits als Apache-2.0-Baustein verfügbar. <a class="cite" href="#quelle-62">[62]</a> Qwen3-Gewichte sind Apache-2.0, llama.cpp und Ollama MIT. <a class="cite" href="#quelle-47">[47]</a> <a class="cite" href="#quelle-50">[50]</a> <a class="cite" href="#quelle-46">[46]</a></p>
+<p><strong>Phase E – experimentelle Modelle.</strong> Graphmodelle, multimodale temporale Netze, evolutionäre Hyperparameter-/Policy-Suche und eventuell Offline RL. Nur Modelle, die in vordefinierten Out-of-Sample-Gates einen zusätzlichen Nutzen zeigen, werden in den produktiven Champion-Challenger-Pool aufgenommen.</p>
+<h2 id="abschnitt-8">Offene Entscheidungen und zentrale Blocker</h2>
+<p>Die <strong>Architektur muss noch nicht endgültig festgelegt werden</strong>. Aus technischer Sicht spricht sehr viel für einen eigenen modularen Monolithen mit ereignisorientiertem Ledger und später getrennten ML-/LLM-Workern, doch dies bleibt ein neuer Vorschlag und keine bestehende Projektfestlegung.</p>
+<p>Auch die <strong>Code-Lizenz ist offen</strong>. EUPL 1.2, AGPLv3 und eine permissive Lizenz wie MIT führen zu deutlich verschiedenen Reziprozitätsmodellen. Die EUPL besitzt explizite Kompatibilitätsregeln unter anderem für GPL, AGPL, LGPL, MPL und EPL. <a class="cite" href="#quelle-77">[77]</a> <a class="cite" href="#quelle-79">[79]</a> Eine endgültige Auswahl sollte deshalb erst erfolgen, nachdem entschieden wurde, ob Forks/SaaS-Varianten verpflichtet werden sollen, Änderungen wieder offenzulegen.</p>
+<p>Der größte ungelöste Blocker ist <strong>nicht ML-Rechenleistung, sondern freie point-in-time-fähige Datenversorgung</strong>. Kostenlose offizielle Quellen decken Makro- und regulatorische Daten gut ab, und ESEF stellt einen wertvollen strukturierten Unternehmenskanal dar. <a class="cite" href="#quelle-60">[60]</a> <a class="cite" href="#quelle-59">[59]</a> <a class="cite" href="#quelle-58">[58]</a> Die Kombination aus vollständigen historischen Aktienkursen, Delistings, Corporate Actions, Fundamentaldaten, exakten Veröffentlichungszeitpunkten und historischen ETF-Holdings ist für Deutschland/EU dagegen nicht durch eine einzelne verifizierte, frei redistributierbare Quelle abgedeckt; deutsche ESEF-Beschaffung weist zusätzliche praktische und rechtliche Hürden auf. <a class="cite" href="#quelle-63">[63]</a> <a class="cite" href="#quelle-67">[67]</a> <a class="cite" href="#quelle-68">[68]</a> <a class="cite" href="#quelle-70">[70]</a> <a class="cite" href="#quelle-72">[72]</a></p>
+<p>Daraus folgt eine wichtige Produktentscheidung: <strong>Open Source muss sich auf Software, Schemas, Testdaten und reproduzierbare Pipelines beziehen; reale Daten sollten providerbasiert bezogen und nur dort mitgeliefert werden, wo Weiterverteilung ausdrücklich zulässig ist.</strong> Das Projekt kann vollständig Open Source und kostenlos nutzbar bleiben, ohne alle denkbaren realen Datensätze selbst redistribuieren zu müssen.</p>
+<p>Die stärkste technische Gesamtstrategie ist deshalb: ein kleiner eigener, deterministischer Domänenkern; strikt versionierte Daten- und Modellprovenienz; SQLite plus Parquet/DuckDB; ML zunächst über einfache transparente Baselines; LLMs nur als lokal austauschbare Text- und Erklärungsschicht; Foundation Models als challengers; RL und neuartige Graph-/Multimodalmodelle nur nach Nachweis eines zusätzlichen Out-of-Sample-Nutzens. Damit bleibt der erste produktive Stand erreichbar, während gleichzeitig genügend architektonische Freiheit für anspruchsvollere Forschung erhalten bleibt.</p>
+<section id="quellen"><h2>Quellenverzeichnis</h2><ol><li id="quelle-1"><a href="https://github.com/polakowo/vectorbt">vectorbt – GitHub-Repository</a><br><small>https://github.com/polakowo/vectorbt</small></li><li id="quelle-2"><a href="https://vectorbt.dev/terms/license/">VectorBT – License</a><br><small>https://vectorbt.dev/terms/license/</small></li><li id="quelle-3"><a href="https://github.com/google-research/timesfm">TimesFM – GitHub-Repository</a><br><small>https://github.com/google-research/timesfm</small></li><li id="quelle-4"><a href="https://huggingface.co/google/timesfm-3.0-pytorch?hardware=apple-m5-pro-36gb">TimesFM 3.0 – Model Card</a><br><small>https://huggingface.co/google/timesfm-3.0-pytorch?hardware=apple-m5-pro-36gb</small></li><li id="quelle-5"><a href="https://huggingface.co/google/timesfm-3.0-pytorch/blob/main/LICENSE">TimesFM 3.0 – Non-Commercial License</a><br><small>https://huggingface.co/google/timesfm-3.0-pytorch/blob/main/LICENSE</small></li><li id="quelle-6"><a href="https://qlib.readthedocs.io/en/stable/advanced/PIT.html">Qlib – Point-in-Time Database</a><br><small>https://qlib.readthedocs.io/en/stable/advanced/PIT.html</small></li><li id="quelle-7"><a href="https://qlib.readthedocs.io/en/latest/component/data.html">Qlib – Data Layer: Data Framework &amp; Usage</a><br><small>https://qlib.readthedocs.io/en/latest/component/data.html</small></li><li id="quelle-8"><a href="https://qlib.readthedocs.io/en/stable/introduction/quick.html">Qlib – Quick Start</a><br><small>https://qlib.readthedocs.io/en/stable/introduction/quick.html</small></li><li id="quelle-9"><a href="https://qlib.readthedocs.io/en/latest/component/strategy.html">Qlib – Portfolio Strategy: Portfolio Management</a><br><small>https://qlib.readthedocs.io/en/latest/component/strategy.html</small></li><li id="quelle-10"><a href="https://www.quantconnect.com/docs/v2/writing-algorithms/securities/asset-classes/us-equity/corporate-actions">QuantConnect – Corporate Actions</a><br><small>https://www.quantconnect.com/docs/v2/writing-algorithms/securities/asset-classes/us-equity/corporate-actions</small></li><li id="quelle-11"><a href="https://github.com/microsoft/qlib/blob/main/LICENSE">Qlib – LICENSE</a><br><small>https://github.com/microsoft/qlib/blob/main/LICENSE</small></li><li id="quelle-12"><a href="https://github.com/AI4Finance-Foundation/FinRL">FinRL – GitHub-Repository</a><br><small>https://github.com/AI4Finance-Foundation/FinRL</small></li><li id="quelle-13"><a href="https://github.com/AI4Finance-Foundation/FinRL/blob/master/LICENSE">FinRL – LICENSE</a><br><small>https://github.com/AI4Finance-Foundation/FinRL/blob/master/LICENSE</small></li><li id="quelle-14"><a href="https://github.com/QuantConnect/Lean">LEAN – GitHub-Repository</a><br><small>https://github.com/QuantConnect/Lean</small></li><li id="quelle-15"><a href="https://github.com/QuantConnect/Lean/blob/master/LICENSE">LEAN – LICENSE</a><br><small>https://github.com/QuantConnect/Lean/blob/master/LICENSE</small></li><li id="quelle-16"><a href="https://github.com/nautechsystems/nautilus_trader">NautilusTrader – GitHub-Repository</a><br><small>https://github.com/nautechsystems/nautilus_trader</small></li><li id="quelle-17"><a href="https://nautilustrader.io/docs/latest/concepts/event_sourcing/">NautilusTrader – Event Sourcing</a><br><small>https://nautilustrader.io/docs/latest/concepts/event_sourcing/</small></li><li id="quelle-18"><a href="https://github.com/mementum/backtrader">Backtrader – GitHub-Repository</a><br><small>https://github.com/mementum/backtrader</small></li><li id="quelle-19"><a href="https://github.com/mementum/backtrader/blob/master/LICENSE">Backtrader – LICENSE</a><br><small>https://github.com/mementum/backtrader/blob/master/LICENSE</small></li><li id="quelle-20"><a href="https://github.com/stefan-jansen/zipline-reloaded/blob/main/LICENSE">Zipline-reloaded – LICENSE</a><br><small>https://github.com/stefan-jansen/zipline-reloaded/blob/main/LICENSE</small></li><li id="quelle-21"><a href="https://github.com/stefan-jansen/zipline-reloaded/releases?after=1.1.1">Zipline-reloaded – Releases</a><br><small>https://github.com/stefan-jansen/zipline-reloaded/releases?after=1.1.1</small></li><li id="quelle-22"><a href="https://github.com/stefan-jansen/zipline-reloaded">Zipline-reloaded – GitHub-Repository</a><br><small>https://github.com/stefan-jansen/zipline-reloaded</small></li><li id="quelle-23"><a href="https://github.com/portfolio-performance/portfolio">Portfolio Performance – GitHub-Repository</a><br><small>https://github.com/portfolio-performance/portfolio</small></li><li id="quelle-24"><a href="https://www.portfolio-performance.info/en/download">Portfolio Performance – Downloads</a><br><small>https://www.portfolio-performance.info/en/download</small></li><li id="quelle-25"><a href="https://www.portfolio-performance.info/en/">Portfolio Performance – Website</a><br><small>https://www.portfolio-performance.info/en/</small></li><li id="quelle-26"><a href="https://help.portfolio-performance.info/en/reference/transaction/dividend/">Portfolio Performance Manual – Dividend</a><br><small>https://help.portfolio-performance.info/en/reference/transaction/dividend/</small></li><li id="quelle-27"><a href="https://github.com/QuantConnect/Documentation/blob/master/skill-templates/pricing/references/datasets.md">QuantConnect Documentation – Dataset pricing and downloads</a><br><small>https://github.com/QuantConnect/Documentation/blob/master/skill-templates/pricing/references/datasets.md</small></li><li id="quelle-28"><a href="https://github.com/QuantConnect/Lean/">LEAN – GitHub-Repository (weiterer Verweis)</a><br><small>https://github.com/QuantConnect/Lean/</small></li><li id="quelle-29"><a href="https://sqlite.org/">SQLite – Home Page</a><br><small>https://sqlite.org/</small></li><li id="quelle-30"><a href="https://www.sqlite.org/copyright.html">SQLite – Copyright</a><br><small>https://www.sqlite.org/copyright.html</small></li><li id="quelle-31"><a href="https://duckdb.org/faq">DuckDB – Frequently Asked Questions</a><br><small>https://duckdb.org/faq</small></li><li id="quelle-32"><a href="https://duckdb.org/docs/extensions/parquet">DuckDB – Reading and Writing Parquet Files</a><br><small>https://duckdb.org/docs/extensions/parquet</small></li><li id="quelle-33"><a href="https://duckdb.org/docs/clients/overview">DuckDB – Client Overview</a><br><small>https://duckdb.org/docs/clients/overview</small></li><li id="quelle-34"><a href="https://parquet.apache.org/docs/overview/">Apache Parquet – Overview</a><br><small>https://parquet.apache.org/docs/overview/</small></li><li id="quelle-35"><a href="https://lightgbm.readthedocs.io/_/downloads/en/latest/pdf/#page=73">LightGBM – Dokumentation, Lizenz (S. 73)</a><br><small>https://lightgbm.readthedocs.io/_/downloads/en/latest/pdf/#page=73</small></li><li id="quelle-36"><a href="https://catboost.ai/docs/en/concepts/development-and-contributions">CatBoost – Development and contributions</a><br><small>https://catboost.ai/docs/en/concepts/development-and-contributions</small></li><li id="quelle-37"><a href="https://catboost.ai/docs/en/?trk=public_profile__posts-text">CatBoost – Dokumentation</a><br><small>https://catboost.ai/docs/en/?trk=public_profile__posts-text</small></li><li id="quelle-38"><a href="https://arxiv.org/abs/1704.04110">DeepAR: Probabilistic Forecasting with Autoregressive Recurrent Networks</a><br><small>https://arxiv.org/abs/1704.04110</small></li><li id="quelle-39"><a href="https://arxiv.org/abs/1912.09363">Temporal Fusion Transformers for Interpretable Multi-horizon Time Series Forecasting</a><br><small>https://arxiv.org/abs/1912.09363</small></li><li id="quelle-40"><a href="https://proceedings.mlr.press/v230/hallberg-szabadvary24a.html">Adaptive Conformal Inference for Multi-Step Ahead Time-Series Forecasting Online</a><br><small>https://proceedings.mlr.press/v230/hallberg-szabadvary24a.html</small></li><li id="quelle-41"><a href="https://huggingface.co/amazon/chronos-2/tree/main">Chronos-2 – Modell und Lizenz</a><br><small>https://huggingface.co/amazon/chronos-2/tree/main</small></li><li id="quelle-42"><a href="https://github.com/amazon-science/chronos-forecasting/blob/main/pyproject.toml">Chronos Forecasting – pyproject.toml</a><br><small>https://github.com/amazon-science/chronos-forecasting/blob/main/pyproject.toml</small></li><li id="quelle-43"><a href="https://github.com/amazon-science/chronos-forecasting/blob/main/LICENSE">Chronos Forecasting – LICENSE</a><br><small>https://github.com/amazon-science/chronos-forecasting/blob/main/LICENSE</small></li><li id="quelle-44"><a href="https://arxiv.science/abs/2305.08740">Temporal and Heterogeneous Graph Neural Network for Financial Time Series Prediction</a><br><small>https://arxiv.science/abs/2305.08740</small></li><li id="quelle-45"><a href="https://github.com/ggml-org/llama.cpp?ref=localhost">llama.cpp – GitHub-Repository</a><br><small>https://github.com/ggml-org/llama.cpp?ref=localhost</small></li><li id="quelle-46"><a href="https://github.com/ggml-org/llama.cpp/blob/master/LICENSE">llama.cpp – LICENSE</a><br><small>https://github.com/ggml-org/llama.cpp/blob/master/LICENSE</small></li><li id="quelle-47"><a href="https://github.com/ollama/ollama/blob/main/LICENSE">Ollama – LICENSE</a><br><small>https://github.com/ollama/ollama/blob/main/LICENSE</small></li><li id="quelle-48"><a href="https://github.com/ollama/ollama">Ollama – GitHub-Repository</a><br><small>https://github.com/ollama/ollama</small></li><li id="quelle-49"><a href="https://huggingface.co/Qwen/Qwen3-4B">Qwen3-4B – Model Card</a><br><small>https://huggingface.co/Qwen/Qwen3-4B</small></li><li id="quelle-50"><a href="https://github.com/QwenLM/Qwen3">Qwen3 – GitHub-Repository</a><br><small>https://github.com/QwenLM/Qwen3</small></li><li id="quelle-51"><a href="https://www.cvxpy.org/version/1.4/contributing/index.html">CVXPY – Contributing</a><br><small>https://www.cvxpy.org/version/1.4/contributing/index.html</small></li><li id="quelle-52"><a href="https://www.cvxpy.org/version/1.1/license/index.html">CVXPY – License</a><br><small>https://www.cvxpy.org/version/1.1/license/index.html</small></li><li id="quelle-53"><a href="https://finrl.readthedocs.io/en/latest/finrl_meta/overview.html">FinRL – Overview</a><br><small>https://finrl.readthedocs.io/en/latest/finrl_meta/overview.html</small></li><li id="quelle-54"><a href="https://finrl.readthedocs.io/en/latest/finrl_meta/Environment_layer.html">FinRL – Environment Layer</a><br><small>https://finrl.readthedocs.io/en/latest/finrl_meta/Environment_layer.html</small></li><li id="quelle-55"><a href="https://arxiv.org/abs/2006.04779">Conservative Q-Learning for Offline Reinforcement Learning</a><br><small>https://arxiv.org/abs/2006.04779</small></li><li id="quelle-56"><a href="https://ec.europa.eu/eurostat/web/user-guides/data-browser/api-data-access/api-introduction?_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_bHVzuvn1SZ8J_action=autocomplete">Eurostat – API Introduction</a><br><small>https://ec.europa.eu/eurostat/web/user-guides/data-browser/api-data-access/api-introduction?_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_bHVzuvn1SZ8J_action=autocomplete</small></li><li id="quelle-57"><a href="https://ec.europa.eu/eurostat/help/copyright-notice">Eurostat – Copyright notice and free re-use of data</a><br><small>https://ec.europa.eu/eurostat/help/copyright-notice</small></li><li id="quelle-58"><a href="https://data.ecb.europa.eu/help/api/data">ECB Data Portal – Data API</a><br><small>https://data.ecb.europa.eu/help/api/data</small></li><li id="quelle-59"><a href="https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html">EZB – Policy regarding the reuse of ESCB statistics</a><br><small>https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html</small></li><li id="quelle-60"><a href="https://www.esma.europa.eu/issuer-disclosure/electronic-reporting">ESMA – Electronic Reporting</a><br><small>https://www.esma.europa.eu/issuer-disclosure/electronic-reporting</small></li><li id="quelle-61"><a href="https://www.esma.europa.eu/document/esef-reporting-manual">ESMA – ESEF Reporting Manual</a><br><small>https://www.esma.europa.eu/document/esef-reporting-manual</small></li><li id="quelle-62"><a href="https://github.com/Arelle/Arelle">Arelle – GitHub-Repository</a><br><small>https://github.com/Arelle/Arelle</small></li><li id="quelle-63"><a href="https://filings.xbrl.org/docs/about">filings.xbrl.org – About</a><br><small>https://filings.xbrl.org/docs/about</small></li><li id="quelle-64"><a href="https://filings.xbrl.org/docs/api">filings.xbrl.org – API</a><br><small>https://filings.xbrl.org/docs/api</small></li><li id="quelle-65"><a href="https://www.unternehmensregister.de/de/so-gehts/registerinformationen?language=de">Unternehmensregister – Registerinformationen</a><br><small>https://www.unternehmensregister.de/de/so-gehts/registerinformationen?language=de</small></li><li id="quelle-66"><a href="https://www.unternehmensregister.de/de/so-gehts/uebermitteln?language=de">Unternehmensregister – Übermitteln zur Offenlegung</a><br><small>https://www.unternehmensregister.de/de/so-gehts/uebermitteln?language=de</small></li><li id="quelle-67"><a href="https://www.bundesanzeiger.de/pub/D088.pdf#page=5">Unternehmensregister – Nutzungsbedingungen, S. 5</a><br><small>https://www.bundesanzeiger.de/pub/D088.pdf#page=5</small></li><li id="quelle-68"><a href="https://www.unternehmensregister.de/de/so-gehts/kosten?language=de">Unternehmensregister – Kosten der Nutzung</a><br><small>https://www.unternehmensregister.de/de/so-gehts/kosten?language=de</small></li><li id="quelle-69"><a href="https://www.unternehmensregister.de/de/so-gehts/hinterlegungen">Unternehmensregister – Hinterlegte Jahresabschlussunterlagen</a><br><small>https://www.unternehmensregister.de/de/so-gehts/hinterlegungen</small></li><li id="quelle-70"><a href="https://www.mds.deutsche-boerse.com/mds-en/historical-data">Deutsche Börse Market Data + Services – Historical Data</a><br><small>https://www.mds.deutsche-boerse.com/mds-en/historical-data</small></li><li id="quelle-71"><a href="https://mds.deutsche-boerse.com/mds-en/historical-data/marketplace">Deutsche Börse Market Data + Services – Marketplace</a><br><small>https://mds.deutsche-boerse.com/mds-en/historical-data/marketplace</small></li><li id="quelle-72"><a href="https://console.marketplace.deutsche-boerse.com/assets/GTC_Marketplace.pdf?_rsc=1blp0#page=2">Deutsche Börse Group Marketplace – General Terms and Conditions, S. 2</a><br><small>https://console.marketplace.deutsche-boerse.com/assets/GTC_Marketplace.pdf?_rsc=1blp0#page=2</small></li><li id="quelle-73"><a href="https://www.mds.deutsche-boerse.com/mds-en/real-time-data/agreements">Deutsche Börse Market Data + Services – Agreements &amp; Guidelines</a><br><small>https://www.mds.deutsche-boerse.com/mds-en/real-time-data/agreements</small></li><li id="quelle-74"><a href="https://www.esma.europa.eu/document/firds-instructions-access-and-download-full-and-delta-reference-data-files">ESMA – FIRDS: Instructions on access and download of full and delta reference data files</a><br><small>https://www.esma.europa.eu/document/firds-instructions-access-and-download-full-and-delta-reference-data-files</small></li><li id="quelle-75"><a href="https://www.esma.europa.eu/data-reporting/mifir-reporting">ESMA – MiFIR Reporting</a><br><small>https://www.esma.europa.eu/data-reporting/mifir-reporting</small></li><li id="quelle-76"><a href="https://datafeed.fundinfo.com/User/UserRoles/">FE fundinfo – DataFeed Registered User</a><br><small>https://datafeed.fundinfo.com/User/UserRoles/</small></li><li id="quelle-77"><a href="https://interoperable-europe.ec.europa.eu/licence/european-union-public-licence-version-12-eupl">European Union Public Licence, Version 1.2 (EUPL)</a><br><small>https://interoperable-europe.ec.europa.eu/licence/european-union-public-licence-version-12-eupl</small></li><li id="quelle-78"><a href="https://eur-lex.europa.eu/eli/dec_impl/2017/863/oj/eng">EUR-Lex – Durchführungsbeschluss (EU) 2017/863</a><br><small>https://eur-lex.europa.eu/eli/dec_impl/2017/863/oj/eng</small></li><li id="quelle-79"><a href="https://interoperable-europe.ec.europa.eu/collection/eupl/how-use-eupl">Interoperable Europe Portal – How to use the EUPL</a><br><small>https://interoperable-europe.ec.europa.eu/collection/eupl/how-use-eupl</small></li><li id="quelle-80"><a href="https://interoperable-europe.ec.europa.eu/collection/eupl/faqs">Interoperable Europe Portal – EUPL FAQs</a><br><small>https://interoperable-europe.ec.europa.eu/collection/eupl/faqs</small></li><li id="quelle-81"><a href="https://docs.pytorch.org/docs/2.15/community/governance.html">PyTorch – Governance</a><br><small>https://docs.pytorch.org/docs/2.15/community/governance.html</small></li><li id="quelle-82"><a href="https://apscheduler.readthedocs.io/en/master/userguide.html">APScheduler – User guide</a><br><small>https://apscheduler.readthedocs.io/en/master/userguide.html</small></li></ol></section></main></body></html>

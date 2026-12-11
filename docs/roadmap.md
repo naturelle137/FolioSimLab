@@ -1,0 +1,79 @@
+# Roadmap
+
+Each milestone is a GitHub milestone; each item one issue. Releases are
+GitHub releases with installers/binaries for Windows 11 x64, macOS arm64 and
+Linux x64.
+
+## v0.1.0 — MVP (German, light theme, i18n-ready)
+Closed loop on real data, usable on all three platforms.
+- **Foundation:** backend/frontend scaffold, gate, CI matrix, i18n and theme
+  token architecture, design system with brand colours.
+- **Brand:** harmonised colours, vector logo (mark, wordmark, combined),
+  app icons for all platforms.
+- **Ledger core:** event-sourced ledger (deposit, withdrawal, buy, sell, fee,
+  dividend, split, tax), FIFO tax lots, replay determinism.
+- **German taxes and fees (v1 scope):** KapESt + Soli (+ optional KiSt),
+  Sparer-Pauschbetrag, loss pots (stocks / other), Teilfreistellung for
+  equity funds, configurable broker fee profiles. Unimplemented cases
+  (Vorabpauschale, withholding-tax credit) are flagged visibly.
+- **Market data:** provider ports with capabilities/licence metadata,
+  CSV import, Yahoo adapter (daily OHLCV, dividends, splits), ECB FX, local
+  Parquet cache, freshness and gap reporting, curated starter universe
+  (≈30 large caps + ≈10 UCITS ETFs).
+- **Simulation engine:** clock, savings plans, dividend reinvestment modes,
+  execution at raw prices with costs; historical start date + continuation
+  to today (paper trading) with the same engine.
+- **Strategies:** passive world-ETF benchmark, static core-satellite,
+  rule-based quality/value/momentum hybrid; risk guardrails; "hold" as action.
+- **Performance:** TWR, XIRR, CAGR, volatility, max drawdown, Sharpe,
+  Sortino, turnover, costs, taxes, net liquidation value.
+- **Decision log:** every proposal/decision with rationale and alternatives.
+- **UI (de):** portfolio overview + comparison chart, portfolio detail
+  (positions, journal, decisions), create-portfolio wizard, data status,
+  settings (investor/tax profile, broker), disclaimer.
+- **MCP server:** read tools (portfolios, positions, performance, decisions,
+  data status) and safe simulation tools (create portfolio, advance, run
+  backtest); stdio + localhost HTTP.
+- **Distribution:** self-contained bundles, Windows installer + portable
+  zip, macOS dmg, Linux AppImage + tar.gz, portable mode, release workflow on
+  tag, README (de/en), user guide (de).
+
+## v0.2.0 — Continuous paper trading
+Background scheduler (daily update), backups/restore, Telegram notifications
+(opt-in), Vorabpauschale, withholding tax and credit, more corporate actions
+(spin-off, delisting, merger cash), strategy config versioning UI.
+
+## v0.3.0 — Reproducible research
+Point-in-time observation store with `available_at`, feature snapshots
+(Parquet/DuckDB), walk-forward runner with purging, SEC EDGAR fundamentals,
+ECB/FRED macro, benchmark registry fixed before results.
+
+## v0.4.0 — ML baselines
+Naive → linear → LightGBM/CatBoost ranking models, model registry with
+provenance, champion-challenger promotion gates, calibration report.
+
+## v0.5.0 — Portfolio and risk
+ETF look-through (provider-dependent holdings), concentration/currency/
+sector risk, CVXPY optimisation, Monte-Carlo goal projection, crisis rules
+(observe / review / act).
+
+## v0.6.0 — Learning loop
+Counterfactual engine, strategy variants with out-of-sample gates,
+multi-agent comparison reports.
+
+## v0.7.0 — Probabilistic forecasting
+Quantile models, conformal calibration, Chronos-2 benchmark (marked as
+contemporary pretrained, not PIT-clean).
+
+## v0.8.0 — Text and knowledge layer
+ESEF/XBRL via Arelle, local LLM via Ollama/llama.cpp (Apache-licensed
+weights), evidence-linked extraction, natural-language decision explanations.
+
+## v0.9.0 — First product release
+English UI and docs, themes `dark`, `hc-light`, `hc-dark` (plus `light`),
+WCAG 2.2 AA audit, onboarding, opt-in update check, stability and data
+migration guarantees.
+
+## Later (post-0.9)
+v1.0 stabilisation; experiments only with proven value: offline RL, graph
+and multimodal models, retirement/withdrawal planning.
