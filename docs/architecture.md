@@ -261,3 +261,6 @@ removes), `POST /api/notifications/test` (works while disabled; 422 if
 token/chat id missing, 502 with the key on failure). The message text is German
 (v0.1.x) and ends with "Simulation, keine Anlageberatung". Opting in to put the
 token into backups is not implemented.
+
+## MCP
+The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).
