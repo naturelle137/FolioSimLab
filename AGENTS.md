@@ -16,7 +16,8 @@ you work on → `docs/roadmap.md` milestone. Founding concept (German, long):
 
 ## Toolchain
 - Backend: `uv` (Python 3.12 pinned in `backend/.python-version`).
-- Frontend: Node 24, `pnpm` via Corepack.
+- Frontend: Node 24+, `pnpm` (version pinned in `packageManager`; host has
+  `pnpm` on PATH, CI uses Corepack).
 - Gate: `scripts/check.sh` (same steps as CI). Must pass before push.
 
 ## Rules
