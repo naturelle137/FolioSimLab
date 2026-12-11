@@ -329,7 +329,7 @@ def test_performance_and_comparison(tmp_path: Path) -> None:
     result = client.get("/api/portfolios/p/performance").json()
     assert result["valuations"][0]["value"] == "999.00"
     assert result["valuations"][1]["value"] == "1998.00"
-    # 999 shares value doubled; gain 999 is below the 2021 allowance only partly:
+    # Position value of 999 doubled; gain 999 is below the 2021 allowance only partly:
     # (999 - 801) * 25% plus 5.5% solidarity = 52.22, plus 1 fee.
     assert result["valuations"][1]["net_liquidation_value"] == "1944.78"
     assert D(result["metrics"]["twr"]) == D("1")

@@ -3,6 +3,7 @@
 from copy import deepcopy
 from datetime import UTC, date, datetime, time
 from decimal import Decimal, DecimalException
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import text
@@ -40,7 +41,7 @@ from foliosimlab.tax.fees import EXAMPLE_PROFILES
 router = APIRouter()
 
 
-def performance(request: Request, pid: str, risk_free: Decimal) -> dict:
+def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any]:
     sim = _sim(request)
     try:
         cfg = sim.config(pid)
@@ -165,12 +166,12 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict:
 
 
 @router.get("/api/portfolios/{pid}/performance")
-def get_performance(request: Request, pid: str, risk_free: Decimal = Decimal(0)) -> dict:
+def get_performance(request: Request, pid: str, risk_free: Decimal = Decimal(0)) -> dict[str, Any]:
     return performance(request, pid, risk_free)
 
 
 @router.get("/api/compare")
-def compare(request: Request, ids: str, risk_free: Decimal = Decimal(0)) -> dict:
+def compare(request: Request, ids: str, risk_free: Decimal = Decimal(0)) -> dict[str, Any]:
     pids = ids.split(",")
     if not ids or any(not p for p in pids) or len(set(pids)) != len(pids):
         raise HTTPException(422, "performance.invalid_ids")
