@@ -205,3 +205,18 @@ because the ECB adapter currently supplies FX rates, not interest rates.
 `GET /api/compare?ids=a,b` returns TWR indices rebased to one on the first
 common observation date. Ratios and monetary values are decimal strings.
 These statistics describe simulations, not investment advice.
+
+## Background scheduler (implemented, `app/scheduler.py`)
+An in-process asyncio task, started in the server lifespan (no extra service),
+ticks every 30 s. A run is due once per day at the configured local time
+(setting `scheduler`: `enabled`, default true; `run_time`, default `18:00`;
+`GET/PUT /api/settings/scheduler`). At start, a due run that has no successful
+run since is caught up (trigger `catchup`); a failed run is retried at the next
+start, not on every tick. One run refreshes market data for the instruments in
+use (`update_all(only=...)`), then calls `Simulator.advance` for every
+portfolio; a failing portfolio is recorded and the others continue. Provider
+failures leave stored bars unchanged (nothing is invented) and mark the run
+`failed`. History lives in `scheduler_run` (migration 0006, per-portfolio
+results as JSON); `GET /api/scheduler/runs`, `POST /api/scheduler/run`
+(202, manual run, 409 while one is running). Runs that were interrupted by a
+crash are closed as `failed` at the next start.
