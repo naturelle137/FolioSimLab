@@ -1,6 +1,7 @@
 """Generate THIRD_PARTY_LICENSES.txt: Python runtime packages and frontend prod deps."""
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -46,7 +47,7 @@ def python_section() -> str:
 
 
 def frontend_section() -> str:
-    out = run(["pnpm", "licenses", "list", "--prod", "--json"], ROOT / "frontend")
+    out = run([shutil.which("pnpm") or "pnpm", "licenses", "list", "--prod", "--json"], ROOT / "frontend")
     lines: list[str] = []
     for lic, pkgs in sorted(json.loads(out).items()):
         for p in sorted(pkgs, key=lambda x: x["name"]):

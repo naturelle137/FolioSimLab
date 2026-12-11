@@ -35,7 +35,7 @@ the bundle, the installers, then runs `packaging/smoke.py` (start, `GET /api/hea
 `pywebview` in the `desktop` extra (Windows/macOS only).
 
 ## CI
-- `bundle.yml` (matrix `windows-latest`, `macos-14`, `ubuntu-22.04`): build + smoke test,
+- `bundle.yml` (matrix `windows-latest`, `macos-latest` (arm64), `ubuntu-22.04`): build + smoke test,
   artifacts uploaded per OS. Called by `ci.yml` on pushes to `main` and on PRs touching
   `packaging/`, dependency manifests/lockfiles or the workflows; its result is part of
   `ci-ok` only when it ran. `scripts/check.sh` stays platform-neutral.

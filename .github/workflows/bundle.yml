@@ -23,7 +23,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, name: windows-x64 }
-          - { os: macos-14, name: macos-arm64 }
+          - { os: macos-latest, name: macos-arm64 }
           - { os: ubuntu-22.04, name: linux-x64 }
     runs-on: ${{ matrix.os }}
     steps:
@@ -36,6 +36,9 @@ jobs:
       - name: Install Inno Setup
         if: runner.os == 'Windows'
         run: choco install innosetup --no-progress -y
+      - name: Install desktop-file-utils (appimagetool validates the .desktop file)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends desktop-file-utils
       - name: Fetch appimagetool (pinned, checksum-verified)
         if: runner.os == 'Linux'
         run: |
