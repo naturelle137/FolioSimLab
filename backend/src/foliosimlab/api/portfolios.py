@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import threading
 import uuid
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -13,17 +13,19 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.ledger import LedgerError
+from foliosimlab.core.money import round_cents
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import FundTaxType
 from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
-from foliosimlab.sim.engine import Simulator
-from foliosimlab.strategy.factory import parse_strategy_yaml
+from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
+from foliosimlab.sim.versions import ConfigVersion, add_version, diff, guardrails_of, list_versions
+from foliosimlab.strategy.factory import make_strategy, parse_strategy_yaml
 
 router = APIRouter()
 
@@ -189,18 +191,6 @@ def _create(request: Request, body: PortfolioIn) -> str:
     return pid
 
 
-@router.get("/api/portfolios")
-def list_portfolios(request: Request) -> list[dict[str, str]]:
-    with request.app.state.engine.connect() as c:
-        rows = c.execute(
-            text(
-                "SELECT p.id, p.name FROM portfolio p JOIN sim_portfolio s ON s.portfolio_id=p.id "
-                "ORDER BY p.created_at, p.id"
-            )
-        )
-        return [{"portfolio_id": row.id, "name": row.name} for row in rows]
-
-
 @router.post("/api/portfolios", status_code=201)
 def create_portfolio(request: Request, body: PortfolioIn) -> dict[str, str]:
     return {"portfolio_id": _create(request, body)}
@@ -246,6 +236,19 @@ class PortfolioOut(BaseModel):
     unpriced_positions: int
 
 
+@router.get("/api/portfolios")
+def list_portfolios(request: Request) -> list[PortfolioOut]:
+    with request.app.state.engine.connect() as c:
+        ids = c.execute(
+            text(
+                "SELECT p.id FROM portfolio p JOIN sim_portfolio s ON s.portfolio_id=p.id "
+                "ORDER BY p.created_at, p.id"
+            )
+        )
+        portfolio_ids = [row[0] for row in ids]
+    return [get_portfolio(request, pid) for pid in portfolio_ids]
+
+
 @router.get("/api/portfolios/{pid}")
 def get_portfolio(request: Request, pid: str) -> PortfolioOut:
     sim = _sim(request)
@@ -276,6 +279,72 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
     )
 
 
+@router.get("/api/portfolios/{pid}/journal")
+def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
+    try:
+        _sim(request).config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    return [
+        {
+            "sequence": e.sequence,
+            "event_time": e.event_time.isoformat(),
+            "type": type(e).__name__,
+            "payload": encode_event(e),
+        }
+        for e in LedgerService(request.app.state.engine).events(pid)
+    ]
+
+
+@router.get("/api/portfolios/{pid}/holdings")
+def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
+    sim = _sim(request)
+    try:
+        sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    state = LedgerService(request.app.state.engine).state(pid)
+    day = sim.last_day(pid)
+    store = MarketStore(request.app.state.data_dir)
+    with request.app.state.engine.connect() as c:
+        snapshot = c.execute(
+            text(
+                "SELECT total_cents, unpriced FROM valuation_snapshot WHERE portfolio_id=:p "
+                "ORDER BY day DESC LIMIT 1"
+            ),
+            {"p": pid},
+        ).one_or_none()
+    total = Decimal(snapshot[0]).scaleb(-2) if snapshot and not snapshot[1] else None
+    result = []
+    for iid, quantity in sorted(state.positions().items()):
+        lots = [lot for lot in state.lots if lot.instrument_id == iid]
+        cost = sum((lot.cost for lot in lots), Decimal(0))
+        price = store.price_as_of(iid, day, MAX_STALENESS_DAYS) if day else None
+        value = round_cents(quantity * price.close) if price and price.close is not None else None
+        result.append(
+            {
+                "instrument_id": iid,
+                "quantity": str(quantity),
+                "cost": str(cost),
+                "value": str(value) if value is not None else None,
+                "price_status": price.status.value if price else "missing",
+                "pnl": str(value - cost) if value is not None else None,
+                "weight": str(value / total) if value is not None and total else None,
+                "lots": [
+                    {
+                        "id": lot.lot_id,
+                        "acquired_at": lot.acquired_at.isoformat(),
+                        "quantity": str(lot.quantity),
+                        "cost": str(lot.cost),
+                        "currency": lot.currency,
+                    }
+                    for lot in lots
+                ],
+            }
+        )
+    return result
+
+
 class DecisionOut(BaseModel):
     id: str
     day: date
@@ -284,6 +353,7 @@ class DecisionOut(BaseModel):
     outcome: str
     reason_key: str | None
     payload: dict[str, Any]
+    config_version: int
 
 
 @router.get("/api/portfolios/{pid}/decisions")
@@ -292,3 +362,97 @@ def get_decisions(request: Request, pid: str, day: date | None = None) -> list[D
         DecisionOut.model_validate(d, from_attributes=True)
         for d in list_decisions(request.app.state.engine, pid, day)
     ]
+
+
+class VersionOut(BaseModel):
+    version: int
+    effective_from: date
+    created_at: str
+    reason: str
+    strategy: dict[str, Any]
+    guardrails: dict[str, str | None]
+
+
+class VersionIn(BaseModel):
+    """Omitted parts stay as in the current version; ``guardrails`` replaces the whole set."""
+
+    reason: str = Field(min_length=1)
+    strategy: dict[str, Any] | None = None
+    strategy_yaml: str | None = None
+    guardrails: dict[str, Decimal | None] | None = None
+
+
+_STRATEGY_INSTRUMENT_KEYS = ("instrument", "core", "satellites", "universe", "weights")
+
+
+def _out(v: ConfigVersion) -> VersionOut:
+    return VersionOut(version=v.version, effective_from=v.effective_from, created_at=v.created_at,
+                      reason=v.reason, strategy=v.strategy, guardrails=v.guardrails)  # fmt: skip
+
+
+def _known(request: Request, pid: str) -> Simulator:
+    sim = _sim(request)
+    try:
+        sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    return sim
+
+
+@router.get("/api/portfolios/{pid}/strategy-versions")
+def get_strategy_versions(request: Request, pid: str) -> list[VersionOut]:
+    _known(request, pid)
+    return [_out(v) for v in list_versions(request.app.state.engine, pid)]
+
+
+@router.get("/api/portfolios/{pid}/strategy-versions/diff")
+def diff_strategy_versions(
+    request: Request, pid: str, to: int, base: int | None = None
+) -> list[dict[str, Any]]:
+    """Changes from version ``base`` (default ``to - 1``) to version ``to``."""
+    _known(request, pid)
+    by_no = {v.version: v for v in list_versions(request.app.state.engine, pid)}
+    old, new = by_no.get(to - 1 if base is None else base), by_no.get(to)
+    if old is None or new is None:
+        raise HTTPException(404, "sim.version_unknown")
+    return diff(old, new)
+
+
+@router.post("/api/portfolios/{pid}/strategy-versions", status_code=201)
+def create_strategy_version(request: Request, pid: str, body: VersionIn) -> VersionOut:
+    """Append a version effective from the next simulation step; earlier versions stay."""
+    sim = _known(request, pid)
+    jobs: Jobs = request.app.state.jobs
+    with jobs.lock:
+        if any(j.portfolio_id == pid and j.state == "running" for j in jobs.by_id.values()):
+            raise HTTPException(409, "sim.job_running")
+    current = list_versions(request.app.state.engine, pid)[-1]
+    cfg = sim.config(pid)
+    try:
+        strategy = current.strategy
+        if body.strategy_yaml is not None:
+            strategy = parse_strategy_yaml(body.strategy_yaml)
+        elif body.strategy is not None:
+            strategy = body.strategy
+        guards = {n: getattr(cfg, n) for n in current.guardrails}
+        if body.guardrails is not None:
+            guards = {n: body.guardrails.get(n) for n in current.guardrails}
+        new_cfg = replace(cfg, strategy=strategy, **guards)  # validates the guardrails
+        make_strategy(new_cfg.strategy)
+    except SimNotModelled as exc:
+        raise HTTPException(422, f"sim.not_modelled:{exc}") from exc
+    except ValueError as exc:
+        raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
+    for key in _STRATEGY_INSTRUMENT_KEYS:
+        ref = strategy.get(key)
+        names = ref.keys() if isinstance(ref, dict) else ref if isinstance(ref, list) else [ref]
+        for iid in names:
+            if isinstance(iid, str) and iid not in cfg.instruments:
+                raise HTTPException(422, f"sim.instrument_not_in_portfolio:{iid}")
+    new_guards = guardrails_of(new_cfg)
+    if strategy == current.strategy and new_guards == current.guardrails:
+        raise HTTPException(422, "sim.config_unchanged")
+    last = sim.last_day(pid)
+    effective = cfg.start_date if last is None else last + timedelta(days=1)
+    return _out(add_version(request.app.state.engine, pid, effective, body.reason.strip(),
+                            strategy, new_guards))  # fmt: skip

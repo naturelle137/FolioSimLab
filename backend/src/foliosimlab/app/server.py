@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -12,13 +14,16 @@ from pydantic import BaseModel
 from foliosimlab import __version__
 from foliosimlab.api.backups import router as backups_router
 from foliosimlab.api.data import router as data_router
+from foliosimlab.api.notifications import router as notifications_router
 from foliosimlab.api.performance import router as performance_router
 from foliosimlab.api.portfolios import Jobs
 from foliosimlab.api.portfolios import router as portfolios_router
+from foliosimlab.api.scheduler import router as scheduler_router
 from foliosimlab.api.settings import router as settings_router
 from foliosimlab.app.backup import migrate_with_backup
 from foliosimlab.app.db import make_engine
 from foliosimlab.app.paths import resolve_data_dir
+from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.data.update import UpdateProgress, default_providers
 
 ENV_STATIC_DIR = "FOLIOSIMLAB_STATIC_DIR"
@@ -29,20 +34,40 @@ class Health(BaseModel):
     data_dir: str
 
 
-def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> FastAPI:
+def create_app(
+    data_dir: Path | None = None, static_dir: Path | None = None, *, mcp_http: bool = False
+) -> FastAPI:
     data_dir = resolve_data_dir() if data_dir is None else data_dir
     if static_dir is None and os.environ.get(ENV_STATIC_DIR):
         static_dir = Path(os.environ[ENV_STATIC_DIR])
     engine = make_engine(data_dir)
     migrate_with_backup(engine, data_dir)
 
-    app = FastAPI(title="FolioSimLab", version=__version__)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Only runs under a real server (or ``with TestClient``), never for plain test clients.
+        app.state.scheduler.start()
+        try:
+            if mcp_http:
+                async with app.state.mcp.session_manager.run():
+                    yield
+            else:
+                yield
+        finally:
+            await app.state.scheduler.stop()
+
+    app = FastAPI(title="FolioSimLab", version=__version__, lifespan=lifespan)
     app.state.engine = engine
     app.state.data_dir = data_dir
     app.state.jobs = Jobs()
     app.state.update_progress = UpdateProgress()
     app.state.provider_factory = default_providers  # tests swap in offline providers
+    app.state.scheduler = Scheduler(
+        engine, data_dir, lambda: app.state.provider_factory(), app.state.update_progress
+    )
     app.include_router(data_router)
+    app.include_router(scheduler_router)
+    app.include_router(notifications_router)
     app.include_router(portfolios_router)
     app.include_router(performance_router)
     app.include_router(settings_router)
@@ -51,6 +76,12 @@ def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> 
     @app.get("/api/health")
     def health() -> Health:
         return Health(version=__version__, data_dir=str(data_dir))
+
+    if mcp_http:
+        from foliosimlab.mcp.server import make_mcp
+
+        app.state.mcp = make_mcp(app)
+        app.mount("/mcp", app.state.mcp.streamable_http_app())
 
     # Mounted last so /api routes win.
     if static_dir is not None and static_dir.is_dir():

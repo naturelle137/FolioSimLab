@@ -1,0 +1,136 @@
+"""Exercise the MCP protocol against an isolated synthetic data directory."""
+
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from foliosimlab.app.server import create_app
+from foliosimlab.data.instruments import Instrument, InstrumentMaster
+from foliosimlab.data.ports import InstrumentType
+
+
+def test_stdio(tmp_path: Path) -> None:
+    app = create_app(tmp_path)
+    InstrumentMaster(app.state.engine).upsert(
+        Instrument("TEST", "Synthetic", "EUR", InstrumentType.EQUITY)
+    )
+
+    async def exercise() -> None:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-m", "foliosimlab.app.cli", "mcp"],
+            env={**os.environ, "FOLIOSIMLAB_DATA_DIR": str(tmp_path)},
+        )
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            names = {tool.name for tool in (await session.list_tools()).tools}
+            assert {
+                "list_portfolios",
+                "get_positions",
+                "get_transactions",
+                "get_performance",
+                "compare_portfolios",
+                "get_decisions",
+                "get_data_status",
+                "list_strategies",
+                "list_instruments",
+                "create_portfolio",
+                "advance_portfolio",
+                "run_backtest",
+            } <= names
+            instruments = await session.call_tool("list_instruments", {})
+            assert (instruments.structuredContent or {})["disclaimer"] is True
+            assert (instruments.structuredContent or {})["data"][0]["id"] == "TEST"
+            created = await session.call_tool(
+                "create_portfolio",
+                {
+                    "name": "Synthetic",
+                    "config": {
+                        "instruments": ["TEST"],
+                        "start_date": "2020-01-01",
+                        "start_capital": "100.00",
+                    },
+                },
+            )
+            assert not created.isError
+            pid = (created.structuredContent or {})["data"]["portfolio_id"]
+            listed = await session.call_tool("list_portfolios", {})
+            assert (listed.structuredContent or {})["data"][0]["portfolio_id"] == pid
+            assert (
+                (await session.call_tool("get_positions", {"portfolio_id": pid})).structuredContent
+                or {}
+            )["data"] == []
+            assert (
+                (
+                    await session.call_tool("get_transactions", {"portfolio_id": pid})
+                ).structuredContent
+                or {}
+            )["data"] == []
+            assert (
+                (
+                    await session.call_tool("get_performance", {"portfolio_id": pid})
+                ).structuredContent
+                or {}
+            )["disclaimer"]
+            assert (
+                (
+                    await session.call_tool("advance_portfolio", {"portfolio_id": pid})
+                ).structuredContent
+                or {}
+            )["data"]["job_id"]
+            missing = await session.call_tool("get_portfolio", {"portfolio_id": "missing"})
+            assert missing.isError and (missing.structuredContent or {})["disclaimer"]
+            assert (await session.list_resources()).resources
+            assert (
+                await session.get_prompt("explain_last_decision", {"portfolio_id": pid})
+            ).messages
+
+    asyncio.run(exercise())
+
+
+def test_http_opt_in_and_origin_protection(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    with TestClient(create_app(tmp_path / "off")) as client:
+        assert client.post("/mcp/").status_code == 404
+    with TestClient(
+        create_app(tmp_path / "on", mcp_http=True), base_url="http://127.0.0.1:8000"
+    ) as client:
+        response = client.post(
+            "/mcp/",
+            headers={
+                "Origin": "http://evil.example",
+                "Accept": "application/json, text/event-stream",
+            },
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "1"},
+                },
+            },
+        )
+        assert response.status_code == 403
+        response = client.post(
+            "/mcp/",
+            headers={"Accept": "application/json, text/event-stream"},
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "1"},
+                },
+            },
+        )
+        assert response.status_code == 200
+        assert "FolioSimLab" in response.text

@@ -56,6 +56,7 @@ describe('settings view', () => {
       'GET /api/settings/tax-profile': () => tax,
       'GET /api/settings/fee-profiles': () => [fee],
       'GET /api/settings/storage': () => ({ data_dir: '/d', portable: false, portable_flag: 'portable.flag' }),
+      'GET /api/notifications': () => ({ enabled: false, chat_id: '', events: [], token_set: false, last_result: null }),
       'PUT /api/settings/tax-profile': (i) => JSON.parse(i!.body as string),
     })
     const w = mountView(SettingsView)

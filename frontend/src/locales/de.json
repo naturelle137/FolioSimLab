@@ -77,6 +77,35 @@
       "dataDir": "Datenordner",
       "portableOn": "Portabler Modus ist aktiv: Alle Daten liegen neben dem Programm.",
       "portableOff": "Portabler Modus ist aus. Zum Aktivieren die Datei {flag} neben das Programm legen."
+    },
+    "notify": {
+      "title": "Telegram-Benachrichtigungen",
+      "intro": "Optional und standardmäßig aus. Nach jedem automatischen Lauf sendet FolioSimLab eine Nachricht über deine simulierten Depots an deinen eigenen Telegram-Bot. Der Bot-Token bleibt nur auf diesem Rechner (nicht in der Datenbank, nicht in Sicherungen).",
+      "enabled": "Benachrichtigungen aktivieren",
+      "token": "Bot-Token",
+      "tokenSet": "Ein Token ist gespeichert. Leer lassen, um ihn zu behalten.",
+      "tokenNone": "Noch kein Token gespeichert.",
+      "tokenRemove": "Token entfernen",
+      "chatId": "Chat-ID",
+      "events": "Ereignisse",
+      "event_daily_summary": "Tageszusammenfassung",
+      "event_new_decision": "Neue Entscheidung",
+      "event_data_problem": "Daten veraltet oder fehlerhaft",
+      "test": "Testnachricht senden",
+      "testSent": "Testnachricht gesendet.",
+      "lastResult": "Letzte Nachricht eines Laufs: {status}",
+      "lastResultError": "Letzte Nachricht eines Laufs: {status} ({error})",
+      "result_sent": "gesendet",
+      "result_skipped": "nichts zu senden",
+      "result_failed": "fehlgeschlagen",
+      "error": {
+        "incomplete": "Bitte zuerst Token und Chat-ID speichern.",
+        "bad_token": "Telegram lehnt den Token ab.",
+        "rejected": "Telegram hat die Nachricht abgelehnt (Chat-ID prüfen).",
+        "unreachable": "Telegram ist nicht erreichbar.",
+        "error": "Unbekannter Fehler beim Senden.",
+        "token_format": "Der Token hat ein ungültiges Format."
+      }
     }
   },
   "data": {
@@ -116,6 +145,181 @@
         "unknown_instrument": "Instrument unbekannt",
         "fx_pair_not_modelled": "Währungspaar nicht modelliert"
       }
+    }
+  },
+  "strategyConfig": {
+    "current": "Aktuelle Konfiguration",
+    "failed": "Die Strategiekonfiguration konnte nicht geladen oder gespeichert werden.",
+    "versionInfo": "Version {version}, gültig ab {date}",
+    "history": "Versionsverlauf",
+    "version": "Version {version}",
+    "effective": "Gültig ab {date}",
+    "initial": "Ersteinrichtung",
+    "parameter": "Parameter",
+    "before": "Vorher",
+    "after": "Nachher",
+    "unset": "nicht gesetzt",
+    "sep": "·",
+    "edit": "Neue Version anlegen",
+    "editHint": "Eine Änderung erzeugt eine neue Version, die ab dem nächsten Simulationsschritt gilt. Frühere Versionen und Entscheidungen bleiben unverändert.",
+    "config": "Strategiekonfiguration (YAML oder JSON)",
+    "reason": "Grund der Änderung",
+    "save": "Neue Version speichern",
+    "saved": "Neue Version gespeichert.",
+    "errors": {
+      "generic": "Die Änderung wurde abgelehnt.",
+      "config_unchanged": "Die Konfiguration ist unverändert.",
+      "invalid_config": "Die Konfiguration ist ungültig.",
+      "not_modelled": "Diese Einstellung wird nicht modelliert.",
+      "instrument_not_in_portfolio": "Die Strategie nutzt ein Instrument, das nicht zum Depot gehört.",
+      "job_running": "Die Simulation läuft gerade; bitte später erneut versuchen."
+    },
+    "params": {
+      "kind": "Strategieart",
+      "version": "Konfigurationsformat",
+      "instrument": "Instrument",
+      "core": "Kerninstrument",
+      "core_weight": "Kerngewicht",
+      "satellites": "Satelliten",
+      "universe": "Auswahluniversum",
+      "holdings": "Anzahl Satelliten",
+      "weights": "Zielgewichte",
+      "rebalancing": "Rebalancing",
+      "band": "Toleranzband",
+      "cash_reserve": "Barreserve",
+      "min_order": "Mindestordergröße",
+      "deploy_threshold": "Investitionsschwelle",
+      "min_advantage": "Mindestvorsprung",
+      "tax_aware": "Steuerbewusst",
+      "factor_weights": "Faktorgewichte",
+      "max_position_weight": "Maximalgewicht je Position",
+      "max_single_stock_weight": "Maximalgewicht je Einzelaktie",
+      "max_direct_stock_allocation": "Maximalanteil Einzelaktien",
+      "min_cash_weight": "Mindestkassenanteil",
+      "max_monthly_turnover": "Maximaler Monatsumsatz (Verkäufe)"
+    }
+  },
+  "portfolio": {
+    "tabOverview": "Überblick",
+    "tabStrategy": "Strategie",
+    "tabs": "Ansichten des Depots",
+    "configVersion": "Konfiguration v{version}",
+    "detail": "Depot",
+    "loading": "Wird geladen…",
+    "failed": "Die Depotdaten konnten nicht geladen oder aktualisiert werden.",
+    "freshness": "Marktdaten sind unvollständig oder veraltet.",
+    "empty": "Noch keine simulierten Depots vorhanden.",
+    "value": "Depotwert",
+    "drawdown": "Maximaler Rückgang",
+    "strategy": "Strategie",
+    "lastDay": "Letzter Simulationstag",
+    "advance": "Bis zu den neuesten Daten fortsetzen",
+    "until": "Bis Datum",
+    "run": "Simulation fortsetzen",
+    "progress": "Fortschritt: {done} von {total} ({state})",
+    "flag": "Nicht modelliert oder Datenhinweis",
+    "valueChart": "Depotwert im Zeitverlauf",
+    "compare": "Vergleich (gemeinsamer Startwert = 1)",
+    "positions": "Positionen",
+    "instrument": "Instrument",
+    "quantity": "Anzahl",
+    "weight": "Gewicht",
+    "cost": "Anschaffungskosten",
+    "pnl": "Nicht realisierter Gewinn / Verlust",
+    "lots": "Steuerlose",
+    "journal": "Transaktionsjournal",
+    "filter": "Ereignistyp",
+    "all": "Alle",
+    "date": "Datum",
+    "type": "Typ",
+    "details": "Details",
+    "decisions": "Entscheidungen",
+    "twr": "TWR:",
+    "xirr": "XIRR:",
+    "lastDecision": "Letzte Entscheidung",
+    "unknown": "Keine Angaben",
+    "alternatives": "Geprüfte Alternativen",
+    "strategies": {
+      "passive": "Passiver Vergleich",
+      "core_satellite": "Kern und Satelliten",
+      "hybrid": "Hybrid",
+      "hold": "Halten",
+      "target_weights": "Zielgewichte"
+    },
+    "prices": {
+      "ok": "Aktuell",
+      "stale": "Veraltet",
+      "missing": "Fehlt"
+    },
+    "noAlternatives": "Keine Alternativen erwogen.",
+    "actions": { "buy": "Kauf", "sell": "Verkauf", "switch": "Tausch", "hold": "Halten" },
+    "reasons": {
+      "no_price_today": "Heute kein Kurs verfügbar",
+      "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",
+      "advantage_below_hurdle": "Vorteil unterhalb der Hürde"
+    },
+    "fields": {
+      "amount": "Betrag", "quantity": "Menge", "instrument": "Instrument", "instrument_id": "Instrument", "action": "Aktion",
+      "reason_key": "Grund", "excess": "Überhang", "sell": "Verkauf", "buy": "Kauf", "advantage": "Vorteil", "hurdle": "Hürde",
+      "price": "Kurs", "fee": "Gebühr", "tax": "Steuer", "currency": "Währung"
+    },
+    "events": {
+      "Deposit": "Einzahlung",
+      "Withdrawal": "Auszahlung",
+      "Buy": "Kauf",
+      "Sell": "Verkauf",
+      "Fee": "Gebühr",
+      "DividendPaid": "Dividende",
+      "InterestPaid": "Zinsen",
+      "Split": "Aktiensplit",
+      "TaxPaid": "Steuerzahlung",
+      "TaxRefund": "Steuererstattung"
+    },
+    "kinds": {
+      "strategy": "Strategie",
+      "proposal": "Vorschlag",
+      "dividend": "Dividende",
+      "dividend_reinvest": "Wiederanlage"
+    },
+    "outcomes": {
+      "hold": "Halten",
+      "decided": "Entschieden",
+      "executed": "Ausgeführt",
+      "rejected": "Abgelehnt"
+    },
+    "flags": {
+      "vorabpauschale_not_modelled": "Vorabpauschale nicht modelliert",
+      "withholding_credit_not_modelled": "Anrechnung ausländischer Quellensteuer nicht modelliert",
+      "fees_in_acquisition_cost_not_modelled": "Gebühren in Anschaffungskosten nicht modelliert",
+      "fund_type_unknown_no_teilfreistellung": "Fondstyp unbekannt, keine Teilfreistellung",
+      "tax_rules_extrapolated": "Steuerregeln fortgeschrieben",
+      "performance_price_stale": "Kurs veraltet",
+      "performance_price_missing": "Kurs fehlt",
+      "performance_liquidation_not_modelled": "Liquidationswert nicht modelliert"
+    },
+    "states": {
+      "running": "Läuft",
+      "done": "Abgeschlossen",
+      "failed": "Fehlgeschlagen"
+    },
+    "benchmark": "Vergleichsmaßstab"
+  },
+  "strategy": {
+    "hold": {
+      "no_price": "Kein Kurs verfügbar; Position halten."
+    },
+    "passive": {
+      "invest_cashflow": "Verfügbares Kapital passiv investieren."
+    },
+    "core_satellite": {
+      "hold": "Positionen halten.",
+      "invest": "Zahlungsmittel gemäß Zielgewichten investieren.",
+      "rebalance": "Positionen an Zielgewichte annähern."
+    },
+    "hybrid": {
+      "hold": "Positionen halten.",
+      "invest": "Kapital gemäß Bewertung investieren.",
+      "switch": "Positionen aufgrund höherer Bewertung wechseln."
     }
   },
   "wizard": {

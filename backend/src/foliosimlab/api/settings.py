@@ -18,6 +18,12 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Engine, text
 
 from foliosimlab.app.paths import PORTABLE_FLAG, app_base_dir
+from foliosimlab.app.scheduler import (
+    SchedulerSettings,
+    load_settings,
+    parse_run_time,
+    save_settings,
+)
 from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
 from foliosimlab.tax.profile import TaxProfile
 
@@ -164,6 +170,33 @@ def put_fee_profile(profile_id: str, body: FeeProfileIn, request: Request) -> Fe
     stored[profile_id] = json.loads(body.model_dump_json())
     _put(engine, _FEES, stored)
     return next(p for p in _fee_profiles(engine) if p.id == profile_id)
+
+
+class SchedulerSettingsModel(BaseModel):
+    enabled: bool = True
+    run_time: str = "18:00"  # local time, HH:MM
+
+    @field_validator("run_time")
+    @classmethod
+    def _valid_time(cls, v: str) -> str:
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
+            raise ValueError("run_time must be HH:MM")
+        return v
+
+
+@router.get("/api/settings/scheduler")
+def get_scheduler_settings(request: Request) -> SchedulerSettingsModel:
+    s = load_settings(request.app.state.engine)
+    return SchedulerSettingsModel(enabled=s.enabled, run_time=s.run_time)
+
+
+@router.put("/api/settings/scheduler")
+def put_scheduler_settings(
+    body: SchedulerSettingsModel, request: Request
+) -> SchedulerSettingsModel:
+    parse_run_time(body.run_time)
+    save_settings(request.app.state.engine, SchedulerSettings(body.enabled, body.run_time))
+    return body
 
 
 class StorageOut(BaseModel):

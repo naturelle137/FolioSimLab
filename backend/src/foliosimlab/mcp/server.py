@@ -1,0 +1,126 @@
+"""MCP tools backed by the same services as the local REST API."""
+
+from dataclasses import asdict
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from mcp.server.fastmcp import FastMCP
+from mcp.types import CallToolResult, TextContent
+from sqlalchemy import text
+
+from foliosimlab.api import data, performance, portfolios
+from foliosimlab.app.ledger_service import LedgerService, encode_event
+from foliosimlab.data.instruments import InstrumentMaster
+from foliosimlab.strategy.factory import KINDS
+
+
+class SimulationMCP(FastMCP):
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        try:
+            return await super().call_tool(name, arguments)
+        except Exception as exc:
+            return CallToolResult(
+                content=[
+                    TextContent(type="text", text=f"{exc} (simulation; not investment advice)")
+                ],
+                structuredContent={"disclaimer": True, "error": str(exc)},
+                isError=True,
+            )
+
+
+def make_mcp(app: FastAPI) -> FastMCP:
+    server = SimulationMCP("FolioSimLab", streamable_http_path="/")
+    request = Request({"type": "http", "app": app, "headers": [], "method": "GET", "path": "/"})
+
+    def result(value: Any) -> dict[str, Any]:
+        return {"disclaimer": True, "data": jsonable_encoder(value)}
+
+    @server.tool()
+    def list_portfolios() -> dict[str, Any]:
+        with app.state.engine.connect() as c:
+            ids = c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY portfolio_id"))
+            return result([portfolios.get_portfolio(request, row[0]) for row in ids])
+
+    @server.tool()
+    def get_portfolio(portfolio_id: str) -> dict[str, Any]:
+        return result(portfolios.get_portfolio(request, portfolio_id))
+
+    @server.tool()
+    def get_positions(portfolio_id: str) -> dict[str, Any]:
+        return result(portfolios.get_portfolio(request, portfolio_id).positions)
+
+    @server.tool()
+    def get_transactions(portfolio_id: str) -> dict[str, Any]:
+        portfolios.get_portfolio(request, portfolio_id)
+        events = LedgerService(app.state.engine).events(portfolio_id)
+        return result([{"type": type(e).__name__, **asdict(e), **encode_event(e)} for e in events])
+
+    @server.tool()
+    def get_performance(portfolio_id: str, risk_free: Decimal = Decimal(0)) -> dict[str, Any]:
+        return result(performance.get_performance(request, portfolio_id, risk_free))
+
+    @server.tool()
+    def compare_portfolios(
+        portfolio_ids: list[str], risk_free: Decimal = Decimal(0)
+    ) -> dict[str, Any]:
+        return result(performance.compare(request, ",".join(portfolio_ids), risk_free))
+
+    @server.tool()
+    def get_decisions(portfolio_id: str, day: date | None = None) -> dict[str, Any]:
+        portfolios.get_portfolio(request, portfolio_id)
+        return result(portfolios.get_decisions(request, portfolio_id, day))
+
+    @server.tool()
+    def get_data_status(as_of: date | None = None) -> dict[str, Any]:
+        return result(data.get_data_status(request, as_of))
+
+    @server.tool()
+    def list_strategies() -> dict[str, Any]:
+        return result(KINDS)
+
+    @server.tool()
+    def list_instruments() -> dict[str, Any]:
+        return result(InstrumentMaster(app.state.engine).list())
+
+    @server.tool()
+    def create_portfolio(name: str, config: portfolios.ConfigIn) -> dict[str, Any]:
+        return result(
+            portfolios.create_portfolio(request, portfolios.PortfolioIn(name=name, config=config))
+        )
+
+    @server.tool()
+    def advance_portfolio(portfolio_id: str, to: date | None = None) -> dict[str, Any]:
+        return result(portfolios.advance(request, portfolio_id, portfolios.AdvanceIn(to=to)))
+
+    @server.tool()
+    def run_backtest(
+        name: str, config: portfolios.ConfigIn, end: date | None = None
+    ) -> dict[str, Any]:
+        return result(
+            portfolios.run_backtest(
+                request, portfolios.BacktestIn(name=name, config=config, end=end)
+            )
+        )
+
+    @server.tool()
+    def get_job(job_id: str) -> dict[str, Any]:
+        return result(portfolios.get_job(request, job_id))
+
+    @server.resource("foliosimlab://portfolios")
+    def portfolio_summaries() -> dict[str, Any]:
+        with app.state.engine.connect() as c:
+            ids = c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY portfolio_id"))
+            return result([portfolios.get_portfolio(request, row[0]) for row in ids])
+
+    @server.prompt()
+    def explain_last_decision(portfolio_id: str) -> str:
+        decisions = get_decisions(portfolio_id)["data"]
+        return (
+            "Explain this simulation decision and its alternatives, including uncertainty. "
+            "This is not investment, tax or legal advice.\n" + str(decisions[-1:] or [])
+        )
+
+    return server

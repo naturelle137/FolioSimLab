@@ -32,7 +32,7 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - `data/` — provider ports (`MarketDataProvider`, `FxProvider`,
   `FundamentalProvider`) with declared capabilities and licence metadata;
   adapters (CSV import, Yahoo via yfinance, ECB FX); `Observation` with
-  `observed_at`/`available_at`/`source`; quality checks.
+  `observed_at`/`available_at`/`source`; `ObservationStore`; quality checks.
 - `sim/` — simulation clock, scheduler of savings plans/dividends/corporate
   actions, execution model (raw prices, costs), backtest and forward paper
   trading share one engine.
@@ -40,6 +40,11 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   configs; hard risk guardrails enforced outside strategies.
 - `perf/` — TWR, XIRR, CAGR, volatility, max drawdown, Sharpe/Sortino,
   turnover, costs, taxes, net liquidation value, benchmark comparison.
+- `research/` — reproducible research runs. `walkforward.py`: expanding/rolling
+  split generator with purge and embargo, runner over the `sim` engine per fold
+  (clock bounded to the fold), per-fold `perf` metrics, aggregate report with
+  config hash and benchmark id fixed before any result. CLI:
+  `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application
@@ -86,7 +91,20 @@ fetched_at, source_ref) and read via DuckDB. `MarketStore.price_as_of` returns
 error log live in SQLite (migration 0003). `GET /api/data/status` reports last
 bar, staleness, gaps and errors per instrument plus ECB FX freshness. Adapters:
 Yahoo (`yfinance`) and ECB FX, see `docs/data-sources.md`. Not yet modelled: exchange
-calendars (gaps use a calendar-day threshold) and `available_at` filtering.
+calendars (gaps use a calendar-day threshold) and `available_at` filtering of
+bars.
+
+## Point-in-time observations (implemented, `data/observations.py`)
+`Observation` (`ports.py`): entity id, field, value (`Decimal` or text), unit,
+`observed_at`, `available_at`, source, source_ref, fetched_at (all timestamps
+timezone-aware, stored UTC). `FundamentalProvider.observations(entity, start,
+end)` returns all known revisions. `ObservationStore.append` writes an
+immutable Parquet segment under `<data_dir>/observations/`; nothing is
+rewritten. A restatement is a row with the same `observed_at` and a later
+`available_at`. `as_of(entity, field, decision_time, max_age=None)` queries via
+DuckDB, sees only rows with `available_at <= decision_time`, picks the latest
+`observed_at` and its latest revision, and returns `ok`/`stale`/`missing`
+(stale: older than `max_age`); values are never interpolated.
 
 ## Ledger (implemented)
 - `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
@@ -230,3 +248,46 @@ because the ECB adapter currently supplies FX rates, not interest rates.
 `GET /api/compare?ids=a,b` returns TWR indices rebased to one on the first
 common observation date. Ratios and monetary values are decimal strings.
 These statistics describe simulations, not investment advice.
+
+## Background scheduler (implemented, `app/scheduler.py`)
+An in-process asyncio task, started in the server lifespan (no extra service),
+ticks every 30 s. A run is due once per day at the configured local time
+(setting `scheduler`: `enabled`, default true; `run_time`, default `18:00`;
+`GET/PUT /api/settings/scheduler`). At start, a due run that has no successful
+run since is caught up (trigger `catchup`); a failed run is retried at the next
+start, not on every tick. One run refreshes market data for the instruments in
+use (`update_all(only=...)`), then calls `Simulator.advance` for every
+portfolio; a failing portfolio is recorded and the others continue. Provider
+failures leave stored bars unchanged (nothing is invented) and mark the run
+`failed`. History lives in `scheduler_run` (migration 0006, per-portfolio
+results as JSON); `GET /api/scheduler/runs`, `POST /api/scheduler/run`
+(202, manual run, 409 while one is running). Runs that were interrupted by a
+crash are closed as `failed` at the next start.
+
+## Telegram notifications (implemented, `app/notifications.py`)
+Opt-in, off by default, outbound only. `Notifier` port with a Telegram Bot API
+adapter (`sendMessage`, stdlib `urllib` behind an injectable `Transport`; tests
+use a fake). Settings (`setting` key `notifications`): `enabled`, `chat_id`,
+`events` (`daily_summary`, `new_decision`, `data_problem`). The bot token is
+stored only in `<data_dir>/secrets/telegram_token` (mode 0600): not in SQLite,
+so not in backups; the API never returns it (`token_set` only). It is never
+logged: failures are reduced to a message key + HTTP status. After each
+scheduler run one message with the selected events is sent; the outcome
+(`sent`/`skipped`/`failed` + key) is stored in the run's `detail.notification`
+and shown in the settings section; a failure never changes the run status or
+blocks it. REST: `GET/PUT /api/notifications` (token `null` keeps, `""`
+removes), `POST /api/notifications/test` (works while disabled; 422 if
+token/chat id missing, 502 with the key on failure). The message text is German
+(v0.1.x) and ends with "Simulation, keine Anlageberatung". Opting in to put the
+token into backups is not implemented.
+
+The portfolio views use `GET /api/portfolios` for simulated portfolios,
+`GET /api/portfolios/{id}/holdings` for ledger lots and as-of valuations,
+and `GET /api/portfolios/{id}/journal` for immutable events. Missing prices
+remain unavailable; the journal does not modify the ledger.
+
+## Strategy config versions (implemented, `sim/versions.py`)
+See [Strategies](strategies.md#config-versions-per-portfolio): immutable versions (migration 0008) with effective date and reason, decisions reference `config_version`, REST and the portfolio "Strategie" tab.
+
+## MCP
+The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).

@@ -8,7 +8,7 @@ survives into the Parquet cache.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
@@ -118,6 +118,37 @@ class FxProvider(Protocol):
     def capabilities(self) -> ProviderCapabilities: ...
 
     def rates(self, base: str, quote: str, start: date, end: date) -> list[FxRate]: ...
+
+
+@dataclass(frozen=True)
+class Observation:
+    """One point-in-time fact about an entity (e.g. a fundamental or macro value).
+
+    ``observed_at`` is the period/instant the value describes; ``available_at``
+    is when it became publicly knowable. A restatement is a new row with the
+    same ``observed_at`` and a later ``available_at``; rows are never overwritten.
+    Both timestamps are timezone-aware. ``value`` is a ``Decimal`` (numbers,
+    never floats) or a ``str``; ``unit`` is a currency code or unit label.
+    """
+
+    entity_id: str
+    field: str
+    value: Decimal | str
+    unit: str | None
+    observed_at: datetime
+    available_at: datetime
+    source: str
+    source_ref: str
+    fetched_at: datetime
+
+
+@runtime_checkable
+class FundamentalProvider(Protocol):
+    def capabilities(self) -> ProviderCapabilities: ...
+
+    def observations(self, entity_id: str, start: date, end: date) -> list[Observation]:
+        """Observations with ``observed_at`` in ``[start, end]``, all known revisions."""
+        ...
 
 
 class ProviderError(Exception):
