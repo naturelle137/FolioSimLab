@@ -1,0 +1,49 @@
+:root[data-theme='light'] {
+  /* colour */
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-surface-alt: #eaeef4;
+  --color-text: #10172e;
+  --color-text-muted: #4a5368;
+  --color-border: #c9d0dc;
+  --color-nav-bg: #10172e;
+  --color-nav-text: #ffffff;
+  --color-primary: #34a673;
+  --color-primary-text: #1b7a52;
+  --color-accent: #26b967;
+  --color-on-primary: #10172e;
+  --color-focus: #1b5fd1;
+  --color-positive: #1b7a52;
+  --color-negative: #b3261e;
+  /* spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  /* typography */
+  --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-family-mono: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  --font-size-xl: 1.75rem;
+  --font-weight-normal: 400;
+  --font-weight-bold: 600;
+  --line-height: 1.5;
+  /* radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  /* elevation */
+  --elevation-1: 0 1px 2px rgb(0 0 0 / 12%);
+  --elevation-2: 0 4px 12px rgb(0 0 0 / 16%);
+  /* chart palette */
+  --chart-1: #26b967;
+  --chart-2: #10172e;
+  --chart-3: #c47f17;
+  --chart-4: #3a6ea5;
+  --chart-5: #8a4fa0;
+  --chart-6: #7a8190;
+}

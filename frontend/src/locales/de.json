@@ -1,0 +1,17 @@
+{
+  "app": { "name": "FolioSimLab", "logoAlt": "FolioSimLab-Logo" },
+  "nav": {
+    "label": "Hauptnavigation",
+    "overview": "Übersicht",
+    "portfolios": "Depots",
+    "data": "Daten",
+    "settings": "Einstellungen"
+  },
+  "views": {
+    "overview": { "title": "Übersicht", "placeholder": "Hier erscheint bald die Übersicht deiner Simulationen." },
+    "portfolios": { "title": "Depots", "placeholder": "Hier erscheinen bald deine simulierten Depots." },
+    "data": { "title": "Daten", "placeholder": "Hier erscheint bald die Verwaltung der Marktdaten." },
+    "settings": { "title": "Einstellungen", "placeholder": "Hier erscheinen bald die Einstellungen." }
+  },
+  "footer": { "disclaimer": "Keine Anlageberatung" }
+}

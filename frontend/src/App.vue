@@ -1,0 +1,124 @@
+<script setup lang="ts">
+import { NAV_ITEMS } from '@/router'
+</script>
+
+<template>
+  <div class="shell">
+    <header class="shell-header">
+      <img
+        class="logo"
+        src="/logo.svg"
+        :alt="$t('app.logoAlt')"
+        width="32"
+        height="32"
+      >
+      <span class="app-name">{{ $t('app.name') }}</span>
+    </header>
+    <nav
+      class="shell-nav"
+      :aria-label="$t('nav.label')"
+    >
+      <RouterLink
+        v-for="item in NAV_ITEMS"
+        :key="item.section"
+        :to="item.path"
+      >
+        {{ $t(`nav.${item.section}`) }}
+      </RouterLink>
+    </nav>
+    <main class="shell-main">
+      <RouterView />
+    </main>
+    <footer class="shell-footer">
+      {{ $t('footer.disclaimer') }}
+    </footer>
+  </div>
+</template>
+
+<style>
+html,
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height);
+}
+</style>
+
+<style scoped>
+.shell {
+  display: grid;
+  grid-template: 'header header' auto 'nav main' 1fr 'footer footer' auto / 14rem 1fr;
+  min-height: 100vh;
+}
+.shell-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  background: var(--color-nav-bg);
+  color: var(--color-nav-text);
+  box-shadow: var(--elevation-2);
+}
+.app-name {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+}
+.shell-nav {
+  grid-area: nav;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+.shell-nav a {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.shell-nav a:hover {
+  background: var(--color-surface-alt);
+}
+.shell-nav a.router-link-exact-active {
+  background: var(--color-nav-bg);
+  color: var(--color-nav-text);
+  font-weight: var(--font-weight-bold);
+}
+a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.shell-main {
+  grid-area: main;
+  padding: var(--space-6);
+  min-width: 0;
+}
+.shell-footer {
+  grid-area: footer;
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+@media (max-width: 640px) {
+  .shell {
+    grid-template: 'header' auto 'nav' auto 'main' 1fr 'footer' auto / 1fr;
+  }
+  .shell-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .shell-main {
+    padding: var(--space-4);
+  }
+}
+</style>
