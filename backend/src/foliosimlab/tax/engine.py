@@ -8,9 +8,18 @@ calendar year of ``event_time`` as given. At a year change the Sparer-
 Pauschbetrag usage resets and unused loss pots carry forward.
 
 Not modelled (each raises a queryable :class:`TaxFlag`, never a silent guess):
-foreign withholding-tax credit, pre-2018 fund taxation, Vorabpauschale
-without a fund price source or Basiszins,
+Vorabpauschale without a fund price source or Basiszins, withholding tax of unknown source country
+or inside funds, pre-2018 fund taxation,
 fees in acquisition cost, unknown fund type, tax rules beyond the table.
+
+Foreign withholding tax (§ 32d Abs. 5 EStG, § 43a Abs. 3 EStG): the withholding
+recorded on a stock dividend whose source country has a rule in
+``tax.withholding`` is credited up to the treaty rate and up to the German
+tax on that dividend; the credits accumulate in a per-year pot and reduce the
+cumulative Kapitalertragsteuer (Soli and church tax follow the reduced tax). A
+credit that finds no tax (e.g. dividend inside the Sparer-Pauschbetrag) waits
+in the pot for later tax of the same year and lapses at the year end; the
+excess over the treaty rate is not refunded (flag ``withholding_refund_not_modelled``).
 
 Vorabpauschale (§ 18 InvStG): at the first event or trading day of a year the
 previous year's Vorabpauschale of every fund lot is computed from the fund
@@ -47,12 +56,14 @@ from foliosimlab.tax.rules import (
     basiszins_for,
     rules_for,
 )
+from foliosimlab.tax.withholding import rule_for as withholding_rule
 
 EUR = "EUR"
 ZERO = Decimal(0)
 
 VORABPAUSCHALE = "vorabpauschale_not_modelled"  # no fund price source or no Basiszins for the year
-WITHHOLDING_CREDIT = "withholding_credit_not_modelled"
+WITHHOLDING_CREDIT = "withholding_credit_not_modelled"  # unknown country / inside a fund
+WITHHOLDING_REFUND = "withholding_refund_not_modelled"  # withheld above the treaty rate
 PRE_2018_FUND = "pre_2018_fund_taxation_not_modelled"
 FEES_IN_COST = "fees_in_acquisition_cost_not_modelled"
 FUND_TYPE_UNKNOWN = "fund_type_unknown_no_teilfreistellung"
@@ -96,6 +107,7 @@ class _Year:
     rules: TaxYearRules
     stock: Decimal = ZERO  # net stock gains(+)/losses(-) this year
     other: Decimal = ZERO  # net other income after Teilfreistellung
+    credit: Decimal = ZERO  # creditable foreign withholding tax accumulated this year
     paid: dict[str, Decimal] = field(
         default_factory=lambda: {"kapest": ZERO, "soli": ZERO, "kist": ZERO}
     )
@@ -177,7 +189,7 @@ class TaxEngine:
             case DividendPaid():
                 self._need_eur(e.gross.currency)
                 if e.withholding.amount > 0:
-                    self._flag(WITHHOLDING_CREDIT, e, e.instrument_id)
+                    self._credit_withholding(cur, e)
                 self._add(cur, e.instrument_id, e.gross.amount, e, dividend=True)
                 self._record_distribution(e)
                 self._fund_flags(e, e.instrument_id)
@@ -207,6 +219,20 @@ class TaxEngine:
         f = TaxFlag(code, e.event_time.year, e.sequence, instrument_id)
         if f not in self.flags:
             self.flags.append(f)
+
+    def _credit_withholding(self, cur: _Year, e: DividendPaid) -> None:
+        """Add the creditable part of the withholding to the year's credit pot."""
+        rule = withholding_rule(self._inst(e.instrument_id).dividend_country, e.event_time.year)
+        if rule is None or self._is_fund(e.instrument_id):
+            self._flag(WITHHOLDING_CREDIT, e, e.instrument_id)
+            return
+        w, g = e.withholding.amount, e.gross.amount
+        k = self.profile.church_tax_rate
+        german_tax = round_cents(g * cur.rules.kapest_rate / (1 + cur.rules.kapest_rate * k))
+        cap = min(round_cents(g * rule.treaty_rate), german_tax)
+        cur.credit += min(w, cap)
+        if w > rule.treaty_rate * g:
+            self._flag(WITHHOLDING_REFUND, e, e.instrument_id)
 
     def _fund_flags(self, e: LedgerEvent, iid: str) -> None:
         inst = self._inst(iid)
@@ -349,6 +375,7 @@ class TaxEngine:
         # Steuer is e / (4 + k) (= 25 % * e / (1 + 25 % * k)); KiSt = k * Steuer.
         k = p.church_tax_rate
         kapest = round_cents(base * rules.kapest_rate / (1 + rules.kapest_rate * k))
+        kapest = max(kapest - cur.credit, ZERO)  # § 32d Abs. 5 / § 43a Abs. 3 EStG
         soli = round_cents(kapest * rules.soli_rate)  # SolZG § 4
         kist = round_cents(kapest * k)
         s = YearSummary(

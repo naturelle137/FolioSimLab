@@ -1,192 +1,225 @@
 # Starter universe: large caps (DE/EU/US) and UCITS ETFs.
 # ISIN checked against its check digit; every Yahoo ticker verified to return daily bars.
 # No market data is stored here, only identifiers.
+# dividend_country (ISO 3166 alpha-2): source country of an equity's dividends; for the
+# equities listed here it equals the ISIN country code. Not set for funds (not modelled).
 instruments:
   - id: DE0007164600
     isin: DE0007164600
     name: "SAP"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "SAP.DE"}
   - id: DE0007236101
     isin: DE0007236101
     name: "Siemens"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "SIE.DE"}
   - id: DE0008404005
     isin: DE0008404005
     name: "Allianz"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "ALV.DE"}
   - id: DE0005557508
     isin: DE0005557508
     name: "Deutsche Telekom"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "DTE.DE"}
   - id: DE000BASF111
     isin: DE000BASF111
     name: "BASF"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "BAS.DE"}
   - id: DE0005190003
     isin: DE0005190003
     name: "BMW"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "BMW.DE"}
   - id: DE0007100000
     isin: DE0007100000
     name: "Mercedes-Benz Group"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "MBG.DE"}
   - id: DE0007664039
     isin: DE0007664039
     name: "Volkswagen Vz."
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "VOW3.DE"}
   - id: DE000A1EWWW0
     isin: DE000A1EWWW0
     name: "adidas"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "ADS.DE"}
   - id: DE0008430026
     isin: DE0008430026
     name: "Munich Re"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "MUV2.DE"}
   - id: DE000BAY0017
     isin: DE000BAY0017
     name: "Bayer"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "BAYN.DE"}
   - id: DE0005552004
     isin: DE0005552004
     name: "Deutsche Post (DHL Group)"
     currency: EUR
     type: equity
+    dividend_country: DE
     tickers: {yahoo: "DHL.DE"}
   - id: NL0000235190
     isin: NL0000235190
     name: "Airbus"
     currency: EUR
     type: equity
+    dividend_country: NL
     tickers: {yahoo: "AIR.PA"}
   - id: NL0010273215
     isin: NL0010273215
     name: "ASML"
     currency: EUR
     type: equity
+    dividend_country: NL
     tickers: {yahoo: "ASML.AS"}
   - id: FR0000121014
     isin: FR0000121014
     name: "LVMH"
     currency: EUR
     type: equity
+    dividend_country: FR
     tickers: {yahoo: "MC.PA"}
   - id: FR0000120271
     isin: FR0000120271
     name: "TotalEnergies"
     currency: EUR
     type: equity
+    dividend_country: FR
     tickers: {yahoo: "TTE.PA"}
   - id: FR0000120578
     isin: FR0000120578
     name: "Sanofi"
     currency: EUR
     type: equity
+    dividend_country: FR
     tickers: {yahoo: "SAN.PA"}
   - id: CH0038863350
     isin: CH0038863350
     name: "Nestle"
     currency: CHF
     type: equity
+    dividend_country: CH
     tickers: {yahoo: "NESN.SW"}
   - id: CH0012005267
     isin: CH0012005267
     name: "Novartis"
     currency: CHF
     type: equity
+    dividend_country: CH
     tickers: {yahoo: "NOVN.SW"}
   - id: US0378331005
     isin: US0378331005
     name: "Apple"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "AAPL"}
   - id: US5949181045
     isin: US5949181045
     name: "Microsoft"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "MSFT"}
   - id: US0231351067
     isin: US0231351067
     name: "Amazon"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "AMZN"}
   - id: US02079K3059
     isin: US02079K3059
     name: "Alphabet A"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "GOOGL"}
   - id: US67066G1040
     isin: US67066G1040
     name: "NVIDIA"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "NVDA"}
   - id: US46625H1005
     isin: US46625H1005
     name: "JPMorgan Chase"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "JPM"}
   - id: US4781601046
     isin: US4781601046
     name: "Johnson & Johnson"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "JNJ"}
   - id: US7427181091
     isin: US7427181091
     name: "Procter & Gamble"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "PG"}
   - id: US1912161007
     isin: US1912161007
     name: "Coca-Cola"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "KO"}
   - id: US30231G1022
     isin: US30231G1022
     name: "Exxon Mobil"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "XOM"}
   - id: US92826C8394
     isin: US92826C8394
     name: "Visa"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "V"}
   - id: US9311421039
     isin: US9311421039
     name: "Walmart"
     currency: USD
     type: equity
+    dividend_country: US
     tickers: {yahoo: "WMT"}
   - id: IE00B4L5Y983
     isin: IE00B4L5Y983
