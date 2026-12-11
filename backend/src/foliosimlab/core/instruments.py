@@ -28,6 +28,7 @@ class Instrument:
     isin: str | None = None
     ticker: str | None = None
     fund_type: FundType | None = None  # only meaningful for ETFs
+    dividend_country: str | None = None  # ISO 3166 alpha-2 source country; None = unknown
 
 
 @dataclass(frozen=True, slots=True)

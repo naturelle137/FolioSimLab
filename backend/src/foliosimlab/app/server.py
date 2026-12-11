@@ -12,13 +12,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from foliosimlab import __version__
+from foliosimlab.api.backups import router as backups_router
 from foliosimlab.api.data import router as data_router
 from foliosimlab.api.performance import router as performance_router
 from foliosimlab.api.portfolios import Jobs
 from foliosimlab.api.portfolios import router as portfolios_router
 from foliosimlab.api.scheduler import router as scheduler_router
 from foliosimlab.api.settings import router as settings_router
-from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.app.backup import migrate_with_backup
+from foliosimlab.app.db import make_engine
 from foliosimlab.app.paths import resolve_data_dir
 from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.data.update import UpdateProgress, default_providers
@@ -36,7 +38,7 @@ def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> 
     if static_dir is None and os.environ.get(ENV_STATIC_DIR):
         static_dir = Path(os.environ[ENV_STATIC_DIR])
     engine = make_engine(data_dir)
-    run_migrations(engine)
+    migrate_with_backup(engine, data_dir)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -61,6 +63,7 @@ def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> 
     app.include_router(portfolios_router)
     app.include_router(performance_router)
     app.include_router(settings_router)
+    app.include_router(backups_router)
 
     @app.get("/api/health")
     def health() -> Health:

@@ -63,6 +63,20 @@ executable (repo root in dev) selects `<that dir>/data`; else the
 migrations run on server startup. `foliosimlab serve --static-dir DIR` (or
 `FOLIOSIMLAB_STATIC_DIR`) serves a built frontend at `/`.
 
+## Backup and restore (implemented, `app/backup.py`)
+`foliosimlab backup create [--include-cache] | list | restore PATH` and
+`/api/backups` (`GET`, `POST`, `POST /{name}/restore`). A backup is one zip in
+`<data_dir>/backups/`: `manifest.json` (app version, schema revision, SHA-256
+per file), the SQLite file copied with the online backup API (consistent while
+the app runs) and optionally the Parquet cache (`market/`). Restore validates
+manifest, entry names and checksums, refuses a newer schema revision, migrates
+a staged copy of an older one, then overwrites the live database; the replaced
+state is saved first as a `pre-restore` backup. Every migration of an existing
+database is preceded by a `pre-migration-<rev>` backup. Backups, restore and
+migration share one process-wide lock. Retention: newest 5 archives, override
+with `FOLIOSIMLAB_BACKUP_RETENTION`. Restore over a running server replaces
+data in place; restart the app afterwards. No UI yet.
+
 ## Market data (implemented, `data/`)
 Ports `MarketDataProvider` / `FxProvider` with `ProviderCapabilities`; CSV
 adapter (`docs/data-import.md`). Bars and corporate actions are cached as
@@ -109,9 +123,19 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
   cumulative liability. Stock losses offset only stock gains, other losses
   offset everything (§ 20(6) EStG); loss pots carry across years, the
   allowance resets at the year change. Tax year = calendar year of `event_time`.
+- Foreign withholding (`withholding.py`, versioned per-country rule data with
+  sources; starter-universe countries only): the simulator books the source
+  country's withholding on stock dividends (`DividendPaid` gross/withholding/net,
+  country from `Instrument.dividend_country`, set in `starter.yaml`). The tax
+  engine credits min(withheld, treaty rate x gross, German tax on the dividend)
+  per § 32d(5) EStG into a per-year credit pot that reduces the cumulative
+  KapESt (§ 43a(3) EStG; Soli/KiSt follow); unused credit lapses at year end,
+  excess over the treaty rate is not refunded (flagged). Unknown country and
+  withholding inside funds stay flagged and uncredited.
 - Flags (`TaxFlag`, queryable by event sequence or code, UI key
   `tax.flag.<code>`): Vorabpauschale without fund prices or Basiszins,
-  withholding-tax credit, pre-2018 fund
+  withholding-tax credit (unknown country, funds), withholding refund (above
+  treaty rate), pre-2018 fund
   taxation, fees not in acquisition cost, unknown fund type, extrapolated
   rules. Non-EUR amounts raise `TaxNotModelled` (no FX in v1).
 - Vorabpauschale (§ 18 InvStG, `rules.BASISZINS` per year with the BMF letter
