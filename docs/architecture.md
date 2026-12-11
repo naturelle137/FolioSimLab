@@ -184,3 +184,17 @@ implemented hold, target-weight, passive, core-satellite and hybrid strategies;
 a comparison creates passive and hybrid portfolios with matching settings. Creation does not run a
 backtest. The simulator currently uses its shipped example broker fees, not
 edits made in settings; the form says so explicitly.
+
+## Performance API
+`GET /api/portfolios/{id}/performance` derives daily gross valuations from
+snapshots and estimates net liquidation value by replaying the tax engine and
+selling all holdings at their as-of prices, applying the configured example
+fee profile. Tax model flags accompany the estimate; unavailable prices or
+unmodelled taxation leave the estimate unavailable. Returns use gross value,
+external deposits and withdrawals, with flows assumed at the end of each day.
+Any unpriced snapshot makes the return series unavailable. The optional annual
+`risk_free` query parameter sets the Sharpe/Sortino rate; the default is zero
+because the ECB adapter currently supplies FX rates, not interest rates.
+`GET /api/compare?ids=a,b` returns TWR indices rebased to one on the first
+common observation date. Ratios and monetary values are decimal strings.
+These statistics describe simulations, not investment advice.
