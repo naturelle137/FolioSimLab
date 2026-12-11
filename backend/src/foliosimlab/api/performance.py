@@ -1,0 +1,196 @@
+"""Performance derived from immutable ledger events and valuation snapshots."""
+
+from copy import deepcopy
+from datetime import UTC, date, datetime, time
+from decimal import Decimal, DecimalException
+
+from fastapi import APIRouter, HTTPException, Request
+from sqlalchemy import text
+
+from foliosimlab.api.portfolios import _sim
+from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.core.events import (
+    Buy,
+    Deposit,
+    DividendPaid,
+    Fee,
+    Sell,
+    TaxPaid,
+    TaxRefund,
+    Withdrawal,
+)
+from foliosimlab.core.money import round_cents
+from foliosimlab.data.store import MarketStore
+from foliosimlab.perf.metrics import (
+    cagr,
+    daily_returns,
+    max_drawdown,
+    sharpe,
+    sortino,
+    turnover,
+    twr,
+    twr_index,
+    volatility,
+    xirr,
+)
+from foliosimlab.sim.engine import MAX_STALENESS_DAYS
+from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
+from foliosimlab.tax.fees import EXAMPLE_PROFILES
+
+router = APIRouter()
+
+
+def performance(request: Request, pid: str, risk_free: Decimal) -> dict:
+    sim = _sim(request)
+    try:
+        cfg = sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    ledger = LedgerService(request.app.state.engine)
+    instruments = {i: ledger.get_instrument(i) for i in cfg.instruments}
+    events = ledger.events(pid)
+    store = MarketStore(request.app.state.data_dir)
+    with request.app.state.engine.connect() as c:
+        rows = c.execute(
+            text(
+                "SELECT day, cash_cents, positions_cents, total_cents, unpriced "
+                "FROM valuation_snapshot WHERE portfolio_id=:p ORDER BY day"
+            ),
+            {"p": pid},
+        ).all()
+    valuations = []
+    for row in rows:
+        day = date.fromisoformat(row.day)
+        at = datetime.combine(day, time.max, tzinfo=UTC)
+        history = [e for e in events if e.event_time <= at]
+        state = ledger.state(pid, as_of=at)
+        net = None
+        flags = []
+        if not row.unpriced:
+            tax = TaxEngine(pid, instruments, cfg.tax_profile())
+            try:
+                for e in history:
+                    if not isinstance(e, TaxPaid | TaxRefund):
+                        tax.process(e)
+                tax = deepcopy(tax)
+                costs = Decimal(0)
+                for iid, qty in sorted(state.positions().items()):
+                    price = store.price_as_of(iid, day, MAX_STALENESS_DAYS)
+                    if price.close is None:
+                        raise ValueError("performance.price_missing")
+                    sale = Sell(
+                        portfolio_id=pid,
+                        event_time=at,
+                        instrument_id=iid,
+                        quantity=qty,
+                        price=price.close,
+                        currency=instruments[iid].currency,
+                    )
+                    costs += EXAMPLE_PROFILES[cfg.broker_profile].fee(
+                        round_cents(qty * price.close)
+                    )
+                    for event in tax.process(sale):
+                        if isinstance(event, TaxPaid):
+                            costs += event.amount.amount
+                        elif isinstance(event, TaxRefund):
+                            costs -= event.amount.amount
+                flags = sorted({f.code for f in tax.flags})
+                net = str(Decimal(row.total_cents).scaleb(-2) - costs)
+            except (TaxNotModelled, ValueError):
+                flags = ["performance.liquidation_not_modelled"]
+        else:
+            flags = ["performance.price_missing"]
+        valuations.append(
+            {
+                "day": row.day,
+                "cash": str(Decimal(row.cash_cents).scaleb(-2)),
+                "market_value": None
+                if row.unpriced
+                else str(Decimal(row.positions_cents).scaleb(-2)),
+                "value": None if row.unpriced else str(Decimal(row.total_cents).scaleb(-2)),
+                "net_liquidation_value": net,
+                "flags": flags,
+            }
+        )
+    # Never join returns across an unpriced observation.
+    valid = all(v["value"] is not None for v in valuations)
+    series = (
+        [(date.fromisoformat(v["day"]), Decimal(v["value"])) for v in valuations] if valid else []
+    )
+    flows = [
+        (e.event_time.date(), e.amount.amount * (1 if isinstance(e, Deposit) else -1))
+        for e in events
+        if isinstance(e, Deposit | Withdrawal)
+    ]
+    returns = [r for _, r in daily_returns(series, flows)]
+    index = twr_index(series, flows)
+    drawdown, underwater = max_drawdown(index)
+    try:
+        annual_growth = cagr(index)
+    except DecimalException:
+        annual_growth = None
+    metrics = {
+        "twr": twr(series, flows),
+        "xirr": xirr(series, flows),
+        "cagr": annual_growth,
+        "volatility": volatility(returns),
+        "max_drawdown": drawdown if index else None,
+        "time_under_water_days": underwater if index else None,
+        "sharpe": sharpe(returns, risk_free),
+        "sortino": sortino(returns, risk_free),
+        "turnover": turnover(
+            [round_cents(e.quantity * e.price) for e in events if isinstance(e, Buy | Sell)], series
+        ),
+        "fees": sum((e.amount.amount for e in events if isinstance(e, Fee)), Decimal(0)),
+        "taxes": sum(
+            (
+                e.amount.amount * (1 if isinstance(e, TaxPaid) else -1)
+                for e in events
+                if isinstance(e, TaxPaid | TaxRefund)
+            ),
+            Decimal(0),
+        ),
+        "dividends": sum(
+            (e.gross.amount for e in events if isinstance(e, DividendPaid)), Decimal(0)
+        ),
+    }
+    return {
+        "portfolio_id": pid,
+        "valuations": valuations,
+        "metrics": {k: str(v) if isinstance(v, Decimal) else v for k, v in metrics.items()},
+        "risk_free_rate": str(risk_free),
+        "risk_free_source": "configured" if risk_free else "zero_no_ecb_rate",
+        "series": [{"day": d.isoformat(), "value": str(v)} for d, v in index],
+    }
+
+
+@router.get("/api/portfolios/{pid}/performance")
+def get_performance(request: Request, pid: str, risk_free: Decimal = Decimal(0)) -> dict:
+    return performance(request, pid, risk_free)
+
+
+@router.get("/api/compare")
+def compare(request: Request, ids: str, risk_free: Decimal = Decimal(0)) -> dict:
+    pids = ids.split(",")
+    if not ids or any(not p for p in pids) or len(set(pids)) != len(pids):
+        raise HTTPException(422, "performance.invalid_ids")
+    portfolios = [performance(request, pid, risk_free) for pid in pids]
+    common = set.intersection(
+        *(set(p["day"] for p in portfolio["series"]) for portfolio in portfolios)
+    )
+    days = sorted(common)
+    result = []
+    for portfolio in portfolios:
+        points = {p["day"]: p["value"] for p in portfolio["series"]}
+        base = points[days[0]] if days else None
+        result.append(
+            {
+                "portfolio_id": portfolio["portfolio_id"],
+                "series": [
+                    {"day": d, "value": str(Decimal(points[d]) / Decimal(base))} for d in days
+                ]
+                if base and Decimal(base) != 0
+                else [],
+            }
+        )
+    return {"portfolios": result}

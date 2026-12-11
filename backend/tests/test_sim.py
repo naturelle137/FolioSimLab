@@ -313,3 +313,28 @@ def test_api_backtest_job_progress_and_continuation(tmp_path: Path) -> None:
     assert client.post("/api/backtests", json=bad).status_code == 422
     bad = {**body, "config": {**body["config"], "execution": "next_open"}}
     assert client.post("/api/backtests", json=bad).status_code == 422
+
+
+def test_performance_and_comparison(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    d1, d2 = date(2021, 1, 4), date(2021, 1, 5)
+    bars(w, "S", {d1: "10", d2: "20"})
+    cfg = SimConfig(
+        ("S",), d1, D("1000"), strategy={"kind": "target_weights", "weights": {"S": "1"}}
+    )
+    for pid in ("p", "q"):
+        w.sim.create(pid, pid, cfg, NOW)
+        w.sim.advance(pid)
+    client = TestClient(create_app(tmp_path))
+    result = client.get("/api/portfolios/p/performance").json()
+    assert result["valuations"][0]["value"] == "999.00"
+    assert result["valuations"][1]["value"] == "1998.00"
+    # 999 shares value doubled; gain 999 is below the 2021 allowance only partly:
+    # (999 - 801) * 25% plus 5.5% solidarity = 52.22, plus 1 fee.
+    assert result["valuations"][1]["net_liquidation_value"] == "1944.78"
+    assert D(result["metrics"]["twr"]) == D("1")
+    assert result["risk_free_source"] == "zero_no_ecb_rate"
+    compare = client.get("/api/compare?ids=p,q").json()["portfolios"]
+    assert D(compare[0]["series"][0]["value"]) == 1
+    assert D(compare[1]["series"][1]["value"]) == 2
+    assert client.get("/api/portfolios/unknown/performance").status_code == 404

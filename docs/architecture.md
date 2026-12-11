@@ -152,3 +152,17 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
 - Not modelled yet: non-EUR instruments (rejected `currency_not_modelled`;
   dividends in other currencies are recorded as rejected), foreign
   withholding tax, exchange calendars, `available_at` filtering of bars.
+
+## Performance API
+`GET /api/portfolios/{id}/performance` derives daily gross valuations from
+snapshots and estimates net liquidation value by replaying the tax engine and
+selling all holdings at their as-of prices, applying the configured example
+fee profile. Tax model flags accompany the estimate; unavailable prices or
+unmodelled taxation leave the estimate unavailable. Returns use gross value,
+external deposits and withdrawals, with flows assumed at the end of each day.
+Any unpriced snapshot makes the return series unavailable. The optional annual
+`risk_free` query parameter sets the Sharpe/Sortino rate; the default is zero
+because the ECB adapter currently supplies FX rates, not interest rates.
+`GET /api/compare?ids=a,b` returns TWR indices rebased to one on the first
+common observation date. Ratios and monetary values are decimal strings.
+These statistics describe simulations, not investment advice.
