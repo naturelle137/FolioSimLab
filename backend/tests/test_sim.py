@@ -1,0 +1,315 @@
+"""Simulation engine tests; expected values are hand-computed in the comments."""
+
+import time
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal as D
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+
+from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.app.ledger_service import LedgerService, encode_event
+from foliosimlab.app.server import create_app
+from foliosimlab.core.events import Buy, Deposit, Fee, Sell, Split, TaxPaid, Withdrawal
+from foliosimlab.core.instruments import Instrument, InstrumentType
+from foliosimlab.data.instruments import Instrument as MasterInstrument
+from foliosimlab.data.instruments import InstrumentMaster
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
+from foliosimlab.data.ports import InstrumentType as DataType
+from foliosimlab.data.store import MarketStore
+from foliosimlab.decisions.records import list_decisions
+from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
+from foliosimlab.sim.engine import Simulator
+from foliosimlab.strategy.base import Proposal, Side, StepContext
+
+NOW = datetime(2024, 1, 1, tzinfo=UTC)
+
+
+@dataclass
+class World:
+    sim: Simulator
+    ledger: LedgerService
+    store: MarketStore
+    engine: Engine
+
+
+def world(tmp_path: Path, instruments: tuple[str, ...] = ("S",)) -> World:
+    engine = make_engine(tmp_path)
+    run_migrations(engine)
+    ledger = LedgerService(engine)
+    for i in instruments:
+        ledger.add_instrument(Instrument(i, InstrumentType.STOCK, "EUR"))
+    store = MarketStore(tmp_path)
+    return World(Simulator(ledger, store, engine), ledger, store, engine)
+
+
+def bars(w: World, iid: str, prices: dict[date, str]) -> None:
+    w.store.write_bars(
+        [Bar(iid, d, D(p), None, None, "t", f"t:{d}") for d, p in prices.items()], NOW
+    )
+
+
+def action(w: World, iid: str, day: date, kind: CorporateActionKind, value: str) -> None:
+    w.store.write_actions([CorporateAction(iid, day, kind, D(value), "t", f"t:{day}")], NOW)
+
+
+def months() -> list[date]:
+    return [date(y, m, 4) for y in (2021, 2022, 2023) for m in range(1, 13)]
+
+
+def three_years(tmp_path: Path) -> tuple[World, str]:
+    w = world(tmp_path)
+    bars(w, "S", {d: ("10.00" if d < date(2022, 3, 4) else "5.00") for d in months()})
+    action(w, "S", date(2021, 6, 4), CorporateActionKind.DIVIDEND, "0.50")
+    action(w, "S", date(2022, 3, 4), CorporateActionKind.SPLIT, "2")
+    action(w, "S", date(2023, 6, 4), CorporateActionKind.DIVIDEND, "2.00")
+    config = SimConfig(
+        ("S",), date(2021, 1, 1), D("1000"), D("100"), 1,
+        strategy={"kind": "target_weights", "weights": {"S": "1"}},
+    )  # fmt: skip
+    w.sim.create("p", "Test", config, NOW)
+    return w, "p"
+
+
+def test_three_year_run_reconciles_to_hand_computed_values(tmp_path: Path) -> None:
+    w, pid = three_years(tmp_path)
+    res = w.sim.advance(pid)
+    assert (res.days, res.last_day) == (36, date(2023, 12, 4))
+    st = w.ledger.state(pid)
+    # Deposits: 1000 + 36 * 100 = 4600. Shares (bought at 10 before the 2022-03-04 split):
+    #   Jan 2021 1100/10 = 110; Feb-May +4*10 = 150; Jun 2021 dividend 150 * 0.50 = 75.00
+    #   (below the 1000 allowance, no tax), reinvested: fee 1.00, 74.00/10 = 7.4 sh, plus
+    #   the 100 instalment (free savings plan) 10 sh -> 167.4; Jul-Dec +60 = 227.4;
+    #   Jan-Feb 2022 +20 = 247.4; split 2:1 -> 494.8, +100/5 = 20 -> 514.8;
+    #   Apr-Dec +9*20 = 694.8; Jan-May 2023 +100 = 794.8 sh.
+    # 2023-06-04 dividend 794.8 * 2.00 = 1589.60; allowance 1000 -> base 589.60;
+    #   KapESt 25 % = 147.40; Soli 5.5 % = 8.107 -> 8.11; tax 155.51; net 1434.09.
+    #   Reinvest: fee 1.00, 1433.09 / 5 = 286.618 sh (cost 1433.09), +20 (savings),
+    #   Jul-Dec +120 -> 794.8 + 286.618 + 20 + 120 = 1221.418 sh.
+    assert st.positions() == {"S": D("1221.418")}
+    assert st.cash == {"EUR": D("0.00")}
+    events = w.ledger.events(pid)
+    taxes = {e.kind: e.amount.amount for e in events if isinstance(e, TaxPaid)}
+    assert taxes == {"kapest": D("147.40"), "soli": D("8.11")}
+    assert sum(e.amount.amount for e in events if isinstance(e, Fee)) == D("2.00")
+    assert sum(e.amount.amount for e in events if isinstance(e, Deposit)) == D("4600.00")
+    assert sum(1 for e in events if isinstance(e, Split)) == 1
+    # Cash in 4600 + 75.00 + 1589.60 - tax 155.51 - fees 2.00 = cost basis of all lots.
+    assert sum(x.cost for x in st.lots) == D("6107.09")
+    with w.sim.db.connect() as c:
+        snap = c.execute(text("select total_cents, cash_cents from valuation_snapshot "
+                              "order by day desc limit 1")).one()  # fmt: skip
+        n = c.execute(text("select count(*) from valuation_snapshot")).scalar()
+    assert (snap[0], snap[1], n) == (610709, 0, 36)  # 1221.418 * 5.00 = 6107.09
+    assert w.ledger.rebuild(pid).to_dict() == st.to_dict()
+
+
+def snapshot(w: World, pid: str) -> tuple[list[Any], list[Any]]:
+    ev = [(type(e).__name__, e.event_time.isoformat(), encode_event(e), e.decision_id)
+          for e in w.ledger.events(pid)]  # fmt: skip
+    return ev, list_decisions(w.engine, pid)
+
+
+def test_deterministic_and_continuation_appends(tmp_path: Path) -> None:
+    a, pa = three_years(tmp_path / "a")
+    a.sim.advance(pa)
+    b, pb = three_years(tmp_path / "b")
+    b.sim.advance(pb)
+    assert snapshot(a, pa) == snapshot(b, pb)
+    # Backtest to mid-2022, later continuation to the end of the data: same ledger.
+    c, pc = three_years(tmp_path / "c")
+    first = c.sim.backtest(pc, date(2022, 6, 30))
+    mid = c.ledger.events(pc)
+    assert first.last_day == date(2022, 6, 4)
+    again = c.sim.advance(pc, date(2022, 6, 30))
+    assert (again.days, again.events) == (0, 0)  # never reset, nothing re-run
+    c.sim.advance(pc)
+    assert c.ledger.events(pc)[: len(mid)] == mid  # continuation appends
+    assert snapshot(c, pc) == snapshot(a, pa)
+
+
+def test_dividend_payout_and_split_modes(tmp_path: Path) -> None:
+    for mode, share in [
+        (DividendMode.PAYOUT, "0"),
+        (DividendMode.SPLIT, "0.5"),
+    ]:
+        w = world(tmp_path / mode.value)
+        bars(w, "S", {date(2021, 1, 4): "10.00", date(2021, 2, 4): "10.00"})
+        action(w, "S", date(2021, 2, 4), CorporateActionKind.DIVIDEND, "0.50")
+        cfg = SimConfig(
+            ("S",), date(2021, 1, 1), D("1500"), dividend_mode=mode, reinvest_share=D(share),
+            strategy={"kind": "target_weights", "weights": {"S": "1"}},
+        )  # fmt: skip
+        w.sim.create("p", "t", cfg, NOW)
+        w.sim.advance("p")
+        # 1500 at 10 (fee 1.00): (1500-1)/10 = 149.9 sh; dividend 149.9 * 0.50 = 74.95
+        st = w.ledger.state("p")
+        out = sum(e.amount.amount for e in w.ledger.events("p") if isinstance(e, Withdrawal))
+        if mode is DividendMode.PAYOUT:
+            assert (out, st.positions()["S"]) == (D("74.95"), D("149.9"))
+        else:
+            # reinvest 37.48 (74.95 * 0.5 half-even 37.475 -> 37.48), payout 37.47
+            # fee 1.00 -> 36.48 / 10 = 3.648 sh
+            assert out == D("37.47") and st.positions()["S"] == D("153.548")
+        assert not any(d.outcome == "rejected" for d in list_decisions(w.engine, "p"))
+
+
+def test_missing_and_stale_prices_stop_the_trade_with_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world(tmp_path, ("A", "B"))
+    d1, d2, d3, d4 = date(2021, 1, 4), date(2021, 1, 20), date(2021, 1, 22), date(2021, 2, 20)
+    bars(w, "A", {d1: "10.00", d2: "10.00"})
+    bars(w, "B", {d2: "20.00", d3: "20.00", d4: "20.00"})  # B: no bar on 01-04
+    scripted(w, monkeypatch, {
+        d1: [Proposal("A", Side.BUY, amount=D("500")), Proposal("B", Side.BUY, amount=D("500"))],
+        d3: [Proposal("A", Side.BUY, amount=D("100"))],  # A's last bar is 2 days old
+        d4: [Proposal("A", Side.BUY, amount=D("100"))],  # A's last bar is 31 days old
+    })  # fmt: skip
+    w.sim.create("p", "t", SimConfig(("A", "B"), date(2021, 1, 1), D("1000")), NOW)
+    w.sim.advance("p")
+    ds = list_decisions(w.engine, "p")
+    got = [(d.day.isoformat(), d.payload["instrument_id"], d.reason_key) for d in ds]
+    assert got == [
+        ("2021-01-04", "A", None),
+        ("2021-01-04", "B", "price_missing"),
+        ("2021-01-22", "A", "price_stale"),
+        ("2021-02-20", "A", "price_missing"),  # older than the 5-day limit: missing, not stale
+    ]
+    # Only real bar prices were ever traded at; the rejected orders left no events.
+    assert [e.price for e in w.ledger.events("p") if isinstance(e, Buy)] == [D("10.00")]
+    with w.sim.db.connect() as c:
+        rows = c.execute(text("select day, unpriced from valuation_snapshot order by day")).all()
+    # A is valued at its last known close while stale, and unpriced once the bar is too old.
+    assert [(r[0], r[1]) for r in rows] == [
+        ("2021-01-04", 0), ("2021-01-20", 0), ("2021-01-22", 0), ("2021-02-20", 1),
+    ]  # fmt: skip
+
+
+class Scripted:
+    ref = "scripted@1"
+
+    def __init__(self, script: dict[date, list[Proposal]]) -> None:
+        self.script = script
+
+    def propose(self, ctx: StepContext) -> list[Proposal]:
+        return self.script.get(ctx.day, [])
+
+
+def scripted(w: World, monkeypatch: pytest.MonkeyPatch, script: dict[date, list[Proposal]]) -> None:
+    monkeypatch.setattr("foliosimlab.sim.engine.make_strategy", lambda spec: Scripted(script))
+
+
+def test_sell_taxes_and_guardrails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    w = world(tmp_path)
+    d1, d2, d3 = date(2021, 3, 1), date(2021, 4, 1), date(2021, 5, 3)
+    bars(w, "S", {d1: "10.00", d2: "25.00", d3: "25.00"})
+    scripted(w, monkeypatch, {
+        d1: [Proposal("S", Side.BUY, amount=D("2000"))],
+        d2: [
+            Proposal("S", Side.SELL, quantity=D("100")),
+            Proposal("S", Side.SELL, quantity=D("500")),  # more than held: no short selling
+            Proposal("S", Side.BUY, amount=D("1000000")),  # more than the cash
+            Proposal("X", Side.BUY, amount=D("10")),  # outside the universe
+        ],
+    })  # fmt: skip
+    w.sim.create("p", "t", SimConfig(("S",), date(2021, 3, 1), D("10000")), NOW)
+    w.sim.advance("p")
+    # Buy: fee 1.00, 1999/10 = 199.9 sh, cost 1999.00. Sell 100 @ 25: lot cost
+    # 1999 * 100/199.9 = 1000.00, proceeds 2500, gain 1500 - 2021 allowance 801 = 699:
+    # KapESt 174.75, Soli 9.61125 -> 9.61. Cash: 10000 - 1999 - 1 + 2500 - 1 - 184.36.
+    st = w.ledger.state("p")
+    assert st.cash == {"EUR": D("10314.64")} and st.positions() == {"S": D("99.9")}
+    assert [(d.outcome, d.reason_key) for d in list_decisions(w.engine, "p")] == [
+        ("executed", None),
+        ("executed", None),
+        ("rejected", "guardrail_no_short"),
+        ("rejected", "insufficient_cash"),
+        ("rejected", "instrument_not_in_universe"),
+    ]
+    assert sum(1 for e in w.ledger.events("p") if isinstance(e, Sell)) == 1
+
+
+def test_max_position_weight_guardrail(tmp_path: Path) -> None:
+    w = world(tmp_path, ("A", "B"))
+    bars(w, "A", {date(2021, 1, 4): "10.00"})
+    bars(w, "B", {date(2021, 1, 4): "10.00"})
+    cfg = SimConfig(
+        ("A", "B"), date(2021, 1, 1), D("1000"), max_position_weight=D("0.5"),
+        strategy={"kind": "target_weights", "weights": {"A": "0.8", "B": "0.2"}},
+    )  # fmt: skip
+    w.sim.create("p", "t", cfg, NOW)
+    w.sim.advance("p")
+    got = [(d.payload["instrument_id"], d.reason_key) for d in list_decisions(w.engine, "p")]
+    assert got == [("A", "guardrail_max_position_weight"), ("B", None)]
+
+
+def test_config_validation_and_not_modelled() -> None:
+    with pytest.raises(SimNotModelled):
+        SimConfig(("S",), date(2021, 1, 1), D("1"), execution=Execution.NEXT_OPEN)
+    with pytest.raises(ValueError):
+        SimConfig(("S",), date(2021, 1, 1), D("1"), savings_day=0)
+    cfg = SimConfig(("S",), date(2021, 1, 1), D("1"), D("5"), 31, max_position_weight=D("0.4"))
+    assert SimConfig.from_dict(cfg.to_dict()) == cfg
+
+
+def test_savings_day_clamped_and_catches_up(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    # Due 2021-02-28 (clamped from 31) but the only February bar is Mar 1: paid there with March's.
+    bars(w, "S", {date(2021, 1, 29): "10.00", date(2021, 3, 2): "10.00"})
+    cfg = SimConfig(("S",), date(2021, 1, 1), D("0"), D("100"), 31)
+    w.sim.create("p", "t", cfg, NOW)
+    w.sim.advance("p")
+    keys = [e.causation_id for e in w.ledger.events("p") if isinstance(e, Deposit)]
+    assert keys == ["savings:2021-01", "savings:2021-02"]  # March's due date 03-31 is not reached
+
+
+def test_api_backtest_job_progress_and_continuation(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path)
+    run_migrations(engine)
+    InstrumentMaster(engine).upsert(MasterInstrument("S", "Test S", "EUR", DataType.EQUITY))
+    store = MarketStore(tmp_path)
+    store.write_bars([Bar("S", d, D("10.00"), None, None, "t", "t") for d in months()[:12]], NOW)
+    client = TestClient(create_app(tmp_path))
+    body: dict[str, Any] = {
+        "name": "Demo",
+        "config": {
+            "instruments": ["S"], "start_date": "2021-01-01", "start_capital": "1000",
+            "savings_amount": "100", "strategy": {"kind": "target_weights", "weights": {"S": "1"}},
+        },
+        "end": "2021-06-30",
+    }  # fmt: skip
+
+    def wait(job_id: str) -> dict[str, object]:
+        for _ in range(200):
+            j: dict[str, object] = client.get(f"/api/jobs/{job_id}").json()
+            if j["state"] != "running":
+                return j
+            time.sleep(0.05)
+        raise AssertionError("job did not finish")
+
+    r = client.post("/api/backtests", json=body)
+    assert r.status_code == 202
+    job = wait(r.json()["job_id"])
+    assert (job["state"], job["done_days"], job["total_days"]) == ("done", 6, 6)
+    pid = job["portfolio_id"]
+    p = client.get(f"/api/portfolios/{pid}").json()
+    assert p["last_day"] == "2021-06-04" and p["positions"] == [
+        {"instrument_id": "S", "quantity": "160.000000"}  # (1100 + 5 * 100) / 10 sh, no fees
+    ]
+    assert p["cash"] == {"EUR": "0.00"} and p["total_value"] == "1600.00"
+    # Continuation to the latest data appends to the same portfolio.
+    job2 = wait(client.post(f"/api/portfolios/{pid}/advance", json={}).json()["job_id"])
+    assert (job2["state"], job2["total_days"], job2["last_day"]) == ("done", 6, "2021-12-04")
+    assert client.get(f"/api/portfolios/{pid}").json()["positions"][0]["quantity"] == "220.000000"
+    assert len(client.get(f"/api/portfolios/{pid}/decisions").json()) == 12
+    assert client.post("/api/portfolios/nope/advance", json={}).status_code == 404
+    assert client.get("/api/jobs/nope").status_code == 404
+    bad = {**body, "config": {**body["config"], "instruments": ["Z"]}}
+    assert client.post("/api/backtests", json=bad).status_code == 422
+    bad = {**body, "config": {**body["config"], "execution": "next_open"}}
+    assert client.post("/api/backtests", json=bad).status_code == 422

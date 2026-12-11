@@ -1,0 +1,272 @@
+"""Portfolio, backtest and continuation endpoints; long runs are background jobs with progress."""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+
+from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
+from foliosimlab.core.ledger import LedgerError
+from foliosimlab.data.instruments import InstrumentMaster
+from foliosimlab.data.ports import FundTaxType
+from foliosimlab.data.ports import InstrumentType as DataType
+from foliosimlab.data.store import MarketStore
+from foliosimlab.decisions.records import list_decisions
+from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
+from foliosimlab.sim.engine import Simulator
+
+router = APIRouter()
+
+_TYPES = {DataType.EQUITY: InstrumentType.STOCK, DataType.ETF: InstrumentType.ETF,
+          DataType.FUND: InstrumentType.ETF}  # fmt: skip
+_FUNDS = {
+    FundTaxType.EQUITY_FUND: FundType.EQUITY,
+    FundTaxType.MIXED_FUND: FundType.MIXED,
+    FundTaxType.REAL_ESTATE_FUND: FundType.REAL_ESTATE,
+    FundTaxType.FOREIGN_REAL_ESTATE_FUND: FundType.REAL_ESTATE_FOREIGN,
+    FundTaxType.OTHER_FUND: FundType.OTHER,
+}
+
+
+class ConfigIn(BaseModel):
+    instruments: list[str] = Field(min_length=1)
+    start_date: date
+    start_capital: Decimal
+    savings_amount: Decimal = Decimal(0)
+    savings_day: int = 1
+    dividend_mode: DividendMode = DividendMode.REINVEST
+    reinvest_share: Decimal = Decimal(1)
+    broker_profile: str = "neobroker"
+    church_tax_rate: Decimal = Decimal(0)
+    joint: bool = False
+    freistellungsauftrag_share: Decimal = Decimal(1)
+    execution: Execution = Execution.CLOSE
+    strategy: dict[str, Any] = {"kind": "hold"}
+    max_position_weight: Decimal | None = None
+
+    def to_config(self) -> SimConfig:
+        d = self.model_dump()
+        d["instruments"] = tuple(d["instruments"])
+        return SimConfig(**d)
+
+
+class PortfolioIn(BaseModel):
+    name: str
+    config: ConfigIn
+
+
+class BacktestIn(PortfolioIn):
+    end: date | None = None  # None: up to the latest available data
+
+
+class AdvanceIn(BaseModel):
+    to: date | None = None
+
+
+class JobOut(BaseModel):
+    job_id: str
+    portfolio_id: str
+    state: str  # running | done | failed
+    done_days: int
+    total_days: int
+    last_day: date | None = None
+    error_key: str | None = None
+    error: str | None = None
+
+
+@dataclass
+class _Job:
+    id: str
+    portfolio_id: str
+    state: str = "running"
+    done: int = 0
+    total: int = 0
+    last_day: date | None = None
+    error_key: str | None = None
+    error: str | None = None
+
+    def out(self) -> JobOut:
+        return JobOut(
+            job_id=self.id, portfolio_id=self.portfolio_id, state=self.state,
+            done_days=self.done, total_days=self.total, last_day=self.last_day,
+            error_key=self.error_key, error=self.error,
+        )  # fmt: skip
+
+
+class Jobs:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.by_id: dict[str, _Job] = {}
+
+
+def _sim(request: Request) -> Simulator:
+    app = request.app
+    return Simulator(LedgerService(app.state.engine), MarketStore(app.state.data_dir),
+                     app.state.engine)  # fmt: skip
+
+
+def _sync_instruments(request: Request, ids: list[str]) -> None:
+    master = InstrumentMaster(request.app.state.engine)
+    ledger = LedgerService(request.app.state.engine)
+    for iid in ids:
+        m = master.get(iid)
+        if m is None:
+            raise HTTPException(422, f"sim.instrument_unknown:{iid}")
+        if m.type not in _TYPES:
+            raise HTTPException(422, f"sim.instrument_type_not_modelled:{iid}")
+        try:
+            ledger.get_instrument(iid)
+        except LedgerError:
+            ledger.add_instrument(
+                Instrument(
+                    iid,
+                    _TYPES[m.type],
+                    m.currency,
+                    m.isin,
+                    None,
+                    _FUNDS[m.fund_tax_type] if m.fund_tax_type else None,
+                )  # fmt: skip
+            )
+
+
+def _start(request: Request, sim: Simulator, pid: str, to: date | None) -> JobOut:
+    jobs: Jobs = request.app.state.jobs
+    with jobs.lock:
+        if any(j.portfolio_id == pid and j.state == "running" for j in jobs.by_id.values()):
+            raise HTTPException(409, "sim.job_running")
+        job = _Job(uuid.uuid4().hex, pid, total=len(sim.pending_days(pid, to)))
+        jobs.by_id[job.id] = job
+
+    def progress(done: int, total: int) -> None:
+        job.done, job.total = done, total
+
+    def run() -> None:
+        try:
+            res = sim.advance(pid, to, progress)
+            job.last_day = res.last_day
+            job.state = "done"
+        except (SimNotModelled, LedgerError, ValueError) as exc:
+            job.error_key, job.error, job.state = "sim.step_failed", str(exc), "failed"
+        except Exception as exc:  # keep the job inspectable instead of a dead thread
+            job.error_key, job.error, job.state = "sim.internal_error", repr(exc), "failed"
+
+    threading.Thread(target=run, name=f"sim-{job.id}", daemon=True).start()
+    return job.out()
+
+
+def _create(request: Request, body: PortfolioIn) -> str:
+    try:
+        cfg = body.config.to_config()
+    except SimNotModelled as exc:
+        raise HTTPException(422, f"sim.not_modelled:{exc}") from exc
+    except ValueError as exc:
+        raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
+    _sync_instruments(request, list(cfg.instruments))
+    pid = uuid.uuid4().hex
+    try:
+        _sim(request).create(pid, body.name, cfg)
+    except ValueError as exc:
+        raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
+    return pid
+
+
+@router.post("/api/portfolios", status_code=201)
+def create_portfolio(request: Request, body: PortfolioIn) -> dict[str, str]:
+    return {"portfolio_id": _create(request, body)}
+
+
+@router.post("/api/backtests", status_code=202)
+def run_backtest(request: Request, body: BacktestIn) -> JobOut:
+    pid = _create(request, body)
+    return _start(request, _sim(request), pid, body.end)
+
+
+@router.post("/api/portfolios/{pid}/advance", status_code=202)
+def advance(request: Request, pid: str, body: AdvanceIn) -> JobOut:
+    sim = _sim(request)
+    try:
+        sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    return _start(request, sim, pid, body.to)
+
+
+@router.get("/api/jobs/{job_id}")
+def get_job(request: Request, job_id: str) -> JobOut:
+    job: _Job | None = request.app.state.jobs.by_id.get(job_id)
+    if job is None:
+        raise HTTPException(404, "sim.job_unknown")
+    return job.out()
+
+
+class PositionOut(BaseModel):
+    instrument_id: str
+    quantity: str
+
+
+class PortfolioOut(BaseModel):
+    portfolio_id: str
+    name: str
+    config: dict[str, Any]
+    last_day: date | None
+    cash: dict[str, str]
+    positions: list[PositionOut]
+    total_value: str | None  # latest snapshot, base currency
+    unpriced_positions: int
+
+
+@router.get("/api/portfolios/{pid}")
+def get_portfolio(request: Request, pid: str) -> PortfolioOut:
+    sim = _sim(request)
+    try:
+        cfg = sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    ledger = LedgerService(request.app.state.engine)
+    state = ledger.state(pid)
+    with request.app.state.engine.connect() as c:
+        snap = c.execute(
+            text("SELECT total_cents, unpriced FROM valuation_snapshot WHERE portfolio_id=:p "
+                 "ORDER BY day DESC LIMIT 1"),
+            {"p": pid},
+        ).one_or_none()  # fmt: skip
+    return PortfolioOut(
+        portfolio_id=pid,
+        name=ledger.get_portfolio(pid).name,
+        config=cfg.to_dict(),
+        last_day=sim.last_day(pid),
+        cash={k: str(v) for k, v in sorted(state.cash.items())},
+        positions=[
+            PositionOut(instrument_id=i, quantity=str(q))
+            for i, q in sorted(state.positions().items())
+        ],  # fmt: skip
+        total_value=None if snap is None else str(Decimal(snap[0]).scaleb(-2)),
+        unpriced_positions=0 if snap is None else snap[1],
+    )
+
+
+class DecisionOut(BaseModel):
+    id: str
+    day: date
+    kind: str
+    strategy_ref: str
+    outcome: str
+    reason_key: str | None
+    payload: dict[str, Any]
+
+
+@router.get("/api/portfolios/{pid}/decisions")
+def get_decisions(request: Request, pid: str, day: date | None = None) -> list[DecisionOut]:
+    return [
+        DecisionOut.model_validate(d, from_attributes=True)
+        for d in list_decisions(request.app.state.engine, pid, day)
+    ]

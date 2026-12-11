@@ -116,3 +116,39 @@ calendars (gaps use a calendar-day threshold) and `available_at` filtering.
 - `fees.py`: `FeeProfile` (flat, percent with min/max, savings-plan fee, free
   savings plans) and three *example* profiles (`neobroker`, `direktbank`,
   `filialbank`) with invented values, not real broker prices.
+
+## Simulation engine (implemented, `sim/`)
+- One engine for backtest and forward continuation: `Simulator.advance(pid, to)`
+  walks the clock days after the portfolio's `last_day` (`backtest` is an
+  `advance` to an end date; `to=None` runs to the latest bar, paper trading).
+  Portfolios are never reset; later calls append. The clock is the union of the
+  bar days of the portfolio's instruments; an instrument without a bar on a day
+  cannot trade that day.
+- Setup (`SimConfig`, JSON in `sim_portfolio`, migration `0004`): instruments,
+  start date/capital, monthly savings (amount, day clamped to the month end,
+  paid on the next clock day, missed months catch up), dividend mode
+  (`reinvest` / `payout` as `Withdrawal` / `split` share), example broker fee
+  profile, tax profile, strategy spec, optional `max_position_weight`
+  guardrail. `execution=next_open` raises `SimNotModelled` (bars have no opens).
+- Per day: start capital and savings deposits → splits, then dividends
+  (gross = quantity × per-share value, tax via `TaxEngine`, mode applied to the
+  net) → `Strategy.propose` (`strategy/base.py`: `hold`, `target_weights`) →
+  guardrails (universe, EUR only, no shorting, cash, max weight) → execution
+  at the raw close of the day with fees (fractional quantities down to 1e-6) →
+  tax settlement. Only a bar *on* the day is tradable: a stale or missing price
+  rejects the order with `price_stale` / `price_missing`; nothing is
+  interpolated. Events, decision records (`decision`, append-only, reason keys
+  `sim.reason.<key>`) and a `valuation_snapshot` are stored in one transaction
+  per day (`LedgerService.record(..., within=...)`).
+- Savings/start-capital deposits carry `causation_id` (`savings:YYYY-MM`,
+  `start_capital`), so the engine rebuilds its progress and the tax state from
+  the ledger by replay (`TaxEngine` now numbers its mirror state itself, so
+  ledgers with interleaved tax events replay). Same inputs give an identical
+  ledger (tested), also when a run is split into backtest + continuation.
+- API: `POST /api/portfolios`, `POST /api/backtests` and
+  `POST /api/portfolios/{id}/advance` (202, background job; one per portfolio),
+  `GET /api/jobs/{id}` (`done_days`/`total_days`), `GET /api/portfolios/{id}`,
+  `GET /api/portfolios/{id}/decisions`.
+- Not modelled yet: non-EUR instruments (rejected `currency_not_modelled`;
+  dividends in other currencies are recorded as rejected), foreign
+  withholding tax, exchange calendars, `available_at` filtering of bars.
