@@ -18,7 +18,7 @@ def test_health(tmp_path: Path) -> None:
 def test_migration_runs_on_startup(tmp_path: Path) -> None:
     create_app(tmp_path)
     with sqlite3.connect(tmp_path / "foliosimlab.sqlite") as c:
-        assert c.execute("select version_num from alembic_version").fetchone() == ("0003",)
+        assert c.execute("select version_num from alembic_version").fetchone() == ("0004",)
 
 
 def test_static_served_and_api_wins(tmp_path: Path) -> None:
