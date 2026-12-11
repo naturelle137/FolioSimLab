@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -29,14 +31,24 @@ class Health(BaseModel):
     data_dir: str
 
 
-def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> FastAPI:
+def create_app(
+    data_dir: Path | None = None, static_dir: Path | None = None, *, mcp_http: bool = False
+) -> FastAPI:
     data_dir = resolve_data_dir() if data_dir is None else data_dir
     if static_dir is None and os.environ.get(ENV_STATIC_DIR):
         static_dir = Path(os.environ[ENV_STATIC_DIR])
     engine = make_engine(data_dir)
     migrate_with_backup(engine, data_dir)
 
-    app = FastAPI(title="FolioSimLab", version=__version__)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if mcp_http:
+            async with app.state.mcp.session_manager.run():
+                yield
+        else:
+            yield
+
+    app = FastAPI(title="FolioSimLab", version=__version__, lifespan=lifespan)
     app.state.engine = engine
     app.state.data_dir = data_dir
     app.state.jobs = Jobs()
@@ -51,6 +63,12 @@ def create_app(data_dir: Path | None = None, static_dir: Path | None = None) -> 
     @app.get("/api/health")
     def health() -> Health:
         return Health(version=__version__, data_dir=str(data_dir))
+
+    if mcp_http:
+        from foliosimlab.mcp.server import make_mcp
+
+        app.state.mcp = make_mcp(app)
+        app.mount("/mcp", app.state.mcp.streamable_http_app())
 
     # Mounted last so /api routes win.
     if static_dir is not None and static_dir.is_dir():
