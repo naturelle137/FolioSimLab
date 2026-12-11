@@ -11,6 +11,10 @@ dependencies = [
   "platformdirs>=4.3",
   "sqlalchemy>=2.0",
   "alembic>=1.14",
+  "duckdb>=2.0.1",
+  "pyarrow>=26.0.1",
+  "yfinance>=1.8.0",
+  "pyyaml>=6.0.4",
 ]
 
 [dependency-groups]
@@ -20,6 +24,7 @@ dev = [
   "ruff>=0.8",
   "mypy>=1.13",
   "httpx>=0.28",
+  "types-pyyaml>=6.0.12.20261206",
 ]
 packaging = [
     "pillow>=11",
@@ -56,8 +61,14 @@ warn_unused_ignores = true
 check_untyped_defs = true
 
 [[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*", "pandas", "pandas.*", "yfinance", "yfinance.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
 module = "foliosimlab.core.*"
 strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not live'"
+markers = ["live: hits real Yahoo/ECB endpoints; run with `pytest -m live` (never in the gate)"]

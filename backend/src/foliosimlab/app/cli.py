@@ -29,9 +29,34 @@ def build_parser() -> argparse.ArgumentParser:
     desktop.add_argument("--port", type=int, default=None, help="port (default: a free port)")
     desktop.add_argument("--static-dir", type=Path, default=None, help="built frontend directory")
     desktop.add_argument("--headless", action="store_true", help="serve only, open no window")
+    data = sub.add_parser("data", help="market data commands").add_subparsers(
+        dest="data_command", required=True
+    )
+    data.add_parser("update", help="load the starter universe and fetch Yahoo bars and ECB FX")
     sub.add_parser("mcp", help="start the MCP server (not yet implemented)")
     sub.add_parser("version", help="print the version")
     return parser
+
+
+def data_update() -> int:
+    from datetime import date
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.store import MarketStore
+    from foliosimlab.data.update import UpdateProgress, default_providers, update_all
+
+    data_dir = resolve_data_dir()
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+    market, fx = default_providers()
+    progress = UpdateProgress()
+    print(f"FolioSimLab: updating market data in {data_dir}", flush=True)
+    update_all(engine, MarketStore(data_dir), market, fx, date.today(), progress=progress)
+    for e in progress.errors:
+        print(f"  error {e.subject}: {e.message_key} {e.detail}", file=sys.stderr)
+    print(f"updated {progress.done - len(progress.errors)}/{progress.total}", flush=True)
+    return 1 if progress.errors else 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -46,6 +71,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         from foliosimlab.app.desktop import run_desktop
 
         return run_desktop(static_dir=args.static_dir, port=args.port, headless=args.headless)
+    if args.command == "data":
+        return data_update()
 
     import uvicorn
 
