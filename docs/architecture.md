@@ -69,7 +69,7 @@ adapter (`docs/data-import.md`). Bars and corporate actions are cached as
 Parquet under `<data_dir>/market/` (`decimal128(20,8)`, rows carry provider,
 fetched_at, source_ref) and read via DuckDB. `MarketStore.price_as_of` returns
 `ok`/`stale`/`missing`, never interpolated. Instrument master and provider
-error log live in SQLite (migration 0002). `GET /api/data/status` reports last
+error log live in SQLite (migration 0003). `GET /api/data/status` reports last
 bar, staleness, gaps and errors per instrument. Not yet modelled: exchange
 calendars (gaps use a calendar-day threshold) and `available_at` filtering.
 
