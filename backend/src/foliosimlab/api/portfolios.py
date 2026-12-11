@@ -23,6 +23,7 @@ from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
 from foliosimlab.sim.engine import Simulator
+from foliosimlab.strategy.factory import parse_strategy_yaml
 
 router = APIRouter()
 
@@ -51,10 +52,18 @@ class ConfigIn(BaseModel):
     freistellungsauftrag_share: Decimal = Decimal(1)
     execution: Execution = Execution.CLOSE
     strategy: dict[str, Any] = {"kind": "hold"}
+    strategy_yaml: str | None = None  # versioned YAML config; replaces ``strategy`` if given
     max_position_weight: Decimal | None = None
+    max_single_stock_weight: Decimal | None = None
+    max_direct_stock_allocation: Decimal | None = None
+    min_cash_weight: Decimal | None = None
+    max_monthly_turnover: Decimal | None = None
 
     def to_config(self) -> SimConfig:
         d = self.model_dump()
+        yaml_text = d.pop("strategy_yaml")
+        if yaml_text is not None:
+            d["strategy"] = parse_strategy_yaml(yaml_text)
         d["instruments"] = tuple(d["instruments"])
         return SimConfig(**d)
 
