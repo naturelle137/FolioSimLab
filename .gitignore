@@ -13,6 +13,7 @@ build/
 .env
 .env.*
 data/
+!backend/src/foliosimlab/data/
 !backend/tests/fixtures/data/
 *.sqlite
 *.sqlite-*
