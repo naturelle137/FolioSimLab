@@ -1,0 +1,242 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import * as echarts from 'echarts'
+import { apiGet, apiSend } from '@/api/client'
+
+interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string } }; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface Point { day: string; value: string }
+interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
+interface Decision { id: string; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
+interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; lots: { id: number; acquired_at: string; quantity: string; cost: string; currency: string }[] }
+interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown> }
+interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null }
+const { t, te } = useI18n()
+const label = (key: string) => te(key) ? t(key) : t('portfolio.unknown')
+const rationale = (d: Decision) => {
+  const value = d.payload.rationale as { key?: string } | undefined
+  return value?.key ? label(value.key) : d.reason_key ? label(d.reason_key) : t('portfolio.unknown')
+}
+const punctuation = { colon: ':', dot: '·', dash: '–', open: '(', close: ')' }
+const route = useRoute()
+const portfolios = ref<Portfolio[]>([])
+const performance = ref<Record<string, Performance>>({})
+const decisions = ref<Decision[]>([])
+const latestDecisions = ref<Record<string, Decision | undefined>>({})
+const holdings = ref<Holding[]>([])
+const journal = ref<Event[]>([])
+const comparison = ref<{ portfolio_id: string; series: Point[] }[]>([])
+const freshness = ref(false)
+const failed = ref(false)
+const loading = ref(true)
+const filter = ref('')
+const date = ref('')
+const job = ref<Job | null>(null)
+const chart = ref<HTMLElement>()
+let plot: echarts.ECharts | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+const id = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const selected = computed(() => portfolios.value.find(p => p.portfolio_id === id.value))
+const metrics = computed(() => performance.value[id.value]?.metrics ?? {})
+const flags = computed(() => [...new Set(performance.value[id.value]?.valuations.flatMap(v => v.flags) ?? [])])
+const types = computed(() => [...new Set(journal.value.map(e => e.type))])
+const filtered = computed(() => journal.value.filter(e => !filter.value || e.type === filter.value))
+const number = (v: string | number | null | undefined, options: Intl.NumberFormatOptions = {}) => v == null ? '–' : new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2, ...options }).format(Number(v))
+const money = (v: string | number | null | undefined) => number(v, { style: 'currency', currency: 'EUR' })
+const percent = (v: string | number | null | undefined) => number(v, { style: 'percent' })
+const day = (v: string | null) => v ? new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(v.length === 10 ? `${v}T00:00:00Z` : v)) : '–'
+async function load() {
+  loading.value = true
+  failed.value = false
+  try {
+    portfolios.value = await apiGet<Portfolio[]>('/portfolios')
+    const [stats, status] = await Promise.all([
+      Promise.all(portfolios.value.map(p => apiGet<Performance>(`/portfolios/${p.portfolio_id}/performance`))),
+      apiGet<{ instruments: { state: string }[] }>('/data/status'),
+    ])
+    performance.value = Object.fromEntries(portfolios.value.map((p, i) => [p.portfolio_id, stats[i]]))
+    freshness.value = status.instruments.some(i => i.state !== 'ok')
+    if (!id.value) {
+      const logs = await Promise.all(portfolios.value.map(p => apiGet<Decision[]>(`/portfolios/${p.portfolio_id}/decisions`)))
+      latestDecisions.value = Object.fromEntries(portfolios.value.map((p, i) => [p.portfolio_id, logs[i]?.filter(d => d.kind === 'strategy').at(-1)]))
+    }
+    if (id.value) {
+      ;[holdings.value, journal.value, decisions.value] = await Promise.all([
+        apiGet<Holding[]>(`/portfolios/${id.value}/holdings`), apiGet<Event[]>(`/portfolios/${id.value}/journal`), apiGet<Decision[]>(`/portfolios/${id.value}/decisions`),
+      ])
+    } else if (portfolios.value.length) {
+      const result = await apiGet<{ portfolios: typeof comparison.value }>(`/compare?ids=${portfolios.value.map(p => p.portfolio_id).join(',')}`)
+      comparison.value = result.portfolios
+    }
+  } catch { failed.value = true } finally { loading.value = false }
+}
+function draw() {
+  plot?.dispose()
+  if (!chart.value) return
+  plot = echarts.init(chart.value)
+  const styles = getComputedStyle(document.documentElement)
+  const series = id.value ? [{ name: selected.value?.name, data: performance.value[id.value]?.valuations.map(v => [v.day, v.value]) ?? [] }] : comparison.value.map(p => ({ name: `${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.name ?? ''}${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' ? ` (${t('portfolio.benchmark')})` : ''}`, data: p.series.map(x => [x.day, x.value]), benchmark: portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' }))
+  const days = [...new Set(series.flatMap(s => s.data.map(point => point[0] as string)))].sort()
+  plot.setOption({ color: Array.from({ length: 6 }, (_, i) => styles.getPropertyValue(`--chart-${i + 1}`)), tooltip: { trigger: 'axis' }, legend: { type: 'scroll', top: 0, textStyle: { color: styles.getPropertyValue('--color-text') } }, grid: { left: 10, right: 15, bottom: 20, top: 50, containLabel: true }, xAxis: { type: 'category', data: days, axisLabel: { hideOverlap: true, formatter: (value: string) => day(value) } }, yAxis: { type: 'value', scale: true, axisLabel: { formatter: (value: number) => number(value) } }, series: series.map(s => ({ name: s.name, data: days.map(d => s.data.find(point => point[0] === d)?.[1] ?? null), type: 'line', showSymbol: true, symbolSize: 5, connectNulls: false, lineStyle: { width: 'benchmark' in s && s.benchmark ? 4 : 2 } })) })
+}
+async function poll() {
+  if (!job.value) return
+  try { job.value = await apiGet<Job>(`/jobs/${job.value.job_id}`); if (job.value.state === 'running') timer = setTimeout(poll, 500); else if (job.value.state === 'done') await load() } catch { failed.value = true }
+}
+async function advance(to: string | null) {
+  try { job.value = await apiSend<Job>('POST', `/portfolios/${id.value}/advance`, { to }); await poll() } catch { failed.value = true }
+}
+const resize = () => plot?.resize()
+watch(id, load)
+watch([loading, chart], draw, { flush: 'post' })
+onMounted(() => { window.addEventListener('resize', resize); void load() })
+onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(timer); plot?.dispose() })
+</script>
+
+<template>
+  <div>
+    <section class="card">
+      <h1>{{ id ? selected?.name ?? $t('portfolio.detail') : $t(route.name === 'portfolios' ? 'views.portfolios.title' : 'views.overview.title') }}</h1>
+      <p v-if="loading">
+        {{ $t('portfolio.loading') }}
+      </p>
+      <p
+        v-if="failed"
+        class="error"
+        role="alert"
+      >
+        {{ $t('portfolio.failed') }}
+      </p>
+      <p
+        v-if="freshness"
+        class="error"
+      >
+        {{ $t('portfolio.freshness') }} <RouterLink to="/daten">{{ $t('nav.data') }}</RouterLink>
+      </p>
+      <p v-if="!loading && !portfolios.length">
+        {{ $t('portfolio.empty') }}
+      </p>
+      <div
+        v-if="!id"
+        class="cards"
+      >
+        <article
+          v-for="p in portfolios"
+          :key="p.portfolio_id"
+          class="summary"
+        >
+          <h2><RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink></h2>
+          <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ p.unpriced_positions ? punctuation.dash : money(p.total_value) }}</p>
+          <p>{{ $t('portfolio.twr') }} {{ percent(performance[p.portfolio_id]?.metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(performance[p.portfolio_id]?.metrics.xirr) }}</p>
+          <p>{{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(performance[p.portfolio_id]?.metrics.max_drawdown) }}</p>
+          <p>{{ $t('portfolio.strategy') }}{{ punctuation.colon }} {{ label(`portfolio.strategies.${p.config.strategy.kind}`) }}</p>
+          <p>{{ $t('portfolio.lastDecision') }}{{ punctuation.colon }} {{ day(latestDecisions[p.portfolio_id]?.day ?? null) }} {{ latestDecisions[p.portfolio_id] ? rationale(latestDecisions[p.portfolio_id]!) : '' }}</p>
+        </article>
+      </div>
+      <div v-if="id && selected">
+        <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ selected.unpriced_positions ? punctuation.dash : money(selected.total_value) }} {{ punctuation.dot }} {{ $t('portfolio.twr') }} {{ percent(metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(metrics.xirr) }} {{ punctuation.dot }} {{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(metrics.max_drawdown) }}</p>
+        <button
+          type="button"
+          :disabled="job?.state === 'running'"
+          @click="advance(null)"
+        >
+          {{ $t('portfolio.advance') }}
+        </button>
+        <form @submit.prevent="advance(date)">
+          <label>{{ $t('portfolio.until') }} <input
+            v-model="date"
+            type="date"
+            required
+          ></label> <button :disabled="job?.state === 'running'">
+            {{ $t('portfolio.run') }}
+          </button>
+        </form>
+        <p
+          v-if="job"
+          role="status"
+        >
+          {{ $t('portfolio.progress', { done: job.done_days, total: job.total_days, state: label(`portfolio.states.${job.state}`) }) }} <span v-if="job.state === 'failed'">{{ $t('portfolio.failed') }}</span>
+        </p>
+        <p
+          v-for="flag in flags"
+          :key="flag"
+          class="error"
+        >
+          {{ $t('portfolio.flag') }}{{ punctuation.colon }} {{ label(`portfolio.flags.${flag.replaceAll('.', '_')}`) }}
+        </p>
+      </div>
+    </section>
+    <section
+      v-if="!loading && portfolios.length"
+      class="card"
+    >
+      <h2>{{ id ? $t('portfolio.valueChart') : $t('portfolio.compare') }}</h2><div
+        ref="chart"
+        class="chart"
+        role="img"
+        :aria-label="id ? $t('portfolio.valueChart') : $t('portfolio.compare')"
+      />
+    </section>
+    <template v-if="id && selected">
+      <section class="card">
+        <h2>{{ $t('portfolio.positions') }}</h2><div class="table-wrap">
+          <table>
+            <thead><tr><th>{{ $t('portfolio.instrument') }}</th><th>{{ $t('portfolio.quantity') }}</th><th>{{ $t('portfolio.weight') }}</th><th>{{ $t('portfolio.cost') }}</th><th>{{ $t('portfolio.pnl') }}</th><th>{{ $t('portfolio.lots') }}</th></tr></thead><tbody>
+              <tr
+                v-for="h in holdings"
+                :key="h.instrument_id"
+              >
+                <td>{{ h.instrument_id }}</td><td>{{ number(h.quantity) }}</td><td>{{ percent(h.weight) }}</td><td>{{ money(h.cost) }}</td><td>{{ money(h.pnl) }} <span v-if="h.price_status !== 'ok'">{{ punctuation.open }}{{ label(`portfolio.prices.${h.price_status}`) }}{{ punctuation.close }}</span></td><td>
+                  <details>
+                    <summary>{{ $t('portfolio.lots') }}</summary><ul>
+                      <li
+                        v-for="lot in h.lots"
+                        :key="lot.id"
+                      >
+                        {{ day(lot.acquired_at) }} {{ punctuation.dot }} {{ number(lot.quantity) }} {{ punctuation.dot }} {{ money(lot.cost) }}
+                      </li>
+                    </ul>
+                  </details>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card">
+        <h2>{{ $t('portfolio.journal') }}</h2><label>{{ $t('portfolio.filter') }} <select v-model="filter"><option value="">{{ $t('portfolio.all') }}</option><option
+          v-for="type in types"
+          :key="type"
+          :value="type"
+        >{{ label(`portfolio.events.${type}`) }}</option></select></label><div class="table-wrap">
+          <table>
+            <thead><tr><th>{{ $t('portfolio.date') }}</th><th>{{ $t('portfolio.type') }}</th><th>{{ $t('portfolio.details') }}</th></tr></thead><tbody>
+              <tr
+                v-for="e in filtered"
+                :key="e.sequence"
+              >
+                <td>{{ day(e.event_time) }}</td><td>{{ label(`portfolio.events.${e.type}`) }}</td><td>{{ e.payload }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card">
+        <h2>{{ $t('portfolio.decisions') }}</h2><article
+          v-for="d in decisions"
+          :key="d.id"
+        >
+          <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }}</h3><p>{{ rationale(d) }}</p><h4>{{ $t('portfolio.alternatives') }}</h4><pre>{{ d.payload.alternatives ?? [] }}</pre>
+        </article>
+      </section>
+    </template>
+  </div>
+</template>
+<style scoped>
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); }
+.summary { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
+.chart { width: 100%; height: 20rem; }
+form { margin-top: var(--space-3); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>

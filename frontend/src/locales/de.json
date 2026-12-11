@@ -117,5 +117,112 @@
         "fx_pair_not_modelled": "Währungspaar nicht modelliert"
       }
     }
+  },
+  "portfolio": {
+    "detail": "Depot",
+    "loading": "Wird geladen…",
+    "failed": "Die Depotdaten konnten nicht geladen oder aktualisiert werden.",
+    "freshness": "Marktdaten sind unvollständig oder veraltet.",
+    "empty": "Noch keine simulierten Depots vorhanden.",
+    "value": "Depotwert",
+    "drawdown": "Maximaler Rückgang",
+    "strategy": "Strategie",
+    "lastDay": "Letzter Simulationstag",
+    "advance": "Bis zu den neuesten Daten fortsetzen",
+    "until": "Bis Datum",
+    "run": "Simulation fortsetzen",
+    "progress": "Fortschritt: {done} von {total} ({state})",
+    "flag": "Nicht modelliert oder Datenhinweis",
+    "valueChart": "Depotwert im Zeitverlauf",
+    "compare": "Vergleich (gemeinsamer Startwert = 1)",
+    "positions": "Positionen",
+    "instrument": "Instrument",
+    "quantity": "Anzahl",
+    "weight": "Gewicht",
+    "cost": "Anschaffungskosten",
+    "pnl": "Nicht realisierter Gewinn / Verlust",
+    "lots": "Steuerlose",
+    "journal": "Transaktionsjournal",
+    "filter": "Ereignistyp",
+    "all": "Alle",
+    "date": "Datum",
+    "type": "Typ",
+    "details": "Details",
+    "decisions": "Entscheidungen",
+    "twr": "TWR:",
+    "xirr": "XIRR:",
+    "lastDecision": "Letzte Entscheidung",
+    "unknown": "Keine Angaben",
+    "alternatives": "Geprüfte Alternativen",
+    "strategies": {
+      "passive": "Passiver Vergleich",
+      "core_satellite": "Kern und Satelliten",
+      "hybrid": "Hybrid",
+      "hold": "Halten",
+      "target_weights": "Zielgewichte"
+    },
+    "prices": {
+      "ok": "Aktuell",
+      "stale": "Veraltet",
+      "missing": "Fehlt"
+    },
+    "events": {
+      "Deposit": "Einzahlung",
+      "Withdrawal": "Auszahlung",
+      "Buy": "Kauf",
+      "Sell": "Verkauf",
+      "Fee": "Gebühr",
+      "DividendPaid": "Dividende",
+      "InterestPaid": "Zinsen",
+      "Split": "Aktiensplit",
+      "TaxPaid": "Steuerzahlung",
+      "TaxRefund": "Steuererstattung"
+    },
+    "kinds": {
+      "strategy": "Strategie",
+      "proposal": "Vorschlag",
+      "dividend": "Dividende",
+      "dividend_reinvest": "Wiederanlage"
+    },
+    "outcomes": {
+      "hold": "Halten",
+      "decided": "Entschieden",
+      "executed": "Ausgeführt",
+      "rejected": "Abgelehnt"
+    },
+    "flags": {
+      "vorabpauschale_not_modelled": "Vorabpauschale nicht modelliert",
+      "withholding_credit_not_modelled": "Anrechnung ausländischer Quellensteuer nicht modelliert",
+      "fees_in_acquisition_cost_not_modelled": "Gebühren in Anschaffungskosten nicht modelliert",
+      "fund_type_unknown_no_teilfreistellung": "Fondstyp unbekannt, keine Teilfreistellung",
+      "tax_rules_extrapolated": "Steuerregeln fortgeschrieben",
+      "performance_price_stale": "Kurs veraltet",
+      "performance_price_missing": "Kurs fehlt",
+      "performance_liquidation_not_modelled": "Liquidationswert nicht modelliert"
+    },
+    "states": {
+      "running": "Läuft",
+      "done": "Abgeschlossen",
+      "failed": "Fehlgeschlagen"
+    },
+    "benchmark": "Vergleichsmaßstab"
+  },
+  "strategy": {
+    "hold": {
+      "no_price": "Kein Kurs verfügbar; Position halten."
+    },
+    "passive": {
+      "invest_cashflow": "Verfügbares Kapital passiv investieren."
+    },
+    "core_satellite": {
+      "hold": "Positionen halten.",
+      "invest": "Zahlungsmittel gemäß Zielgewichten investieren.",
+      "rebalance": "Positionen an Zielgewichte annähern."
+    },
+    "hybrid": {
+      "hold": "Positionen halten.",
+      "invest": "Kapital gemäß Bewertung investieren.",
+      "switch": "Positionen aufgrund höherer Bewertung wechseln."
+    }
   }
 }

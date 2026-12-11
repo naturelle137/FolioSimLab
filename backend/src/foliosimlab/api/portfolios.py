@@ -13,16 +13,17 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.ledger import LedgerError
+from foliosimlab.core.money import round_cents
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import FundTaxType
 from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
-from foliosimlab.sim.engine import Simulator
+from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.strategy.factory import parse_strategy_yaml
 
 router = APIRouter()
@@ -233,6 +234,14 @@ class PortfolioOut(BaseModel):
     unpriced_positions: int
 
 
+@router.get("/api/portfolios")
+def list_portfolios(request: Request) -> list[PortfolioOut]:
+    with request.app.state.engine.connect() as c:
+        ids = c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY portfolio_id"))
+        portfolio_ids = [row[0] for row in ids]
+    return [get_portfolio(request, pid) for pid in portfolio_ids]
+
+
 @router.get("/api/portfolios/{pid}")
 def get_portfolio(request: Request, pid: str) -> PortfolioOut:
     sim = _sim(request)
@@ -261,6 +270,72 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         total_value=None if snap is None else str(Decimal(snap[0]).scaleb(-2)),
         unpriced_positions=0 if snap is None else snap[1],
     )
+
+
+@router.get("/api/portfolios/{pid}/journal")
+def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
+    try:
+        _sim(request).config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    return [
+        {
+            "sequence": e.sequence,
+            "event_time": e.event_time.isoformat(),
+            "type": type(e).__name__,
+            "payload": encode_event(e),
+        }
+        for e in LedgerService(request.app.state.engine).events(pid)
+    ]
+
+
+@router.get("/api/portfolios/{pid}/holdings")
+def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
+    sim = _sim(request)
+    try:
+        sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    state = LedgerService(request.app.state.engine).state(pid)
+    day = sim.last_day(pid)
+    store = MarketStore(request.app.state.data_dir)
+    with request.app.state.engine.connect() as c:
+        snapshot = c.execute(
+            text(
+                "SELECT total_cents, unpriced FROM valuation_snapshot WHERE portfolio_id=:p "
+                "ORDER BY day DESC LIMIT 1"
+            ),
+            {"p": pid},
+        ).one_or_none()
+    total = Decimal(snapshot[0]).scaleb(-2) if snapshot and not snapshot[1] else None
+    result = []
+    for iid, quantity in sorted(state.positions().items()):
+        lots = [lot for lot in state.lots if lot.instrument_id == iid]
+        cost = sum((lot.cost for lot in lots), Decimal(0))
+        price = store.price_as_of(iid, day, MAX_STALENESS_DAYS) if day else None
+        value = round_cents(quantity * price.close) if price and price.close is not None else None
+        result.append(
+            {
+                "instrument_id": iid,
+                "quantity": str(quantity),
+                "cost": str(cost),
+                "value": str(value) if value is not None else None,
+                "price_status": price.status.value if price else "missing",
+                "pnl": str(value - cost) if value is not None else None,
+                "weight": str(value / total) if value is not None and total else None,
+                "lots": [
+                    {
+                        "id": lot.lot_id,
+                        "acquired_at": lot.acquired_at.isoformat(),
+                        "quantity": str(lot.quantity),
+                        "cost": str(lot.cost),
+                        "currency": lot.currency,
+                    }
+                    for lot in lots
+                ],
+            }
+        )
+    return result
 
 
 class DecisionOut(BaseModel):

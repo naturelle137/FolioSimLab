@@ -189,3 +189,8 @@ because the ECB adapter currently supplies FX rates, not interest rates.
 `GET /api/compare?ids=a,b` returns TWR indices rebased to one on the first
 common observation date. Ratios and monetary values are decimal strings.
 These statistics describe simulations, not investment advice.
+
+The portfolio views use `GET /api/portfolios` for simulated portfolios,
+`GET /api/portfolios/{id}/holdings` for ledger lots and as-of valuations,
+and `GET /api/portfolios/{id}/journal` for immutable events. Missing prices
+remain unavailable; the journal does not modify the ledger.
