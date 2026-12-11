@@ -32,7 +32,7 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - `data/` — provider ports (`MarketDataProvider`, `FxProvider`,
   `FundamentalProvider`) with declared capabilities and licence metadata;
   adapters (CSV import, Yahoo via yfinance, ECB FX); `Observation` with
-  `observed_at`/`available_at`/`source`; quality checks.
+  `observed_at`/`available_at`/`source`; `ObservationStore`; quality checks.
 - `sim/` — simulation clock, scheduler of savings plans/dividends/corporate
   actions, execution model (raw prices, costs), backtest and forward paper
   trading share one engine.
@@ -86,7 +86,20 @@ fetched_at, source_ref) and read via DuckDB. `MarketStore.price_as_of` returns
 error log live in SQLite (migration 0003). `GET /api/data/status` reports last
 bar, staleness, gaps and errors per instrument plus ECB FX freshness. Adapters:
 Yahoo (`yfinance`) and ECB FX, see `docs/data-sources.md`. Not yet modelled: exchange
-calendars (gaps use a calendar-day threshold) and `available_at` filtering.
+calendars (gaps use a calendar-day threshold) and `available_at` filtering of
+bars.
+
+## Point-in-time observations (implemented, `data/observations.py`)
+`Observation` (`ports.py`): entity id, field, value (`Decimal` or text), unit,
+`observed_at`, `available_at`, source, source_ref, fetched_at (all timestamps
+timezone-aware, stored UTC). `FundamentalProvider.observations(entity, start,
+end)` returns all known revisions. `ObservationStore.append` writes an
+immutable Parquet segment under `<data_dir>/observations/`; nothing is
+rewritten. A restatement is a row with the same `observed_at` and a later
+`available_at`. `as_of(entity, field, decision_time, max_age=None)` queries via
+DuckDB, sees only rows with `available_at <= decision_time`, picks the latest
+`observed_at` and its latest revision, and returns `ok`/`stale`/`missing`
+(stale: older than `max_age`); values are never interpolated.
 
 ## Ledger (implemented)
 - `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
