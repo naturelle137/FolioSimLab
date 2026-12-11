@@ -1,0 +1,390 @@
+"""Walk-forward evaluation with purging and embargo.
+
+*Split generator* (pure, on a sorted list of calendar days, i.e. sample indices):
+
+* Fold ``k`` has the test window ``[first + k*step, first + k*step + test_size)`` with
+  ``first = train_size``; folds are generated while the window fits the calendar.
+* Train candidates are the days before the test window: all of them (``expanding``) or the
+  last ``train_size`` (``rolling``).
+* **Purge**: a train sample ``i`` has a label spanning ``i .. i + purge`` (``purge`` =
+  label horizon in samples). It is dropped when that span reaches the test window, i.e.
+  when ``i + purge >= test_start`` (López de Prado, *Advances in Financial Machine
+  Learning*, ch. 7.4.1).
+* **Embargo**: the ``embargo`` samples after the end of every *earlier* test window are
+  dropped from the train set of later folds (ibid., 7.4.2).
+
+*Runner*: every fold runs the configured strategy through the ``sim`` engine in a fresh
+throw-away ledger, starting on the first test day and stopping on the last test day, so
+the simulated clock is bounded to the fold; all prices are read point-in-time by the
+engine. The strategies of this code base have no fitting step, so the train window is
+recorded (and available as warm-up history through ``as_of`` reads) but nothing is
+estimated on it. The benchmark (buy-and-hold of one instrument, same costs and taxes) is
+simulated the same way. Fold definitions, benchmark id and the config hash are fixed
+before the first simulation starts and are part of the report.
+
+Not investment advice; descriptive statistics of a simulation.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+import yaml
+from sqlalchemy import text
+
+from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.core.events import Deposit, Withdrawal
+from foliosimlab.core.instruments import Instrument
+from foliosimlab.data.store import MarketStore
+from foliosimlab.perf import metrics
+from foliosimlab.sim.clock import trading_days
+from foliosimlab.sim.config import SimConfig
+from foliosimlab.sim.engine import Simulator
+
+CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
+REPORT_VERSION = 1
+
+
+class Mode(StrEnum):
+    EXPANDING = "expanding"
+    ROLLING = "rolling"
+
+
+@dataclass(frozen=True, slots=True)
+class SplitSpec:
+    mode: Mode
+    train_size: int  # samples (calendar days); also the offset of the first test window
+    test_size: int
+    step: int | None = None  # distance between test windows; default ``test_size``
+    purge: int = 0  # label horizon in samples
+    embargo: int = 0  # samples dropped after each earlier test window
+
+    def __post_init__(self) -> None:
+        if self.train_size < 1 or self.test_size < 1:
+            raise ValueError("train_size and test_size must be positive")
+        if self.step is not None and self.step < 1:
+            raise ValueError("step must be positive")
+        if self.purge < 0 or self.embargo < 0:
+            raise ValueError("purge and embargo must not be negative")
+
+    @property
+    def stride(self) -> int:
+        return self.step or self.test_size
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"mode": self.mode.value, "train_size": self.train_size,
+                "test_size": self.test_size, "step": self.stride,
+                "purge": self.purge, "embargo": self.embargo}  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Fold:
+    index: int
+    train: tuple[int, ...]  # sample indices, ascending, after purge and embargo
+    test: tuple[int, ...]  # contiguous sample indices
+    purged: int  # train candidates dropped by the purge
+    embargoed: int  # train candidates dropped by the embargo
+
+
+def make_folds(n: int, spec: SplitSpec) -> list[Fold]:
+    """Folds over ``n`` calendar samples (indices ``0..n-1``)."""
+    folds: list[Fold] = []
+    start = spec.train_size
+    while start + spec.test_size <= n:
+        lo = 0 if spec.mode is Mode.EXPANDING else start - spec.train_size
+        embargoed_idx: set[int] = set()
+        for prev in folds:
+            end = prev.test[-1]
+            embargoed_idx.update(range(end + 1, end + 1 + spec.embargo))
+        candidates = [i for i in range(lo, start) if i not in embargoed_idx]
+        train = tuple(i for i in candidates if i + spec.purge < start)
+        folds.append(
+            Fold(
+                len(folds),
+                train,
+                tuple(range(start, start + spec.test_size)),
+                len(candidates) - len(train),
+                (start - lo) - len(candidates),
+            )
+        )
+        start += spec.stride
+    return folds
+
+
+@dataclass(frozen=True, slots=True)
+class WalkForwardSpec:
+    sim: SimConfig  # ``start_date`` is replaced per fold
+    benchmark: str
+    splits: SplitSpec
+    calendar_start: date | None = None
+    calendar_end: date | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        sim = self.sim.to_dict()
+        del sim["start_date"]
+        return {
+            "sim": sim,
+            "benchmark": self.benchmark,
+            "splits": self.splits.to_dict(),
+            "calendar_start": _iso(self.calendar_start),
+            "calendar_end": _iso(self.calendar_end),
+        }
+
+
+def _iso(d: date | None) -> str | None:
+    return None if d is None else d.isoformat()
+
+
+def _canonical(obj: Any) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"))
+
+
+class _Loader(yaml.SafeLoader):
+    """YAML/JSON loader that keeps floats as their literal text, so Decimals stay exact."""
+
+
+def _float_as_text(loader: yaml.SafeLoader, node: yaml.Node) -> str:
+    return str(loader.construct_scalar(node))  # type: ignore[arg-type]
+
+
+_Loader.add_constructor("tag:yaml.org,2002:float", _float_as_text)
+
+
+def parse_spec(text: str) -> WalkForwardSpec:
+    """Parse a YAML or JSON config (JSON is a YAML subset); floats are read as exact text."""
+    raw = yaml.load(text, Loader=_Loader)  # noqa: S506 - SafeLoader subclass
+    if not isinstance(raw, dict):
+        raise ValueError("walk-forward config must be a mapping")
+    for key in ("sim", "benchmark", "splits"):
+        if key not in raw:
+            raise ValueError(f"walk-forward config lacks {key!r}")
+    sim = dict(raw["sim"])
+    base = SimConfig(
+        tuple(sim["instruments"]), date(2000, 1, 1), Decimal(str(sim["start_capital"]))
+    ).to_dict()
+    base.update({k: (str(v) if isinstance(v, int | Decimal) and k != "savings_day" else v)
+                 for k, v in sim.items() if k not in ("strategy", "joint")})  # fmt: skip
+    base.update({k: sim[k] for k in ("strategy", "joint") if k in sim})
+    base["start_date"] = "2000-01-01"
+    sp = dict(raw["splits"])
+    splits = SplitSpec(
+        Mode(sp["mode"]),
+        int(sp["train_size"]),
+        int(sp["test_size"]),
+        None if sp.get("step") is None else int(sp["step"]),
+        int(sp.get("purge", 0)),
+        int(sp.get("embargo", 0)),
+    )
+    return WalkForwardSpec(
+        SimConfig.from_dict(base),
+        str(raw["benchmark"]),
+        splits,
+        _date(raw.get("calendar_start")),
+        _date(raw.get("calendar_end")),
+    )
+
+
+def _date(v: Any) -> date | None:
+    if v is None:
+        return None
+    return v if isinstance(v, date) else date.fromisoformat(str(v))
+
+
+def config_hash(spec: WalkForwardSpec, calendar: Sequence[date], folds: Sequence[Fold]) -> str:
+    """SHA-256 over the normalised spec and the fold definitions (as dates)."""
+    payload = {"spec": spec.to_dict(), "folds": [_fold_def(f, calendar) for f in folds]}
+    return hashlib.sha256(_canonical(payload).encode()).hexdigest()
+
+
+def _segments(idx: Sequence[int], calendar: Sequence[date]) -> list[list[str]]:
+    out: list[list[str]] = []
+    for i in idx:
+        if out and out[-1][1] == calendar[i - 1].isoformat():
+            out[-1][1] = calendar[i].isoformat()
+        else:
+            out.append([calendar[i].isoformat(), calendar[i].isoformat()])
+    return out
+
+
+def _fold_def(f: Fold, calendar: Sequence[date]) -> dict[str, Any]:
+    return {
+        "index": f.index,
+        "train_segments": _segments(f.train, calendar),
+        "train_samples": len(f.train),
+        "purged": f.purged,
+        "embargoed": f.embargoed,
+        "test_start": calendar[f.test[0]].isoformat(),
+        "test_end": calendar[f.test[-1]].isoformat(),
+        "test_samples": len(f.test),
+    }
+
+
+# -- running ---------------------------------------------------------------------------
+
+
+def _dec(x: Decimal | None) -> str | None:
+    return None if x is None else str(x)
+
+
+def _run_portfolio(
+    config: SimConfig,
+    end: date,
+    store: MarketStore,
+    instruments: Mapping[str, Instrument],
+    work: Path,
+) -> dict[str, Any]:
+    engine = make_engine(work)
+    run_migrations(engine)
+    ledger = LedgerService(engine)
+    for iid in config.instruments:
+        ledger.add_instrument(instruments[iid])
+    sim = Simulator(ledger, store, engine)
+    sim.create("p", "walkforward", config, CREATED_AT)
+    sim.advance("p", end)
+    with engine.connect() as c:
+        rows = c.execute(
+            text(
+                "SELECT day, total_cents, unpriced FROM valuation_snapshot "
+                "WHERE portfolio_id='p' ORDER BY day"
+            )
+        ).all()
+    flows = [
+        (e.event_time.date(), e.amount.amount if isinstance(e, Deposit) else -e.amount.amount)
+        for e in ledger.events("p")
+        if isinstance(e, Deposit | Withdrawal)
+    ]
+    engine.dispose()
+    if any(r.unpriced for r in rows):
+        return {"status": "unpriced_positions", "metrics": None}
+    if len(rows) < 2:
+        return {"status": "too_few_days", "metrics": None}
+    series = [(date.fromisoformat(r.day), Decimal(r.total_cents).scaleb(-2)) for r in rows]
+    return {"status": "ok", "metrics": _metrics(series, flows)}
+
+
+METRIC_NAMES = ("twr", "cagr", "volatility", "max_drawdown", "sharpe")
+
+
+def _metrics(series: metrics.Series, flows: metrics.Flows) -> dict[str, str | None]:
+    rets = [r for _, r in metrics.daily_returns(series, flows)]
+    return {
+        "twr": _dec(metrics.twr(series, flows)),
+        "cagr": _dec(metrics.cagr(series)),
+        "volatility": _dec(metrics.volatility(rets)),
+        "max_drawdown": _dec(metrics.max_drawdown(series)[0]),
+        "sharpe": _dec(metrics.sharpe(rets)),
+    }
+
+
+def _aggregate(values: Sequence[Decimal]) -> dict[str, Any]:
+    n = len(values)
+    if n == 0:
+        return {"n": 0, "mean": None, "std": None}
+    mean = sum(values, Decimal(0)) / n
+    std = None
+    if n > 1:
+        std = (sum(((v - mean) ** 2 for v in values), Decimal(0)) / (n - 1)).sqrt()
+    q = Decimal("0.0000000001")
+    return {
+        "n": n,
+        "mean": str(mean.quantize(q)),
+        "std": None if std is None else str(std.quantize(q)),
+    }
+
+
+def run_walkforward(
+    spec: WalkForwardSpec,
+    store: MarketStore,
+    instruments: Mapping[str, Instrument],
+    progress: Callable[[int, int], None] | None = None,
+) -> dict[str, Any]:
+    """Run all folds and return the JSON-serialisable report (deterministic)."""
+    ids = (*spec.sim.instruments, spec.benchmark)
+    missing = [i for i in ids if i not in instruments]
+    if missing:
+        raise ValueError(f"instruments not available: {', '.join(sorted(set(missing)))}")
+    calendar = trading_days(
+        store,
+        spec.sim.instruments,
+        None if spec.calendar_start is None else _prev(spec.calendar_start),
+        spec.calendar_end,
+    )
+    folds = make_folds(len(calendar), spec.splits)
+    if not folds:
+        raise ValueError("the calendar is too short for a single fold")
+    # Everything below is fixed before the first simulation runs.
+    chash = config_hash(spec, calendar, folds)
+    definitions = [_fold_def(f, calendar) for f in folds]
+    bench = SimConfig(
+        (spec.benchmark,),
+        spec.sim.start_date,
+        spec.sim.start_capital,
+        spec.sim.savings_amount,
+        spec.sim.savings_day,
+        spec.sim.dividend_mode,
+        spec.sim.reinvest_share,
+        spec.sim.broker_profile,
+        spec.sim.church_tax_rate,
+        spec.sim.joint,
+        spec.sim.freistellungsauftrag_share,
+        strategy={"kind": "target_weights", "weights": {spec.benchmark: "1"}},
+    )
+    results: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="foliosimlab-wf-") as tmp:
+        for f, d in zip(folds, definitions, strict=True):
+            start, end = calendar[f.test[0]], calendar[f.test[-1]]
+            row: dict[str, Any] = dict(d)
+            for key, cfg in (("strategy", spec.sim), ("benchmark", bench)):
+                work = Path(tmp) / f"{f.index}-{key}"
+                cfg = _with_start(cfg, start)
+                row[key] = _run_portfolio(cfg, end, store, instruments, work)
+            results.append(row)
+            if progress is not None:
+                progress(f.index + 1, len(folds))
+    aggregate: dict[str, Any] = {}
+    for name in METRIC_NAMES:
+        vals = [
+            Decimal(r["strategy"]["metrics"][name])
+            for r in results
+            if r["strategy"]["metrics"] and r["strategy"]["metrics"][name] is not None
+        ]
+        aggregate[name] = _aggregate(vals)
+    excess = [
+        Decimal(r["strategy"]["metrics"]["twr"]) - Decimal(r["benchmark"]["metrics"]["twr"])
+        for r in results
+        if r["strategy"]["metrics"] and r["benchmark"]["metrics"]
+        and r["strategy"]["metrics"]["twr"] is not None
+        and r["benchmark"]["metrics"]["twr"] is not None
+    ]  # fmt: skip
+    aggregate["excess_twr_vs_benchmark"] = _aggregate(excess)
+    return {
+        "report_version": REPORT_VERSION,
+        "config_hash": chash,
+        "benchmark": spec.benchmark,
+        "spec": spec.to_dict(),
+        "disclaimer": "Descriptive statistics of a simulation; not investment advice.",
+        "folds": results,
+        "aggregate": aggregate,
+    }
+
+
+def _prev(d: date) -> date:
+    return date.fromordinal(d.toordinal() - 1)
+
+
+def _with_start(cfg: SimConfig, start: date) -> SimConfig:
+    return SimConfig.from_dict({**cfg.to_dict(), "start_date": start.isoformat()})
+
+
+def report_json(report: Mapping[str, Any]) -> str:
+    return json.dumps(report, indent=2, sort_keys=True) + "\n"

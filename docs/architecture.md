@@ -40,6 +40,11 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   configs; hard risk guardrails enforced outside strategies.
 - `perf/` — TWR, XIRR, CAGR, volatility, max drawdown, Sharpe/Sortino,
   turnover, costs, taxes, net liquidation value, benchmark comparison.
+- `research/` — reproducible research runs. `walkforward.py`: expanding/rolling
+  split generator with purge and embargo, runner over the `sim` engine per fold
+  (clock bounded to the fold), per-fold `perf` metrics, aggregate report with
+  config hash and benchmark id fixed before any result. CLI:
+  `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application
