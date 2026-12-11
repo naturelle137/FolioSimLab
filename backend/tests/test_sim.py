@@ -345,7 +345,8 @@ def test_api_backtest_job_progress_and_continuation(tmp_path: Path) -> None:
         {"instrument_id": "S", "quantity": "160.000000"}  # (1100 + 5 * 100) / 10 sh, no fees
     ]
     assert p["cash"] == {"EUR": "0.00"} and p["total_value"] == "1600.00"
-    assert client.get("/api/portfolios").json()[0]["portfolio_id"] == pid
+    listed = client.get("/api/portfolios").json()
+    assert (listed[0]["portfolio_id"], listed[0]["name"]) == (pid, p["name"])
     holdings = client.get(f"/api/portfolios/{pid}/holdings").json()
     assert holdings[0]["cost"] == "1600.00"
     assert D(holdings[0]["value"]) == D("1600.00")
