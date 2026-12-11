@@ -55,3 +55,10 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - All UI strings via i18n keys; all colours via design tokens
   (`frontend/src/theme/`). Themes: `light` (MVP), `dark`, `hc-light`,
   `hc-dark` (v0.9.0).
+
+## Data dir resolution (implemented)
+`FOLIOSIMLAB_DATA_DIR` overrides everything; else `portable.flag` next to the
+executable (repo root in dev) selects `<that dir>/data`; else the
+`platformdirs` user data dir. SQLite file `foliosimlab.sqlite`; Alembic
+migrations run on server startup. `foliosimlab serve --static-dir DIR` (or
+`FOLIOSIMLAB_STATIC_DIR`) serves a built frontend at `/`.
