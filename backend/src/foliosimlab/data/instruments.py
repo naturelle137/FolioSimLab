@@ -18,6 +18,7 @@ class Instrument:
     isin: str | None = None
     fund_tax_type: FundTaxType | None = None
     tickers: dict[str, str] = field(default_factory=dict)  # provider -> ticker
+    dividend_country: str | None = None  # ISO 3166 alpha-2 source country of dividends
 
 
 class InstrumentMaster:
@@ -33,10 +34,10 @@ class InstrumentMaster:
         with self.engine.begin() as c:
             c.execute(
                 text(
-                    "insert into instruments (id, isin, name, currency, type, fund_tax_type) "
-                    "values (:id, :isin, :name, :cur, :type, :ftt) "
+                    "insert into instruments (id, isin, name, currency, type, fund_tax_type, "
+                    "dividend_country) values (:id, :isin, :name, :cur, :type, :ftt, :dc) "
                     "on conflict(id) do update set isin=:isin, name=:name, currency=:cur, "
-                    "type=:type, fund_tax_type=:ftt"
+                    "type=:type, fund_tax_type=:ftt, dividend_country=:dc"
                 ),
                 {
                     "id": inst.id,
@@ -45,6 +46,7 @@ class InstrumentMaster:
                     "cur": inst.currency,
                     "type": inst.type.value,
                     "ftt": inst.fund_tax_type.value if inst.fund_tax_type else None,
+                    "dc": inst.dividend_country,
                 },
             )
             c.execute(text("delete from instrument_tickers where instrument_id=:i"), {"i": inst.id})
@@ -63,7 +65,7 @@ class InstrumentMaster:
                 tickers.setdefault(i, {})[p] = t
             rows = c.execute(
                 text(
-                    "select id, isin, name, currency, type, fund_tax_type "
+                    "select id, isin, name, currency, type, fund_tax_type, dividend_country "
                     "from instruments order by id"
                 )
             )
@@ -75,6 +77,7 @@ class InstrumentMaster:
                     currency=r[3],
                     type=InstrumentType(r[4]),
                     fund_tax_type=FundTaxType(r[5]) if r[5] else None,
+                    dividend_country=r[6],
                     tickers=tickers.get(r[0], {}),
                 )
                 for r in rows

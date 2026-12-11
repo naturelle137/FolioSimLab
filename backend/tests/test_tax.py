@@ -23,14 +23,20 @@ INST = {
     "OT": Instrument("OT", InstrumentType.ETF, "EUR", fund_type=FundType.OTHER),
     "UK": Instrument("UK", InstrumentType.ETF, "EUR"),
     "USD": Instrument("USD", InstrumentType.STOCK, "USD"),
+    "US": Instrument("US", InstrumentType.STOCK, "EUR", dividend_country="US"),
+    "CH": Instrument("CH", InstrumentType.STOCK, "EUR", dividend_country="CH"),
+    "XX": Instrument("XX", InstrumentType.STOCK, "EUR", dividend_country="XX"),
+    "EQF": Instrument(
+        "EQF", InstrumentType.ETF, "EUR", fund_type=FundType.EQUITY, dividend_country="US"
+    ),
 }
 
 
 class Feed:
     """Builds a gap-free event sequence and runs it through one engine."""
 
-    def __init__(self, profile: TaxProfile | None = None) -> None:
-        self.engine = TaxEngine(P, INST, profile)
+    def __init__(self, profile: TaxProfile | None = None, fund_prices: Any = None) -> None:
+        self.engine = TaxEngine(P, INST, profile, fund_prices)
         self.seq = 0
 
     def go(self, e_cls: Any, year: int, month: int = 6, **kw: Any) -> list[LedgerEvent]:
@@ -193,13 +199,12 @@ def test_flags_are_queryable() -> None:
     f.sell("UK", 1, 120, 2024)
     codes = {x.code for x in f.engine.flags}
     assert codes == {
-        E.VORABPAUSCHALE,
         E.FUND_TYPE_UNKNOWN,
         E.FEES_IN_COST,
         E.WITHHOLDING_CREDIT,
     }
     assert [x.code for x in f.engine.flags_for(3)] == [E.WITHHOLDING_CREDIT]
-    assert len(f.engine.flags_with(E.VORABPAUSCHALE)) == 2  # buy and sell
+    assert not f.engine.flags_with(E.VORABPAUSCHALE)  # no year boundary crossed
 
 
 def test_pre_2018_fund_flagged_without_teilfreistellung() -> None:
@@ -243,3 +248,74 @@ def test_fee_profiles() -> None:
     # Filialbank: 1 % of 500 = 5.00 -> minimum 9.90; savings plan 1.50 + 1 % * 100 = 2.50
     assert fb.fee(D(500)) == D("9.90")
     assert fb.fee(D(100), savings_plan=True) == D("2.50")
+
+
+# -- foreign withholding tax credit (§ 32d Abs. 5, § 43a Abs. 3 EStG) ----------------------
+
+
+def _div(f: Feed, iid: str, gross: str, wh: str, year: int = 2024, month: int = 6) -> list[Any]:
+    g, w = D(gross), D(wh)
+    return f.go(
+        DividendPaid,
+        year,
+        month,
+        instrument_id=iid,
+        gross=Money(g, "EUR"),
+        withholding=Money(w, "EUR"),
+        net=Money(g - w, "EUR"),
+    )
+
+
+def test_us_dividend_treaty_rate_credit_in_full() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    ev = _div(f, "US", "1000", "150")  # 15 % treaty rate withheld
+    # German tax 25 % * 1000 = 250.00; credit 150.00 -> KapESt 100.00; Soli 5.5 % = 5.50
+    assert amounts(ev) == [("TaxPaid", "kapest", D("100.00")), ("TaxPaid", "soli", D("5.50"))]
+    assert not f.engine.flags
+
+
+def test_withholding_above_treaty_rate_is_capped_and_flagged() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    ev = _div(f, "CH", "1000", "350")  # Switzerland withholds 35 %, treaty cap 15 %
+    # credit = min(350, 15 % * 1000 = 150, 250) = 150 -> KapESt 250 - 150 = 100.00; Soli 5.50
+    assert amounts(ev) == [("TaxPaid", "kapest", D("100.00")), ("TaxPaid", "soli", D("5.50"))]
+    assert [x.code for x in f.engine.flags] == [E.WITHHOLDING_REFUND]
+
+
+def test_credit_waits_in_pot_inside_pauschbetrag() -> None:
+    f = Feed()  # Sparer-Pauschbetrag 1000 in 2024
+    assert _div(f, "US", "600", "90", month=3) == []  # base 0, credit 90 -> in pot
+    ev = _div(f, "US", "900", "135", month=9)
+    # income 1500 - 1000 = 500 -> 125.00 before credit; pot 90 + 135 = 225 -> tax 0, no payment
+    assert ev == []
+    ev = _div(f, "US", "2000", "300", month=11)
+    # income 3500 - 1000 = 2500 -> 625.00; pot 525 -> KapESt 100.00; Soli 5.50
+    assert amounts(ev) == [("TaxPaid", "kapest", D("100.00")), ("TaxPaid", "soli", D("5.50"))]
+
+
+def test_credit_with_church_tax() -> None:
+    f = Feed(TaxProfile(church_tax_rate=D("0.09"), freistellungsauftrag_share=D(0)))
+    ev = _div(f, "US", "1000", "150")
+    # KapESt before credit 1000 * 0.25 / 1.0225 = 244.4987 -> 244.50; credit 150 -> 94.50
+    # Soli 94.50 * 5.5 % = 5.1975 -> 5.20; KiSt 94.50 * 9 % = 8.505 -> 8.50 (half-even)
+    assert amounts(ev) == [
+        ("TaxPaid", "kapest", D("94.50")),
+        ("TaxPaid", "soli", D("5.20")),
+        ("TaxPaid", "kist", D("8.50")),
+    ]
+
+
+def test_unknown_country_keeps_flag_and_gives_no_credit() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    for iid in ("S", "XX"):  # no country / country without rule
+        ev = _div(f, iid, "100", "15")
+        assert ev  # taxed on the gross dividend, no credit
+    assert {x.code for x in f.engine.flags} == {E.WITHHOLDING_CREDIT}
+    assert len(f.engine.flags) == 2
+
+
+def test_fund_withholding_keeps_flag() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    _div(f, "EQF", "100", "15")
+    assert E.WITHHOLDING_CREDIT in {x.code for x in f.engine.flags}
+    assert f.summ().kapest == D("17.50")  # 70 * 25 %, no credit

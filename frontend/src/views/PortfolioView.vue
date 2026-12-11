@@ -12,6 +12,7 @@ interface Decision { id: string; day: string; kind: string; outcome: string; rea
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; lots: { id: number; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown> }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null }
+defineProps<{ section?: string }>()
 const { t, te } = useI18n()
 const label = (key: string) => te(key) ? t(key) : t('portfolio.unknown')
 const rationale = (d: Decision) => {
@@ -109,7 +110,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 <template>
   <div>
     <section class="card">
-      <h1>{{ id ? selected?.name ?? $t('portfolio.detail') : $t(route.name === 'portfolios' ? 'views.portfolios.title' : 'views.overview.title') }}</h1>
+      <h1>{{ id ? selected?.name ?? $t('portfolio.detail') : $t('views.overview.title') }}</h1>
       <p v-if="loading">
         {{ $t('portfolio.loading') }}
       </p>

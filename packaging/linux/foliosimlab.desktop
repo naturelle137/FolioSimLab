@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FolioSimLab
+Comment=Local investment simulator (no investment advice)
+Exec=FolioSimLab
+Icon=foliosimlab
+Categories=Office;Finance;
+Terminal=false
