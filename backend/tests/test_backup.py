@@ -126,6 +126,7 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
     _seed(d, "p1", "7.00")
     before = _replay(d, "p1")
     with engine.begin() as c:  # pretend the DB is one revision behind
+        c.execute(text("DROP TABLE scheduler_run"))
         c.execute(text("DROP TABLE setting"))
         c.execute(text("ALTER TABLE instrument DROP COLUMN dividend_country"))
         c.execute(text("ALTER TABLE instruments DROP COLUMN dividend_country"))
@@ -140,6 +141,7 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
 
     # automatic backup before a migration on startup
     with engine.begin() as c:
+        c.execute(text("DROP TABLE scheduler_run"))
         c.execute(text("DROP TABLE setting"))
         c.execute(text("ALTER TABLE instrument DROP COLUMN dividend_country"))
         c.execute(text("ALTER TABLE instruments DROP COLUMN dividend_country"))

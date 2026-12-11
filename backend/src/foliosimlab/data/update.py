@@ -53,12 +53,14 @@ def update_all(
     since: date = DEFAULT_SINCE,
     progress: UpdateProgress | None = None,
     now: datetime | None = None,
+    only: set[str] | None = None,
 ) -> UpdateProgress:
     """Load the starter universe and refresh bars and FX rates. Failures are collected per
-    subject (and logged to ``provider_errors``) so one bad ticker never stops the rest."""
+    subject (and logged to ``provider_errors``) so one bad ticker never stops the rest.
+    ``only`` restricts the refresh to those instrument ids (and the FX pairs they need)."""
     progress = UpdateProgress() if progress is None else progress
     now = datetime.now(UTC) if now is None else now
-    instruments = load_universe(engine)
+    instruments = [i for i in load_universe(engine) if only is None or i.id in only]
     fx_pid = fx.capabilities().provider_id
     quotes = sorted({i.currency for i in instruments} - {"EUR"})
     progress.total = len(instruments) + len(quotes)

@@ -36,6 +36,7 @@ async function mockApi(page: Page) {
       case 'PUT /api/settings/tax-profile': s.tax = req.postDataJSON(); return json(s.tax)
       case 'GET /api/settings/fee-profiles': return json([fee('neobroker', 'Neobroker', '1.00'), fee('direktbank', 'Direktbank', '4.90')])
       case 'GET /api/settings/storage': return json({ data_dir: '/home/user/.local/share/FolioSimLab', portable: false, portable_flag: 'portable.flag' })
+      case 'GET /api/notifications': return json({ enabled: false, chat_id: '', events: ['daily_summary'], token_set: false, last_result: null })
       case 'GET /api/data/status':
         return json({ as_of: '2026-12-11', fx_attribution: 'Wechselkurse: Europäische Zentralbank', fx: [],
           instruments: s.updated ? [instrument, stale] : [] })
@@ -76,7 +77,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await page.getByRole('link', { name: 'Einstellungen' }).click()
     await page.getByLabel('Kirchensteuer').selectOption('0.09')
     await page.getByLabel('Zusammenveranlagung').check()
-    await page.getByRole('button', { name: 'Speichern' }).click()
+    await page.getByRole('region', { name: 'Steuerprofil' }).getByRole('button', { name: 'Speichern' }).click()
     await expect(page.getByText('Gespeichert.')).toBeVisible()
     await page.getByRole('button', { name: 'Bearbeiten: Neobroker' }).click()
     await expect(page.getByRole('heading', { name: 'Bearbeiten' })).toBeVisible()

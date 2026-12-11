@@ -77,6 +77,35 @@
       "dataDir": "Datenordner",
       "portableOn": "Portabler Modus ist aktiv: Alle Daten liegen neben dem Programm.",
       "portableOff": "Portabler Modus ist aus. Zum Aktivieren die Datei {flag} neben das Programm legen."
+    },
+    "notify": {
+      "title": "Telegram-Benachrichtigungen",
+      "intro": "Optional und standardmäßig aus. Nach jedem automatischen Lauf sendet FolioSimLab eine Nachricht über deine simulierten Depots an deinen eigenen Telegram-Bot. Der Bot-Token bleibt nur auf diesem Rechner (nicht in der Datenbank, nicht in Sicherungen).",
+      "enabled": "Benachrichtigungen aktivieren",
+      "token": "Bot-Token",
+      "tokenSet": "Ein Token ist gespeichert. Leer lassen, um ihn zu behalten.",
+      "tokenNone": "Noch kein Token gespeichert.",
+      "tokenRemove": "Token entfernen",
+      "chatId": "Chat-ID",
+      "events": "Ereignisse",
+      "event_daily_summary": "Tageszusammenfassung",
+      "event_new_decision": "Neue Entscheidung",
+      "event_data_problem": "Daten veraltet oder fehlerhaft",
+      "test": "Testnachricht senden",
+      "testSent": "Testnachricht gesendet.",
+      "lastResult": "Letzte Nachricht eines Laufs: {status}",
+      "lastResultError": "Letzte Nachricht eines Laufs: {status} ({error})",
+      "result_sent": "gesendet",
+      "result_skipped": "nichts zu senden",
+      "result_failed": "fehlgeschlagen",
+      "error": {
+        "incomplete": "Bitte zuerst Token und Chat-ID speichern.",
+        "bad_token": "Telegram lehnt den Token ab.",
+        "rejected": "Telegram hat die Nachricht abgelehnt (Chat-ID prüfen).",
+        "unreachable": "Telegram ist nicht erreichbar.",
+        "error": "Unbekannter Fehler beim Senden.",
+        "token_format": "Der Token hat ein ungültiges Format."
+      }
     }
   },
   "data": {

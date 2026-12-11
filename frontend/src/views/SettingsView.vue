@@ -11,7 +11,16 @@ interface FeeProfile {
 }
 interface Storage { data_dir: string; portable: boolean; portable_flag: string }
 
-const { t } = useI18n()
+interface Notify {
+  enabled: boolean; chat_id: string; events: string[]; token_set: boolean
+  last_result: { status: string; message_key?: string } | null
+}
+const NOTIFY_EVENTS = ['daily_summary', 'new_decision', 'data_problem'] as const
+
+const { t, te } = useI18n()
+const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], token_set: false, last_result: null })
+const notifyToken = ref('')
+const notifyMsg = ref<{ ok: boolean; text: string } | null>(null)
 const tax = ref<TaxProfile>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
 const taxMsg = ref<{ ok: boolean; text: string } | null>(null)
 const fees = ref<FeeProfile[]>([])
@@ -25,10 +34,11 @@ const FEE_FIELDS = ['flat', 'percent', 'minimum', 'maximum', 'savings_plan_flat'
 
 onMounted(async () => {
   try {
-    ;[tax.value, fees.value, storage.value] = await Promise.all([
+    ;[tax.value, fees.value, storage.value, notify.value] = await Promise.all([
       apiGet<TaxProfile>('/settings/tax-profile'),
       apiGet<FeeProfile[]>('/settings/fee-profiles'),
       apiGet<Storage>('/settings/storage'),
+      apiGet<Notify>('/notifications'),
     ])
     loaded.value = true
   } catch {
@@ -43,6 +53,38 @@ async function saveTax() {
     taxMsg.value = { ok: true, text: t('settings.saved') }
   } catch (e) {
     taxMsg.value = { ok: false, text: e instanceof ApiError && e.status === 422 ? t('settings.invalid') : t('settings.saveFailed') }
+  }
+}
+
+function notifyError(e: unknown): string {
+  const key = e instanceof ApiError ? e.message : ''
+  const full = `settings.notify.error.${key.replace('notifications.', '')}`
+  return te(full) ? t(full) : t('settings.saveFailed')
+}
+async function saveNotify(removeToken = false) {
+  notifyMsg.value = null
+  const body: Record<string, unknown> = {
+    enabled: notify.value.enabled, chat_id: notify.value.chat_id, events: notify.value.events,
+  }
+  if (removeToken) body.token = ''
+  else if (notifyToken.value) body.token = notifyToken.value
+  try {
+    notify.value = await apiSend<Notify>('PUT', '/notifications', body)
+    notifyToken.value = ''
+    notifyMsg.value = { ok: true, text: t('settings.saved') }
+    return true
+  } catch (e) {
+    notifyMsg.value = { ok: false, text: e instanceof ApiError && e.status === 422 ? notifyError(e) : t('settings.saveFailed') }
+    return false
+  }
+}
+async function testNotify() {
+  if (!(await saveNotify())) return // the test uses the stored values
+  try {
+    await apiSend('POST', '/notifications/test')
+    notifyMsg.value = { ok: true, text: t('settings.notify.testSent') }
+  } catch (e) {
+    notifyMsg.value = { ok: false, text: notifyError(e) }
   }
 }
 
@@ -279,6 +321,100 @@ async function saveFee() {
     </section>
 
     <section
+      class="card"
+      aria-labelledby="notify-h"
+    >
+      <h2 id="notify-h">
+        {{ $t('settings.notify.title') }}
+      </h2>
+      <p class="muted">
+        {{ $t('settings.notify.intro') }}
+      </p>
+      <form @submit.prevent="saveNotify()">
+        <fieldset :disabled="!loaded">
+          <label class="field check">
+            <input
+              v-model="notify.enabled"
+              type="checkbox"
+            >
+            {{ $t('settings.notify.enabled') }}
+          </label>
+          <label class="field">
+            {{ $t('settings.notify.token') }}
+            <input
+              v-model="notifyToken"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <span class="muted">{{ notify.token_set ? $t('settings.notify.tokenSet') : $t('settings.notify.tokenNone') }}</span>
+          </label>
+          <label class="field">
+            {{ $t('settings.notify.chatId') }}
+            <input
+              v-model="notify.chat_id"
+              inputmode="numeric"
+              autocomplete="off"
+            >
+          </label>
+          <fieldset class="events">
+            <legend>{{ $t('settings.notify.events') }}</legend>
+            <label
+              v-for="ev in NOTIFY_EVENTS"
+              :key="ev"
+              class="field check"
+            >
+              <input
+                v-model="notify.events"
+                type="checkbox"
+                :value="ev"
+              >
+              {{ $t(`settings.notify.event_${ev}`) }}
+            </label>
+          </fieldset>
+          <div class="actions">
+            <button
+              type="submit"
+              class="primary"
+            >
+              {{ $t('settings.save') }}
+            </button>
+            <button
+              type="button"
+              @click="testNotify"
+            >
+              {{ $t('settings.notify.test') }}
+            </button>
+            <button
+              v-if="notify.token_set"
+              type="button"
+              @click="saveNotify(true)"
+            >
+              {{ $t('settings.notify.tokenRemove') }}
+            </button>
+          </div>
+          <p
+            v-if="notifyMsg"
+            :class="notifyMsg.ok ? 'ok' : 'error'"
+            role="status"
+          >
+            {{ notifyMsg.text }}
+          </p>
+          <p
+            v-if="notify.last_result"
+            class="muted"
+          >
+            {{
+              notify.last_result.message_key
+                ? $t('settings.notify.lastResultError', { status: $t(`settings.notify.result_${notify.last_result.status}`), error: notifyError(new ApiError(0, notify.last_result.message_key)) })
+                : $t('settings.notify.lastResult', { status: $t(`settings.notify.result_${notify.last_result.status}`) })
+            }}
+          </p>
+        </fieldset>
+      </form>
+    </section>
+
+    <section
       v-if="storage"
       class="card"
       aria-labelledby="storage-h"
@@ -298,6 +434,14 @@ async function saveFee() {
 </template>
 
 <style scoped>
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.events {
+  margin: 0 0 var(--space-3);
+}
 dt {
   font-weight: var(--font-weight-bold);
 }

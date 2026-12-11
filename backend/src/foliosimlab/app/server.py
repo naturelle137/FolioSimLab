@@ -14,13 +14,16 @@ from pydantic import BaseModel
 from foliosimlab import __version__
 from foliosimlab.api.backups import router as backups_router
 from foliosimlab.api.data import router as data_router
+from foliosimlab.api.notifications import router as notifications_router
 from foliosimlab.api.performance import router as performance_router
 from foliosimlab.api.portfolios import Jobs
 from foliosimlab.api.portfolios import router as portfolios_router
+from foliosimlab.api.scheduler import router as scheduler_router
 from foliosimlab.api.settings import router as settings_router
 from foliosimlab.app.backup import migrate_with_backup
 from foliosimlab.app.db import make_engine
 from foliosimlab.app.paths import resolve_data_dir
+from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.data.update import UpdateProgress, default_providers
 
 ENV_STATIC_DIR = "FOLIOSIMLAB_STATIC_DIR"
@@ -42,11 +45,16 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if mcp_http:
-            async with app.state.mcp.session_manager.run():
+        # Only runs under a real server (or ``with TestClient``), never for plain test clients.
+        app.state.scheduler.start()
+        try:
+            if mcp_http:
+                async with app.state.mcp.session_manager.run():
+                    yield
+            else:
                 yield
-        else:
-            yield
+        finally:
+            await app.state.scheduler.stop()
 
     app = FastAPI(title="FolioSimLab", version=__version__, lifespan=lifespan)
     app.state.engine = engine
@@ -54,7 +62,12 @@ def create_app(
     app.state.jobs = Jobs()
     app.state.update_progress = UpdateProgress()
     app.state.provider_factory = default_providers  # tests swap in offline providers
+    app.state.scheduler = Scheduler(
+        engine, data_dir, lambda: app.state.provider_factory(), app.state.update_progress
+    )
     app.include_router(data_router)
+    app.include_router(scheduler_router)
+    app.include_router(notifications_router)
     app.include_router(portfolios_router)
     app.include_router(performance_router)
     app.include_router(settings_router)
