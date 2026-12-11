@@ -29,8 +29,8 @@ INST = {
 class Feed:
     """Builds a gap-free event sequence and runs it through one engine."""
 
-    def __init__(self, profile: TaxProfile | None = None) -> None:
-        self.engine = TaxEngine(P, INST, profile)
+    def __init__(self, profile: TaxProfile | None = None, fund_prices: Any = None) -> None:
+        self.engine = TaxEngine(P, INST, profile, fund_prices)
         self.seq = 0
 
     def go(self, e_cls: Any, year: int, month: int = 6, **kw: Any) -> list[LedgerEvent]:
@@ -193,13 +193,12 @@ def test_flags_are_queryable() -> None:
     f.sell("UK", 1, 120, 2024)
     codes = {x.code for x in f.engine.flags}
     assert codes == {
-        E.VORABPAUSCHALE,
         E.FUND_TYPE_UNKNOWN,
         E.FEES_IN_COST,
         E.WITHHOLDING_CREDIT,
     }
     assert [x.code for x in f.engine.flags_for(3)] == [E.WITHHOLDING_CREDIT]
-    assert len(f.engine.flags_with(E.VORABPAUSCHALE)) == 2  # buy and sell
+    assert not f.engine.flags_with(E.VORABPAUSCHALE)  # no year boundary crossed
 
 
 def test_pre_2018_fund_flagged_without_teilfreistellung() -> None:

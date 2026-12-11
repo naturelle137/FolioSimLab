@@ -1,0 +1,47 @@
+# PyInstaller spec (one-folder). Run via packaging/build.py, which builds the frontend first.
+import sys
+from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_submodules
+
+root = Path(SPECPATH).parent
+backend = root / "backend"
+web = root / "frontend" / "dist"
+assert (web / "index.html").is_file(), "build the frontend first (pnpm build)"
+icon = root / "packaging" / "build" / ("icon.ico" if sys.platform == "win32" else "icon.icns")
+icon_arg = [str(icon)] if icon.is_file() and sys.platform != "linux" else None
+
+datas = [
+    (str(web), "web"),
+    (str(backend / "src/foliosimlab/app/migrations"), "foliosimlab/app/migrations"),
+    (str(root / "packaging" / "build" / "THIRD_PARTY_LICENSES.txt"), "."),
+    (str(root / "LICENSE"), "."),
+]
+hidden = collect_submodules("uvicorn") + collect_submodules("foliosimlab") + ["sqlalchemy.dialects.sqlite"]
+if sys.platform in ("win32", "darwin"):
+    hidden += collect_submodules("webview")
+
+a = Analysis(
+    [str(root / "packaging" / "entry.py")],
+    pathex=[str(backend / "src")],
+    datas=datas,
+    hiddenimports=hidden,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz,
+    a.scripts,
+    exclude_binaries=True,
+    name="FolioSimLab",
+    console=sys.platform == "linux",
+    icon=icon_arg,
+)
+coll = COLLECT(exe, a.binaries, a.datas, name="FolioSimLab")
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="FolioSimLab.app",
+        icon=str(icon) if icon.is_file() else None,
+        bundle_identifier="io.github.naturelle137.foliosimlab",
+        info_plist={"CFBundleShortVersionString": "0.1.0", "NSHighResolutionCapable": True},
+    )
