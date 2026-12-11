@@ -29,6 +29,14 @@ def build_parser() -> argparse.ArgumentParser:
         dest="data_command", required=True
     )
     data.add_parser("update", help="load the starter universe and fetch Yahoo bars and ECB FX")
+    backup = sub.add_parser("backup", help="back up and restore local data").add_subparsers(
+        dest="backup_command", required=True
+    )
+    create = backup.add_parser("create", help="create a backup zip in the data directory")
+    create.add_argument("--include-cache", action="store_true", help="include the Parquet cache")
+    backup.add_parser("list", help="list backups")
+    restore = backup.add_parser("restore", help="restore a backup zip (keeps a pre-restore backup)")
+    restore.add_argument("path", type=Path)
     sub.add_parser("mcp", help="start the MCP server (not yet implemented)")
     sub.add_parser("version", help="print the version")
     return parser
@@ -37,14 +45,15 @@ def build_parser() -> argparse.ArgumentParser:
 def data_update() -> int:
     from datetime import date
 
-    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.backup import migrate_with_backup
+    from foliosimlab.app.db import make_engine
     from foliosimlab.app.paths import resolve_data_dir
     from foliosimlab.data.store import MarketStore
     from foliosimlab.data.update import UpdateProgress, default_providers, update_all
 
     data_dir = resolve_data_dir()
     engine = make_engine(data_dir)
-    run_migrations(engine)
+    migrate_with_backup(engine, data_dir)
     market, fx = default_providers()
     progress = UpdateProgress()
     print(f"FolioSimLab: updating market data in {data_dir}", flush=True)
@@ -55,6 +64,30 @@ def data_update() -> int:
     return 1 if progress.errors else 0
 
 
+def backup_command(args: argparse.Namespace) -> int:
+    from foliosimlab.app import backup
+    from foliosimlab.app.db import make_engine
+    from foliosimlab.app.paths import resolve_data_dir
+
+    data_dir = resolve_data_dir()
+    try:
+        if args.backup_command == "create":
+            info = backup.create_backup(data_dir, include_cache=args.include_cache)
+            print(info.path)
+        elif args.backup_command == "list":
+            for i in backup.list_backups(data_dir):
+                cache = "cache" if i.includes_cache else "-"
+                print(f"{i.name}\t{i.created_at}\tv{i.app_version}\t{i.schema_revision}\t{cache}")
+        else:
+            engine = make_engine(data_dir)
+            pre = backup.restore_backup(engine, data_dir, args.path)
+            print(f"restored; previous state saved as {pre.path if pre else '(none)'}")
+    except backup.BackupError as exc:
+        print(f"foliosimlab backup: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "version":
@@ -63,6 +96,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "mcp":
         print("foliosimlab mcp: not yet implemented", file=sys.stderr)
         return 2
+    if args.command == "backup":
+        return backup_command(args)
     if args.command == "data":
         return data_update()
 
