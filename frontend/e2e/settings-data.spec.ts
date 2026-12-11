@@ -78,7 +78,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await page.getByLabel('Kirchensteuer').selectOption('0.09')
     await page.getByLabel('Zusammenveranlagung').check()
     await page.getByRole('region', { name: 'Steuerprofil' }).getByRole('button', { name: 'Speichern' }).click()
-    await expect(page.getByText('Gespeichert.')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Steuerprofil' }).getByText('Gespeichert.')).toBeVisible()
     await page.getByRole('button', { name: 'Bearbeiten: Neobroker' }).click()
     await expect(page.getByRole('heading', { name: 'Bearbeiten' })).toBeVisible()
     await noOverflow(page)
