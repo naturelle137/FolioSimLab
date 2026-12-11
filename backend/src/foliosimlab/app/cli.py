@@ -25,11 +25,12 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="start the local server")
     serve.add_argument("--port", type=int, default=None, help="port (default: a free port)")
     serve.add_argument("--static-dir", type=Path, default=None, help="built frontend directory")
+    serve.add_argument("--mcp-http", action="store_true", help="enable local MCP HTTP endpoint")
     data = sub.add_parser("data", help="market data commands").add_subparsers(
         dest="data_command", required=True
     )
     data.add_parser("update", help="load the starter universe and fetch Yahoo bars and ECB FX")
-    sub.add_parser("mcp", help="start the MCP server (not yet implemented)")
+    sub.add_parser("mcp", help="start the MCP server over stdio")
     sub.add_parser("version", help="print the version")
     return parser
 
@@ -61,8 +62,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(__version__)
         return 0
     if args.command == "mcp":
-        print("foliosimlab mcp: not yet implemented", file=sys.stderr)
-        return 2
+        from foliosimlab.app.server import create_app
+        from foliosimlab.mcp.server import make_mcp
+
+        make_mcp(create_app()).run(transport="stdio")
+        return 0
     if args.command == "data":
         return data_update()
 
@@ -71,7 +75,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from foliosimlab.app.server import create_app
 
     port = args.port if args.port is not None else free_port()
-    app = create_app(static_dir=args.static_dir)
+    app = create_app(static_dir=args.static_dir, mcp_http=args.mcp_http)
     print(f"FolioSimLab: http://{HOST}:{port}/", flush=True)
     uvicorn.run(app, host=HOST, port=port, log_level="info")
     return 0
