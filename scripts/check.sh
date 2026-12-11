@@ -16,8 +16,9 @@ fi
 
 if [[ -f frontend/package.json ]]; then
   echo "== frontend"
-  (cd frontend && corepack pnpm install --frozen-lockfile \
-    && corepack pnpm lint && corepack pnpm typecheck \
-    && corepack pnpm test && corepack pnpm build)
+  if command -v pnpm >/dev/null; then pnpm=(pnpm); else pnpm=(corepack pnpm); fi
+  (cd frontend && "${pnpm[@]}" install --frozen-lockfile \
+    && "${pnpm[@]}" lint && "${pnpm[@]}" typecheck \
+    && "${pnpm[@]}" test && "${pnpm[@]}" build)
 fi
 echo "gate ok"
