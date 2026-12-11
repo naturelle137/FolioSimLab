@@ -18,7 +18,8 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - run: corepack pnpm --dir frontend install --frozen-lockfile && corepack pnpm --dir frontend exec playwright install --with-deps chromium
+      - run: corepack pnpm install --frozen-lockfile && corepack pnpm exec playwright install --with-deps chromium
+        working-directory: frontend
       - run: scripts/check.sh
   ci-ok:
     if: always()
