@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/brand/source/logo-mark-wordmark.png" alt="FolioSimLab" width="560"></p>
+<p align="center"><img src="assets/brand/foliosimlab-logo.svg" alt="FolioSimLab" width="560"></p>
 
 **Deutsch** · [English](README.en.md)
 
