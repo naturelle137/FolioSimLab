@@ -25,6 +25,10 @@ def build_parser() -> argparse.ArgumentParser:
     serve = sub.add_parser("serve", help="start the local server")
     serve.add_argument("--port", type=int, default=None, help="port (default: a free port)")
     serve.add_argument("--static-dir", type=Path, default=None, help="built frontend directory")
+    desktop = sub.add_parser("desktop", help="start the desktop app (window or browser)")
+    desktop.add_argument("--port", type=int, default=None, help="port (default: a free port)")
+    desktop.add_argument("--static-dir", type=Path, default=None, help="built frontend directory")
+    desktop.add_argument("--headless", action="store_true", help="serve only, open no window")
     data = sub.add_parser("data", help="market data commands").add_subparsers(
         dest="data_command", required=True
     )
@@ -63,6 +67,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "mcp":
         print("foliosimlab mcp: not yet implemented", file=sys.stderr)
         return 2
+    if args.command == "desktop":
+        from foliosimlab.app.desktop import run_desktop
+
+        return run_desktop(static_dir=args.static_dir, port=args.port, headless=args.headless)
     if args.command == "data":
         return data_update()
 
