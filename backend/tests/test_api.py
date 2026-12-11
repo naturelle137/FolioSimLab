@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 from foliosimlab import __version__
 from foliosimlab.app.cli import main
 from foliosimlab.app.server import create_app
+from foliosimlab.data.instruments import Instrument, InstrumentMaster
+from foliosimlab.data.ports import InstrumentType
 
 
 def test_health(tmp_path: Path) -> None:
@@ -18,7 +20,7 @@ def test_health(tmp_path: Path) -> None:
 def test_migration_runs_on_startup(tmp_path: Path) -> None:
     create_app(tmp_path)
     with sqlite3.connect(tmp_path / "foliosimlab.sqlite") as c:
-        assert c.execute("select version_num from alembic_version").fetchone() == ("0007",)
+        assert c.execute("select version_num from alembic_version").fetchone() == ("0008",)
 
 
 def test_static_served_and_api_wins(tmp_path: Path) -> None:
@@ -35,17 +37,22 @@ def test_cli_version_and_mcp(capsys: object) -> None:
 
 
 def test_list_simulation_portfolios(tmp_path: Path) -> None:
-    from sqlalchemy import text
-
     app = create_app(tmp_path)
-    with app.state.engine.begin() as c:
-        c.execute(
-            text(
-                "INSERT INTO portfolio VALUES ('p', 'Test', 'EUR', '2020-01-01', "
-                "'2020-01-01', 'hold@1', 0)"
-            )
-        )
-        c.execute(text("INSERT INTO sim_portfolio VALUES ('p', '{}', NULL)"))
-    response = TestClient(app).get("/api/portfolios")
+    InstrumentMaster(app.state.engine).upsert(Instrument("E", "World", "EUR", InstrumentType.ETF))
+    client = TestClient(app)
+    assert client.get("/api/portfolios").json() == []
+    body = {
+        "name": "Test",
+        "config": {
+            "instruments": ["E"],
+            "start_date": "2020-01-01",
+            "start_capital": "1000",
+            "strategy_yaml": "version: 1\nkind: passive\ninstrument: E\n",
+        },
+    }
+    created = client.post("/api/portfolios", json=body).json()
+    response = client.get("/api/portfolios")
     assert response.status_code == 200
-    assert response.json() == [{"portfolio_id": "p", "name": "Test"}]
+    assert [(p["portfolio_id"], p["name"]) for p in response.json()] == [
+        (created["portfolio_id"], "Test")
+    ]

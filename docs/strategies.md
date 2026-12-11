@@ -55,3 +55,19 @@ the score advantage clears the (tax-aware) hurdle; proceeds of a switch are
 invested on the next decision day. The 26.375 % (KapESt 25 % + Soli) only
 raises the hurdle, actual tax comes from the tax engine. Output is a
 simulation, not investment advice.
+
+## Config versions per portfolio
+The creation config is version 1. Changing the strategy or the hard guardrails
+(`max_position_weight`, `max_single_stock_weight`, `max_direct_stock_allocation`,
+`min_cash_weight`, `max_monthly_turnover`) appends a new, immutable version
+(table `strategy_config_version`, protected by triggers) with a reason. It is
+effective from the next simulation step: the day after the portfolio's last
+simulated day (the start date before the first run). Already simulated days
+are never re-interpreted; the engine picks per day the latest version with
+`effective_from <= day`, so a replay is deterministic. Every decision record
+carries `config_version`. Instruments, tax profile and savings plan are not
+versioned. REST: `GET /api/portfolios/{id}/strategy-versions`,
+`GET .../strategy-versions/diff?to=N[&base=M]`,
+`POST .../strategy-versions` (`reason`, optional `strategy_yaml`/`strategy`,
+optional full `guardrails` set; 422 `sim.config_unchanged` for a no-op, 409
+while a simulation job runs). UI: tab "Strategie" in the portfolio detail.

@@ -55,6 +55,7 @@ from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions
 from foliosimlab.sim.clock import savings_due_date, savings_key, trading_days
 from foliosimlab.sim.config import DividendMode, SimConfig
+from foliosimlab.sim.versions import insert_initial, list_versions, version_for
 from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
 from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.tax.engine import FundPrices, TaxEngine
@@ -109,8 +110,15 @@ class Simulator:
                 text("INSERT INTO sim_portfolio VALUES (:p,:cfg,NULL)"),
                 {"p": portfolio_id, "cfg": json.dumps(config.to_dict(), sort_keys=True)},
             )
+            insert_initial(c, portfolio_id, config, created_at or datetime.now(UTC))
 
     def config(self, portfolio_id: str) -> SimConfig:
+        """The current configuration: the creation config with the latest version applied."""
+        base = self.base_config(portfolio_id)
+        return list_versions(self.db, portfolio_id)[-1].apply(base)
+
+    def base_config(self, portfolio_id: str) -> SimConfig:
+        """The creation config (version 1); versions override strategy and guardrails."""
         with self.db.connect() as c:
             r = c.execute(
                 text("SELECT config FROM sim_portfolio WHERE portfolio_id=:p"),
@@ -138,7 +146,8 @@ class Simulator:
         self, portfolio_id: str, to: date | None = None, progress: Progress | None = None
     ) -> AdvanceResult:
         """Simulate all clock days up to ``to`` (``None``: the latest available bar)."""
-        cfg = self.config(portfolio_id)
+        cfg = self.base_config(portfolio_id)
+        versions = list_versions(self.db, portfolio_id)
         last = self.last_day(portfolio_id)
         days = self.pending_days(portfolio_id, to)
         self.bar_cache = {}  # market data may have changed since the previous call
@@ -157,11 +166,17 @@ class Simulator:
             e.causation_id for e in history if isinstance(e, Deposit) and e.causation_id is not None
         }
         working = self.ledger.state(portfolio_id)
-        strategy = make_strategy(cfg.strategy)
+        in_force: dict[int, tuple[SimConfig, Strategy]] = {}  # one strategy per config version
         prev = last if last else cfg.start_date - timedelta(days=1)
         n_events = 0
         for i, day in enumerate(days):
-            step = _Day(self, portfolio, cfg, strategy, instruments, working, tax, done, day, prev)
+            v = version_for(versions, day)
+            if v.version not in in_force:
+                vcfg = v.apply(cfg)
+                in_force[v.version] = (vcfg, make_strategy(vcfg.strategy))
+            vcfg, strategy = in_force[v.version]
+            step = _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
+                        v.version)  # fmt: skip
             n_events += len(step.run())
             prev = day
             if progress is not None:
@@ -227,8 +242,10 @@ class _Day:
         done: set[str],
         day: date,
         prev: date,
+        config_version: int = 1,
     ) -> None:
         self.sim, self.cfg, self.strategy = sim, cfg, strategy
+        self.config_version = config_version
         self.pid, self.base = portfolio.id, portfolio.base_currency
         self.instruments, self.w, self.tax, self.done = instruments, working, tax, done
         self.day, self.prev = day, prev
@@ -272,6 +289,7 @@ class _Day:
                 outcome,
                 reason,
                 payload,
+                self.config_version,
             )  # fmt: skip
         )
 

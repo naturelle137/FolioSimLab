@@ -280,5 +280,13 @@ token/chat id missing, 502 with the key on failure). The message text is German
 (v0.1.x) and ends with "Simulation, keine Anlageberatung". Opting in to put the
 token into backups is not implemented.
 
+The portfolio views use `GET /api/portfolios` for simulated portfolios,
+`GET /api/portfolios/{id}/holdings` for ledger lots and as-of valuations,
+and `GET /api/portfolios/{id}/journal` for immutable events. Missing prices
+remain unavailable; the journal does not modify the ledger.
+
+## Strategy config versions (implemented, `sim/versions.py`)
+See [Strategies](strategies.md#config-versions-per-portfolio): immutable versions (migration 0008) with effective date and reason, decisions reference `config_version`, REST and the portfolio "Strategie" tab.
+
 ## MCP
 The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).
