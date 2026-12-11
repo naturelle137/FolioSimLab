@@ -1,0 +1,31 @@
+# Data sources and update
+
+`foliosimlab data update` (or `POST /api/data/update`, progress via `GET /api/data/update`)
+loads the starter universe into the instrument master, then fetches Yahoo bars and ECB FX
+rates into the local Parquet cache. Re-runs are incremental (last cached day minus a
+7-day overlap). One failing ticker or currency never stops the rest; failures appear in
+the command output, in the update progress and in `GET /api/data/status`. The gate and all
+tests run without network; `pytest -m live` runs the opt-in smoke test against Yahoo and ECB.
+
+## Yahoo Finance (`data/yahoo.py`)
+Via `yfinance` (Apache-2.0). Yahoo's terms allow personal use; data is fetched by the user at
+runtime, cached locally, never committed or redistributed (`redistribution_allowed=False`).
+Daily OHLCV close, dividends and splits. Yahoo delivers split-adjusted `Close`/`Dividends`/
+`Volume`; the adapter multiplies them back by all later splits so the cache holds raw prices
+and the split appears as a corporate action. Rounding (half-even): prices 4, dividends 6
+decimals, volume whole shares, `adj_factor = Adj Close / raw close` 8 decimals. Requests are
+rate limited (30/min) and retried with exponential backoff on network/rate-limit errors;
+"no data" is not retried. Error keys: `data.error.network`, `.rate_limited`, `.no_data`,
+`.unknown_instrument`.
+
+## ECB FX (`data/ecb.py`)
+ECB Data Portal, dataflow `EXR` (daily euro reference rates, units of foreign currency per
+EUR). Only `EUR/<ccy>` is modelled; other pairs raise `data.error.fx_pair_not_modelled`.
+Missing observations are skipped, never filled. Attribution (shown in the status API as
+`fx_attribution`): "Source: European Central Bank, euro foreign exchange reference rates".
+
+## Starter universe (`data/universe/starter.yaml`)
+31 large caps (DE/EU/US) and 10 UCITS ETFs (world, ACWI, EM, Europe, dividend, bond) with
+ISIN (check digit validated in tests), Yahoo ticker, currency and fund tax type. Each Yahoo
+ticker was verified to return daily bars on 2026-12-11; tickers can change over time, in which
+case the status shows `data.error.no_data` for that instrument. The file holds identifiers only.

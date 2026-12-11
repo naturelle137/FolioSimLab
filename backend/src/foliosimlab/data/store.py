@@ -20,7 +20,7 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind, FxRate
 
 DEC = pa.decimal128(20, 8)
 DEC_SCALE = 8
@@ -43,6 +43,18 @@ ACTION_SCHEMA = pa.schema(
         ("ex_date", pa.date32()),
         ("kind", pa.string()),
         ("value", DEC),
+        ("provider", pa.string()),
+        ("fetched_at", pa.timestamp("us", tz="UTC")),
+        ("source_ref", pa.string()),
+    ]
+)
+
+FX_SCHEMA = pa.schema(
+    [
+        ("base", pa.string()),
+        ("quote", pa.string()),
+        ("day", pa.date32()),
+        ("rate", DEC),
         ("provider", pa.string()),
         ("fetched_at", pa.timestamp("us", tz="UTC")),
         ("source_ref", pa.string()),
@@ -82,6 +94,7 @@ class MarketStore:
         self.root = data_dir / "market"
         self.bars_dir = self.root / "bars"
         self.actions_dir = self.root / "actions"
+        self.fx_dir = self.root / "fx"
 
     def _file(self, base: Path, provider: str, instrument_id: str) -> Path:
         return base / f"{_SAFE.sub('_', provider)}__{_SAFE.sub('_', instrument_id)}.parquet"
@@ -143,6 +156,31 @@ class MarketStore:
             pq.write_table(pa.Table.from_pylist(ordered, schema=ACTION_SCHEMA), path)
         return len(actions)
 
+    def write_fx(self, rates: Sequence[FxRate], fetched_at: datetime) -> int:
+        """Upsert by (provider, base, quote, day)."""
+        if fetched_at.tzinfo is None:
+            raise ValueError("fetched_at must be timezone-aware")
+        groups: dict[tuple[str, str, str], list[FxRate]] = {}
+        for r in rates:
+            groups.setdefault((r.provider, r.base, r.quote), []).append(r)
+        self.fx_dir.mkdir(parents=True, exist_ok=True)
+        for (provider, base, quote), rows in groups.items():
+            path = self._file(self.fx_dir, provider, f"{base}{quote}")
+            merged: dict[date, dict[str, Any]] = {r["day"]: r for r in self._existing(path)}
+            for r in rows:
+                merged[r.day] = {
+                    "base": base,
+                    "quote": quote,
+                    "day": r.day,
+                    "rate": check_scale(r.rate),
+                    "provider": provider,
+                    "fetched_at": fetched_at.astimezone(UTC),
+                    "source_ref": r.source_ref,
+                }
+            ordered = [merged[d] for d in sorted(merged)]
+            pq.write_table(pa.Table.from_pylist(ordered, schema=FX_SCHEMA), path)
+        return len(rates)
+
     @staticmethod
     def _existing(path: Path) -> list[dict[str, Any]]:
         return pq.read_table(path).to_pylist() if path.is_file() else []
@@ -168,6 +206,16 @@ class MarketStore:
             [self._glob(self.bars_dir), instrument_id, provider, provider],
         )
         return [Bar(instrument_id, *r) for r in rows]  # type: ignore[arg-type]
+
+    def fx_rates(self, base: str, quote: str) -> list[FxRate]:
+        if not any(self.fx_dir.glob("*.parquet")):
+            return []
+        rows = self._read(
+            "select day, rate, provider, source_ref from read_parquet(?) "
+            "where base = ? and quote = ? order by day, provider",
+            [self._glob(self.fx_dir), base, quote],
+        )
+        return [FxRate(base, quote, *r) for r in rows]  # type: ignore[arg-type]
 
     def corporate_actions(self, instrument_id: str, as_of: date) -> list[CorporateAction]:
         if not any(self.actions_dir.glob("*.parquet")):
