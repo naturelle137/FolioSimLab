@@ -72,3 +72,24 @@ fetched_at, source_ref) and read via DuckDB. `MarketStore.price_as_of` returns
 error log live in SQLite (migration 0002). `GET /api/data/status` reports last
 bar, staleness, gaps and errors per instrument. Not yet modelled: exchange
 calendars (gaps use a calendar-day threshold) and `available_at` filtering.
+
+## Ledger (implemented)
+- `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
+  types (`events.py`) and `LedgerState` (`ledger.py`), a deterministic fold
+  over events: cash per currency, FIFO tax lots (partial sells, split
+  adjustment, cost basis preserved), realised P/L per consumed lot.
+- Rounding: cent amounts round half-even; a partial sell takes
+  `round(lot.cost * taken / lot.quantity)`, the last lot of a sell takes the
+  remainder, so cost and proceeds reconcile to the cent. Fees are cash-only
+  (not added to lot cost basis; tax module must flag this).
+- Invariants (violation raises `LedgerError`, the whole `record()` batch is
+  rolled back): no negative cash unless `Portfolio.allow_negative_cash`, no
+  selling more than held (hence no shorting), cent-exact positive amounts,
+  gap-free sequence, non-decreasing `event_time`, known instruments.
+- Persistence (migration `0002`): `ledger_event` is append-only (SQLite
+  triggers reject UPDATE/DELETE); `ledger_cash`, `ledger_lot`,
+  `ledger_realised` are derived (money as integer cents) and updated in the
+  same transaction as the events. `LedgerService.rebuild()` recomputes them
+  by replay and equals the incremental state.
+- API: `LedgerService.record(events)`, `state(portfolio_id, as_of)` (latest
+  from derived tables, historical by replay), `events()`, `rebuild()`.
