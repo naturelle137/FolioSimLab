@@ -19,8 +19,8 @@ for (const width of [1440, 390]) {
         '/api/portfolios/p/performance': { metrics: { twr: '0.1', xirr: '0.08', max_drawdown: '-0.03' }, valuations: [{ day: '2021-06-04', value: '1600', flags: ['vorabpauschale_not_modelled'] }], series: [{ day: '2021-06-04', value: '1' }] },
         '/api/compare': { portfolios: [{ portfolio_id: 'p', series: [{ day: '2021-06-04', value: '1' }] }] },
         '/api/portfolios/p/holdings': [{ instrument_id: 'SYN', quantity: '160', cost: '1500', value: '1600', pnl: '100', weight: '1', price_status: 'ok', lots: [{ id: 1, acquired_at: '2021-01-01T00:00:00Z', quantity: '160', cost: '1500', currency: 'EUR' }] }],
-        '/api/portfolios/p/journal': [{ sequence: 1, event_time: '2021-01-01T00:00:00Z', type: 'Deposit', payload: { amount: '1500' } }, { sequence: 2, event_time: '2021-01-02T00:00:00Z', type: 'Buy', payload: { instrument: 'SYN' } }],
-        '/api/portfolios/p/decisions': [{ id: '1', day: '2021-06-04', kind: 'strategy', outcome: 'hold', reason_key: 'strategy.hold', payload: { rationale: 'synthetic', alternatives: [] } }],
+        '/api/portfolios/p/journal': [{ sequence: 1, event_time: '2021-01-01T00:00:00Z', type: 'Deposit', payload: { amount: '1500', instrument: 'SYN' } }, { sequence: 2, event_time: '2021-01-02T00:00:00Z', type: 'Buy', payload: { instrument: 'SYN' } }],
+        '/api/portfolios/p/decisions': [{ id: '1', day: '2021-06-04', kind: 'strategy', outcome: 'hold', reason_key: 'strategy.hold', payload: { rationale: 'synthetic', alternatives: [{ action: 'sell', instrument_id: 'SYN', excess: '12.5', reason_key: 'taxable_sell_avoided' }] } }],
       }
       await route.fulfill({ json: responses[path] ?? {}, status: path in responses ? 200 : 404 })
     })
@@ -46,6 +46,9 @@ for (const width of [1440, 390]) {
       expect(sections[i].right).toBeLessThanOrEqual(width)
       if (i) expect(sections[i].top).toBeGreaterThanOrEqual(sections[i - 1].bottom)
     }
+    await expect(page.getByText('Steuerpflichtiger Verkauf vermieden')).toBeVisible()
+    await expect(page.locator('pre')).toHaveCount(0)
+    await expect(page.getByText('{')).toHaveCount(0)
     await page.screenshot({ path: `${shots}/detail-${width}.png`, fullPage: true })
   })
 }

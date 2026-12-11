@@ -18,6 +18,18 @@ const rationale = (d: Decision) => {
   const value = d.payload.rationale as { key?: string } | undefined
   return value?.key ? label(value.key) : d.reason_key ? label(d.reason_key) : t('portfolio.unknown')
 }
+const fieldLabel = (key: string) => te(`portfolio.fields.${key}`) ? t(`portfolio.fields.${key}`) : key
+const fieldValue = (key: string, v: unknown): string => {
+  if (v == null) return '–'
+  if (key === 'reason_key' && typeof v === 'string') return label(`portfolio.reasons.${v}`)
+  if (key === 'action' && typeof v === 'string') return label(`portfolio.actions.${v}`)
+  if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v)) return number(v)
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return day(v)
+  if (typeof v === 'number') return number(v)
+  return typeof v === 'object' ? JSON.stringify(v) : String(v)
+}
+const fields = (o: Record<string, unknown>) => Object.entries(o).map(([k, v]) => ({ key: k, name: fieldLabel(k), text: fieldValue(k, v) }))
+const alternatives = (d: Decision) => (Array.isArray(d.payload.alternatives) ? d.payload.alternatives : []) as Record<string, unknown>[]
 const punctuation = { colon: ':', dot: '·', dash: '–', open: '(', close: ')' }
 const route = useRoute()
 const portfolios = ref<Portfolio[]>([])
@@ -78,7 +90,7 @@ function draw() {
   const styles = getComputedStyle(document.documentElement)
   const series = id.value ? [{ name: selected.value?.name, data: performance.value[id.value]?.valuations.map(v => [v.day, v.value]) ?? [] }] : comparison.value.map(p => ({ name: `${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.name ?? ''}${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' ? ` (${t('portfolio.benchmark')})` : ''}`, data: p.series.map(x => [x.day, x.value]), benchmark: portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' }))
   const days = [...new Set(series.flatMap(s => s.data.map(point => point[0] as string)))].sort()
-  plot.setOption({ color: Array.from({ length: 6 }, (_, i) => styles.getPropertyValue(`--chart-${i + 1}`)), tooltip: { trigger: 'axis' }, legend: { type: 'scroll', top: 0, textStyle: { color: styles.getPropertyValue('--color-text') } }, grid: { left: 10, right: 15, bottom: 20, top: 50, containLabel: true }, xAxis: { type: 'category', data: days, axisLabel: { hideOverlap: true, formatter: (value: string) => day(value) } }, yAxis: { type: 'value', scale: true, axisLabel: { formatter: (value: number) => number(value) } }, series: series.map(s => ({ name: s.name, data: days.map(d => s.data.find(point => point[0] === d)?.[1] ?? null), type: 'line', showSymbol: true, showAllSymbol: true, symbolSize: 7, connectNulls: false, lineStyle: { width: 'benchmark' in s && s.benchmark ? 4 : 2 } })) })
+  plot.setOption({ animation: false, color: Array.from({ length: 6 }, (_, i) => styles.getPropertyValue(`--chart-${i + 1}`)), tooltip: { trigger: 'axis' }, legend: { type: 'scroll', top: 0, textStyle: { color: styles.getPropertyValue('--color-text') } }, grid: { left: 10, right: 15, bottom: 20, top: 50, containLabel: true }, xAxis: { type: 'category', data: days, axisLabel: { hideOverlap: true, formatter: (value: string) => day(value) } }, yAxis: { type: 'value', scale: true, axisLabel: { formatter: (value: number) => number(value) } }, series: series.map(s => ({ name: s.name, data: days.map(d => s.data.find(point => point[0] === d)?.[1] ?? null), type: 'line', showSymbol: true, itemStyle: { borderWidth: 0 }, showAllSymbol: true, symbolSize: 7, connectNulls: false, lineStyle: { width: 'benchmark' in s && s.benchmark ? 4 : 2 } })) })
 }
 async function poll() {
   if (!job.value) return
@@ -216,7 +228,16 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
                 v-for="e in filtered"
                 :key="e.sequence"
               >
-                <td>{{ day(e.event_time) }}</td><td>{{ label(`portfolio.events.${e.type}`) }}</td><td>{{ e.payload }}</td>
+                <td>{{ day(e.event_time) }}</td><td>{{ label(`portfolio.events.${e.type}`) }}</td><td>
+                  <dl class="fields">
+                    <template
+                      v-for="f in fields(e.payload)"
+                      :key="f.key"
+                    >
+                      <dt>{{ f.name }}</dt><dd>{{ f.text }}</dd>
+                    </template>
+                  </dl>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -227,7 +248,23 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           v-for="d in decisions"
           :key="d.id"
         >
-          <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }}</h3><p>{{ rationale(d) }}</p><h4>{{ $t('portfolio.alternatives') }}</h4><pre>{{ d.payload.alternatives ?? [] }}</pre>
+          <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }}</h3><p>{{ rationale(d) }}</p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
+            {{ $t('portfolio.noAlternatives') }}
+          </p><ul v-else>
+            <li
+              v-for="(a, i) in alternatives(d)"
+              :key="i"
+            >
+              <dl class="fields">
+                <template
+                  v-for="f in fields(a)"
+                  :key="f.key"
+                >
+                  <dt>{{ f.name }}</dt><dd>{{ f.text }}</dd>
+                </template>
+              </dl>
+            </li>
+          </ul>
         </article>
       </section>
     </template>
@@ -238,5 +275,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 .summary { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 .chart { width: 100%; height: 20rem; }
 form { margin-top: var(--space-3); }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: 0; overflow-wrap: anywhere; }
+dl.fields dt { color: var(--color-text-muted, inherit); }
+dl.fields dd { margin: 0; }
 </style>
