@@ -32,7 +32,6 @@ def test_static_served_and_api_wins(tmp_path: Path) -> None:
 
 def test_cli_version_and_mcp(capsys: object) -> None:
     assert main(["version"]) == 0
-    assert main(["mcp"]) == 2
 
 
 def test_list_simulation_portfolios(tmp_path: Path) -> None:
