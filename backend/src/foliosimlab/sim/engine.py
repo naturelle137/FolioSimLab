@@ -28,6 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_DOWN, Decimal
+from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
@@ -44,7 +45,7 @@ from foliosimlab.core.events import (
     TaxRefund,
     Withdrawal,
 )
-from foliosimlab.core.instruments import Instrument, Portfolio
+from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio
 from foliosimlab.core.ledger import LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind
@@ -52,7 +53,8 @@ from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions
 from foliosimlab.sim.clock import savings_due_date, savings_key, trading_days
 from foliosimlab.sim.config import DividendMode, SimConfig
-from foliosimlab.strategy.base import Proposal, Side, StepContext, Strategy, make_strategy
+from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
+from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.tax.engine import TaxEngine
 from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
 
@@ -75,6 +77,7 @@ class Simulator:
         self.ledger = ledger
         self.store = store
         self.db = engine
+        self.bar_cache: dict[str, list[tuple[date, Decimal]]] = {}
 
     # -- setup -----------------------------------------------------------------
     def create(
@@ -135,6 +138,7 @@ class Simulator:
         cfg = self.config(portfolio_id)
         last = self.last_day(portfolio_id)
         days = self.pending_days(portfolio_id, to)
+        self.bar_cache = {}  # market data may have changed since the previous call
         if not days:
             return AdvanceResult(0, last, 0)
         portfolio = self.ledger.get_portfolio(portfolio_id)
@@ -164,6 +168,23 @@ class Simulator:
     ) -> AdvanceResult:
         """A historical run is an ``advance`` to ``end``; continuation is the same call later."""
         return self.advance(portfolio_id, end, progress)
+
+
+def _cost_basis(w: LedgerState) -> dict[str, Decimal]:
+    out: dict[str, Decimal] = {}
+    for lot in w.lots:
+        out[lot.instrument_id] = out.get(lot.instrument_id, Decimal(0)) + lot.cost
+    return out
+
+
+def _jsonable(v: Any) -> Any:
+    if isinstance(v, dict):
+        return {str(k): _jsonable(x) for k, x in v.items()}
+    if isinstance(v, list | tuple):
+        return [_jsonable(x) for x in v]
+    if isinstance(v, Decimal | date):
+        return str(v) if isinstance(v, Decimal) else v.isoformat()
+    return v
 
 
 class _Day:
@@ -259,9 +280,17 @@ class _Day:
             values,
             {i: (r.close if (r := self.price(i)).status is AsOfStatus.OK else None)
              for i in self.cfg.instruments},
+            self.prev if self.prev >= self.cfg.start_date else None,
+            {i: self.instruments[i].type.value for i in self.cfg.instruments},
+            _cost_basis(self.w),
+            self.history,
         )  # fmt: skip
-        for p in self.strategy.propose(ctx):
-            self._order(p, "proposal")
+        self.strategy.observe(ctx)
+        proposals = self.strategy.propose()
+        parent = self._strategy_decision(self.strategy.explain(), proposals, ctx)
+        for p in proposals:
+            if p.side is not Side.HOLD:
+                self._order(p, "proposal", parent)
         values, unpriced = self.values()
         positions = sum(values.values(), Decimal(0))
         cash = self.cash()
@@ -280,6 +309,73 @@ class _Day:
             )
 
         return self.sim.ledger.record(self.events, within=store)
+
+    def history(self, iid: str) -> list[tuple[date, Decimal]]:
+        """Closes up to today (never later), adjusted for splits with ex-date up to today."""
+        cache = self.sim.bar_cache
+        if iid not in cache:
+            seen: dict[date, Decimal] = {}
+            for b in self.sim.store.bars(iid):  # ordered by (day, provider): smallest provider wins
+                seen.setdefault(b.day, b.close)
+            cache[iid] = sorted(seen.items())
+        out = [(d, c) for d, c in cache[iid] if d <= self.day]
+        splits = sorted(
+            (a for a in self.sim.store.corporate_actions(iid, self.day)
+             if a.kind is CorporateActionKind.SPLIT and a.value > 0),
+            key=lambda a: a.ex_date,
+        )  # fmt: skip
+        for a in splits:
+            out = [(d, c / a.value if d < a.ex_date else c) for d, c in out]
+        return out
+
+    def _strategy_decision(
+        self, ex: Explanation | None, proposals: list[Proposal], ctx: StepContext
+    ) -> str | None:
+        """Record why the strategy acted or held; orders reference it as ``strategy_decision``."""
+        if ex is None:
+            return None
+        did = self._decision_id()
+        acting = [p for p in proposals if p.side is not Side.HOLD]
+        refs = {
+            i: f"bar:{r.provider}:{i}:{r.bar_date}"
+            for i in self.cfg.instruments
+            if (r := self.price(i)).bar_date is not None
+        }
+        payload = {
+            "as_of": self.day,
+            "strategy_version": self.strategy.ref,
+            "inputs": ex.inputs,
+            "proposals": [
+                {"instrument_id": p.instrument_id, "side": p.side.value, "amount": p.amount,
+                 "quantity": p.quantity, "rationale": p.rationale}
+                for p in proposals
+            ],
+            "alternatives": ex.alternatives,
+            "chosen": "hold" if not acting else ",".join(sorted({p.side.value for p in acting})),
+            "rationale": {"key": ex.rationale_key, "params": ex.params},
+            "data_refs": refs,
+        }  # fmt: skip
+        self._record(did, "strategy", "hold" if not acting else "decided", None, _jsonable(payload))
+        return did
+
+    def month_sold(self) -> Decimal:
+        """Value sold so far in the current calendar month (stored decisions + today's)."""
+        first = self.day.replace(day=1)
+        total = Decimal(0)
+        with self.sim.db.connect() as c:
+            rows = c.execute(
+                text("SELECT payload FROM decision WHERE portfolio_id=:p AND kind='proposal' "
+                     "AND outcome='executed' AND day>=:a AND day<=:b"),
+                {"p": self.pid, "a": first.isoformat(), "b": self.day.isoformat()},
+            ).all()  # fmt: skip
+        for (pl,) in rows:
+            d = json.loads(pl)
+            if d.get("side") == "sell":
+                total += Decimal(d["value"])
+        for r in self.decisions:
+            if r.kind == "proposal" and r.outcome == "executed" and r.payload.get("side") == "sell":
+                total += Decimal(r.payload["value"])
+        return total
 
     def _cashflows(self) -> Decimal:
         cfg = self.cfg
@@ -404,7 +500,30 @@ class _Day:
                 "dividend_reinvest",
             )
 
-    def _order(self, p: Proposal, kind: str) -> None:
+    def _buy_guardrail(self, iid: str, value: Decimal, fee: Decimal, cash: Decimal) -> str | None:
+        """Hard limits on a buy; the reason key of the first one violated, else ``None``."""
+        c = self.cfg
+        values, _ = self.values()
+        total = cash + sum(values.values(), Decimal(0))
+        after = values.get(iid, Decimal(0)) + value
+        if c.max_position_weight is not None and after > c.max_position_weight * total:
+            return "guardrail_max_position_weight"
+        is_stock = self.instruments[iid].type is InstrumentType.STOCK
+        cap = c.max_single_stock_weight
+        if is_stock and cap is not None and after > cap * total:
+            return "guardrail_max_stock_weight"
+        if is_stock and c.max_direct_stock_allocation is not None:
+            stocks = sum(
+                (v for i, v in values.items() if self.instruments[i].type is InstrumentType.STOCK),
+                Decimal(0),
+            )
+            if stocks + value > c.max_direct_stock_allocation * total:
+                return "guardrail_max_stock_allocation"
+        if c.min_cash_weight is not None and cash - value - fee < c.min_cash_weight * total:
+            return "guardrail_min_cash"
+        return None
+
+    def _order(self, p: Proposal, kind: str, parent: str | None = None) -> None:
         """Guardrails, execution at the raw close, fee; every outcome is a decision record."""
         did = self._decision_id()
         base: dict[str, object] = {
@@ -412,6 +531,8 @@ class _Day:
             "amount": None if p.amount is None else str(p.amount),
             "quantity": None if p.quantity is None else str(p.quantity),
         }  # fmt: skip
+        if parent is not None:
+            base["strategy_decision"] = parent
 
         def reject(reason: str) -> None:
             self._record(did, kind, "rejected", reason, base)
@@ -440,12 +561,9 @@ class _Day:
             value = round_cents(qty * price)
             if value + fee > cash:
                 return reject("insufficient_cash")
-            cap = self.cfg.max_position_weight
-            if cap is not None:
-                values, _ = self.values()
-                total = cash + sum(values.values(), Decimal(0))
-                if values.get(iid, Decimal(0)) + value > cap * total:
-                    return reject("guardrail_max_position_weight")
+            blocked = self._buy_guardrail(iid, value, fee, cash)
+            if blocked:
+                return reject(blocked)
             order: LedgerEvent = Buy(
                 portfolio_id=self.pid, event_time=self.at, instrument_id=iid, quantity=qty,
                 price=price, currency=self.base, decision_id=did, data_ref=ref,
@@ -460,6 +578,12 @@ class _Day:
             fee = self.fees.fee(value)
             if cash + value - fee < 0:
                 return reject("insufficient_cash")
+            cap = self.cfg.max_monthly_turnover
+            if cap is not None:
+                values, _ = self.values()
+                total = cash + sum(values.values(), Decimal(0))
+                if self.month_sold() + value > cap * total:
+                    return reject("guardrail_max_turnover")
             order = Sell(
                 portfolio_id=self.pid, event_time=self.at, instrument_id=iid, quantity=qty,
                 price=price, currency=self.base, decision_id=did, data_ref=ref,
