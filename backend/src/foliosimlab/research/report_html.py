@@ -70,8 +70,12 @@ _CSS = (
 )
 
 
-def render_forecast(report: dict[str, Any]) -> str:
-    """Quantile forecast report (``research.forecast``) as a self-contained page."""
+def render_forecast(report: dict[str, Any], benchmark: dict[str, Any] | None = None) -> str:
+    """Quantile forecast report (``research.forecast``) as a self-contained page.
+
+    ``benchmark`` (``research.chronos_bench``) adds one clearly labelled overall row per
+    matching horizon; it is never a gate input.
+    """
     labels, theme, esc = _page("forecast")
     levels = [f"{q:g}" for q in report["quantiles"]]
     sections = []
@@ -93,6 +97,13 @@ def render_forecast(report: dict[str, Any]) -> str:
             )
 
         rows = [row(f["fold"], f) for f in h["folds"]] + [row(labels["overall"], h["overall"])]
+        bench = next(
+            (b for b in (benchmark or {}).get("horizons", []) if b["horizon"] == h["horizon"]),
+            None,
+        )
+        if bench is not None and benchmark is not None:
+            name = f"{labels['benchmark']} {benchmark['kind']}: {labels['notPitClean']}"
+            rows.append(row(name, bench["overall"]))
         head = "".join(f'<th scope="col">{esc(t)}</th>' for t in heads)
         body = "".join("<tr>" + "".join(f"<td>{esc(v)}</td>" for v in r) + "</tr>" for r in rows)
         sections.append(

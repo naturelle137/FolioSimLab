@@ -183,3 +183,115 @@ def test_cli_and_api(
     assert data["reports"][0]["model_id"] == "fc" and data["reports"][0]["horizons"][0]["overall"]
     cfg.write_text(json.dumps(config("magic")))
     assert main(["research", "forecast", "train", "--config", str(cfg)]) == 1
+
+
+# --- Chronos-2 benchmark (fake predictor: no torch, no weights, no network) ---
+
+
+def fake_predictor(contexts: Any, levels: list[float]) -> np.ndarray:
+    from statistics import NormalDist
+
+    z = np.asarray([NormalDist().inv_cdf(q) for q in levels])
+    return np.asarray([c.mean() + c.std() * z for c in contexts])
+
+
+def test_chronos_benchmark_schema_and_label(tmp_path: Path) -> None:
+    from foliosimlab.research import chronos_bench
+
+    build(tmp_path, True)
+    bench = chronos_bench.benchmark(tmp_path, config("naive"), fake_predictor)
+    own = forecast.train(tmp_path, config("naive"), registry(tmp_path))[0]
+    assert bench["pit_clean"] is False and bench["label"] == chronos_bench.LABEL
+    assert bench["label"] == "contemporary pretrained, not PIT-clean"
+    assert bench["kind"] == "chronos-2"
+    assert bench["quantiles"] == own["quantiles"] and bench["splits"] == own["splits"]
+    b, o = bench["horizons"][0], own["horizons"][0]
+    assert [f["test_start"] for f in b["folds"]] == [f["test_start"] for f in o["folds"]]
+    assert set(b["overall"]) == set(o["overall"])
+    assert set(b["overall"]["pinball"]) == set(o["overall"]["pinball"])
+    assert 0.5 < b["overall"]["intervals"]["0.9"]["coverage"] <= 1
+    # deterministic, and the registry gets no model version from the benchmark
+    assert forecast.report_json(bench) == forecast.report_json(
+        chronos_bench.benchmark(tmp_path, config("naive"), fake_predictor)
+    )
+    assert len(registry(tmp_path).list_models("chronos-2")) == 0
+
+
+def test_chronos_context_has_no_future_labels(tmp_path: Path) -> None:
+    from foliosimlab.research import chronos_bench
+
+    build(tmp_path, True)
+    seen: list[int] = []
+
+    def spy(contexts: Any, levels: list[float]) -> np.ndarray:
+        seen.extend(len(c) for c in contexts)
+        return fake_predictor(contexts, levels)
+
+    chronos_bench.benchmark(tmp_path, config("naive", horizons=[5]), spy)
+    # at most one past label per earlier decision day, minus the horizon still unrealised
+    assert max(seen) <= DAYS - 5 and min(seen) >= chronos_bench.MIN_CONTEXT
+
+
+def test_chronos_bad_predictor_output(tmp_path: Path) -> None:
+    from foliosimlab.research import chronos_bench
+
+    build(tmp_path, False)
+    with pytest.raises(ValueError, match="invalid quantile array"):
+        chronos_bench.benchmark(tmp_path, config("naive"), lambda c, lv: np.zeros((1, 1)))
+
+
+def test_gates_refuse_not_pit_clean(tmp_path: Path) -> None:
+    from foliosimlab.research import chronos_bench, gates
+
+    build(tmp_path, False)
+    bench = chronos_bench.benchmark(tmp_path, config("naive"), fake_predictor)
+    g = gates.load_gates()
+    with pytest.raises(gates.GateError, match="point-in-time"):
+        gates.evaluate_coverage(bench, g)
+    ok = {"rank_ic": ["0.1"], "turnover": "0", "max_drawdown": "0"}
+    with pytest.raises(gates.GateError, match="point-in-time"):
+        gates.evaluate(ok | {"pit_clean": False}, ok, g)
+    with pytest.raises(gates.GateError, match="point-in-time"):
+        gates.evaluate(ok, ok | {"pit_clean": "false"}, g)
+
+
+def test_benchmark_column_in_report(tmp_path: Path) -> None:
+    from foliosimlab.research import chronos_bench
+
+    build(tmp_path, False)
+    own = forecast.train(tmp_path, config("naive"), registry(tmp_path))[0]
+    bench = chronos_bench.benchmark(tmp_path, config("naive"), fake_predictor)
+    page = render_forecast(own, bench)
+    assert "zeitgenössisch vortrainiert, nicht PIT-sauber" in page
+    assert "zeitgenössisch" not in render_forecast(own)
+
+
+def test_missing_extra_and_weights(tmp_path: Path, capsys: pytest.CaptureFixture[str],
+                                   monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    import sys
+
+    from foliosimlab.research import chronos_bench
+
+    monkeypatch.setitem(sys.modules, "chronos", None)  # simulate the extra being absent
+    with pytest.raises(ValueError, match=r"foliosimlab\[chronos\]"):
+        chronos_bench.load_predictor(tmp_path)
+    cfg = tmp_path / "c.json"
+    cfg.write_text(json.dumps(config("naive")))
+    monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path))
+    rc = main(["research", "forecast", "benchmark", "--model", "chronos-2", "--config", str(cfg)])
+    assert rc == 1 and "optional extra" in capsys.readouterr().err
+
+
+def test_missing_weights_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+
+    from foliosimlab.research import chronos_bench
+
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+    fake = types.ModuleType("chronos")
+    fake.Chronos2Pipeline = object  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "chronos", fake)
+    with pytest.raises(ValueError, match="--download"):
+        chronos_bench.load_predictor(tmp_path)  # never downloads without the explicit flag
+    assert not (tmp_path / chronos_bench.WEIGHTS_DIR).exists()
