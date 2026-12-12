@@ -10,8 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
   panel in the portfolio detail view): weights, top-N, Herfindahl index, currency and asset
   type split; sector only where known, otherwise `unknown`; funds not looked through (#77).
 
-## [0.2.0-alpha] - Unreleased
-Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is published.
+## [0.2.0-alpha] - 2026-12-12
+Continuous paper trading. Pre-release; tagged `v0.2.0-alpha`.
 
 ### Added
 - Background scheduler: daily data update followed by continuation of all simulated
@@ -41,7 +41,7 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is pub
   refund claim for amounts above the treaty rate are flagged as not modelled.
 - macOS builds are not notarised and Windows builds are not signed.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-12
 First MVP: a closed loop on real data for Windows x64, macOS arm64 and Linux x64.
 
 ### Added
@@ -71,5 +71,6 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v0.2.0-alpha...HEAD
+[0.2.0-alpha]: https://github.com/naturelle137/FolioSimLab/releases/tag/v0.2.0-alpha
 [0.1.0]: https://github.com/naturelle137/FolioSimLab/releases/tag/v0.1.0
