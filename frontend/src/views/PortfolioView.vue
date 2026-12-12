@@ -8,6 +8,7 @@ import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
+import { useFormat } from '@/i18n/format'
 
 interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string } }; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
@@ -72,10 +73,10 @@ const metrics = computed(() => performance.value[id.value]?.metrics ?? {})
 const flags = computed(() => [...new Set(performance.value[id.value]?.valuations.flatMap(v => v.flags) ?? [])])
 const types = computed(() => [...new Set(journal.value.map(e => e.type))])
 const filtered = computed(() => journal.value.filter(e => !filter.value || e.type === filter.value))
-const number = (v: string | number | null | undefined, options: Intl.NumberFormatOptions = {}) => v == null ? '–' : new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2, ...options }).format(Number(v))
+const { number, day: formatDay } = useFormat()
 const money = (v: string | number | null | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | number | null | undefined) => number(v, { style: 'percent' })
-const day = (v: string | null) => v ? new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(v.length === 10 ? `${v}T00:00:00Z` : v)) : '–'
+const day = (v: string | null) => v ? formatDay(v) : '–'
 async function load() {
   loading.value = true
   failed.value = false

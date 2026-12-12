@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
+import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
 
 // Decimals travel as strings (never floats); the form keeps them as strings.
 interface TaxProfile { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
@@ -24,7 +25,8 @@ interface LlmStatus {
   reason: string | null; allowed_models: LlmModel[]
 }
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
+const langMsg = ref<{ ok: boolean; text: string } | null>(null)
 const llm = ref<LlmSettings>({ provider: 'none', endpoint: '', model: '' })
 const llmStatus = ref<LlmStatus | null>(null)
 const llmMsg = ref<{ ok: boolean; text: string } | null>(null)
@@ -61,6 +63,19 @@ onMounted(async () => {
     llmStatus.value = null
   }
 })
+
+async function changeLanguage(e: Event) {
+  const lang = (e.target as HTMLSelectElement).value
+  langMsg.value = null
+  if (!isLanguage(lang)) return
+  try {
+    await saveLanguage(locale, lang)
+    langMsg.value = { ok: true, text: t('settings.saved') }
+  } catch {
+    ;(e.target as HTMLSelectElement).value = locale.value // keep the select in step with the UI
+    langMsg.value = { ok: false, text: t('settings.saveFailed') }
+  }
+}
 
 async function saveTax() {
   taxMsg.value = null
@@ -168,6 +183,37 @@ async function saveFee() {
       </p>
       <p class="muted">
         {{ $t('settings.intro') }}
+      </p>
+    </section>
+
+    <section
+      class="card"
+      aria-labelledby="language-h"
+    >
+      <h2 id="language-h">
+        {{ $t('settings.language.title') }}
+      </h2>
+      <label class="field">
+        {{ $t('settings.language.label') }}
+        <select
+          data-testid="language-select"
+          :value="locale"
+          @change="changeLanguage"
+        >
+          <option
+            v-for="l in LANGUAGES"
+            :key="l"
+            :value="l"
+          >{{ $t(`settings.language.${l}`) }}</option>
+        </select>
+        <span class="muted">{{ $t('settings.language.hint') }}</span>
+      </label>
+      <p
+        v-if="langMsg"
+        :class="langMsg.ok ? 'ok' : 'error'"
+        role="status"
+      >
+        {{ langMsg.text }}
       </p>
     </section>
 

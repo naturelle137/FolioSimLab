@@ -11,7 +11,7 @@ class CustomBuildHook(BuildHookInterface):
         frontend = root / "frontend" / "src"
         if not frontend.is_dir():
             frontend = root.parent / "frontend" / "src"
-        for name in ("locales/de.json", "theme/light.css"):
+        for name in ("locales/de.json", "locales/en.json", "theme/light.css"):
             build_data["force_include"][str(frontend / name)] = (
                 f"foliosimlab/research/report_assets/{name}"
             )

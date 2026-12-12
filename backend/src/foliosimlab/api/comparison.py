@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from foliosimlab.app.language import get_language
 from foliosimlab.data.store import MarketStore
 from foliosimlab.research.benchmarks import BenchmarkError, BenchmarkRef, BenchmarkRegistry
 from foliosimlab.research.comparison import ComparisonError, build_comparison, write_report
@@ -54,6 +55,6 @@ def post_comparison(request: Request, body: ComparisonIn) -> dict[str, Any]:
         raise HTTPException(422, str(exc)) from None
     files = None
     if body.export:
-        files = {k: p.relative_to(data_dir).as_posix()
-                 for k, p in write_report(report, data_dir).items()}  # fmt: skip
+        written = write_report(report, data_dir, get_language(engine))
+        files = {k: p.relative_to(data_dir).as_posix() for k, p in written.items()}
     return {"report": report, "files": files}

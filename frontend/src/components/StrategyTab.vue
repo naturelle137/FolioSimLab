@@ -2,6 +2,7 @@
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiGet, apiSend, ApiError } from '@/api/client'
+import { useFormat } from '@/i18n/format'
 
 interface Version { version: number; effective_from: string; created_at: string; reason: string; strategy: Record<string, unknown>; guardrails: Record<string, string | null> }
 interface Change { section: string; key: string; old: unknown; new: unknown }
@@ -19,7 +20,7 @@ const failed = ref(false)
 const errorKey = ref('')
 const saved = ref(false)
 const current = () => versions.value[versions.value.length - 1]
-const day = (v: string) => new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(`${v}T00:00:00Z`))
+const { day } = useFormat()
 const show = (v: unknown) => v == null ? t('strategyConfig.unset') : typeof v === 'object' ? JSON.stringify(v) : String(v)
 const keyLabel = (c: Change) => te(`strategyConfig.params.${c.key}`) ? t(`strategyConfig.params.${c.key}`) : c.key
 const apiBase = () => `/portfolios/${props.portfolioId}/strategy-versions`

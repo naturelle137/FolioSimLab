@@ -59,6 +59,13 @@
     "invalid": "Ungültige Eingabe. Bitte Werte prüfen.",
     "saveFailed": "Speichern fehlgeschlagen.",
     "loadFailed": "Einstellungen konnten nicht geladen werden.",
+    "language": {
+      "title": "Sprache",
+      "label": "Anzeigesprache",
+      "hint": "Gilt für die ganze App, auch für Erklärungen, Berichte und Benachrichtigungen.",
+      "de": "Deutsch",
+      "en": "English"
+    },
     "tax": {
       "title": "Steuerprofil",
       "churchTax": "Kirchensteuer",
