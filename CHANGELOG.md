@@ -5,14 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
-### Changed
-- Worthless delisting no longer raises `worthless_loss_limit_not_modelled` (#158): the 20,000 EUR loss cap of § 20 Abs. 6 Satz 6 EStG was repealed by the JStG 2024 (BGBl. 2024 I Nr. 387) for all open cases; the loss offsets fully in the stock pot (funds: after Teilfreistellung). Stored flags of older runs still load.
+## [1.0.0] - 2026-12-12
+Stabilisation release (not a pre-release); tagged `v1.0.0`. Tax correctness fixes on top of v0.9.0; schema stays at revision 0016, so v0.9.0 data directories open unchanged (upgrade matrix includes v0.9.0).
 
 ### Added
 - Stock-for-stock merger (Aktientausch) as a tax-neutral corporate action `stock_merger` (#153): the new lots carry the old cost basis, acquisition dates and FIFO order (§ 20 Abs. 4a Satz 1 EStG); fractional entitlements and an additional cash component are credited and taxed as income (Satz 2); fund or foreign-currency cases are flagged `stock_merger_conditions_not_modelled`. CSV columns `cash_per_share`, `fraction_price`.
 
 ### Changed
+- Worthless delisting no longer raises `worthless_loss_limit_not_modelled` (#158): the 20,000 EUR loss cap of § 20 Abs. 6 Satz 6 EStG was repealed by the JStG 2024 (BGBl. 2024 I Nr. 387) for all open cases; the loss offsets fully in the stock pot (funds: after Teilfreistellung). Stored flags of older runs still load.
 - Tax: order fees now enter the tax basis (#152): buy fees raise the lot's acquisition cost, sell fees reduce the proceeds (§ 20 Abs. 4 Satz 1 EStG), also across partial FIFO sells and splits; funds deduct them before Teilfreistellung. Custody fees stay non-deductible (§ 20 Abs. 9 EStG). The flag `fees_in_acquisition_cost_not_modelled` now only marks a fee that cannot be attributed to an order. No schema change; existing ledgers are replayed.
+- Version 1.0.0 (backend, packaging specs, installer script, guides, READMEs).
 
 ## [0.9.0] - 2026-12-12
 First product release (not a pre-release); tagged `v0.9.0`. FolioSimLab is usable in German and English, offers four themes plus system, passes an automated WCAG 2.2 AA gate, guides a new user to a first simulated portfolio and upgrades existing data without loss.
@@ -158,7 +160,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/naturelle137/FolioSimLab/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/naturelle137/FolioSimLab/compare/v0.8.0-alpha...v0.9.0
 [0.8.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.7.0-alpha...v0.8.0-alpha
 [0.7.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.6.0-alpha...v0.7.0-alpha

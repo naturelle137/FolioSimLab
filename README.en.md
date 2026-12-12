@@ -13,7 +13,7 @@ explained; "do nothing" is a first-class option.
 > **Not investment advice.** FolioSimLab is a simulation and learning tool.
 > It never places real orders.
 
-## Features (v0.9.0)
+## Features (v1.0.0)
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
@@ -43,7 +43,7 @@ explained; "do nothing" is a first-class option.
 (Synthetic sample data; German UI shown, English is available in Settings.)
 
 ## Status
-Version 0.9.0 (first product release; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 1.0.0 (stabilisation release after the first product release v0.9.0; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md).
 
 ## Download and installation
