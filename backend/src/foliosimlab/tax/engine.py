@@ -15,8 +15,10 @@ order fees that cannot be attributed to their order, unknown fund type, tax rule
 Corporate actions: a cash merger (Barabfindung) and a delisting settled at a price are
 sales (§ 20 Abs. 2 Satz 1 Nr. 1, Abs. 4 EStG) and realise gains/losses like a ``Sell``
 (stocks: stock pot; funds: after Teilfreistellung). A worthless delisting realises the loss
-the same way but is flagged (``worthless_loss_limit_not_modelled``): § 20 Abs. 6 Satz 6 EStG
-caps such losses at 20,000 EUR per year, which is not modelled. A spin-off (Abspaltung) is
+the same way, without a flag: the 20,000 EUR annual cap of § 20 Abs. 6 Satz 6 EStG (tax years
+from 2020) was repealed by Art. 3 Nr. 25 Buchst. e Doppelbuchst. bb JStG 2024 (BGBl. 2024 I
+Nr. 387), applicable in all open cases (§ 52 Abs. 28 EStG); before 2020 no cap existed.
+A spin-off (Abspaltung) is
 tax neutral when the cost basis is split (§ 20 Abs. 4a Satz 7 EStG); fund or non-EUR cases
 are flagged (``spin_off_conditions_not_modelled``) because the conditions are not verified.
 A stock-for-stock merger (Aktientausch) is tax neutral for the share part: the new shares take
@@ -87,7 +89,6 @@ PRE_2018_FUND = "pre_2018_fund_taxation_not_modelled"
 FEES_IN_COST = "fees_in_acquisition_cost_not_modelled"  # fee not attributable to an order
 FUND_TYPE_UNKNOWN = "fund_type_unknown_no_teilfreistellung"
 RULES_EXTRAPOLATED = "tax_rules_extrapolated"
-WORTHLESS_LIMIT = "worthless_loss_limit_not_modelled"
 SPIN_OFF_CONDITIONS = "spin_off_conditions_not_modelled"
 STOCK_MERGER_CONDITIONS = "stock_merger_conditions_not_modelled"
 
@@ -242,8 +243,6 @@ class TaxEngine:
                     cur.other += cash
                     taxable = True
             case Sell() | Delisting() | CashMerger():
-                if isinstance(e, Delisting) and e.settlement_price == 0:
-                    self._flag(WORTHLESS_LIMIT, e, e.instrument_id)
                 for r in self._state.realised[n_real:]:
                     self._need_eur(r.currency)
                     self._add(cur, r.instrument_id, r.pnl - self._untax(r, pre), e)

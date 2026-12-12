@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- Worthless delisting no longer raises `worthless_loss_limit_not_modelled` (#158): the 20,000 EUR loss cap of § 20 Abs. 6 Satz 6 EStG was repealed by the JStG 2024 (BGBl. 2024 I Nr. 387) for all open cases; the loss offsets fully in the stock pot (funds: after Teilfreistellung). Stored flags of older runs still load.
+
 ### Added
 - Stock-for-stock merger (Aktientausch) as a tax-neutral corporate action `stock_merger` (#153): the new lots carry the old cost basis, acquisition dates and FIFO order (§ 20 Abs. 4a Satz 1 EStG); fractional entitlements and an additional cash component are credited and taxed as income (Satz 2); fund or foreign-currency cases are flagged `stock_merger_conditions_not_modelled`. CSV columns `cash_per_share`, `fraction_price`.
 
