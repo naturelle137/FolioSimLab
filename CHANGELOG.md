@@ -21,8 +21,8 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is pub
 - Point-in-time observation store with `available_at`, walk-forward runner with purging and
   embargo (`foliosimlab research walkforward`), SEC EDGAR fundamentals and ECB macro series
   (`foliosimlab data macro --source ecb`, `data fundamentals`) (#47, #48, #55, #56).
-
 - `foliosimlab research features build`: immutable feature snapshots (Parquet/DuckDB) with content-hash ids and manifest (#58).
+
 ### Known limitations
 - Corporate actions: only stock splits are modelled. Spin-offs, delistings and cash mergers
   remain not modelled and are not part of this release.
