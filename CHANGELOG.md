@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [0.4.0-alpha] - 2026-12-12
+ML baselines and crisis rules. Pre-release; tagged `v0.4.0-alpha`. The ML-baseline items (#60, #72–#76) shipped in 0.3.0-alpha and are not repeated here.
+
 ### Added
 - ETF look-through for the risk analysis from user-imported holdings
   (`foliosimlab data holdings import`, `GET /api/portfolios/{id}/risk?look_through=true`,
