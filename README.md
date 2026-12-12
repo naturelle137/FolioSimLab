@@ -20,6 +20,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Deutsche Abgeltungsteuer, Sparer-Pauschbetrag, Verlusttöpfe, Teilfreistellung, Brokergebühren, Vorabpauschale und ausländische Quellensteuer
 - Kennzahlen wie TWR, XIRR, CAGR, maximaler Drawdown, Sharpe
 - Automatischer Tageslauf (Datenupdate und Fortführung), Datensicherung und Wiederherstellung, optionale Telegram-Benachrichtigungen
+- Optionale Update-Prüfung (standardmäßig aus): höchstens einmal täglich eine anonyme Anfrage an die GitHub-Releases-API (`api.github.com`), nur ein Hinweis, nichts wird automatisch geladen oder installiert
 - Versionierte Strategie-Konfiguration mit Versionsverlauf
 - Konzentrations- und Währungsrisiko für Depotpositionen; optionale ETF-Durchschau anhand selbst importierter Bestände
 - Forschungswerkzeuge mit zeitpunktbezogenen Daten, Feature-Snapshots, Walk-forward-Tests und versionierten Vergleichs- und Freigaberegeln

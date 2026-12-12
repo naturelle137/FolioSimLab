@@ -85,5 +85,14 @@
         "fx_pair_not_modelled": "Currency pair not modelled"
       }
     }
+  },
+  "update": {
+    "title": "Update check",
+    "intro": "Optional and off by default. When enabled, FolioSimLab asks GitHub at most once a day whether a newer version exists. No identifiers or usage data are sent. Nothing is downloaded or installed automatically.",
+    "enabled": "Check for updates (request to api.github.com)",
+    "notice": "New version available: {version}",
+    "notesTitle": "Changes:",
+    "link": "Go to release page",
+    "dismiss": "Dismiss notice"
   }
 }

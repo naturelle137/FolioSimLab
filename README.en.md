@@ -20,6 +20,7 @@ explained; "do nothing" is a first-class option.
 - German capital gains tax, saver's allowance, loss pots, partial exemption, broker fees, Vorabpauschale and foreign withholding tax
 - Metrics such as TWR, XIRR, CAGR, max drawdown, Sharpe
 - Automatic daily run (data update and continuation), backup and restore, optional Telegram notifications
+- Optional update check (off by default): at most one anonymous request per day to the GitHub Releases API (`api.github.com`), notice only, nothing is downloaded or installed automatically
 - Versioned strategy configuration with version history
 - Concentration and currency risk for portfolio positions; optional ETF look-through from holdings you import
 - Research tools with point-in-time data, feature snapshots, walk-forward tests, and versioned benchmarks and promotion gates
