@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v0.7.0-alpha)
+# FolioSimLab – Benutzerhandbuch (v0.8.0-alpha)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -20,10 +20,11 @@ Server lauscht nur auf `127.0.0.1`.
 9. [Grenzen](#9-grenzen)
 10. [FAQ](#10-faq)
 11. [Reproduzierbare Forschung](#11-reproduzierbare-forschung)
+12. [Texte und Wissen](#12-texte-und-wissen)
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.7.0-alpha ist eine
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.8.0-alpha ist eine
 Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -256,7 +257,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 0.7.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 0.8.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
@@ -397,3 +398,45 @@ Bericht im Datenverzeichnis unter `reports/comparison/` ab; auf der Kommandozeil
 `foliosimlab research compare --portfolio <ID> --portfolio <ID> --benchmark <ID>@<Version>`.
 Weichen Kapital, Sparplan, Steuer oder Broker der Depots ab, weist der Bericht darauf hin. Die
 Depots selbst bleiben unverändert. Simulation, keine Anlageberatung.
+
+## 12. Texte und Wissen
+Seit 0.8.0-alpha kann FolioSimLab Geschäftsberichte und andere Dokumente als zeitpunktbezogene
+Belege speichern und Entscheidungen in Worten erklären. Alles bleibt auf deinem Rechner;
+ein Sprachmodell ist optional und entscheidet nie. Keine Anlageberatung.
+
+### ESEF-Import
+ESEF/iXBRL-Berichte (Arelle) liefern Kennzahlen in den zeitpunktbezogenen Datenspeicher:
+
+```
+foliosimlab data esef import <bericht.zip> --entity <Instrument-ID> --available-at 2026-03-31
+foliosimlab data esef fetch --lei <LEI> --entity <Instrument-ID>
+```
+
+`import` liest einen lokalen Bericht (`.zip` oder `.xhtml`), `fetch` ruft ihn von filings.xbrl.org ab. Der
+Zeitpunkt, ab dem eine Zahl bekannt war (`available_at`), kommt aus der Quelle oder wird
+ausdrücklich angegeben, nie aus dem Periodenende abgeleitet. Korrekturen erscheinen als
+spätere Revisionen. Übersprungene Einträge werden mit Grund gezählt.
+
+### Wissensansicht
+Unter **Wissen** (`/wissen`) importierst du Dokumente (Upload oder `foliosimlab knowledge
+import`), durchsuchst sie im Volltext und siehst Abschnitte mit hervorgehobenem Zitat.
+Die Faktentabelle zeigt Status und Ablehnungsgrund. **Extrahieren** startet die
+Faktenextraktion; ein Fakt wird nur akzeptiert, wenn sein wörtliches Zitat an der
+angegebenen Stelle im Quelltext steht (und, wo vorhanden, mit XBRL übereinstimmt).
+Dokumente werden nie verändert (SHA-256, nur anhängen).
+
+### Optionales lokales Sprachmodell
+Unter **Einstellungen → Sprachmodell** wählst du Ollama oder llama.cpp. Der Endpunkt muss
+auf diesem Rechner liegen (`127.0.0.1`/`localhost`); nichts verlässt den PC. Erlaubt sind
+nur Modelle mit Apache-2.0- oder MIT-Gewichten (Liste: `llm/models.yaml`, z. B.
+`qwen3:4b`, `phi4-mini:3.8b`). FolioSimLab lädt keine Gewichte herunter; bei Ollama z. B.
+`ollama pull qwen3:4b`, bei llama.cpp den Server mit `--alias <Modell-ID>` starten. Ohne
+Modell funktioniert die gesamte App; das Installationspaket startet ohne installiertes LLM.
+
+### Entscheidungserklärungen
+Im Entscheidungsjournal steht zu jeder Entscheidung eine Erklärung mit Quellenkennzeichnung.
+Sie entsteht immer zuerst als fester deutscher Textbaustein aus den gespeicherten Fakten.
+Ein Modelltext wird nur übernommen, wenn jede Zahl, jedes Datum und jedes Instrument in
+den zitierten Fakten vorkommt; sonst gilt der Textbaustein und der Grund wird vermerkt.
+Erklärungen werden unveränderlich zwischengespeichert. Sie sind Dokumentation der
+Simulation, keine Empfehlung.
