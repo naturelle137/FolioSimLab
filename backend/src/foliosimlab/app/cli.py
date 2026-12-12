@@ -36,12 +36,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     data.add_parser("update", help="load the starter universe and fetch Yahoo bars and ECB FX")
     macro = data.add_parser("macro", help="fetch macro series as point-in-time observations")
-    macro.add_argument("--source", choices=["ecb"], required=True, help="macro data source")
+    macro.add_argument("--source", choices=["ecb", "fred"], required=True, help="macro source")
     fund = data.add_parser("fundamentals", help="fetch SEC EDGAR fundamentals (US equities)")
     fund.add_argument("--instrument", default=None, help="only this instrument id")
     fund.add_argument("--user-agent", default=None, help="SEC User-Agent (saved), e.g. 'App a@b.c'")
-    macro = data.add_parser("macro", help="fetch macro series with vintages (FRED/ALFRED)")
-    macro.add_argument("--source", choices=["fred"], required=True)
     macro.add_argument("--series", default=None, help="only this series id, e.g. UNRATE")
     backup = sub.add_parser("backup", help="back up and restore local data").add_subparsers(
         dest="backup_command", required=True
@@ -84,7 +82,7 @@ def data_update() -> int:
     return 1 if progress.errors else 0
 
 
-def data_macro() -> int:
+def data_macro_ecb() -> int:
     from datetime import date
 
     from foliosimlab.app.paths import resolve_data_dir
@@ -122,7 +120,7 @@ def data_fundamentals(instrument: str | None, user_agent: str | None) -> int:
     return 0
 
 
-def data_macro(series: str | None) -> int:
+def data_macro_fred(series: str | None) -> int:
     from datetime import date
 
     from foliosimlab.app.paths import resolve_data_dir
@@ -221,11 +219,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_desktop(static_dir=args.static_dir, port=args.port, headless=args.headless)
     if args.command == "data":
         if args.data_command == "macro":
-            return data_macro(args.series)
+            return data_macro_fred(args.series) if args.source == "fred" else data_macro_ecb()
         if args.data_command == "fundamentals":
             return data_fundamentals(args.instrument, args.user_agent)
-        if args.data_command == "macro":
-            return data_macro()
         return data_update()
 
     import uvicorn
