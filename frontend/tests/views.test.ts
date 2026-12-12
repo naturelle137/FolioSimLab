@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DisclaimerDialog from '@/components/DisclaimerDialog.vue'
 import DataView from '@/views/DataView.vue'
+import ResearchView from '@/views/ResearchView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import { createAppI18n } from '@/i18n'
 
@@ -91,5 +92,69 @@ describe('data view', () => {
     expect(row).toContain('Beispiel AG')
     expect(row).toContain('Veraltet')
     expect(row).toContain('Netzwerkfehler')
+  })
+})
+
+describe('research view', () => {
+  const model = {
+    model_id: 'ridge', version: 1, kind: 'ridge', status: 'champion', training_start: '2015-01-01',
+    training_end: '2019-12-31', benchmark_id: 'bm-1', feature_set_id: 'fs-1', metrics: { ic: '0.0312' },
+  }
+  const full = {
+    'GET /api/research/models': () => [model],
+    'GET /api/research/models/ridge/1': () => ({
+      ...model, hyperparameters: { alpha: '0.5' }, code_version: 'v0-test', artifact_sha256: 'ab'.repeat(32),
+      history: [
+        { status: 'candidate', gate_results: {}, reason: 'registered', created_at: '2026-01-01T00:00:00+00:00' },
+        { status: 'champion', gate_results: { ic_gate: true }, reason: 'gates passed', created_at: '2026-01-02T00:00:00+00:00' },
+      ],
+    }),
+    'GET /api/research/benchmarks': () => [{
+      id: 'syn-world', version: 1, kind: 'single_instrument', instruments: ['SYN1'], rebalancing: 'cashflow',
+      currency: 'EUR', content_hash: 'cd'.repeat(32), registered_at: '2026-01-01T00:00:00+00:00',
+    }],
+    'GET /api/research/reports': () => ({
+      reports: [{
+        file: 'wf.json', config_hash: 'abcdef123456', benchmark: 'syn-world@1', feature_snapshot_id: null, fold_count: 4,
+        aggregate: { twr: { n: 4, mean: '0.0500', std: '0.01' }, excess_twr_vs_benchmark: { n: 4, mean: '0.0100', std: null } },
+      }],
+      unreadable: ['kaputt.json'],
+    }),
+  }
+
+  it('shows an empty state when nothing is registered', async () => {
+    stubApi({
+      'GET /api/research/models': () => [],
+      'GET /api/research/benchmarks': () => [],
+      'GET /api/research/reports': () => ({ reports: [], unreadable: [] }),
+    })
+    const w = mountView(ResearchView)
+    await flushPromises()
+    expect(w.text()).toContain('Noch nichts registriert')
+    expect(w.findAll('table')).toHaveLength(0)
+  })
+
+  it('lists models, benchmarks and reports; detail shows promotion history', async () => {
+    stubApi(full)
+    const w = mountView(ResearchView)
+    await flushPromises()
+    expect(w.findAll('table')).toHaveLength(3)
+    expect(w.text()).toContain('ic 0.0312')
+    expect(w.text()).toContain('Champion')
+    expect(w.text()).toContain('syn-world')
+    expect(w.text()).toContain('Bericht nicht lesbar: kaputt.json')
+    await w.find('button').trigger('click')
+    await flushPromises()
+    const detail = w.find('[aria-labelledby=detail-h]')
+    expect(detail.text()).toContain('Modell ridge, Version 1')
+    expect(detail.text()).toContain('ic_gate: bestanden')
+    expect(detail.findAll('tbody tr')).toHaveLength(2)
+  })
+
+  it('reports an API failure', async () => {
+    stubApi({})
+    const w = mountView(ResearchView)
+    await flushPromises()
+    expect(w.find('[role=alert]').text()).toContain('nicht geladen')
   })
 })
