@@ -202,6 +202,11 @@ FRED/ALFRED macro series (`data/macro_fred.py`, key in `<data_dir>/secrets/fred_
 land in the same store as `macro:fred:<series>`, one row per vintage; see
 `docs/data-sources.md`.
 
+ESEF/iXBRL fundamentals (`data/esef.py`) are parsed by Arelle (no own XBRL engine) and land
+in the same store as IFRS fields of the issuer's entity id. `available_at` is the source's
+publication time (filings.xbrl.org `date_added`) or explicit, never the period end;
+restatements are later revisions.
+
 ## Ledger (implemented)
 - `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
   types (`events.py`) and `LedgerState` (`ledger.py`), a deterministic fold

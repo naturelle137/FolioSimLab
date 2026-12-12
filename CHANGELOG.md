@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- ESEF/iXBRL fundamentals via Arelle into the point-in-time store (`data/esef.py`): local report import and filings.xbrl.org fetch by LEI, `available_at` from the source or explicit (never the period end), restatements as later revisions, counted skip reasons. `foliosimlab data esef import|fetch`; PyInstaller bundle collects Arelle (#121).
+
 ## [0.7.0-alpha] - 2026-12-12
 Probabilistic forecasting. Pre-release; tagged `v0.7.0-alpha`.
 

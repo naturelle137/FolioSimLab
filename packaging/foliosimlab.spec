@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 root = Path(SPECPATH).parent
 backend = root / "backend"
@@ -22,10 +22,15 @@ datas = [
 hidden = collect_submodules("uvicorn") + collect_submodules("foliosimlab") + ["sqlalchemy.dialects.sqlite"]
 if sys.platform in ("win32", "darwin"):
     hidden += collect_submodules("webview")
+# Arelle (ESEF/iXBRL import) loads plugins, config and resource files at runtime
+arelle_datas, arelle_binaries, arelle_hidden = collect_all("arelle")
+datas += arelle_datas
+hidden += arelle_hidden
 
 a = Analysis(
     [str(root / "packaging" / "entry.py")],
     pathex=[str(backend / "src")],
+    binaries=arelle_binaries,
     datas=datas,
     hiddenimports=hidden,
     excludes=["lightgbm", "chronos", "torch"],  # optional extra `gbm`, kept out of the desktop bundle (docs/packaging.md)
