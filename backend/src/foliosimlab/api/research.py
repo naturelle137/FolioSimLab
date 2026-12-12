@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from foliosimlab.research.benchmarks import BenchmarkRegistry
+from foliosimlab.research.forecast import FORECASTS_DIR
 from foliosimlab.research.models import ModelRecord, ModelRegistry, RegistryError
 
 router = APIRouter()
@@ -135,3 +136,26 @@ def list_reports(request: Request) -> ReportsOut:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             unreadable.append(path.name)
     return ReportsOut(reports=reports, unreadable=unreadable)
+
+
+class ForecastsOut(BaseModel):
+    reports: list[dict[str, Any]]
+    unreadable: list[str]
+
+
+@router.get("/api/research/forecasts")
+def list_forecasts(request: Request) -> ForecastsOut:
+    """Quantile forecast reports (``foliosimlab research forecast train``), read-only."""
+    folder = request.app.state.data_dir / FORECASTS_DIR
+    reports: list[dict[str, Any]] = []
+    unreadable: list[str] = []
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            reports.append({"file": path.name, "config_hash": raw["config_hash"],
+                            "model_id": raw["model_id"], "kind": raw["kind"],
+                            "quantiles": raw["quantiles"], "horizons": raw["horizons"],
+                            "disclaimer": raw.get("disclaimer")})  # fmt: skip
+        except (OSError, ValueError, KeyError, TypeError):
+            unreadable.append(path.name)
+    return ForecastsOut(reports=reports, unreadable=unreadable)

@@ -484,6 +484,19 @@
     "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
     "unavailable": "Nicht verfügbar"
   },
+  "forecast": {
+    "title": "Quantilsprognose (Walk-forward)",
+    "horizon": "Horizont",
+    "fold": "Fold",
+    "overall": "Gesamt",
+    "observations": "Beobachtungen",
+    "crossings": "Korrigierte Quantil-Kreuzungen",
+    "pinball": "Pinball-Verlust",
+    "coverage": "Abdeckung",
+    "width": "Breite",
+    "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
+    "unavailable": "Nicht verfügbar"
+  },
   "research": {
     "intro": "Nur lesende Ansicht: registrierte Modelle, festgelegte Benchmarks und gespeicherte Walk-forward-Berichte. Beschreibende Statistik von Simulationen, keine Anlageberatung.",
     "loadFailed": "Forschungsdaten konnten nicht geladen werden.",

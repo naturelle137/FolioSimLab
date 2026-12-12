@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -88,34 +89,17 @@ def _metrics(scores: list[float], targets: list[float], quantile: float) -> dict
     }
 
 
-def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> dict[str, Any]:
-    """Evaluate each fold and register its fitted artifact and provenance."""
-    snapshot = str(config["snapshot_id"])
-    features = list(config["features"])
-    kind = config["kind"]
-    horizon = int(config["horizon"])
-    alpha = float(config.get("alpha", 1))
-    quantile = float(config.get("quantile", 0.2))
-    if (
-        kind not in {"naive", "linear", "lgbm"}
-        or not features
-        or len(set(features)) != len(features)
-    ):
-        raise ValueError("invalid model kind or features")
-    if kind == "naive" and len(features) != 1:
-        raise ValueError("naive requires exactly one feature")
-    if horizon < 1 or not np.isfinite(alpha) or alpha <= 0 or not 0 < quantile <= 0.5:
-        raise ValueError("invalid horizon, alpha or quantile")
-    gbm = _gbm_params(config) if kind == "lgbm" else None
-    sp = config["splits"]
-    splits = SplitSpec(
-        Mode(sp["mode"]),
-        int(sp["train_size"]),
-        int(sp["test_size"]),
-        int(sp["step"]) if sp.get("step") is not None else None,
-        int(sp.get("purge", 0)),
-        int(sp.get("embargo", 0)),
-    )
+Label = Callable[[date, str, datetime | None], tuple[float, date] | None]
+
+
+def load_panel(
+    data_dir: Path, snapshot: str, features: list[str], horizon: int
+) -> tuple[list[date], dict[date, list[tuple[str, list[float]]]], dict[date, int], Label]:
+    """Decision dates, complete feature rows, missing counts and the forward-return label.
+
+    ``label(day, instrument, cutoff)`` reads bars point-in-time: only versions fetched
+    before ``cutoff`` (``None``: latest) count; it returns ``(return, end_day)`` or ``None``.
+    """
     rows = read_snapshot(data_dir, snapshot)
     dates = sorted({r["decision_date"] for r in rows})
     grouped: dict[tuple[date, str], dict[str, Any]] = defaultdict(dict)
@@ -169,6 +153,38 @@ def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> di
             prices.append(price)
         return float(prices[1] / prices[0] - 1), end
 
+    return dates, samples, missing, label
+
+
+def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> dict[str, Any]:
+    """Evaluate each fold and register its fitted artifact and provenance."""
+    snapshot = str(config["snapshot_id"])
+    features = list(config["features"])
+    kind = config["kind"]
+    horizon = int(config["horizon"])
+    alpha = float(config.get("alpha", 1))
+    quantile = float(config.get("quantile", 0.2))
+    if (
+        kind not in {"naive", "linear", "lgbm"}
+        or not features
+        or len(set(features)) != len(features)
+    ):
+        raise ValueError("invalid model kind or features")
+    if kind == "naive" and len(features) != 1:
+        raise ValueError("naive requires exactly one feature")
+    if horizon < 1 or not np.isfinite(alpha) or alpha <= 0 or not 0 < quantile <= 0.5:
+        raise ValueError("invalid horizon, alpha or quantile")
+    gbm = _gbm_params(config) if kind == "lgbm" else None
+    sp = config["splits"]
+    splits = SplitSpec(
+        Mode(sp["mode"]),
+        int(sp["train_size"]),
+        int(sp["test_size"]),
+        int(sp["step"]) if sp.get("step") is not None else None,
+        int(sp.get("purge", 0)),
+        int(sp.get("embargo", 0)),
+    )
+    dates, samples, missing, label = load_panel(data_dir, snapshot, features, horizon)
     folds = make_folds(len(dates), splits)
     if not folds:
         raise ValueError("no walk-forward folds")
