@@ -5,14 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [0.3.0-alpha] - 2026-12-12
+Reproducible research. Pre-release; tagged `v0.3.0-alpha`.
+
 ### Added
 - Concentration and currency risk per portfolio and date (`GET /api/portfolios/{id}/risk`,
   panel in the portfolio detail view): weights, top-N, Herfindahl index, currency and asset
   type split; sector only where known, otherwise `unknown`; funds not looked through (#77).
-
-## 0.3.0-alpha (planned)
-
-### Added
 - Research guide covering benchmark registration, immutable feature snapshots,
   walk-forward reports and ECB/FRED macro data (#79).
 
