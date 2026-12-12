@@ -80,3 +80,21 @@ def test_reports_listed_and_broken_files_flagged(tmp_path: Path) -> None:
     assert (r["feature_snapshot_id"], r["fold_count"]) == ("snap-1", 3)
     assert r["aggregate"]["twr"]["mean"] == "0.0500"
     assert out["unreadable"] == ["broken.json", "partial.json"]
+
+
+def test_forecasts_expose_pit_flag_and_folds(tmp_path: Path) -> None:
+    folder = tmp_path / "research" / "forecasts"
+    folder.mkdir(parents=True)
+    base = {"config_hash": "h", "kind": "linear", "quantiles": [0.1, 0.9], "disclaimer": "d",
+            "horizons": [{"horizon": 1, "folds": [{"fold": 0}], "overall": {"n": 1}}]}  # fmt: skip
+    (folder / "a.json").write_text(json.dumps({**base, "model_id": "syn"}), encoding="utf-8")
+    bench = {**base, "model_id": "chronos-2", "pit_clean": False, "label": "not PIT-clean"}
+    (folder / "b.json").write_text(json.dumps(bench), encoding="utf-8")
+    (folder / "c.json").write_text("{", encoding="utf-8")
+    body = TestClient(create_app(tmp_path)).get("/api/research/forecasts").json()
+    by_id = {r["model_id"]: r for r in body["reports"]}
+    assert by_id["syn"]["pit_clean"] is True and by_id["syn"]["label"] is None
+    chronos = by_id["chronos-2"]
+    assert chronos["pit_clean"] is False and chronos["label"] == "not PIT-clean"
+    assert by_id["syn"]["horizons"][0]["folds"] == [{"fold": 0}]
+    assert body["unreadable"] == ["c.json"]

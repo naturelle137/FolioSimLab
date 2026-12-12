@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { apiGet } from '@/api/client'
+import ForecastPanel from '@/components/ForecastPanel.vue'
 
 interface Model {
   model_id: string; version: number; kind: string; status: string; training_start: string
@@ -329,6 +330,7 @@ onMounted(async () => {
         </ul>
       </section>
     </template>
+    <ForecastPanel />
   </div>
 </template>
 

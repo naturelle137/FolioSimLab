@@ -167,6 +167,7 @@ def list_forecasts(request: Request) -> ForecastsOut:
             reports.append({"file": path.name, "config_hash": raw["config_hash"],
                             "model_id": raw["model_id"], "kind": raw["kind"],
                             "quantiles": raw["quantiles"], "horizons": raw["horizons"],
+                            "pit_clean": raw.get("pit_clean", True), "label": raw.get("label"),
                             "conformal": _conformal_summary(raw.get("conformal")),
                             "disclaimer": raw.get("disclaimer")})  # fmt: skip
         except (OSError, ValueError, KeyError, TypeError):
