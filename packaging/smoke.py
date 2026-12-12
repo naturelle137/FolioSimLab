@@ -37,7 +37,18 @@ def main(exe: str) -> int:
             assert status == 200 and '"version"' in body, body
             status, body = get(base)
             assert status == 200 and 'id="app"' in body, "frontend not served"
-            print("smoke ok: health + frontend")
+            # First-run flow on an empty data dir: migrations ran, nothing accepted yet.
+            for path, check in (
+                ("api/portfolios", lambda d: d == []),
+                ("api/settings/disclaimer", lambda d: d["accepted"] is False),
+                ("api/data/status", lambda d: "instruments" in d),
+                ("api/settings/tax-profile", lambda d: "joint" in d),
+                ("api/settings/fee-profiles", lambda d: isinstance(d, list) and bool(d)),
+                ("api/settings/storage", lambda d: d["portable"] is False and bool(d["data_dir"])),
+            ):
+                status, body = get(base + path)
+                assert status == 200 and check(json.loads(body)), f"{path}: {body}"
+            print("smoke ok: health + frontend + first-run API flow")
         finally:
             proc.terminate()  # SIGTERM on POSIX (clean shutdown); hard stop on Windows
             try:

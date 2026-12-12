@@ -13,7 +13,7 @@ explained; "do nothing" is a first-class option.
 > **Not investment advice.** FolioSimLab is a simulation and learning tool.
 > It never places real orders.
 
-## Features (target v0.1.0)
+## Features (v0.1.0)
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
@@ -22,13 +22,23 @@ explained; "do nothing" is a first-class option.
 - MCP server for AI assistants
 - German UI (English from v0.9.0), light theme (dark and high-contrast from v0.9.0)
 
-## Status
-Early development. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
-[Architecture](docs/architecture.md). Downloads will appear under
-[Releases](https://github.com/naturelle137/FolioSimLab/releases).
+## Screenshots
+| Overview and comparison | Portfolio with decisions |
+|---|---|
+| ![Overview](docs/screenshots/overview.png) | ![Portfolio](docs/screenshots/portfolio.png) |
 
-## Installation
-Packages and the macOS first-launch step (Gatekeeper): [docs/packaging.md](docs/packaging.md).
+(Synthetic sample data; the UI is German in v0.1.0.)
+
+## Status
+Version 0.1.0 (pre-release, MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+[Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md).
+
+## Download and installation
+Packages for Windows x64 (installer, portable ZIP), macOS arm64 (DMG) and Linux x64
+(AppImage, tar.gz) with `SHA256SUMS` are on
+[Releases](https://github.com/naturelle137/FolioSimLab/releases).
+First-launch notes (SmartScreen, Gatekeeper), usage, MCP setup, limitations and FAQ are in the
+[user guide](docs/user-guide.de.md) (German). Package details: [docs/packaging.md](docs/packaging.md).
 
 ## Development
 See [AGENTS.md](AGENTS.md) and [development strategy](docs/strategy.md).

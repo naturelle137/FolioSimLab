@@ -48,7 +48,8 @@ the bundle, the installers, then runs `packaging/smoke.py` (start, `GET /api/hea
 - Windows smoke test stops the app with a hard terminate; clean shutdown is covered on
   POSIX by `backend/tests/test_desktop.py`.
 
-## Nutzerhandbuch-Baustein: macOS-Erststart (Gatekeeper)
+## macOS first launch (Gatekeeper)
+German user-facing version: [user-guide.de.md](user-guide.de.md).
 Die App ist nicht notarisiert. Beim ersten Start: `FolioSimLab.app` aus dem DMG nach
 „Programme“ ziehen, dann **Rechtsklick → Öffnen → Öffnen** bestätigen. Alternativ in
 „Systemeinstellungen → Datenschutz & Sicherheit“ unten „Trotzdem öffnen“ wählen, oder im
