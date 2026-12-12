@@ -82,16 +82,20 @@ def version_for(versions: list[ConfigVersion], day: date) -> ConfigVersion:
 def add_version(
     engine: Engine, portfolio_id: str, effective_from: date, reason: str,
     strategy: dict[str, Any], guardrails: dict[str, str | None],
-    created_at: datetime | None = None,
+    created_at: datetime | None = None, conn: Connection | None = None,
 ) -> ConfigVersion:  # fmt: skip
-    with engine.begin() as c:  # one transaction: the number is allocated and stored together
-        n = c.execute(
-            text("SELECT COALESCE(MAX(version),0) FROM strategy_config_version "
-                 "WHERE portfolio_id=:p"),
-            {"p": portfolio_id},
-        ).scalar_one() + 1  # fmt: skip
-        now = created_at or datetime.now(UTC)
-        _insert(c, portfolio_id, n, effective_from, now, reason, strategy, guardrails)
+    """Append a version. With ``conn`` the caller's transaction is used (and committed by it)."""
+    if conn is None:
+        with engine.begin() as c:  # one transaction: the number is allocated and stored together
+            return add_version(engine, portfolio_id, effective_from, reason, strategy,
+                               guardrails, created_at, c)  # fmt: skip
+    n = conn.execute(
+        text("SELECT COALESCE(MAX(version),0) FROM strategy_config_version "
+             "WHERE portfolio_id=:p"),
+        {"p": portfolio_id},
+    ).scalar_one() + 1  # fmt: skip
+    now = created_at or datetime.now(UTC)
+    _insert(conn, portfolio_id, n, effective_from, now, reason, strategy, guardrails)
     return ConfigVersion(n, effective_from, now.isoformat(), reason, strategy, guardrails)
 
 

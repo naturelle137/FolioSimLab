@@ -47,7 +47,7 @@ from sqlalchemy import text
 
 from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.ledger_service import LedgerService
-from foliosimlab.core.events import Deposit, Withdrawal
+from foliosimlab.core.events import Buy, Deposit, Sell, Withdrawal
 from foliosimlab.core.instruments import Instrument
 from foliosimlab.data.store import MarketStore
 from foliosimlab.perf import metrics
@@ -59,7 +59,7 @@ from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.engine import Simulator
 
 CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
-REPORT_VERSION = 3
+REPORT_VERSION = 4
 
 
 class Mode(StrEnum):
@@ -284,9 +284,10 @@ def _run_portfolio(
                 "WHERE portfolio_id='p' ORDER BY day"
             )
         ).all()
+    ledger_events = ledger.events("p")
     flows = [
         (e.event_time.date(), e.amount.amount if isinstance(e, Deposit) else -e.amount.amount)
-        for e in ledger.events("p")
+        for e in ledger_events
         if isinstance(e, Deposit | Withdrawal)
     ]
     engine.dispose()
@@ -295,7 +296,12 @@ def _run_portfolio(
     if len(rows) < 2:
         return {"status": "too_few_days", "metrics": None}
     series = [(date.fromisoformat(r.day), Decimal(r.total_cents).scaleb(-2)) for r in rows]
-    return {"status": "ok", "metrics": _metrics(series, flows)}
+    traded = [e.quantity * e.price for e in ledger_events if isinstance(e, Buy | Sell)]
+    return {
+        "status": "ok",
+        "metrics": _metrics(series, flows),
+        "turnover": _dec(metrics.turnover(traded, series)),  # traded value / mean NAV
+    }
 
 
 METRIC_NAMES = ("twr", "cagr", "volatility", "max_drawdown", "sharpe")

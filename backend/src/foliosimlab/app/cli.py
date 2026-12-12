@@ -5,14 +5,20 @@ from __future__ import annotations
 import argparse
 import socket
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from foliosimlab import __version__
 from foliosimlab.data.ports import ProviderError
+
+if TYPE_CHECKING:
+    from sqlalchemy import Engine
+
+    from foliosimlab.core.instruments import Instrument
 
 HOST = "127.0.0.1"
 CF_KINDS = ("replay", "hold", "strategy", "version", "skip")
@@ -114,6 +120,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     bm.add_parser("list", help="list registered benchmarks with version and hash")
     bm.add_parser("register", help="register the definitions of benchmarks.yaml (immutable)")
+    strat = sub.add_parser("strategy", help="strategy commands").add_subparsers(
+        dest="strategy_command", required=True
+    )
+    var = strat.add_parser("variants", help="out-of-sample gated variants").add_subparsers(
+        dest="variants_command", required=True
+    )
+    ve = var.add_parser("evaluate", help="evaluate a parameter grid out of sample (no adoption)")
+    ve.add_argument("--portfolio", required=True, help="simulated portfolio id")
+    ve.add_argument("--config", type=Path, required=True, help="YAML or JSON variants config")
+    ve.add_argument("--output", type=Path, default=None, help="write the JSON result here")
+    va = var.add_parser("adopt", help="adopt a gate-passing variant as a new strategy version")
+    va.add_argument("--portfolio", required=True, help="simulated portfolio id")
+    va.add_argument("--evaluation", required=True, help="evaluation id from 'evaluate'")
+    va.add_argument("--variant", required=True, help="variant id from the evaluation")
     simulate = sub.add_parser("sim", help="simulation commands").add_subparsers(
         dest="sim_command", required=True
     )
@@ -342,12 +362,72 @@ def research_benchmarks(command: str) -> int:
     return 0
 
 
-def research_walkforward(config: Path, output: Path | None) -> int:
+def _load_instruments(engine: Engine, ids: Iterable[str]) -> dict[str, Instrument]:
     from foliosimlab.api.portfolios import _FUNDS, _TYPES
-    from foliosimlab.app.db import make_engine, run_migrations
-    from foliosimlab.app.paths import resolve_data_dir
     from foliosimlab.core.instruments import Instrument
     from foliosimlab.data.instruments import InstrumentMaster
+
+    master = InstrumentMaster(engine)
+    instruments = {}
+    for iid in set(ids):
+        m = master.get(iid)
+        if m is None or m.type not in _TYPES:
+            raise ValueError(f"instrument {iid!r} unknown or not modelled")
+        instruments[iid] = Instrument(
+            iid, _TYPES[m.type], m.currency, m.isin, None,
+            _FUNDS[m.fund_tax_type] if m.fund_tax_type else None, m.dividend_country,
+        )  # fmt: skip
+    return instruments
+
+
+def strategy_variants(args: argparse.Namespace) -> int:
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.ledger_service import LedgerService
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.store import MarketStore
+    from foliosimlab.research.benchmarks import BenchmarkRegistry
+    from foliosimlab.research.walkforward import report_json
+    from foliosimlab.sim.engine import Simulator
+    from foliosimlab.strategy.variants import (
+        adopt_variant,
+        evaluate_variants,
+        parse_variants,
+    )
+
+    try:
+        data_dir = resolve_data_dir()
+        engine = make_engine(data_dir)
+        run_migrations(engine)
+        store = MarketStore(data_dir)
+        if args.variants_command == "adopt":
+            done = adopt_variant(engine, store, args.portfolio, args.evaluation, args.variant)
+            print(f"version {done['version']} effective {done['effective_from']}: {done['reason']}")
+            return 0
+        cfg = parse_variants(args.config.read_text(encoding="utf-8"))
+        registry = BenchmarkRegistry(engine)
+        registered = registry.get(cfg.benchmark)
+        ids = set(
+            Simulator(LedgerService(engine), store, engine).base_config(args.portfolio).instruments
+        )
+        ids |= set(registered.definition.instruments if registered else ())
+        result = evaluate_variants(
+            engine, store, _load_instruments(engine, ids), registry, args.portfolio, cfg
+        )
+    except (OSError, ValueError, KeyError) as exc:  # VariantError is a ValueError
+        print(f"foliosimlab strategy: {exc}", file=sys.stderr)
+        return 1
+    text = report_json(result)
+    if args.output is None:
+        print(text, end="")
+    else:
+        args.output.write_text(text, encoding="utf-8")
+        print(f"evaluation {result['id']} -> {args.output}")
+    return 0
+
+
+def research_walkforward(config: Path, output: Path | None) -> int:
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
     from foliosimlab.data.store import MarketStore
     from foliosimlab.research.benchmarks import BenchmarkRegistry
     from foliosimlab.research.walkforward import parse_spec, report_json, run_walkforward
@@ -357,19 +437,10 @@ def research_walkforward(config: Path, output: Path | None) -> int:
         data_dir = resolve_data_dir()
         engine = make_engine(data_dir)
         run_migrations(engine)
-        master = InstrumentMaster(engine)
         registry = BenchmarkRegistry(engine)
         registered = registry.get(spec.benchmark)  # unknown ones are refused by the run
         bench_ids = registered.definition.instruments if registered else ()
-        instruments = {}
-        for iid in {*spec.sim.instruments, *bench_ids}:
-            m = master.get(iid)
-            if m is None or m.type not in _TYPES:
-                raise ValueError(f"instrument {iid!r} unknown or not modelled")
-            instruments[iid] = Instrument(
-                iid, _TYPES[m.type], m.currency, m.isin, None,
-                _FUNDS[m.fund_tax_type] if m.fund_tax_type else None, m.dividend_country,
-            )  # fmt: skip
+        instruments = _load_instruments(engine, {*spec.sim.instruments, *bench_ids})
         report = run_walkforward(spec, MarketStore(data_dir), instruments, registry)
     except (OSError, ValueError, KeyError) as exc:
         print(f"foliosimlab research: {exc}", file=sys.stderr)
@@ -519,6 +590,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.research_command == "benchmarks":
             return research_benchmarks(args.benchmarks_command)
         return research_walkforward(args.config, args.output)
+    if args.command == "strategy":
+        return strategy_variants(args)
     if args.command == "sim":
         return sim_counterfactual(args)
     if args.command == "backup":
