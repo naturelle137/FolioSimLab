@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
+import OnboardingHint from '@/components/OnboardingHint.vue'
 import { useFormat } from '@/i18n/format'
 
 interface Portfolio { portfolio_id: string; name: string }
@@ -112,12 +113,12 @@ onMounted(async () => {
           <legend class="sr-only">
             {{ $t('comparison.form.portfolios') }}
           </legend>
-          <p
-            v-if="!portfolios.length"
-            class="muted"
-          >
-            {{ $t('comparison.form.noPortfolios') }}
-          </p>
+          <template v-if="!portfolios.length">
+            <p class="muted">
+              {{ $t('comparison.form.noPortfolios') }}
+            </p>
+            <OnboardingHint step="portfolio" />
+          </template>
           <label
             v-for="p in portfolios"
             :key="p.portfolio_id"

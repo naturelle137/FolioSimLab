@@ -845,5 +845,64 @@
     "notesTitle": "Changes:",
     "link": "Go to release page",
     "dismiss": "Dismiss notice"
+  },
+  "onboarding": {
+    "progress": "Step {current} of {total}",
+    "next": "Next",
+    "back": "Back",
+    "finish": "Create portfolio",
+    "skip": "Continue later",
+    "welcome": {
+      "title": "Welcome to FolioSimLab",
+      "intro": "A few steps to your first simulated portfolio. Language and colour theme can be changed at any time in Settings.",
+      "theme": "Colour theme",
+      "themes": {
+        "light": "Light",
+        "dark": "Dark",
+        "hc-light": "High contrast (light)",
+        "hc-dark": "High contrast (dark)"
+      }
+    },
+    "tax": {
+      "title": "Tax settings",
+      "intro": "The simulation uses these details to compute taxes. All values can be changed later in Settings.",
+      "currency": "Base currency",
+      "currencyHint": "Portfolios are kept in euro; other base currencies are not modelled.",
+      "currencyValue": "EUR"
+    },
+    "data": {
+      "title": "Load market data",
+      "intro": "The simulation needs price data. It is fetched from the configured providers; FolioSimLab ships no prices.",
+      "own": "You can import your own price data as CSV instead (format: see the user guide, data import chapter).",
+      "available": "{n} instruments with price data available.",
+      "none": "No price data loaded yet. You can skip this step and come back to it later."
+    },
+    "portfolio": {
+      "title": "First simulated portfolio",
+      "intro": "Your first deposit is the starting capital of the portfolio; there are no sample values, everything comes from your input.",
+      "deposit": "First deposit (starting capital, €)",
+      "depositHint": "One deposit on the start day, then optionally the monthly savings amount.",
+      "note": "Strategy: passive (buy and hold). More strategies and instruments are available later under Portfolios.",
+      "toData": "Go to market data",
+      "invalid": "The details do not fit the available price data (check start date, instrument or amounts).",
+      "failed": "The portfolio could not be created. Please try again."
+    },
+    "hint": {
+      "welcome": "Setup is not finished yet.",
+      "tax": "Setup is not finished yet: tax settings are missing.",
+      "data": "Next: load market data.",
+      "portfolio": "Next: create your first portfolio.",
+      "action": "Continue setup"
+    },
+    "settings": {
+      "title": "Setup",
+      "restart": "Restart setup",
+      "status": {
+        "pending": "Setup has not been started.",
+        "in_progress": "Setup is in progress.",
+        "skipped": "Setup was skipped and can be resumed.",
+        "done": "Setup is finished."
+      }
+    }
   }
 }

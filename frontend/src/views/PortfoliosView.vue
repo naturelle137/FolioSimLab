@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiGet, apiSend } from '@/api/client'
+import OnboardingHint from '@/components/OnboardingHint.vue'
 
 interface Portfolio { portfolio_id: string; name: string }
 interface Instrument { instrument_id: string; name: string; bar_count: number }
@@ -71,9 +72,10 @@ async function submit() {
     >
       {{ $t(`wizard.${error}`) }}
     </p>
-    <p v-if="!portfolios.length">
-      {{ $t('wizard.empty') }}
-    </p>
+    <template v-if="!portfolios.length">
+      <p>{{ $t('wizard.empty') }}</p>
+      <OnboardingHint :step="instruments.length ? 'portfolio' : 'data'" />
+    </template>
     <ul v-else>
       <li
         v-for="p in portfolios"

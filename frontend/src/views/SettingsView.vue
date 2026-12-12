@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
 import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
+import { onboarding, restartOnboarding } from '@/onboarding'
 
 // Decimals travel as strings (never floats); the form keeps them as strings.
 interface TaxProfile { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
@@ -232,6 +233,25 @@ async function saveFee() {
       >
         {{ langMsg.text }}
       </p>
+    </section>
+
+    <section
+      class="card"
+      aria-labelledby="onboarding-h"
+    >
+      <h2 id="onboarding-h">
+        {{ $t('onboarding.settings.title') }}
+      </h2>
+      <p class="muted">
+        {{ $t(`onboarding.settings.status.${onboarding.status}`) }}
+      </p>
+      <button
+        type="button"
+        data-testid="onboarding-restart"
+        @click="restartOnboarding"
+      >
+        {{ $t('onboarding.settings.restart') }}
+      </button>
     </section>
 
     <section

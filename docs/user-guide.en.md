@@ -50,6 +50,8 @@ A `portable.flag` file beside the program stores all data in the adjacent `data`
 ## 3. First launch
 Read the first-launch disclaimer and select **Verstanden und akzeptiert** to enter the app. It states that there is no investment advice or real ordering and that market data comes from third parties.
 
+A short setup follows on first launch: (1) language and colour theme, (2) tax settings (church tax, joint assessment, Sparer-Pauschbetrag share; the base currency is EUR), (3) fetch market data from the configured providers, and (4) create your first simulated portfolio, where your first deposit is the starting capital. Nothing is pre-filled with sample prices; all values come from your input and the fetched data. Own price data can be imported as CSV instead (see data import). **Continue later** skips the setup and keeps your step; empty views then offer **Continue setup**. Finished setups are not shown again; **Restart setup** in Settings starts over.
+
 ![Overview, German interface](screenshots/overview.png)
 
 The navigation includes **Übersicht** (overview and comparison), **Depots** (portfolios), **Daten** (data), and **Einstellungen** (settings). First check the tax profile in settings, load prices under data, and create a portfolio.

@@ -845,5 +845,64 @@
     "notesTitle": "Änderungen:",
     "link": "Zur Release-Seite",
     "dismiss": "Hinweis schließen"
+  },
+  "onboarding": {
+    "progress": "Schritt {current} von {total}",
+    "next": "Weiter",
+    "back": "Zurück",
+    "finish": "Depot anlegen",
+    "skip": "Später fortsetzen",
+    "welcome": {
+      "title": "Willkommen bei FolioSimLab",
+      "intro": "In wenigen Schritten zum ersten simulierten Depot. Sprache und Farbschema lassen sich jederzeit in den Einstellungen ändern.",
+      "theme": "Farbschema",
+      "themes": {
+        "light": "Hell",
+        "dark": "Dunkel",
+        "hc-light": "Hoher Kontrast (hell)",
+        "hc-dark": "Hoher Kontrast (dunkel)"
+      }
+    },
+    "tax": {
+      "title": "Steuerliche Angaben",
+      "intro": "Diese Angaben nutzt die Simulation für die Steuerberechnung. Alle Werte sind später in den Einstellungen änderbar.",
+      "currency": "Basiswährung",
+      "currencyHint": "Depots werden in Euro geführt; andere Basiswährungen sind nicht modelliert.",
+      "currencyValue": "EUR"
+    },
+    "data": {
+      "title": "Marktdaten laden",
+      "intro": "Die Simulation braucht Kursdaten. Sie werden von den konfigurierten Anbietern geladen; FolioSimLab liefert keine Kurse mit.",
+      "own": "Eigene Kursdaten können stattdessen als CSV importiert werden (Format siehe Benutzerhandbuch, Kapitel Datenimport).",
+      "available": "{n} Instrumente mit Kursdaten verfügbar.",
+      "none": "Noch keine Kursdaten geladen. Dieser Schritt kann übersprungen und später nachgeholt werden."
+    },
+    "portfolio": {
+      "title": "Erstes simuliertes Depot",
+      "intro": "Die erste Einzahlung ist das Startkapital deines Depots; Beispielwerte gibt es nicht, alles stammt aus deinen Eingaben.",
+      "deposit": "Erste Einzahlung (Startkapital, €)",
+      "depositHint": "Eine Einzahlung am Starttag, danach optional die monatliche Sparrate.",
+      "note": "Strategie: passiv (Kaufen und Halten). Weitere Strategien und Instrumente findest du später unter Depots.",
+      "toData": "Zu den Marktdaten",
+      "invalid": "Die Angaben passen nicht zu den vorhandenen Kursdaten (Startdatum, Instrument oder Beträge prüfen).",
+      "failed": "Das Depot konnte nicht angelegt werden. Bitte erneut versuchen."
+    },
+    "hint": {
+      "welcome": "Die Einrichtung ist noch nicht abgeschlossen.",
+      "tax": "Die Einrichtung ist noch nicht abgeschlossen: Steuerangaben fehlen noch.",
+      "data": "Als Nächstes: Marktdaten laden.",
+      "portfolio": "Als Nächstes: das erste Depot anlegen.",
+      "action": "Einrichtung fortsetzen"
+    },
+    "settings": {
+      "title": "Einrichtung",
+      "restart": "Einrichtung neu starten",
+      "status": {
+        "pending": "Die Einrichtung wurde noch nicht begonnen.",
+        "in_progress": "Die Einrichtung läuft.",
+        "skipped": "Die Einrichtung wurde übersprungen und kann fortgesetzt werden.",
+        "done": "Die Einrichtung ist abgeschlossen."
+      }
+    }
   }
 }

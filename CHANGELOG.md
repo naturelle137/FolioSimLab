@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- First-run onboarding (#138): after the disclaimer, a skippable and resumable flow (language and theme, tax settings, market-data fetch, first portfolio with first deposit as starting capital); never shown again once finished, "Restart setup" in Settings, empty views point to the next step. New `GET/PUT /api/settings/onboarding` and `GET/PUT /api/settings/theme` (stored in the settings store; installs that already have a portfolio count as finished).
+
 ## [0.8.0-alpha] - 2026-12-12
 Text and knowledge layer. Pre-release; tagged `v0.8.0-alpha`. Everything works without a local LLM; the model is optional and never decides.
 
