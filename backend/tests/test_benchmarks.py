@@ -142,4 +142,4 @@ def test_migration_head_includes_registry(tmp_path: Path) -> None:
     engine = make_engine(tmp_path)
     run_migrations(engine)
     with engine.connect() as c:
-        assert c.execute(text("select version_num from alembic_version")).scalar() == "0010"
+        assert c.execute(text("select version_num from alembic_version")).scalar() == "0011"

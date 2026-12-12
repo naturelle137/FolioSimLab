@@ -71,6 +71,16 @@ def build_parser() -> argparse.ArgumentParser:
     show = models.add_parser("show", help="show one model version with provenance")
     show.add_argument("model_id")
     show.add_argument("--version", type=int, default=None, help="default: latest")
+    promote = models.add_parser("promote", help="evaluate gates and promote a candidate")
+    promote.add_argument("model_id")
+    promote.add_argument("version", type=int)
+    promote.add_argument(
+        "--benchmark-metrics", type=Path, help="JSON benchmark results for the first champion"
+    )
+    gates = research.add_parser("gates", help="promotion gate registry").add_subparsers(
+        dest="gates_command", required=True
+    )
+    gates.add_parser("register", help="register gate definition before results")
     bm = research.add_parser("benchmarks", help="benchmark registry").add_subparsers(
         dest="benchmarks_command", required=True
     )
@@ -260,9 +270,12 @@ def research_features_build(config: Path) -> int:
 
 def research_models(args: argparse.Namespace) -> int:
     import json
+    from datetime import datetime
 
     from foliosimlab.app.db import make_engine, run_migrations
     from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
+    from foliosimlab.research.gates import GateError, evaluate, gate_hash, verify_gates
     from foliosimlab.research.models import ModelRegistry, RegistryError
 
     data_dir = resolve_data_dir()
@@ -285,6 +298,29 @@ def research_models(args: argparse.Namespace) -> int:
             for m in reg.list_models():
                 print(f"{m.model_id}\tv{m.version}\t{m.kind}\t{m.status}\t{m.created_at}")
             return 0
+        if args.models_command == "promote":
+            m = reg.get(args.model_id, args.version)
+            gates = verify_gates(engine, m.created_at)
+            champions = [x for x in reg.list_models(m.model_id) if x.status == "champion"]
+            if champions:
+                champion = champions[0]
+                if champion.benchmark_id != m.benchmark_id:
+                    raise GateError("champion and challenger benchmarks differ")
+                baseline = champion.metrics
+            else:
+                if args.benchmark_metrics is None:
+                    raise GateError("first promotion requires --benchmark-metrics")
+                baseline_data = json.loads(args.benchmark_metrics.read_text(encoding="utf-8"))
+                ref = BenchmarkRef(m.benchmark_id, baseline_data["version"])
+                BenchmarkRegistry(engine).verify(ref, datetime.fromisoformat(m.created_at))
+                if baseline_data["benchmark_id"] != m.benchmark_id:
+                    raise GateError("benchmark metrics do not match model benchmark")
+                baseline = baseline_data["metrics"]
+            results = evaluate(m.metrics, baseline, gates)
+            for name, passed in results.items():
+                print(f"{name}: {'PASS' if passed else 'FAIL'}")
+            reg.promote(m, results, gate_version=gates["version"], gate_hash=gate_hash(gates))
+            return 0
         rows = reg.list_models(args.model_id)
         if not rows:
             raise RegistryError(f"unknown model {args.model_id!r}")
@@ -293,7 +329,7 @@ def research_models(args: argparse.Namespace) -> int:
                for k, v in asdict(m).items()}  # fmt: skip
         out["history"] = reg.history(m.model_id, m.version)
         print(json.dumps(out, indent=2, sort_keys=True))
-    except (OSError, ValueError, KeyError) as exc:
+    except (RegistryError, GateError, OSError, ValueError, KeyError) as exc:
         print(f"foliosimlab research: {exc}", file=sys.stderr)
         return 1
     return 0
@@ -313,6 +349,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "research":
         if args.research_command == "features":
             return research_features_build(args.config)
+        if args.research_command == "gates":
+            from foliosimlab.app.db import make_engine, run_migrations
+            from foliosimlab.app.paths import resolve_data_dir
+            from foliosimlab.research.gates import GateError, register_gates
+
+            try:
+                engine = make_engine(resolve_data_dir())
+                run_migrations(engine)
+                print(register_gates(engine))
+                return 0
+            except GateError as exc:
+                print(f"foliosimlab research: {exc}", file=sys.stderr)
+                return 1
         if args.research_command == "models":
             return research_models(args)
         if args.research_command == "benchmarks":

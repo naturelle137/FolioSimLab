@@ -365,3 +365,18 @@ splits: {mode: expanding, train_size: 60, test_size: 20, purge: 0, embargo: 0}
 Bars have no availability timestamps and the stored adjustment factors may be
 revised; therefore this is not a vintage-clean total-return dataset. Results are
 research statistics, not investment advice.
+
+## Promotion gates
+
+Register `research/gates.yaml` with `foliosimlab research gates register` before
+registering candidate results. Definitions are immutable by version and SHA-256;
+changed thresholds require a new version. Candidate metrics contain aligned
+`rank_ic` fold lists, `turnover`, and negative `max_drawdown` as decimal strings.
+`foliosimlab research models promote ID VERSION` evaluates all gates against the
+current champion of that model id. The first promotion additionally requires
+`--benchmark-metrics FILE`: JSON containing the registered benchmark's
+`benchmark_id`, `version`, and `metrics` (`rank_ic` fold list and `max_drawdown`).
+The caller must supply comparable out-of-sample results; the registry does not
+calculate or verify their provenance. The benchmark must be registered before the
+candidate. Refusals leave status unchanged; successful history records the gate
+version, hash, and individual results. This is research, not investment advice.
