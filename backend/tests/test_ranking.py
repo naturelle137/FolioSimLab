@@ -41,6 +41,17 @@ def test_training_and_cli(
                         reason="synthetic gap" if i == 0 and n == 5 else None,
                     )
                 )
+    noise = [0, 7, 2, 5, 6, 1, 4, 3]
+    rows += [
+        dict(
+            row,
+            feature="noise",
+            value=Decimal(noise[int(row["instrument_id"])]),
+            status="ok",
+            reason=None,
+        )
+        for row in rows
+    ]
     (tmp_path / "features").mkdir()
     pq.write_table(
         pa.Table.from_pylist(rows, schema=FEATURE_SCHEMA), tmp_path / "features" / f"{sid}.parquet"
@@ -67,6 +78,10 @@ def test_training_and_cli(
     assert reg.list_models()[0].training_end == start + timedelta(days=3)
     assert json.loads(reg.load_artifact(reg.list_models()[0]))["features"] == ["signal"]
     cfg["kind"] = "naive"
+    cfg["features"] = ["noise"]
+    noise_report = train(tmp_path, cfg, reg)
+    assert all(abs(f["metrics"]["ic"]) < 0.2 for f in noise_report["folds"])
+    cfg["features"] = ["signal"]
     monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path))
     path = tmp_path / "config.json"
     path.write_text(json.dumps(cfg))
