@@ -1,0 +1,18 @@
+{
+  "title": "Kalibrierungsbericht",
+  "coverage": "Datenabdeckung",
+  "total": "Zeilen insgesamt",
+  "complete": "Vollständige Zeilen",
+  "missingScore": "Fehlende Scores",
+  "missingReturn": "Fehlende Renditen",
+  "reliability": "Zuverlässigkeit nach Score-Quantil",
+  "quantile": "Quantil",
+  "count": "Anzahl",
+  "meanScore": "Mittlerer Score",
+  "meanReturn": "Mittlere Rendite",
+  "rankIc": "Rangkorrelation im Zeitverlauf",
+  "date": "Datum",
+  "ic": "Rang-IC",
+  "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
+  "unavailable": "Nicht verfügbar"
+}

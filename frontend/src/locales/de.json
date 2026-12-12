@@ -252,16 +252,33 @@
       "missing": "Fehlt"
     },
     "noAlternatives": "Keine Alternativen erwogen.",
-    "actions": { "buy": "Kauf", "sell": "Verkauf", "switch": "Tausch", "hold": "Halten" },
+    "actions": {
+      "buy": "Kauf",
+      "sell": "Verkauf",
+      "switch": "Tausch",
+      "hold": "Halten"
+    },
     "reasons": {
       "no_price_today": "Heute kein Kurs verfügbar",
       "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",
       "advantage_below_hurdle": "Vorteil unterhalb der Hürde"
     },
     "fields": {
-      "amount": "Betrag", "quantity": "Menge", "instrument": "Instrument", "instrument_id": "Instrument", "action": "Aktion",
-      "reason_key": "Grund", "excess": "Überhang", "sell": "Verkauf", "buy": "Kauf", "advantage": "Vorteil", "hurdle": "Hürde",
-      "price": "Kurs", "fee": "Gebühr", "tax": "Steuer", "currency": "Währung"
+      "amount": "Betrag",
+      "quantity": "Menge",
+      "instrument": "Instrument",
+      "instrument_id": "Instrument",
+      "action": "Aktion",
+      "reason_key": "Grund",
+      "excess": "Überhang",
+      "sell": "Verkauf",
+      "buy": "Kauf",
+      "advantage": "Vorteil",
+      "hurdle": "Hürde",
+      "price": "Kurs",
+      "fee": "Gebühr",
+      "tax": "Steuer",
+      "currency": "Währung"
     },
     "events": {
       "Deposit": "Einzahlung",
@@ -360,5 +377,23 @@
     "hybrid": "Hybrid",
     "satellites": "Weitere Instrumente für Satelliten (Mehrfachauswahl)",
     "satellitesRequired": "Bitte mindestens ein weiteres Instrument auswählen."
+  },
+  "calibration": {
+    "title": "Kalibrierungsbericht",
+    "coverage": "Datenabdeckung",
+    "total": "Zeilen insgesamt",
+    "complete": "Vollständige Zeilen",
+    "missingScore": "Fehlende Scores",
+    "missingReturn": "Fehlende Renditen",
+    "reliability": "Zuverlässigkeit nach Score-Quantil",
+    "quantile": "Quantil",
+    "count": "Anzahl",
+    "meanScore": "Mittlerer Score",
+    "meanReturn": "Mittlere Rendite",
+    "rankIc": "Rangkorrelation im Zeitverlauf",
+    "date": "Datum",
+    "ic": "Rang-IC",
+    "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
+    "unavailable": "Nicht verfügbar"
   }
 }
