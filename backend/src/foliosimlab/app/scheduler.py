@@ -20,6 +20,7 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import updatecheck
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.notifications import Transport, notify_run, urllib_transport
 from foliosimlab.data.ports import FxProvider, MarketDataProvider
@@ -84,7 +85,9 @@ class Scheduler:
         progress: UpdateProgress,
         clock: Callable[[], datetime] = datetime.now,
         notify_transport: Transport = urllib_transport,
+        update_transport: updatecheck.Transport = updatecheck.urllib_transport,
     ) -> None:
+        self.update_transport = update_transport
         self.notify_transport = notify_transport
         self.engine, self.data_dir = engine, data_dir
         self.provider_factory, self.progress, self.clock = provider_factory, progress, clock
@@ -229,6 +232,12 @@ class Scheduler:
                 await asyncio.to_thread(self.tick, catch_up)
             except Exception:
                 log.exception("scheduler tick failed")
+            try:  # opt-in; a no-op (no request) unless enabled and a day old
+                await asyncio.to_thread(
+                    updatecheck.check_if_due, self.engine, self.update_transport
+                )
+            except Exception:
+                log.exception("update check failed")
             catch_up = False
             await asyncio.sleep(TICK_SECONDS)
 

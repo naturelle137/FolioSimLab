@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UpdateNotice from '@/components/UpdateNotice.vue'
 import DisclaimerDialog from '@/components/DisclaimerDialog.vue'
 import { NAV_ITEMS } from '@/router'
 </script>
@@ -29,6 +30,7 @@ import { NAV_ITEMS } from '@/router'
       </RouterLink>
     </nav>
     <main class="shell-main">
+      <UpdateNotice />
       <RouterView />
     </main>
     <footer class="shell-footer">
