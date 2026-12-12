@@ -28,6 +28,7 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is pub
   point-in-time observations with one row per vintage; optional user-supplied API key
   (`PUT /api/settings/fred`, stored outside SQLite); `foliosimlab data macro --source fred` (#57).
 - Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
+- Research view "Forschung" (`/forschung`, read-only): registered models with promotion history, benchmark registry, walk-forward reports from `<data_dir>/research/reports/*.json`; API `/api/research/{models,benchmarks,reports}` (#76).
 
 ### Known limitations
 - Corporate actions: tax effects outside the modelled spin-off, delisting and cash-merger

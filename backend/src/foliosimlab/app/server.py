@@ -19,6 +19,7 @@ from foliosimlab.api.notifications import router as notifications_router
 from foliosimlab.api.performance import router as performance_router
 from foliosimlab.api.portfolios import Jobs
 from foliosimlab.api.portfolios import router as portfolios_router
+from foliosimlab.api.research import router as research_router
 from foliosimlab.api.scheduler import router as scheduler_router
 from foliosimlab.api.settings import router as settings_router
 from foliosimlab.app.backup import migrate_with_backup
@@ -74,6 +75,7 @@ def create_app(
     app.include_router(performance_router)
     app.include_router(settings_router)
     app.include_router(backups_router)
+    app.include_router(research_router)
 
     @app.get("/api/health")
     def health() -> Health:

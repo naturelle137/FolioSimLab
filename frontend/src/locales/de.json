@@ -8,6 +8,7 @@
     "overview": "Übersicht",
     "portfolios": "Depots",
     "data": "Daten",
+    "research": "Forschung",
     "settings": "Einstellungen"
   },
   "views": {
@@ -22,6 +23,9 @@
     "data": {
       "title": "Daten",
       "placeholder": "Hier erscheint bald die Verwaltung der Marktdaten."
+    },
+    "research": {
+      "title": "Forschung"
     },
     "settings": {
       "title": "Einstellungen",
@@ -252,16 +256,33 @@
       "missing": "Fehlt"
     },
     "noAlternatives": "Keine Alternativen erwogen.",
-    "actions": { "buy": "Kauf", "sell": "Verkauf", "switch": "Tausch", "hold": "Halten" },
+    "actions": {
+      "buy": "Kauf",
+      "sell": "Verkauf",
+      "switch": "Tausch",
+      "hold": "Halten"
+    },
     "reasons": {
       "no_price_today": "Heute kein Kurs verfügbar",
       "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",
       "advantage_below_hurdle": "Vorteil unterhalb der Hürde"
     },
     "fields": {
-      "amount": "Betrag", "quantity": "Menge", "instrument": "Instrument", "instrument_id": "Instrument", "action": "Aktion",
-      "reason_key": "Grund", "excess": "Überhang", "sell": "Verkauf", "buy": "Kauf", "advantage": "Vorteil", "hurdle": "Hürde",
-      "price": "Kurs", "fee": "Gebühr", "tax": "Steuer", "currency": "Währung"
+      "amount": "Betrag",
+      "quantity": "Menge",
+      "instrument": "Instrument",
+      "instrument_id": "Instrument",
+      "action": "Aktion",
+      "reason_key": "Grund",
+      "excess": "Überhang",
+      "sell": "Verkauf",
+      "buy": "Kauf",
+      "advantage": "Vorteil",
+      "hurdle": "Hürde",
+      "price": "Kurs",
+      "fee": "Gebühr",
+      "tax": "Steuer",
+      "currency": "Währung"
     },
     "events": {
       "Deposit": "Einzahlung",
@@ -360,5 +381,64 @@
     "hybrid": "Hybrid",
     "satellites": "Weitere Instrumente für Satelliten (Mehrfachauswahl)",
     "satellitesRequired": "Bitte mindestens ein weiteres Instrument auswählen."
+  },
+  "research": {
+    "intro": "Nur lesende Ansicht: registrierte Modelle, festgelegte Benchmarks und gespeicherte Walk-forward-Berichte. Beschreibende Statistik von Simulationen, keine Anlageberatung.",
+    "loadFailed": "Forschungsdaten konnten nicht geladen werden.",
+    "empty": "Noch nichts registriert: keine Modelle, Benchmarks oder Berichte.",
+    "models": {
+      "title": "Modelle",
+      "empty": "Keine Modelle registriert.",
+      "details": "Details zu {id} Version {version}",
+      "detailsShort": "Details",
+      "detailFailed": "Modelldetails konnten nicht geladen werden."
+    },
+    "detail": {
+      "title": "Modell {id}, Version {version}",
+      "benchmark": "Benchmark",
+      "featureSet": "Feature-Set",
+      "codeVersion": "Code-Version",
+      "artifact": "Artefakt (SHA-256)",
+      "hyperparameters": "Hyperparameter",
+      "history": "Statusverlauf und Beförderung"
+    },
+    "benchmarks": {
+      "title": "Benchmarks",
+      "empty": "Keine Benchmarks registriert."
+    },
+    "reports": {
+      "title": "Walk-forward-Berichte",
+      "empty": "Keine Berichte gespeichert.",
+      "unreadable": "Bericht nicht lesbar: {file}"
+    },
+    "status": {
+      "candidate": "Kandidat",
+      "champion": "Champion",
+      "retired": "Ausgemustert"
+    },
+    "gate": {
+      "passed": "bestanden",
+      "failed": "nicht bestanden"
+    },
+    "col": {
+      "model": "Modell",
+      "version": "Version",
+      "kind": "Art",
+      "status": "Status",
+      "training": "Trainingsfenster",
+      "metrics": "Kennzahlen",
+      "when": "Zeitpunkt",
+      "gates": "Prüfungen",
+      "reason": "Grund",
+      "benchmark": "Benchmark",
+      "instruments": "Instrumente",
+      "registered": "Registriert",
+      "hash": "Hash",
+      "report": "Bericht",
+      "snapshot": "Feature-Snapshot",
+      "folds": "Folds",
+      "twr": "Ø TWR",
+      "excess": "Ø Mehrertrag zum Benchmark"
+    }
   }
 }
