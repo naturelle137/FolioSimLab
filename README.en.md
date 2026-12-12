@@ -13,7 +13,7 @@ explained; "do nothing" is a first-class option.
 > **Not investment advice.** FolioSimLab is a simulation and learning tool.
 > It never places real orders.
 
-## Features (v0.8.0-alpha)
+## Features (v0.9.0)
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
@@ -33,17 +33,17 @@ explained; "do nothing" is a first-class option.
 - Portfolio optimisation (minimum variance, mean-variance) as a suggestion only, no orders (optional extra `optimise`)
 - ESEF/iXBRL import (Arelle) and knowledge view: documents, full-text search, facts with source quotes; decision explanations with a fixed template as fallback
 - MCP server for AI assistants
-- German UI (English from v0.9.0), light theme (dark and high-contrast from v0.9.0)
+- German and English UI with language switch; themes light, dark, high-contrast (light and dark) and system; WCAG 2.2 AA (axe gate); first-run onboarding; data kept across upgrades (automatic backup before migration)
 
 ## Screenshots
 | Overview and comparison | Portfolio with decisions |
 |---|---|
 | ![Overview](docs/screenshots/overview.png) | ![Portfolio](docs/screenshots/portfolio.png) |
 
-(Synthetic sample data; the UI is German until v0.9.0.)
+(Synthetic sample data; German UI shown, English is available in Settings.)
 
 ## Status
-Version 0.8.0-alpha (pre-release; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 0.9.0 (first product release; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md).
 
 ## Download and installation
