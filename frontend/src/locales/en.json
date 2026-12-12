@@ -1,4 +1,48 @@
 {
+  "app": {
+    "name": "FolioSimLab",
+    "logoAlt": "FolioSimLab logo"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "overview": "Overview",
+    "portfolios": "Portfolios",
+    "data": "Data",
+    "research": "Research",
+    "knowledge": "Knowledge",
+    "comparison": "Comparison report",
+    "settings": "Settings"
+  },
+  "views": {
+    "overview": {
+      "title": "Overview",
+      "placeholder": "The overview of your simulations will appear here soon."
+    },
+    "portfolios": {
+      "title": "Portfolios",
+      "placeholder": "Your simulated portfolios will appear here soon."
+    },
+    "data": {
+      "title": "Data",
+      "placeholder": "Market data management will appear here soon."
+    },
+    "research": {
+      "title": "Research"
+    },
+    "knowledge": {
+      "title": "Knowledge"
+    },
+    "comparison": {
+      "title": "Comparison report"
+    },
+    "settings": {
+      "title": "Settings",
+      "placeholder": "The settings will appear here soon."
+    }
+  },
+  "footer": {
+    "disclaimer": "Not investment advice"
+  },
   "disclaimer": {
     "title": "Please read before use",
     "noAdvice": "FolioSimLab is a simulation tool, not investment advice. Simulations and backtests say nothing about future returns.",
@@ -8,13 +52,20 @@
     "saveFailed": "Your acceptance could not be saved. Please try again."
   },
   "settings": {
-    "intro": "Tax profile and fee profiles apply to new simulations. All values are assumptions, not tax or investment advice.",
+    "intro": "The tax profile and fee profiles apply to new simulations. All values are assumptions, not tax or investment advice.",
     "save": "Save",
     "cancel": "Cancel",
     "saved": "Saved.",
     "invalid": "Invalid input. Please check the values.",
     "saveFailed": "Saving failed.",
     "loadFailed": "Settings could not be loaded.",
+    "language": {
+      "title": "Language",
+      "label": "Display language",
+      "hint": "Applies to the whole app, including explanations, reports and notifications.",
+      "de": "Deutsch",
+      "en": "English"
+    },
     "tax": {
       "title": "Tax profile",
       "churchTax": "Church tax",
@@ -23,7 +74,7 @@
       "church9": "9 % (other states)",
       "joint": "Joint assessment (doubled saver's allowance)",
       "share": "Share of the exemption order at this broker (0 to 1)",
-      "shareHint": "Sparer-Pauschbetrag: €1,000 single, €2,000 joint (§ 20 Abs. 9 EStG). 1 = full amount, 0.5 = half."
+      "shareHint": "Sparer-Pauschbetrag (saver's allowance): €1,000 single, €2,000 joint (§ 20 Abs. 9 EStG). 1 = full amount, 0.5 = half."
     },
     "fees": {
       "title": "Broker fee profiles",
@@ -45,6 +96,74 @@
       "dataDir": "Data folder",
       "portableOn": "Portable mode is active: all data lives next to the program.",
       "portableOff": "Portable mode is off. To enable it, place the file {flag} next to the program."
+    },
+    "notify": {
+      "title": "Telegram notifications",
+      "intro": "Optional and off by default. After each automatic run FolioSimLab sends a message about your simulated portfolios to your own Telegram bot. The bot token stays on this computer only (not in the database, not in backups).",
+      "enabled": "Enable notifications",
+      "token": "Bot token",
+      "tokenSet": "A token is stored. Leave empty to keep it.",
+      "tokenNone": "No token stored yet.",
+      "tokenRemove": "Remove token",
+      "chatId": "Chat ID",
+      "events": "Events",
+      "event_daily_summary": "Daily summary",
+      "event_new_decision": "New decision",
+      "event_data_problem": "Data stale or faulty",
+      "test": "Send test message",
+      "testSent": "Test message sent.",
+      "lastResult": "Last message of a run: {status}",
+      "lastResultError": "Last message of a run: {status} ({error})",
+      "result_sent": "sent",
+      "result_skipped": "nothing to send",
+      "result_failed": "failed",
+      "error": {
+        "incomplete": "Please save the token and chat ID first.",
+        "bad_token": "Telegram rejects the token.",
+        "rejected": "Telegram rejected the message (check the chat ID).",
+        "unreachable": "Telegram is not reachable.",
+        "error": "Unknown error while sending.",
+        "token_format": "The token has an invalid format."
+      }
+    },
+    "llm": {
+      "title": "Local language model",
+      "intro": "Optional, local, no cloud: FolioSimLab only talks to Ollama or llama.cpp on this computer (127.0.0.1) and never downloads models itself. No core feature needs it. Only models with Apache-2.0 or MIT weights are allowed.",
+      "provider": "Provider",
+      "providerNone": "Off",
+      "providerOllama": "Ollama",
+      "providerLlamacpp": "llama.cpp server",
+      "endpoint": "Address (local only)",
+      "endpointHint": "Leave empty for the provider's default.",
+      "model": "Model",
+      "modelNone": "No model selected",
+      "state": {
+        "not_configured": "Not set up",
+        "unreachable": "Not reachable",
+        "model_missing": "Model missing",
+        "ready": "Ready"
+      },
+      "allowedTitle": "Allowed models",
+      "colModel": "Model",
+      "colLicense": "Weights licence",
+      "colSource": "Source",
+      "colInstalled": "Installed",
+      "installedYes": "Yes",
+      "installedNo": "No",
+      "installedUnknown": "–",
+      "pullHint": "Provide models yourself, e.g. with “ollama pull qwen3:4b”. With llama.cpp, start the server with --alias.",
+      "error": {
+        "endpoint_not_local": "Only local addresses (127.0.0.1, localhost, ::1) are allowed.",
+        "endpoint_invalid": "The address is invalid.",
+        "model_not_allowed": "This model is not on the list of allowed models.",
+        "model_missing": "The model is not available at the provider.",
+        "timeout": "Timeout.",
+        "unreachable": "The server is not reachable.",
+        "http_error": "The server reports an error.",
+        "bad_response": "Unexpected response from the server."
+      },
+      "statusLine": "Status: {state}",
+      "reasonLine": "({reason})"
     }
   },
   "data": {
@@ -84,6 +203,638 @@
         "unknown_instrument": "Unknown instrument",
         "fx_pair_not_modelled": "Currency pair not modelled"
       }
+    }
+  },
+  "strategyConfig": {
+    "current": "Current configuration",
+    "failed": "The strategy configuration could not be loaded or saved.",
+    "versionInfo": "Version {version}, effective from {date}",
+    "history": "Version history",
+    "version": "Version {version}",
+    "effective": "Effective from {date}",
+    "initial": "Initial setup",
+    "parameter": "Parameter",
+    "before": "Before",
+    "after": "After",
+    "unset": "not set",
+    "sep": "·",
+    "edit": "Create new version",
+    "editHint": "A change creates a new version that applies from the next simulation step. Earlier versions and decisions stay unchanged.",
+    "config": "Strategy configuration (YAML or JSON)",
+    "reason": "Reason for the change",
+    "save": "Save new version",
+    "saved": "New version saved.",
+    "errors": {
+      "generic": "The change was rejected.",
+      "config_unchanged": "The configuration is unchanged.",
+      "invalid_config": "The configuration is invalid.",
+      "not_modelled": "This setting is not modelled.",
+      "instrument_not_in_portfolio": "The strategy uses an instrument that does not belong to the portfolio.",
+      "job_running": "The simulation is running right now; please try again later."
+    },
+    "params": {
+      "kind": "Strategy type",
+      "version": "Configuration format",
+      "instrument": "Instrument",
+      "core": "Core instrument",
+      "core_weight": "Core weight",
+      "satellites": "Satellites",
+      "universe": "Selection universe",
+      "holdings": "Number of satellites",
+      "weights": "Target weights",
+      "rebalancing": "Rebalancing",
+      "band": "Tolerance band",
+      "cash_reserve": "Cash reserve",
+      "min_order": "Minimum order size",
+      "deploy_threshold": "Investment threshold",
+      "min_advantage": "Minimum advantage",
+      "tax_aware": "Tax-aware",
+      "factor_weights": "Factor weights",
+      "max_position_weight": "Maximum weight per position",
+      "max_single_stock_weight": "Maximum weight per single stock",
+      "max_direct_stock_allocation": "Maximum share of single stocks",
+      "min_cash_weight": "Minimum cash share",
+      "max_monthly_turnover": "Maximum monthly turnover (sales)"
+    }
+  },
+  "portfolio": {
+    "projection": {
+      "title": "Target projection (Monte Carlo)",
+      "disclaimer": "A projection, not a forecast: it carries the distribution of past returns into the future and is not investment advice.",
+      "target": "Target value",
+      "targetInput": "Target value (€)",
+      "years": "Horizon (years)",
+      "monthly": "Monthly savings (€)",
+      "benchmark": "Reference instrument (optional, if the history is short)",
+      "run": "Calculate projection",
+      "failed": "The projection could not be calculated.",
+      "noValuation": "There is no complete valuation of the portfolio yet.",
+      "insufficient": "The history is too short ({have} daily returns, {need} needed). A reference instrument can be given.",
+      "probability": "Probability of reaching {target}: {probability}",
+      "chart": "Percentile paths of the projected portfolio development",
+      "percentile": "{p}th percentile",
+      "yearsAxis": "Years",
+      "sourcePortfolio": "Data basis: historical daily returns of the portfolio.",
+      "sourceBenchmark": "Data basis: history of the reference instrument {id} (portfolio history too short).",
+      "priceOnly": "Price returns only, without dividends.",
+      "method": "Block bootstrap with {paths} paths, seed {seed}.",
+      "notModelled": "Taxes, fees and inflation are not modelled."
+    },
+    "risk": {
+      "title": "Concentration and currency risk",
+      "asOf": "As of {date}",
+      "empty": "No positions.",
+      "incomplete": "At least one position has no usable price; the metrics are not calculated: {ids}",
+      "unavailable": "The risk metrics could not be loaded.",
+      "top": "Largest {n} positions",
+      "herfindahl": "Herfindahl index",
+      "currency": "Currency exposure",
+      "assetType": "Asset classes",
+      "sector": "Sectors",
+      "sectorNote": "Sectors are shown only if the instrument has a sector; otherwise “unknown”.",
+      "unknown": "unknown",
+      "equity": "Equities",
+      "fund": "Funds",
+      "lookThroughNote": "Funds count as one position in the fund currency and are not looked through: {ids}.",
+      "share": "Share",
+      "category": "Category",
+      "lookThroughToggle": "Look through funds (imported holdings)",
+      "country": "Countries",
+      "holdingsInfo": "Holdings {id}: as of {date}, source {source}, unassigned {unknown}.",
+      "holdingsMissing": "No matching holdings data (as of the evaluation day at the latest) for: {ids}; these funds remain one position.",
+      "holdingsInconsistent": "Holding weights add up to more than 100.5 % and are not used: {ids}."
+    },
+    "tabOverview": "Overview",
+    "tabStrategy": "Strategy",
+    "tabs": "Portfolio views",
+    "configVersion": "Configuration v{version}",
+    "detail": "Portfolio",
+    "loading": "Loading…",
+    "failed": "The portfolio data could not be loaded or updated.",
+    "freshness": "Market data is incomplete or stale.",
+    "empty": "No simulated portfolios yet.",
+    "value": "Portfolio value",
+    "drawdown": "Maximum drawdown",
+    "strategy": "Strategy",
+    "lastDay": "Last simulation day",
+    "advance": "Continue up to the latest data",
+    "until": "Until date",
+    "run": "Continue simulation",
+    "progress": "Progress: {done} of {total} ({state})",
+    "flag": "Not modelled or data note",
+    "valueChart": "Portfolio value over time",
+    "compare": "Comparison (common start value = 1)",
+    "positions": "Positions",
+    "instrument": "Instrument",
+    "quantity": "Quantity",
+    "weight": "Weight",
+    "cost": "Acquisition cost",
+    "pnl": "Unrealised gain / loss",
+    "lots": "Tax lots",
+    "journal": "Transaction journal",
+    "filter": "Event type",
+    "all": "All",
+    "date": "Date",
+    "type": "Type",
+    "details": "Details",
+    "decisions": "Decisions",
+    "twr": "TWR:",
+    "xirr": "XIRR:",
+    "lastDecision": "Last decision",
+    "unknown": "No information",
+    "alternatives": "Alternatives considered",
+    "strategies": {
+      "passive": "Passive comparison",
+      "core_satellite": "Core and satellites",
+      "hybrid": "Hybrid",
+      "hold": "Hold",
+      "target_weights": "Target weights"
+    },
+    "prices": {
+      "ok": "Current",
+      "stale": "Stale",
+      "missing": "Missing"
+    },
+    "noAlternatives": "No alternatives considered.",
+    "explain": {
+      "show": "Show explanation",
+      "title": "Explanation",
+      "failed": "The explanation could not be loaded.",
+      "sourceTemplate": "Template",
+      "sourceLlm": "Local language model",
+      "facts": "Cited facts ({count})",
+      "disclaimer": "Explanation from stored simulation facts, not investment advice.",
+      "llm_rejected": "The language model's text contained statements outside the cited facts and was discarded; the template is shown.",
+      "llm_failed": "The language model was not available; the template is shown."
+    },
+    "actions": {
+      "buy": "Buy",
+      "sell": "Sell",
+      "switch": "Switch",
+      "hold": "Hold"
+    },
+    "reasons": {
+      "no_price_today": "No price available today",
+      "taxable_sell_avoided": "Taxable sale avoided",
+      "advantage_below_hurdle": "Advantage below the hurdle",
+      "crisis_pause": "Buying paused (crisis rule)",
+      "crisis_data_missing": "Data for the crisis rules is missing",
+      "crisis_disabled": "Crisis rules disabled"
+    },
+    "fields": {
+      "amount": "Amount",
+      "quantity": "Quantity",
+      "instrument": "Instrument",
+      "instrument_id": "Instrument",
+      "action": "Action",
+      "reason_key": "Reason",
+      "excess": "Excess",
+      "sell": "Sell",
+      "buy": "Buy",
+      "advantage": "Advantage",
+      "hurdle": "Hurdle",
+      "price": "Price",
+      "fee": "Fee",
+      "tax": "Tax",
+      "currency": "Currency"
+    },
+    "events": {
+      "Deposit": "Deposit",
+      "Withdrawal": "Withdrawal",
+      "Buy": "Buy",
+      "Sell": "Sell",
+      "Fee": "Fee",
+      "DividendPaid": "Dividend",
+      "InterestPaid": "Interest",
+      "Split": "Stock split",
+      "TaxPaid": "Tax payment",
+      "TaxRefund": "Tax refund"
+    },
+    "kinds": {
+      "strategy": "Strategy",
+      "proposal": "Proposal",
+      "dividend": "Dividend",
+      "dividend_reinvest": "Reinvestment",
+      "crisis": "Crisis rule"
+    },
+    "outcomes": {
+      "hold": "Hold",
+      "decided": "Decided",
+      "executed": "Executed",
+      "rejected": "Rejected",
+      "observe": "Observe",
+      "review": "Review",
+      "act": "Act",
+      "resolved": "Resolved",
+      "skipped": "Skipped"
+    },
+    "flags": {
+      "vorabpauschale_not_modelled": "Vorabpauschale (advance lump sum) not modelled",
+      "withholding_credit_not_modelled": "Credit for foreign withholding tax not modelled",
+      "fees_in_acquisition_cost_not_modelled": "Fees in acquisition cost not modelled",
+      "fund_type_unknown_no_teilfreistellung": "Fund type unknown, no partial exemption",
+      "tax_rules_extrapolated": "Tax rules extrapolated",
+      "performance_price_stale": "Price stale",
+      "performance_price_missing": "Price missing",
+      "performance_liquidation_not_modelled": "Liquidation value not modelled"
+    },
+    "states": {
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "benchmark": "Benchmark",
+    "crisis": {
+      "title": "Crisis rules",
+      "current": "Current level:",
+      "disabled": "(Rules not active in the current strategy version)",
+      "explain": "Observe only logs, Review creates a reasoned decision without trading, Act applies the rule set in the strategy. Not investment advice.",
+      "empty": "No level changes yet.",
+      "change": "Level from {from} to {to}",
+      "skipped": "Measurement not possible: data missing",
+      "unavailable": "Not available",
+      "levels": {
+        "none": "None",
+        "observe": "Observe",
+        "review": "Review",
+        "act": "Act"
+      },
+      "actions": {
+        "pause_buys": "Buys paused",
+        "rebalance": "Return to target weights"
+      },
+      "metrics": {
+        "portfolio_drawdown": "Portfolio loss from peak",
+        "benchmark_drawdown": "Benchmark loss from peak",
+        "benchmark_volatility": "Benchmark volatility (annualised)"
+      }
+    }
+  },
+  "strategy": {
+    "hold": {
+      "no_price": "No price available; hold the position."
+    },
+    "passive": {
+      "invest_cashflow": "Invest the available capital passively."
+    },
+    "core_satellite": {
+      "hold": "Hold positions.",
+      "invest": "Invest cash according to the target weights.",
+      "rebalance": "Move positions towards the target weights."
+    },
+    "hybrid": {
+      "hold": "Hold positions.",
+      "invest": "Invest capital according to the valuation.",
+      "switch": "Switch positions because of a higher valuation."
+    }
+  },
+  "wizard": {
+    "title": "New portfolio",
+    "intro": "Create a simulation with historical data. The portfolio starts without a simulation run.",
+    "empty": "No portfolios yet.",
+    "noData": "Please load price data first.",
+    "name": "Portfolio name",
+    "instrument": "Instrument",
+    "choose": "Please choose",
+    "startDate": "Start date",
+    "capital": "Starting capital (€)",
+    "savings": "Monthly savings amount (€)",
+    "savingsDay": "Savings plan: day of the month",
+    "dividend": "Dividends",
+    "reinvest": "Reinvest",
+    "payout": "Pay out",
+    "split": "Split",
+    "share": "Share reinvested (0 to 1)",
+    "broker": "Example broker profile",
+    "feeNote": "The fees are example values. Changes in the settings are not yet used for simulations.",
+    "strategy": "Strategy",
+    "hold": "Hold",
+    "target": "Target weight",
+    "strategyNote": "Hold leaves money uninvested. Passive and target weight invest in the chosen instrument. Core and satellites distributes by fixed weights; Hybrid picks satellites from historical price features.",
+    "comparison": "Comparison group: passive and hybrid under identical conditions",
+    "taxNote": "The stored tax profile is applied.",
+    "create": "Create portfolio",
+    "loadFailed": "Data could not be loaded.",
+    "saveFailed": "The portfolio could not be created. Please check the input and try again.",
+    "partial": "Part of the comparison group was created. Try again to complete the group.",
+    "neobroker": "Neobroker",
+    "direktbank": "Direct bank",
+    "filialbank": "Branch bank",
+    "target_weights": "Target weight",
+    "passive": "Passive",
+    "core_satellite": "Core and satellites",
+    "hybrid": "Hybrid",
+    "satellites": "More instruments for satellites (multiple selection)",
+    "satellitesRequired": "Please select at least one more instrument."
+  },
+  "calibration": {
+    "title": "Calibration report",
+    "coverage": "Data coverage",
+    "total": "Rows in total",
+    "complete": "Complete rows",
+    "missingScore": "Missing scores",
+    "missingReturn": "Missing returns",
+    "reliability": "Reliability by score quantile",
+    "quantile": "Quantile",
+    "count": "Count",
+    "meanScore": "Mean score",
+    "meanReturn": "Mean return",
+    "rankIc": "Rank correlation over time",
+    "date": "Date",
+    "ic": "Rank IC",
+    "disclaimer": "Simulation and research, not investment advice.",
+    "unavailable": "Not available"
+  },
+  "forecast": {
+    "title": "Quantile forecast (walk-forward)",
+    "horizon": "Horizon",
+    "fold": "Fold",
+    "overall": "Overall",
+    "observations": "Observations",
+    "crossings": "Corrected quantile crossings",
+    "pinball": "Pinball loss",
+    "coverage": "Coverage",
+    "width": "Width",
+    "conformal": "Conformal calibration (CQR)",
+    "nominal": "Nominal",
+    "rawCoverage": "Raw coverage",
+    "conformalCoverage": "Calibrated coverage",
+    "band": "Acceptance band 95 %",
+    "inBand": "In band",
+    "gate": "Coverage gate",
+    "gatePassed": "passed",
+    "gateFailed": "failed",
+    "gateNotEvaluated": "not evaluated",
+    "yes": "yes",
+    "no": "no",
+    "benchmark": "Benchmark",
+    "notPitClean": "pretrained on contemporary data, not PIT-clean",
+    "pitBadge": "not PIT-clean",
+    "disclaimer": "Simulation and research, not investment advice.",
+    "unavailable": "Not available",
+    "loadFailed": "Forecast data could not be loaded.",
+    "empty": "No forecast run yet. Create one with:",
+    "model": "Model",
+    "horizonDays": "{n} trading days",
+    "perFold": "Interval coverage per fold (dashed: nominal)",
+    "chartLabel": "Chart: empirical coverage of the forecast intervals per fold compared with the nominal level",
+    "notConformal": "This run was not conformally calibrated (option --conformal).",
+    "noBenchmark": "No Chronos-2 benchmark for this horizon.",
+    "notPitCleanHint": "Chronos-2 is pretrained on contemporary data; its training data reaches into the test periods. The values are not point-in-time clean and serve only as a reference, not as a gate.",
+    "unreadable": "Forecast report {file} is not readable.",
+    "gateLabel": "Coverage gate:",
+    "gateReason": " ({reason})"
+  },
+  "research": {
+    "intro": "Read-only view: registered models, fixed benchmarks and stored walk-forward reports. Descriptive statistics of simulations, not investment advice.",
+    "loadFailed": "Research data could not be loaded.",
+    "empty": "Nothing registered yet: no models, benchmarks or reports.",
+    "models": {
+      "title": "Models",
+      "empty": "No models registered.",
+      "details": "Details of {id} version {version}",
+      "detailsShort": "Details",
+      "detailFailed": "Model details could not be loaded."
+    },
+    "detail": {
+      "title": "Model {id}, version {version}",
+      "benchmark": "Benchmark",
+      "featureSet": "Feature set",
+      "codeVersion": "Code version",
+      "artifact": "Artefact (SHA-256)",
+      "hyperparameters": "Hyperparameters",
+      "history": "Status history and promotion"
+    },
+    "benchmarks": {
+      "title": "Benchmarks",
+      "empty": "No benchmarks registered."
+    },
+    "reports": {
+      "title": "Walk-forward reports",
+      "empty": "No reports stored.",
+      "unreadable": "Report not readable: {file}"
+    },
+    "status": {
+      "candidate": "Candidate",
+      "champion": "Champion",
+      "retired": "Retired"
+    },
+    "gate": {
+      "passed": "passed",
+      "failed": "failed"
+    },
+    "col": {
+      "model": "Model",
+      "version": "Version",
+      "kind": "Type",
+      "status": "Status",
+      "training": "Training window",
+      "metrics": "Metrics",
+      "when": "Time",
+      "gates": "Checks",
+      "reason": "Reason",
+      "benchmark": "Benchmark",
+      "instruments": "Instruments",
+      "registered": "Registered",
+      "hash": "Hash",
+      "report": "Report",
+      "snapshot": "Feature snapshot",
+      "folds": "Folds",
+      "twr": "Avg. TWR",
+      "excess": "Avg. excess return over benchmark"
+    }
+  },
+  "crisis": {
+    "rationale": {
+      "observe": "Observe: threshold reached, logged only.",
+      "review": "Review: higher threshold reached, no trade.",
+      "act": "Act: highest threshold reached, the strategy's rule is applied.",
+      "resolved": "All measures are below the thresholds again.",
+      "skipped": "No measurement possible because data is missing."
+    }
+  },
+  "comparison": {
+    "title": "Comparison report",
+    "intro": "All virtual investors and passive benchmarks over the same period, after costs and taxes. Descriptive statistics of simulations; the portfolios stay unchanged.",
+    "disclaimer": "Simulation and research, not investment advice.",
+    "unavailable": "Not available",
+    "notAvailable": "not available",
+    "loadFailed": "Portfolios and benchmarks could not be loaded.",
+    "runFailed": "The comparison report could not be created.",
+    "form": {
+      "portfolios": "Portfolios (virtual investors)",
+      "benchmarks": "Passive benchmarks",
+      "start": "Start",
+      "end": "End",
+      "startHint": "empty: common period",
+      "run": "Create report",
+      "export": "Export as Markdown and HTML",
+      "noPortfolios": "No portfolios yet.",
+      "noBenchmarks": "No benchmarks registered.",
+      "pickPortfolio": "Please choose at least one portfolio."
+    },
+    "exported": "Exported to {path}",
+    "period": "Period",
+    "metrics": "Metrics after costs and taxes",
+    "decisions": "Decisions, crisis rules and variants",
+    "decisionTypes": "Decisions by type",
+    "conditions": "Comparison conditions",
+    "identical": "The portfolios have identical conditions (capital, savings plan, dividends, broker, tax).",
+    "differing": "The conditions differ; the metrics are only comparable to a limited extent:",
+    "rank": "Rank",
+    "name": "Name",
+    "kind": "Type",
+    "strategy": "Strategy",
+    "status": "Status",
+    "twr": "TWR",
+    "xirr": "XIRR",
+    "maxDrawdown": "Max. drawdown",
+    "fees": "Fees",
+    "taxes": "Taxes",
+    "finalValue": "Final value",
+    "portfolio": "Portfolio",
+    "benchmark": "Benchmark",
+    "decisionsTotal": "Decisions",
+    "doNothing": "Do nothing",
+    "crisisTriggers": "Crisis triggers",
+    "adoptedVariants": "Adopted variants",
+    "doNothingDelta": "“Do nothing” delta (final value)",
+    "decisionType": "Type",
+    "decisionOutcome": "Outcome",
+    "count": "Count",
+    "statuses": {
+      "ok": "ok",
+      "unpriced_positions": "price missing",
+      "too_few_days": "too few days",
+      "data_missing": "data missing"
+    },
+    "kinds": {
+      "strategy": "Strategy",
+      "proposal": "Order",
+      "dividend_reinvest": "Dividend reinvestment",
+      "dividend": "Dividend",
+      "crisis": "Crisis rule"
+    },
+    "outcomes": {
+      "hold": "did nothing",
+      "decided": "decided",
+      "executed": "executed",
+      "rejected": "rejected",
+      "skipped": "skipped",
+      "observe": "observe",
+      "review": "review",
+      "act": "act"
+    },
+    "errors": {
+      "comparison": {
+        "invalid_portfolios": "Invalid portfolio selection.",
+        "no_history": "A portfolio has no simulated history yet.",
+        "period_not_covered": "The period is not covered by all portfolios.",
+        "benchmark_unavailable": "The benchmark is not registered or was modified."
+      },
+      "sim": {
+        "portfolio_unknown": "Portfolio unknown."
+      }
+    }
+  },
+  "knowledge": {
+    "intro": "Import documents, extract facts and check each fact next to its verbatim evidence. A language model only proposes; a fact is accepted only once quote, number and source are verified. Not investment advice.",
+    "loadFailed": "Knowledge data could not be loaded.",
+    "documents": {
+      "title": "Documents",
+      "empty": "No documents yet. Import an annual report or factsheet (HTML or text) below.",
+      "open": "Open",
+      "openLabel": "Open document {title}",
+      "colTitle": "Title",
+      "colEntity": "Entity",
+      "colAvailable": "Available from",
+      "colHash": "Hash"
+    },
+    "import": {
+      "title": "Import document",
+      "file": "File (HTML or text)",
+      "entity": "Entity",
+      "entityHint": "e.g. ISIN or identifier of the company",
+      "published": "Published on",
+      "submit": "Import",
+      "done": "Imported: {title}",
+      "unchanged": "Already present (unchanged): {title}",
+      "missing": "Please provide a file, entity and publication time."
+    },
+    "search": {
+      "title": "Full-text search",
+      "query": "Search term",
+      "submit": "Search",
+      "empty": "No hits.",
+      "hitLabel": "Hit in {title}, {section}",
+      "section": "Section {n}",
+      "failed": "The search failed.",
+      "hitSuffix": " · {section}"
+    },
+    "detail": {
+      "title": "Document: {title}",
+      "meta": "{entity} · available from {date} · SHA-256 {hash}",
+      "sections": "Sections",
+      "noSections": "This document has no sections.",
+      "noDoc": "Choose a document to see sections and facts.",
+      "loadFailed": "The document could not be loaded."
+    },
+    "facts": {
+      "title": "Facts",
+      "empty": "No facts yet. Start the extraction to review proposals.",
+      "colField": "Field",
+      "colValue": "Value",
+      "colUnit": "Unit",
+      "colPeriod": "Period",
+      "colMethod": "Method",
+      "colStatus": "Status",
+      "colReason": "Rejection reason",
+      "evidence": "Evidence",
+      "evidenceLabel": "Show evidence for {field} {period}",
+      "quote": "Verbatim evidence",
+      "status": {
+        "proposed": "Proposed",
+        "accepted": "Accepted",
+        "rejected": "Rejected"
+      },
+      "unmatched": "The proposed quote does not appear verbatim in the document: “{quote}”"
+    },
+    "reason": {
+      "xbrl_mismatch": "Differs from the XBRL/EDGAR data.",
+      "field_not_requested": "Field was not requested.",
+      "proposal_invalid": "Proposal incomplete or invalid.",
+      "quote_mismatch": "Quote does not appear verbatim at this location.",
+      "value_not_in_quote": "The value is not in the quote.",
+      "field_unknown": "Unknown field.",
+      "unit_invalid": "Invalid unit.",
+      "period_invalid": "Invalid period.",
+      "method_invalid": "Invalid method.",
+      "span_outside_section": "Location lies outside the section.",
+      "section_unknown": "Unknown section.",
+      "fact_before_document": "Fact would be available before the document."
+    },
+    "extract": {
+      "action": "Extract",
+      "running": "Extraction running …",
+      "progress": "Extraction progress",
+      "done": "Extraction finished: {accepted} accepted, {rejected} rejected, {duplicate} duplicate, {invalid} invalid.",
+      "failed": "Extraction failed.",
+      "llm": "Language model: {state}",
+      "blocked": "Extraction not possible: {state}.",
+      "setup": "Set up the language model under Settings."
+    },
+    "error": {
+      "pdf_not_supported": "PDF is not supported yet; please import HTML or text.",
+      "media_type_unsupported": "File type not supported (HTML or text).",
+      "decode_failed": "The file is not valid UTF-8 text.",
+      "empty_document": "The document contains no text.",
+      "entity_missing": "Please provide an entity.",
+      "naive_datetime": "The time specification is invalid.",
+      "too_large": "The file is too large.",
+      "query_empty": "Please enter a search term.",
+      "llm_not_ready": "The language model is not ready.",
+      "extract_running": "An extraction is already running for this document.",
+      "unknown": "Unknown error."
     }
   },
   "update": {

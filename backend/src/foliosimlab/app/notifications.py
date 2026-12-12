@@ -24,6 +24,8 @@ from typing import Any, Protocol
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app.language import get_language
+
 log = logging.getLogger(__name__)
 
 SETTING_KEY = "notifications"
@@ -148,33 +150,61 @@ def make_notifier(
 
 
 # -- message -----------------------------------------------------------------------------------
+_EN_MESSAGE = {
+    "summary": "Daily summary {day}: {ok} of {total} portfolios advanced ({days} trading days), "
+    "run {result}.",
+    "ok": "successful",
+    "errors": "with errors",
+    "decisions": "New decisions in the simulation: {n}.",
+    "data_errors": "Data problem: {n} errors during the update ({subjects}).",
+    "failed": "Advancing failed for: {ids}.",
+    "footer": "Simulation, not investment advice.",
+}
+_DE_MESSAGE = {
+    "summary": "Tageszusammenfassung {day}: {ok} von {total} Depots fortgeschrieben "
+    "({days} Handelstage), Lauf {result}.",
+    "ok": "erfolgreich",
+    "errors": "mit Fehlern",
+    "decisions": "Neue Entscheidungen in der Simulation: {n}.",
+    "data_errors": "Datenproblem: {n} Fehler bei der Aktualisierung ({subjects}).",
+    "failed": "Fortschreibung fehlgeschlagen für: {ids}.",
+    "footer": "Simulation, keine Anlageberatung.",
+}
+
+
 def build_message(
-    events: list[str], detail: dict[str, Any], status: str, run_day: str
+    events: list[str], detail: dict[str, Any], status: str, run_day: str, lang: str = "de"
 ) -> str | None:
-    """German text for the selected events, or ``None`` when none of them applies."""
+    """Text (German or English) for the selected events, or ``None`` when none applies."""
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
     portfolios = detail.get("portfolios", [])
     lines: list[str] = []
     if "daily_summary" in events:
         ok = sum(1 for p in portfolios if p["status"] == "ok")
         days = sum(p.get("days", 0) for p in portfolios if p["status"] == "ok")
         lines.append(
-            f"Tageszusammenfassung {run_day}: {ok} von {len(portfolios)} Depots fortgeschrieben "
-            f"({days} Handelstage), Lauf {'erfolgreich' if status == 'ok' else 'mit Fehlern'}."
+            m["summary"].format(
+                day=run_day,
+                ok=ok,
+                total=len(portfolios),
+                days=days,
+                result=m["ok"] if status == "ok" else m["errors"],
+            )
         )
     n = int(detail.get("decisions", 0))
     if "new_decision" in events and n:
-        lines.append(f"Neue Entscheidungen in der Simulation: {n}.")
+        lines.append(m["decisions"].format(n=n))
     if "data_problem" in events:
         errors = detail.get("data_errors", [])
         failed = [p["portfolio_id"] for p in portfolios if p["status"] == "failed"]
         if errors:
             subjects = ", ".join(sorted({e["subject"] for e in errors}))
-            lines.append(f"Datenproblem: {len(errors)} Fehler bei der Aktualisierung ({subjects}).")
+            lines.append(m["data_errors"].format(n=len(errors), subjects=subjects))
         if failed:
-            lines.append(f"Fortschreibung fehlgeschlagen für: {', '.join(failed)}.")
+            lines.append(m["failed"].format(ids=", ".join(failed)))
     if not lines:
         return None
-    return "\n".join([*lines, "", "Simulation, keine Anlageberatung."])
+    return "\n".join([*lines, "", m["footer"]])
 
 
 def notify_run(
@@ -191,7 +221,9 @@ def notify_run(
         notifier = make_notifier(engine, data_dir, transport)
         if notifier is None:
             return {"status": "skipped"}
-        message = build_message(load_settings(engine).events, detail, status, run_day)
+        message = build_message(
+            load_settings(engine).events, detail, status, run_day, get_language(engine)
+        )
         if message is None:
             return {"status": "skipped"}
         notifier.send(message)

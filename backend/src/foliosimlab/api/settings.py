@@ -17,6 +17,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Engine, text
 
+from foliosimlab.app.language import LANGUAGES, get_language, set_language
 from foliosimlab.app.paths import PORTABLE_FLAG, app_base_dir
 from foliosimlab.app.scheduler import (
     SchedulerSettings,
@@ -72,6 +73,28 @@ def accept_disclaimer(request: Request) -> DisclaimerOut:
     if _get(engine, _DISCLAIMER) is None:
         _put(engine, _DISCLAIMER, {"accepted_at": datetime.now(UTC).isoformat()})
     return get_disclaimer(request)
+
+
+class LanguageModel(BaseModel):
+    language: str
+
+    @field_validator("language")
+    @classmethod
+    def _known(cls, v: str) -> str:
+        if v not in LANGUAGES:
+            raise ValueError("unsupported language")
+        return v
+
+
+@router.get("/api/settings/language")
+def get_language_setting(request: Request) -> LanguageModel:
+    return LanguageModel(language=get_language(request.app.state.engine))
+
+
+@router.put("/api/settings/language")
+def put_language_setting(body: LanguageModel, request: Request) -> LanguageModel:
+    set_language(request.app.state.engine, body.language)
+    return body
 
 
 class TaxProfileModel(BaseModel):

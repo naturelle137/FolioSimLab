@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 Text and knowledge layer. Pre-release; tagged `v0.8.0-alpha`. Everything works without a local LLM; the model is optional and never decides.
 
 ### Added
+- English UI (#135): complete `en` catalogue with a de/en key-parity test, language setting in Settings (`GET/PUT /api/settings/language`, persisted; OS locale on first start, `de` for existing installs), `Intl` formatting of numbers, percentages and dates per language, and backend texts (decision explanations incl. LLM prompt/validation, notifications, comparison/calibration/forecast reports) following the language.
 - Opt-in update check (off by default): daily GitHub Releases query with SemVer comparison incl. `-alpha`, dismissible notice with release-notes excerpt and link, no download; `GET/PUT /api/settings/update-check`, `GET /api/update`, `POST /api/update/dismiss`; network call documented in README and architecture (#139).
 - Optional local LLM port (`llm/`): Ollama and llama.cpp adapters, loopback endpoints only, Apache-2.0/MIT weight allowlist, `GET/PUT /api/settings/llm`, `GET /api/llm/status`, settings section (#123).
 - ESEF/iXBRL fundamentals via Arelle into the point-in-time store (`data/esef.py`): local report import and filings.xbrl.org fetch by LEI, `available_at` from the source or explicit (never the period end), restatements as later revisions, counted skip reasons. `foliosimlab data esef import|fetch`; PyInstaller bundle collects Arelle (#121).

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiGet } from '@/api/client'
+import { useFormat } from '@/i18n/format'
 
 interface Metric { value: string; level: string | null }
 interface Entry {
@@ -14,8 +15,7 @@ const { t, te } = useI18n()
 const crisis = ref<Crisis | null>(null)
 const shown = computed(() => !!crisis.value && (crisis.value.enabled || crisis.value.history.length > 0))
 const level = (key: string) => te(`portfolio.crisis.levels.${key}`) ? t(`portfolio.crisis.levels.${key}`) : key
-const percent = (v: string) => new Intl.NumberFormat('de-DE', { style: 'percent', maximumFractionDigits: 2 }).format(Number(v))
-const day = (v: string) => new Intl.DateTimeFormat('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(`${v}T00:00:00Z`))
+const { percent, day } = useFormat()
 const title = (e: Entry) => e.outcome === 'skipped'
   ? t('portfolio.crisis.skipped')
   : t('portfolio.crisis.change', { from: level(e.previous_level), to: level(e.level) })

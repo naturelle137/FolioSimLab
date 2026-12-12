@@ -61,6 +61,7 @@ packages = ["src/foliosimlab"]
 
 [tool.hatch.build.targets.sdist.force-include]
 "../frontend/src/locales/de.json" = "frontend/src/locales/de.json"
+"../frontend/src/locales/en.json" = "frontend/src/locales/en.json"
 "../frontend/src/theme/light.css" = "frontend/src/theme/light.css"
 
 [tool.hatch.build.targets.wheel.hooks.custom]

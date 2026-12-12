@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { apiGet } from '@/api/client'
+import { useFormat } from '@/i18n/format'
 
 interface Interval { coverage: number; width: number }
 interface Metrics { n: number; intervals: Record<string, Interval> }
@@ -44,8 +45,9 @@ const gate = computed(() => {
   return Object.values(g.results).every(Boolean) ? { key: 'passed', ok: true } : { key: 'failed', ok: false }
 })
 
-const pct = (v: number) => new Intl.NumberFormat('de-DE', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v)
-const num = (v: number) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 4 }).format(v)
+const fmt = useFormat()
+const pct = (v: number) => fmt.percent(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const num = (v: number) => fmt.number(v, { maximumFractionDigits: 4 })
 const range = (b: [number, number]) => `${pct(b[0])} – ${pct(b[1])}`
 const cli = 'foliosimlab research forecast train --config forecast.yaml --conformal'
 const interval = (nominal: string) => pct(Number(nominal))

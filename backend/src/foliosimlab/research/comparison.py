@@ -303,9 +303,13 @@ def _asset(*parts: str) -> str:
     return assets.joinpath(*parts).read_text(encoding="utf-8")
 
 
-def _labels() -> dict[str, Any]:
-    labels: dict[str, Any] = json.loads(_asset("locales", "de.json"))["comparison"]
+def _labels(lang: str = "de") -> dict[str, Any]:
+    labels: dict[str, Any] = json.loads(_asset("locales", f"{_lang(lang)}.json"))["comparison"]
     return labels
+
+
+def _lang(lang: str) -> str:
+    return lang if lang in {"de", "en"} else "de"
 
 
 def _theme() -> str:
@@ -367,8 +371,8 @@ def _type_rows(report: dict[str, Any], labels: dict[str, Any]) -> tuple[list[str
     return head, rows
 
 
-def render_markdown(report: dict[str, Any]) -> str:
-    labels = _labels()
+def render_markdown(report: dict[str, Any], lang: str = "de") -> str:
+    labels = _labels(lang)
 
     def md(head: list[str], rows: list[list[str]]) -> str:
         lines = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
@@ -390,8 +394,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     return "\n".join(parts) + "\n"
 
 
-def render_html(report: dict[str, Any]) -> str:
-    labels = _labels()
+def render_html(report: dict[str, Any], lang: str = "de") -> str:
+    labels = _labels(lang)
 
     def esc(v: object) -> str:
         return html.escape(str(v))
@@ -420,7 +424,7 @@ def render_html(report: dict[str, Any]) -> str:
         return f"<section><h2>{esc(title)}</h2>{body}</section>"
 
     head = (
-        '<!doctype html><html lang="de" data-theme="light"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="{_lang(lang)}" data-theme="light"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{esc(labels['title'])}</title><style>{_theme()} {style}</style></head>"
     )
@@ -437,7 +441,7 @@ def render_html(report: dict[str, Any]) -> str:
     )
 
 
-def write_report(report: dict[str, Any], data_dir: Path) -> dict[str, Path]:
+def write_report(report: dict[str, Any], data_dir: Path, lang: str = "de") -> dict[str, Path]:
     """Write ``.md``, ``.html`` and ``.json`` of the report to ``<data_dir>/reports/comparison/``.
 
     The file name carries the period and the SHA-256 prefix of the JSON, so a different report
@@ -453,6 +457,6 @@ def write_report(report: dict[str, Any], data_dir: Path) -> dict[str, Path]:
     out = {"json": folder / f"{stem}.json", "md": folder / f"{stem}.md",
            "html": folder / f"{stem}.html"}  # fmt: skip
     out["json"].write_bytes(body)
-    out["md"].write_text(render_markdown(report), encoding="utf-8")
-    out["html"].write_text(render_html(report), encoding="utf-8")
+    out["md"].write_text(render_markdown(report, lang), encoding="utf-8")
+    out["html"].write_text(render_html(report, lang), encoding="utf-8")
     return out
