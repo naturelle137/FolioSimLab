@@ -34,6 +34,8 @@ def build_parser() -> argparse.ArgumentParser:
         dest="data_command", required=True
     )
     data.add_parser("update", help="load the starter universe and fetch Yahoo bars and ECB FX")
+    macro = data.add_parser("macro", help="fetch macro series as point-in-time observations")
+    macro.add_argument("--source", choices=["ecb"], required=True, help="macro data source")
     backup = sub.add_parser("backup", help="back up and restore local data").add_subparsers(
         dest="backup_command", required=True
     )
@@ -73,6 +75,23 @@ def data_update() -> int:
         print(f"  error {e.subject}: {e.message_key} {e.detail}", file=sys.stderr)
     print(f"updated {progress.done - len(progress.errors)}/{progress.total}", flush=True)
     return 1 if progress.errors else 0
+
+
+def data_macro() -> int:
+    from datetime import date
+
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.macro_ecb import EcbMacroProvider, update_macro
+    from foliosimlab.data.observations import ObservationStore
+
+    data_dir = resolve_data_dir()
+    print(f"FolioSimLab: updating ECB macro series in {data_dir}", flush=True)
+    result = update_macro(ObservationStore(data_dir), EcbMacroProvider(), date.today())
+    for entity, n in result.appended.items():
+        print(f"  {entity}: {n} new observations", flush=True)
+    for entity, err in result.errors.items():
+        print(f"  error {entity}: {err.key} {err.detail}", file=sys.stderr)
+    return 1 if result.errors else 0
 
 
 def backup_command(args: argparse.Namespace) -> int:
@@ -156,7 +175,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         return run_desktop(static_dir=args.static_dir, port=args.port, headless=args.headless)
     if args.command == "data":
-        return data_update()
+        return data_macro() if args.data_command == "macro" else data_update()
 
     import uvicorn
 

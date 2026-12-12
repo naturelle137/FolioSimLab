@@ -24,6 +24,19 @@ EUR). Only `EUR/<ccy>` is modelled; other pairs raise `data.error.fx_pair_not_mo
 Missing observations are skipped, never filled. Attribution (shown in the status API as
 `fx_attribution`): "Source: European Central Bank, euro foreign exchange reference rates".
 
+## ECB macro series (`data/macro_ecb.py`)
+`foliosimlab data macro --source ecb` fetches the series in `data/macro/ecb.yaml` from the ECB
+Data Portal (SDMX CSV) and appends them to the `ObservationStore` as entity `macro:ecb:<key>`,
+field `value`: HICP euro area annual rate (`hicp_ea_annual`), deposit facility rate
+(`deposit_facility_rate`), €STR (`estr`), 10y euro area government bond yield, AAA spot curve
+(`gov_yield_10y`). Values are `Decimal` percent. `observed_at` = period end. The CSV carries no
+publication time, so `available_at` = midnight UTC after `period_end + lag_days` (YAML field,
+conservative: HICP 20 days, the daily series 1 day; never shorter than the true release).
+Re-runs append only new or changed values; a changed value is a revision whose `available_at`
+is not earlier than the fetch time, so `as_of` never shows it in the past. Each series is
+appended atomically; a network failure leaves its data unchanged and exits non-zero. Licence:
+ECB reuse policy (reuse with attribution): "Source: European Central Bank".
+
 ## Starter universe (`data/universe/starter.yaml`)
 31 large caps (DE/EU/US) and 10 UCITS ETFs (world, ACWI, EM, Europe, dividend, bond) with
 ISIN (check digit validated in tests), Yahoo ticker, currency and fund tax type. Each Yahoo
