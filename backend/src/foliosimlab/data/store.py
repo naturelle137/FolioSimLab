@@ -93,6 +93,7 @@ class AsOfResult:
 
 class MarketStore:
     def __init__(self, data_dir: Path) -> None:
+        self.data_dir = data_dir
         self.root = data_dir / "market"
         self.bars_dir = self.root / "bars"
         self.actions_dir = self.root / "actions"

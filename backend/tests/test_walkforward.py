@@ -151,3 +151,72 @@ def test_cli_prints_a_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     assert len(json.loads(out.read_text())["folds"]) == 2
     assert cli.main(["research", "walkforward", "--config", str(tmp_path / "nope.yaml")]) == 1
     assert "foliosimlab research" in capsys.readouterr().err
+
+
+def _snapshot(data: Path) -> str:
+    from datetime import date
+
+    from foliosimlab.research.features import build_snapshot
+
+    days = [date(2024, 2, 1), date(2024, 3, 1)]
+    return build_snapshot(data, ["AAA", "BBB"], days, ["ret_1m", "vol_60d"]).snapshot_id
+
+
+def _with_snapshot(sid: str) -> str:
+    return CONFIG + f'feature_snapshot: "{sid}"\n'
+
+
+def test_report_references_snapshot_and_is_reproducible(tmp_path: Path) -> None:
+    store = load_bars(tmp_path / "data")
+    sid = _snapshot(tmp_path / "data")
+    reg = make_registry(tmp_path / "reg")
+    a = run_walkforward(parse_spec(_with_snapshot(sid)), store, INSTRUMENTS, reg)
+    b = run_walkforward(parse_spec(_with_snapshot(sid)), store, INSTRUMENTS, reg)
+    assert report_json(a) == report_json(b)
+    feats = [{"name": "ret_1m", "version": 1}, {"name": "vol_60d", "version": 1}]
+    assert a["report_version"] == 3
+    assert a["feature_snapshot"] == {"snapshot_id": sid, "features": feats}
+    assert all(f["snapshot_id"] == sid and f["features"] == feats for f in a["folds"])
+    assert a["spec"]["feature_snapshot"] == sid
+    plain = run_walkforward(parse_spec(CONFIG), store, INSTRUMENTS, reg)
+    assert plain["feature_snapshot"] is None and "snapshot_id" not in plain["folds"][0]
+    assert plain["config_hash"] != a["config_hash"]  # the snapshot id is part of the hash
+
+
+def test_missing_snapshot_is_an_error(tmp_path: Path) -> None:
+    store = load_bars(tmp_path / "data")
+    reg = make_registry(tmp_path / "reg")
+    with pytest.raises(ValueError, match="not found"):
+        run_walkforward(parse_spec(_with_snapshot("0" * 64)), store, INSTRUMENTS, reg)
+
+
+def test_tampered_manifest_is_an_error(tmp_path: Path) -> None:
+    store = load_bars(tmp_path / "data")
+    sid = _snapshot(tmp_path / "data")
+    reg = make_registry(tmp_path / "reg")
+    mpath = tmp_path / "data" / "features" / f"{sid}.manifest.json"
+    manifest = json.loads(mpath.read_text())
+    manifest["feature_versions"]["ret_1m"] = 2
+    mpath.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="altered"):
+        run_walkforward(parse_spec(_with_snapshot(sid)), store, INSTRUMENTS, reg)
+    mpath.unlink()
+    with pytest.raises(ValueError, match="manifest unreadable"):
+        run_walkforward(parse_spec(_with_snapshot(sid)), store, INSTRUMENTS, reg)
+
+
+def test_tampered_snapshot_rows_are_an_error(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    store = load_bars(tmp_path / "data")
+    sid = _snapshot(tmp_path / "data")
+    reg = make_registry(tmp_path / "reg")
+    path = tmp_path / "data" / "features" / f"{sid}.parquet"
+    table = pq.read_table(path)
+    reasons = table.column("reason").to_pylist()
+    reasons[0] = "edited"
+    pq.write_table(table.set_column(table.schema.get_field_index("reason"), "reason",
+                                    pa.array(reasons)), path)  # fmt: skip
+    with pytest.raises(ValueError, match="altered"):
+        run_walkforward(parse_spec(_with_snapshot(sid)), store, INSTRUMENTS, reg)
