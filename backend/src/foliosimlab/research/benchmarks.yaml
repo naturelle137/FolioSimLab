@@ -1,0 +1,19 @@
+# Benchmark definitions (instrument ids of the starter universe).
+# Register with `foliosimlab research benchmarks register`.
+# A registered (id, version) is immutable: change a definition => bump its version.
+# kind: single_instrument (one instrument, weight 1) | passive (fixed target weights).
+# rebalancing: only "cashflow" (new money is invested towards the weights, nothing is
+# sold) is modelled; other values are refused as not modelled.
+benchmarks:
+  - id: msci-world
+    version: 1
+    kind: single_instrument
+    instruments: [IE00B4L5Y983]
+    rebalancing: cashflow
+    currency: EUR
+  - id: world-allworld-50-50
+    version: 1
+    kind: passive
+    weights: {IE00B4L5Y983: "0.5", IE00BK5BQT80: "0.5"}
+    rebalancing: cashflow
+    currency: EUR
