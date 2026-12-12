@@ -85,6 +85,24 @@ class SpinOff(LedgerEvent):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class StockMerger(LedgerEvent):
+    """Aktientausch: all lots of ``instrument_id`` become ``ratio`` shares of ``new_instrument_id``.
+
+    The new lots carry the old lots' cost basis, acquisition date and FIFO order (§ 20 Abs. 4a
+    Satz 1 EStG). Whole shares only: the fractional entitlement of the whole position is settled
+    at ``fraction_price`` per new share. ``cash_per_share`` is an additional cash consideration
+    per old share. Both cash parts are credited in ``currency``.
+    """
+
+    instrument_id: str
+    new_instrument_id: str
+    ratio: Decimal
+    cash_per_share: Decimal = Decimal(0)
+    fraction_price: Decimal | None = None
+    currency: str = "EUR"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Delisting(LedgerEvent):
     """The whole position is closed at ``settlement_price`` per share (0: worthless)."""
 
@@ -130,6 +148,7 @@ EVENT_TYPES: dict[str, type[LedgerEvent]] = {
         DividendPaid,
         Split,
         SpinOff,
+        StockMerger,
         Delisting,
         CashMerger,
         TaxPaid,

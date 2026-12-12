@@ -64,7 +64,9 @@ class CsvProvider:
 
     Bars:    ``date,close[,adj_factor][,volume]`` (ISO dates, ``.`` decimal point).
     Actions: ``date,kind,value[,child_instrument,cost_share]`` with kind ``dividend``,
-    ``split``, ``spin_off`` (needs both extra columns), ``delisting`` or ``cash_merger``.
+    ``split``, ``spin_off`` (needs both extra columns), ``delisting``, ``cash_merger`` or
+    ``stock_merger`` (needs ``child_instrument`` = new instrument; optional ``cash_per_share``,
+    ``fraction_price``).
     Missing optional values stay empty (None); nothing is filled in.
     """
 
@@ -134,6 +136,22 @@ class CsvProvider:
                     "data.csv.bad_spin_off",
                     f"{self.actions_csv.name}:{line} needs child_instrument and 0<=cost_share<=1",
                 )
+            cash_raw = (row.get("cash_per_share") or "").strip()
+            cash = (
+                _decimal(cash_raw, self.actions_csv, line, "cash_per_share") if cash_raw else None
+            )
+            frac_raw = (row.get("fraction_price") or "").strip()
+            frac = (
+                _decimal(frac_raw, self.actions_csv, line, "fraction_price") if frac_raw else None
+            )
+            if kind is CorporateActionKind.STOCK_MERGER and (
+                child is None or value <= 0 or (cash or 0) < 0 or (frac or 0) < 0
+            ):
+                raise ProviderError(
+                    "data.csv.bad_stock_merger",
+                    f"{self.actions_csv.name}:{line} needs child_instrument, value>0 "
+                    "and non-negative cash_per_share/fraction_price",
+                )
             if kind is CorporateActionKind.DELISTING and value < 0:
                 raise ProviderError(
                     "data.csv.bad_number", f"{self.actions_csv.name}:{line} value={row['value']!r}"
@@ -148,6 +166,8 @@ class CsvProvider:
                     f"{self.actions_csv.name}:{line}",
                     child,
                     share,
+                    cash,
+                    frac,
                 )  # fmt: skip
             )
         return out

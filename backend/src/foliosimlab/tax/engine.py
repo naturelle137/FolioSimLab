@@ -19,6 +19,13 @@ the same way but is flagged (``worthless_loss_limit_not_modelled``): § 20 Abs. 
 caps such losses at 20,000 EUR per year, which is not modelled. A spin-off (Abspaltung) is
 tax neutral when the cost basis is split (§ 20 Abs. 4a Satz 7 EStG); fund or non-EUR cases
 are flagged (``spin_off_conditions_not_modelled``) because the conditions are not verified.
+A stock-for-stock merger (Aktientausch) is tax neutral for the share part: the new shares take
+the place of the old ones at their acquisition cost and date (§ 20 Abs. 4a Satz 1 EStG; BMF
+letter "Einzelfragen zur Abgeltungsteuer", section on Anteilstausch, Rz. not verified offline).
+Cash received in addition (also the settlement of fractional entitlements, treated alike) is
+income under § 20 Abs. 1 Nr. 1 EStG (§ 20 Abs. 4a Satz 2 EStG), pot "other",
+no cost netting. Fund or non-EUR lots, and the Satz 1 condition that Germany's taxing
+right is kept, are not verified and flagged (``stock_merger_conditions_not_modelled``).
 
 Foreign withholding tax (§ 32d Abs. 5 EStG, § 43a Abs. 3 EStG): the withholding
 recorded on a stock dividend whose source country has a rule in
@@ -52,6 +59,7 @@ from foliosimlab.core.events import (
     LedgerEvent,
     Sell,
     SpinOff,
+    StockMerger,
     TaxPaid,
     TaxRefund,
 )
@@ -81,6 +89,7 @@ FUND_TYPE_UNKNOWN = "fund_type_unknown_no_teilfreistellung"
 RULES_EXTRAPOLATED = "tax_rules_extrapolated"
 WORTHLESS_LIMIT = "worthless_loss_limit_not_modelled"
 SPIN_OFF_CONDITIONS = "spin_off_conditions_not_modelled"
+STOCK_MERGER_CONDITIONS = "stock_merger_conditions_not_modelled"
 
 
 # (value at first trading day, value at last trading day) per unit of a fund in a
@@ -183,6 +192,7 @@ class TaxEngine:
     def _process(self, e: LedgerEvent, n_real: int, pre: dict[int, Decimal]) -> list[LedgerEvent]:
         # The mirror state counts only tax-free events, so it is fed a local gap-free
         # sequence; flags and ``causation_id`` keep the caller's ledger sequence.
+        cash_before = self._state.cash.get(e.currency, ZERO) if isinstance(e, StockMerger) else ZERO
         self._state.apply(replace(e, sequence=self._state.last_sequence + 1))
         year = e.event_time.year
         self._roll_year(year)
@@ -208,6 +218,18 @@ class TaxEngine:
                     if x.instrument_id in (e.instrument_id, e.child_instrument_id)
                 ):
                     self._flag(SPIN_OFF_CONDITIONS, e, e.instrument_id)
+            case StockMerger():
+                for iid in (e.instrument_id, e.new_instrument_id):
+                    if self._is_fund(iid):
+                        self._flag(STOCK_MERGER_CONDITIONS, e, iid)
+                if any(x.currency != EUR for x in self._state.lots
+                       if x.instrument_id == e.new_instrument_id):  # fmt: skip
+                    self._flag(STOCK_MERGER_CONDITIONS, e, e.instrument_id)
+                cash = self._state.cash.get(e.currency, ZERO) - cash_before
+                if cash > 0:
+                    self._need_eur(e.currency)
+                    cur.other += cash
+                    taxable = True
             case Sell() | Delisting() | CashMerger():
                 if isinstance(e, Delisting) and e.settlement_price == 0:
                     self._flag(WORTHLESS_LIMIT, e, e.instrument_id)

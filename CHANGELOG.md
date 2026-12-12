@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Stock-for-stock merger (Aktientausch) as a tax-neutral corporate action `stock_merger` (#153): the new lots carry the old cost basis, acquisition dates and FIFO order (§ 20 Abs. 4a Satz 1 EStG); fractional entitlements and an additional cash component are credited and taxed as income (Satz 2); fund or foreign-currency cases are flagged `stock_merger_conditions_not_modelled`. CSV columns `cash_per_share`, `fraction_price`.
+
 ## [0.9.0] - 2026-12-12
 First product release (not a pre-release); tagged `v0.9.0`. FolioSimLab is usable in German and English, offers four themes plus system, passes an automated WCAG 2.2 AA gate, guides a new user to a first simulated portfolio and upgrades existing data without loss.
 

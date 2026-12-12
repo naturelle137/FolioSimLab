@@ -13,7 +13,7 @@ modelled yet; the tax module must flag it).
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from typing import Any
 
 from foliosimlab.core.events import (
@@ -28,6 +28,7 @@ from foliosimlab.core.events import (
     Sell,
     SpinOff,
     Split,
+    StockMerger,
     TaxPaid,
     TaxRefund,
     Withdrawal,
@@ -182,6 +183,10 @@ class LedgerState:
                 self._sell(e, e.instrument_id, held, px, e.currency, cash, lots, realised)
             case SpinOff():
                 lots = self._spin_off(e, lots)
+            case StockMerger():
+                lots, cash_in = self._stock_merger(e, lots)
+                if cash_in > 0:
+                    credit(Money(cash_in, e.currency))
             case Split():
                 if e.numerator <= 0 or e.denominator <= 0:
                     raise LedgerError("split ratio must be positive")
@@ -246,6 +251,57 @@ class LedgerState:
         if not children:
             raise LedgerError(f"no position in {e.instrument_id} to spin off from")
         return sorted(out + children, key=lambda x: x.lot_id)
+
+    @staticmethod
+    def _stock_merger(e: StockMerger, lots: list[Lot]) -> tuple[list[Lot], Decimal]:
+        """Replace the old lots by new ones (same cost, date and FIFO order); return cash due.
+
+        Whole new shares only: the fractional entitlement of the total position is removed
+        from the newest lots (FIFO sells the oldest first) and paid out at ``fraction_price``.
+        Cost basis stays on the remaining shares (§ 20 Abs. 4a Satz 1 EStG); the cash is not
+        netted against it (§ 20 Abs. 4a Satz 2 EStG treats it as income).
+        """
+        if e.ratio <= 0 or e.cash_per_share < 0 or (e.fraction_price or Decimal(0)) < 0:
+            raise LedgerError("stock merger needs ratio > 0 and non-negative cash amounts")
+        if e.new_instrument_id == e.instrument_id:
+            raise LedgerError("merger target must differ from the old instrument")
+        old = sorted(
+            (x for x in lots if x.instrument_id == e.instrument_id),
+            key=lambda x: (x.acquired_at, x.lot_id),
+        )
+        if not old:
+            raise LedgerError(f"no position in {e.instrument_id} to exchange")
+        if any(x.currency != e.currency for x in old):
+            raise LedgerError("merger currency differs from lot currency")
+        held = sum((x.quantity for x in old), Decimal(0))
+        entitlement = held * e.ratio
+        fraction = entitlement - entitlement.to_integral_value(rounding=ROUND_FLOOR)
+        if fraction > 0 and e.fraction_price is None:
+            raise LedgerError("fractional entitlement needs a fraction price")
+        qtys = [(x.quantity * e.ratio).quantize(QTY_QUANTUM, rounding=ROUND_HALF_EVEN) for x in old]
+        left = fraction
+        for i in reversed(range(len(qtys))):
+            cut = min(qtys[i], left)
+            qtys[i] -= cut
+            left -= cut
+        new: list[Lot] = []
+        carry = Decimal(0)  # cost of lots that vanished in the fraction settlement
+        for n, (x, q) in enumerate(zip(old, qtys, strict=True)):
+            if q > 0:
+                new.append(
+                    Lot((e.sequence << 32) + n, e.new_instrument_id, x.acquired_at, q,
+                        x.cost + carry, x.currency)
+                )  # fmt: skip
+                carry = Decimal(0)
+            else:
+                carry += x.cost
+        if not new:
+            raise LedgerError("exchange leaves no whole share")
+        if carry:  # trailing lots cut away: their cost moves to the newest remaining lot
+            new[-1] = replace(new[-1], cost=new[-1].cost + carry)
+        cash = held * e.cash_per_share + fraction * (e.fraction_price or Decimal(0))
+        rest = [x for x in lots if x.instrument_id != e.instrument_id]
+        return sorted(rest + new, key=lambda x: x.lot_id), round_cents(cash)
 
     @staticmethod
     def _sell(

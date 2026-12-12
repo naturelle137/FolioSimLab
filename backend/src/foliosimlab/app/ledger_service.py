@@ -62,7 +62,7 @@ def decode_event(row: Any) -> LedgerEvent:
         v = payload[f.name]
         if f.type is Money:
             v = Money(Decimal(v["amount"]), v["currency"])
-        elif f.type is Decimal:
+        elif v is not None and f.type in (Decimal, Decimal | None):
             v = Decimal(v)
         kwargs[f.name] = v
     return cls(

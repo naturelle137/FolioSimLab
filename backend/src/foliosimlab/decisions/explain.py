@@ -32,13 +32,14 @@ TEMPLATE = "template"
 
 _DATE_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
-_INSTRUMENT_KEYS = {"instrument_id", "instrument", "child_instrument_id"}
+_INSTRUMENT_KEYS = {"instrument_id", "instrument", "child_instrument_id", "new_instrument_id"}
 _SKIP = {"data_refs", "data_ref", "rationale"}
 
 # German labels (default language; ``_EN`` below; message keys stay in ``key``).
 LABELS = {
     "amount": "Betrag", "instrument_id": "Instrument", "instrument": "Instrument",
-    "child_instrument_id": "Abgespaltenes Instrument", "settlement_price": "Abrechnungskurs",
+    "child_instrument_id": "Abgespaltenes Instrument", "new_instrument_id": "Neues Instrument",
+    "settlement_price": "Abrechnungskurs",
     "quantity": "Menge", "price": "Kurs", "fee": "Gebühr", "value": "Wert",
     "side": "Seite", "excess": "Überhang", "advantage": "Vorteil", "hurdle": "Hürde",
     "action": "Aktion", "total": "Gesamtwert", "cash": "Zahlungsmittel", "gross": "Brutto",
@@ -49,7 +50,7 @@ LABELS = {
 KINDS = {
     "strategy": "Strategieentscheidung", "proposal": "Vorschlag", "dividend": "Dividende",
     "dividend_reinvest": "Wiederanlage", "crisis": "Krisenregel", "spin_off": "Abspaltung",
-    "delisting": "Delisting", "cash_merger": "Barabfindung",
+    "delisting": "Delisting", "cash_merger": "Barabfindung", "stock_merger": "Aktientausch",
 }  # fmt: skip
 OUTCOMES = {
     "hold": "Halten", "decided": "Entschieden", "executed": "Ausgeführt", "rejected": "Abgelehnt",
@@ -60,6 +61,7 @@ EVENTS = {
     "Buy": "Kauf", "Sell": "Verkauf", "Fee": "Gebühr", "DividendPaid": "Dividende",
     "TaxPaid": "Steuer gezahlt", "TaxRefund": "Steuer erstattet", "Deposit": "Einzahlung",
     "Withdrawal": "Auszahlung", "Split": "Aktiensplit",
+    "SpinOff": "Abspaltung", "StockMerger": "Aktientausch",
 }  # fmt: skip
 SIDES = {"buy": "Kauf", "sell": "Verkauf", "hold": "Halten"}
 RATIONALES = {
@@ -97,6 +99,8 @@ REASONS = {
     "invalid_order": "Ungültige Order",
     "spin_off_data_incomplete": "Daten zur Abspaltung unvollständig",
     "child_instrument_unknown": "Abgespaltenes Instrument unbekannt",
+    "stock_merger_data_incomplete": "Daten zum Aktientausch unvollständig",
+    "new_instrument_unknown": "Neues Instrument unbekannt",
 }  # fmt: skip
 # Upper-case tokens that are not instruments.
 SAFE_TOKENS = {"EUR", "USD", "ETF", "TWR", "XIRR", "ISIN", "KI", "FIFO", "GBP", "CHF"}
@@ -149,7 +153,8 @@ _EN_TEXT = {
 _EN = {
     "LABELS": {
         "amount": "Amount", "instrument_id": "Instrument", "instrument": "Instrument",
-        "child_instrument_id": "Spun-off instrument", "settlement_price": "Settlement price",
+        "child_instrument_id": "Spun-off instrument", "new_instrument_id": "New instrument",
+        "settlement_price": "Settlement price",
         "quantity": "Quantity", "price": "Price", "fee": "Fee", "value": "Value",
         "side": "Side", "excess": "Excess", "advantage": "Advantage", "hurdle": "Hurdle",
         "action": "Action", "total": "Total value", "cash": "Cash", "gross": "Gross",
@@ -160,7 +165,7 @@ _EN = {
     "KINDS": {
         "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
         "dividend_reinvest": "Reinvestment", "crisis": "Crisis rule", "spin_off": "Spin-off",
-        "delisting": "Delisting", "cash_merger": "Cash merger",
+        "delisting": "Delisting", "cash_merger": "Cash merger", "stock_merger": "Stock merger",
     },
     "OUTCOMES": {
         "hold": "Hold", "decided": "Decided", "executed": "Executed", "rejected": "Rejected",
@@ -171,6 +176,7 @@ _EN = {
         "Buy": "Buy", "Sell": "Sell", "Fee": "Fee", "DividendPaid": "Dividend",
         "TaxPaid": "Tax paid", "TaxRefund": "Tax refunded", "Deposit": "Deposit",
         "Withdrawal": "Withdrawal", "Split": "Stock split",
+        "SpinOff": "Spin-off", "StockMerger": "Stock merger",
     },
     "SIDES": {"buy": "Buy", "sell": "Sell", "hold": "Hold"},
     "RATIONALES": {
@@ -207,6 +213,8 @@ _EN = {
         "invalid_order": "Invalid order",
         "spin_off_data_incomplete": "Spin-off data incomplete",
         "child_instrument_unknown": "Spun-off instrument unknown",
+        "stock_merger_data_incomplete": "Stock merger data incomplete",
+        "new_instrument_unknown": "New instrument unknown",
     },
 }  # fmt: skip
 _TABLES = {"de": {"LABELS": LABELS, "KINDS": KINDS, "OUTCOMES": OUTCOMES, "EVENTS": EVENTS,

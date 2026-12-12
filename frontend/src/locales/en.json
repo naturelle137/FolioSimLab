@@ -447,6 +447,7 @@
       "vorabpauschale_not_modelled": "Vorabpauschale (advance lump sum) not modelled",
       "withholding_credit_not_modelled": "Credit for foreign withholding tax not modelled",
       "fees_in_acquisition_cost_not_modelled": "Fees in acquisition cost not modelled",
+      "stock_merger_conditions_not_modelled": "Stock merger conditions not verified (fund or foreign currency)",
       "fund_type_unknown_no_teilfreistellung": "Fund type unknown, no partial exemption",
       "tax_rules_extrapolated": "Tax rules extrapolated",
       "performance_price_stale": "Price stale",
