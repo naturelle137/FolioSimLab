@@ -334,3 +334,30 @@ Trained models are registered with provenance: id, per-id version, kind, hyperpa
 
 ## MCP
 The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).
+
+## Ranking baselines
+`research/ranking.py` trains naive single-feature and standardised ridge models on
+feature snapshots, evaluates cross-sectional rank IC, top-minus-bottom return
+spread and top-quantile positive-return hit rate per walk-forward fold, and
+registers each fitted fold in the model registry. Targets use adjusted closes on
+the decision day and N subsequent union-calendar trading days; missing exact
+bars, adjustments or features are excluded and counted. Training labels must
+end strictly before the test window, in addition to configured purge and embargo.
+The report and registered JSON artifacts contain scores and fitted parameters.
+Run `foliosimlab research models train --config ranking.yaml` with, for example:
+
+```yaml
+snapshot_id: <feature snapshot id>
+model_id: baseline
+kind: linear # or naive (exactly one feature)
+features: [mom_12_1]
+horizon: 5
+benchmark_id: world
+alpha: 1
+quantile: 0.2
+splits: {mode: expanding, train_size: 60, test_size: 20, purge: 0, embargo: 0}
+```
+
+Bars have no availability timestamps and the stored adjustment factors may be
+revised; therefore this is not a vintage-clean total-return dataset. Results are
+research statistics, not investment advice.
