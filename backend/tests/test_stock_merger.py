@@ -206,7 +206,8 @@ def test_sim_applies_stock_merger_and_carries_cost(tmp_path: Path) -> None:
                                  child_instrument_id="C", fraction_price=D("4"))])  # fmt: skip
     w.sim.advance("p")
     st = w.ledger.state("p")
-    # 99.9 S (cost 999.00 + 1.00 buy fee, § 20 Abs. 4 EStG) x 0.5 = 49.95 C -> 49 whole, 0.95 settled at 4.00 = 3.80
+    # 99.9 S (cost 999.00 + 1.00 buy fee, § 20 Abs. 4 EStG) x 0.5 = 49.95 C
+    # -> 49 whole, 0.95 settled at 4.00 = 3.80
     c = [x for x in st.lots if x.instrument_id == "C"]
     assert [(x.quantity, x.cost) for x in c] == [(D("49"), D("1000.00"))]
     d = [x for x in list_decisions(w.engine, "p") if x.kind == "stock_merger"]
