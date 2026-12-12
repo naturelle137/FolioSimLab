@@ -29,3 +29,24 @@ Missing observations are skipped, never filled. Attribution (shown in the status
 ISIN (check digit validated in tests), Yahoo ticker, currency and fund tax type. Each Yahoo
 ticker was verified to return daily bars on 2026-12-11; tickers can change over time, in which
 case the status shows `data.error.no_data` for that instrument. The file holds identifiers only.
+
+## SEC EDGAR fundamentals (`data/edgar.py`)
+`foliosimlab data fundamentals [--instrument ID] [--user-agent "AppName contact@example.org"]`
+fetches XBRL company facts for starter-universe instruments that have a `sec` ticker (the US
+equities) and appends them to the point-in-time `ObservationStore`. Source: SEC EDGAR
+(`data.sec.gov` company facts, `company_tickers.json`), US government public-domain data
+(`licence_id=us-gov-public-domain`). Fair-access rules: the SEC requires a declared
+User-Agent with contact details, so it is a user setting (`sec_user_agent`, saved by
+`--user-agent`; no default, a missing one raises `data.edgar.user_agent_missing` before any
+request), and requests are limited to 10 per second. Raw responses are cached for 24 h under
+`<data_dir>/cache/edgar`.
+
+Mapping: `observed_at` = period end, `available_at` = filing date, `source_ref` =
+`<accession>|<form>`. Fields: `revenue`, `net_income`, `operating_cash_flow`, `eps_diluted`
+(annual; `*_quarterly` for ~3-month periods), `total_assets`, `total_liabilities`,
+`stockholders_equity`, `shares_outstanding` (dei cover-page count, as of the cover date).
+Amendments (10-K/A, 10-Q/A) are later revisions; unchanged repeats in later filings are
+dropped. Year-to-date periods, unexpected units and concepts a company does not report are
+skipped and listed in the command output (`skipped ...`), never filled. Re-running appends
+the (identical) rows again; `as_of` is unaffected. Limits: only the curated us-gaap tags, no
+foreign filers (IFRS), US dollar values only.
