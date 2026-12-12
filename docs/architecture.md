@@ -345,8 +345,12 @@ feature snapshots, evaluates cross-sectional rank IC, top-minus-bottom return
 spread and top-quantile positive-return hit rate per walk-forward fold, and
 registers each fitted fold in the model registry. Targets use adjusted closes on
 the decision day and N subsequent union-calendar trading days; missing exact
-bars, adjustments or features are excluded and counted. Training labels must
-end strictly before the test window, in addition to configured purge and embargo.
+bars, adjustments or features are excluded and counted. Scores include all rows
+with complete features, even when their future labels are unavailable; only metrics
+exclude and count those labels. Training labels must end strictly before the test
+window and use bars fetched before that window, in addition to configured purge
+and embargo. The cache overwrites earlier provider revisions, so unavailable
+historical vintages are excluded and counted, never replaced with later revisions.
 The report and registered JSON artifacts contain scores and fitted parameters.
 Run `foliosimlab research models train --config ranking.yaml` with, for example:
 
@@ -362,8 +366,9 @@ quantile: 0.2
 splits: {mode: expanding, train_size: 60, test_size: 20, purge: 0, embargo: 0}
 ```
 
-Bars have no availability timestamps and the stored adjustment factors may be
-revised; therefore this is not a vintage-clean total-return dataset. Results are
+Bars have no source availability timestamps; fetched timestamps bound training
+labels, but feature snapshots can still contain revised historical bars and
+adjustment factors. Therefore this is not a vintage-clean total-return dataset. Results are
 research statistics, not investment advice.
 
 ## Promotion gates

@@ -82,6 +82,31 @@ def test_training_and_cli(
     noise_report = train(tmp_path, cfg, reg)
     assert all(abs(f["metrics"]["ic"]) < 0.2 for f in noise_report["folds"])
     cfg["features"] = ["signal"]
+    # A later revision and split adjustment cannot enter earlier training labels.
+    store = MarketStore(tmp_path)
+    revised_day = start + timedelta(days=1)
+    late = datetime(2021, 1, 1, tzinfo=UTC)
+    store.write_bars(
+        [Bar("1", revised_day, Decimal(500), Decimal("0.5"), None, "syn", "test")], late
+    )
+    revised = train(tmp_path, cfg | {"kind": "linear"}, reg)
+    store.write_bars(
+        [Bar("1", revised_day, Decimal(50), Decimal("0.25"), None, "syn", "test")], late
+    )
+    revised_again = train(tmp_path, cfg | {"kind": "linear"}, reg)
+    assert revised["folds"][0]["scores"] == revised_again["folds"][0]["scores"]
+    assert revised["folds"][0]["excluded_train"] > report["folds"][0]["excluded_train"]
+
+    # Removing a future end bar changes evaluation coverage, never the score universe.
+    before = train(tmp_path, cfg, reg)["folds"][0]
+    path = store._file(store.bars_dir, "syn", "2")
+    table = pq.read_table(path)
+    pq.write_table(
+        table.filter(pa.compute.not_equal(table["day"], start + timedelta(days=6))), path
+    )
+    after = train(tmp_path, cfg, reg)["folds"][0]
+    assert before["scores"] == after["scores"]
+    assert after["excluded_test"] == before["excluded_test"] + 2
     monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path))
     path = tmp_path / "config.json"
     path.write_text(json.dumps(cfg))
