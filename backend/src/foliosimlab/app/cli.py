@@ -130,6 +130,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="fail unless the report contains conformal coverage",
     )
+    fcr.add_argument("--benchmark", type=Path, default=None, help="chronos-2 benchmark report JSON")
+    fcb = fc.add_parser("benchmark", help="benchmark a pretrained model (not PIT-clean)")
+    fcb.add_argument("--model", choices=["chronos-2"], required=True)
+    fcb.add_argument("--config", type=Path, required=True, help="forecast config (folds, features)")
+    fcb.add_argument("--output", type=Path, default=None, help="default: data dir forecasts/")
+    fcb.add_argument(
+        "--download", action="store_true", help="fetch the Apache-2.0 weights from Hugging Face"
+    )
     gates = research.add_parser("gates", help="promotion gate registry").add_subparsers(
         dest="gates_command", required=True
     )
@@ -542,8 +550,21 @@ def research_forecast(args: argparse.Namespace) -> int:
             if args.conformal and "conformal" not in report:
                 raise ValueError("report has no conformal section (train with --conformal)")
             out = args.output or args.input.with_suffix(".html")
-            out.write_text(render_forecast(report), encoding="utf-8")
+            bench = args.benchmark and json.loads(args.benchmark.read_text(encoding="utf-8"))
+            out.write_text(render_forecast(report, bench), encoding="utf-8")
             print(out)
+            return 0
+        if args.forecast_command == "benchmark":
+            from foliosimlab.research import chronos_bench
+
+            data_dir = resolve_data_dir()
+            config = forecast.parse_config(args.config.read_text(encoding="utf-8"))
+            predictor = chronos_bench.load_predictor(data_dir, download=args.download)
+            bench = chronos_bench.benchmark(data_dir, config, predictor)
+            out = args.output or data_dir / forecast.FORECASTS_DIR / f"{bench['model_id']}.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(forecast.report_json(bench), encoding="utf-8")
+            print(f"{out}\t{chronos_bench.LABEL}")
             return 0
         data_dir = resolve_data_dir()
         engine = make_engine(data_dir)

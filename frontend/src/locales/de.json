@@ -506,6 +506,8 @@
     "gateNotEvaluated": "nicht bewertet",
     "yes": "ja",
     "no": "nein",
+    "benchmark": "Benchmark",
+    "notPitClean": "zeitgenössisch vortrainiert, nicht PIT-sauber",
     "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
     "unavailable": "Nicht verfügbar"
   },
