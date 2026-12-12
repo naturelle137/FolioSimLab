@@ -306,6 +306,31 @@ than 252 daily returns the optional `benchmark` instrument's history is used and
 status is `insufficient_history` and nothing is invented. Taxes, fees and inflation are
 reported as `not_modelled`. The UI labels it a projection, not a forecast.
 
+## Portfolio optimisation (`perf/optimise.py`, `app/optimise_service.py`)
+`POST /api/portfolios/{id}/optimise` (body: `objective` `min_variance` | `mean_variance`,
+optional `as_of`, `risk_aversion` > 0, `max_weight`, `type_bounds` {`equity`|`fund`: [min, max]},
+`lookback`) and `foliosimlab research optimise --portfolio ID --objective ... --as-of DATE`
+return target weights, annualised expected volatility and an informational trade list against
+the current holdings (invested value, cash excluded). It is a research/suggestion tool: it never
+creates ledger events or orders.
+- Universe: the instruments of the portfolio config. Long-only, fully invested, weight cap per
+  position, optional bounds per asset type. Infeasible constraints give `optimise.infeasible`
+  (HTTP 422); nothing is relaxed.
+- Inputs: daily returns from bars dated on/before `as_of` (adjusted closes if every bar has a
+  factor, else raw closes, flagged `price_return_only`), on the dates common to all instruments;
+  at most `lookback` returns (default 756); fewer than 60 stop with `insufficient_history`.
+- Covariance: Ledoit-Wolf shrinkage towards `mu * I` (formula and source in the module
+  docstring). Mean-variance uses the historical mean return, which is noisy and not a forecast
+  (`expected_returns: historical_mean`). Taxes, fees, FX and liquidity are `not_modelled`;
+  trade amounts are given only when all involved instruments share one currency.
+- Solver and licences: CVXPY 1.9 (Apache-2.0) with Clarabel (Apache-2.0, used here); its
+  other dependencies OSQP (Apache-2.0), SCS (MIT), qdldl (Apache-2.0), HiGHS/highspy (MIT) and
+  sparsediffpy (Apache-2.0) are compatible with EUPL-1.2. Bundle size: installing the extra adds
+  about 225 MB on Linux x64 (measured in the venv; mostly SCS and sparsediffpy, which each ship
+  an OpenBLAS copy), so like LightGBM it is the optional extra `optimise`
+  (`pip install foliosimlab[optimise]`) and not part of the default desktop bundle; without it
+  the endpoint answers `optimise.solver_missing`.
+
 ## Performance API
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and

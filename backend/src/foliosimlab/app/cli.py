@@ -8,6 +8,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from foliosimlab import __version__
@@ -73,6 +74,12 @@ def build_parser() -> argparse.ArgumentParser:
     wf = research.add_parser("walkforward", help="walk-forward run with purging and embargo")
     wf.add_argument("--config", type=Path, required=True, help="YAML or JSON walk-forward config")
     wf.add_argument("--output", type=Path, default=None, help="write the JSON report here")
+    opt = research.add_parser("optimise", help="long-only portfolio optimisation (suggestion only)")
+    opt.add_argument("--portfolio", required=True, help="simulated portfolio id")
+    opt.add_argument("--objective", choices=["min_variance", "mean_variance"], required=True)
+    opt.add_argument("--as-of", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    opt.add_argument("--risk-aversion", type=Decimal, default=Decimal(1))
+    opt.add_argument("--max-weight", type=Decimal, default=Decimal(1))
     feat = research.add_parser("features", help="feature snapshots").add_subparsers(
         dest="features_command", required=True
     )
@@ -235,6 +242,30 @@ def backup_command(args: argparse.Namespace) -> int:
     except backup.BackupError as exc:
         print(f"foliosimlab backup: {exc}", file=sys.stderr)
         return 1
+    return 0
+
+
+def research_optimise(args: argparse.Namespace) -> int:
+    import json
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.optimise_service import run_optimise
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.store import MarketStore
+    from foliosimlab.perf.optimise import OptimiseError
+
+    data_dir = resolve_data_dir()
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+    try:
+        result = run_optimise(
+            engine, MarketStore(data_dir), args.portfolio, objective=args.objective,
+            as_of=args.as_of, risk_aversion=args.risk_aversion, max_weight=args.max_weight,
+        )  # fmt: skip
+    except OptimiseError as exc:
+        print(f"foliosimlab research optimise: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2))
     return 0
 
 
@@ -429,6 +460,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             except GateError as exc:
                 print(f"foliosimlab research: {exc}", file=sys.stderr)
                 return 1
+        if args.research_command == "optimise":
+            return research_optimise(args)
         if args.research_command == "models":
             return research_models(args)
         if args.research_command == "benchmarks":
