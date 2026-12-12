@@ -184,6 +184,7 @@ onUnmounted(() => clearTimeout(timer))
         <div
           v-else
           class="table-wrap"
+          tabindex="0"
         >
           <table data-testid="docs-table">
             <thead>

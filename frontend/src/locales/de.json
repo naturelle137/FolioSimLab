@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "FolioSimLab",
-    "logoAlt": "FolioSimLab-Logo"
+    "logoAlt": "FolioSimLab-Logo",
+    "skipToContent": "Zum Inhalt springen"
   },
   "nav": {
     "label": "Hauptnavigation",
@@ -284,6 +285,8 @@
       "chart": "Perzentilpfade der projizierten Depotentwicklung",
       "percentile": "{p}. Perzentil",
       "yearsAxis": "Jahre",
+      "chartTable": "Perzentilwerte als Tabelle",
+      "yearColumn": "Jahr",
       "sourcePortfolio": "Datenbasis: historische Tagesrenditen des Depots.",
       "sourceBenchmark": "Datenbasis: Historie des Vergleichsinstruments {id} (Depothistorie zu kurz).",
       "priceOnly": "Nur Kursrenditen, ohne Dividenden.",
@@ -333,6 +336,8 @@
     "progress": "Fortschritt: {done} von {total} ({state})",
     "flag": "Nicht modelliert oder Datenhinweis",
     "valueChart": "Depotwert im Zeitverlauf",
+    "chartData": "Diagrammdaten als Tabelle",
+    "day": "Datum",
     "compare": "Vergleich (gemeinsamer Startwert = 1)",
     "positions": "Positionen",
     "instrument": "Instrument",

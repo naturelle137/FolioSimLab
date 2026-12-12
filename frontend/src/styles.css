@@ -60,7 +60,10 @@ button:disabled {
 }
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+summary:focus-visible,
+input[type='date']:focus-within,
+.table-wrap:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -97,4 +100,35 @@ fieldset {
   margin: 0;
   padding: 0;
   min-width: 0;
+}
+
+/* WCAG 2.5.8 target size (minimum): every pointer target is at least 24x24 CSS px. */
+button,
+select,
+input:not([type='checkbox']):not([type='radio']),
+summary {
+  min-height: 1.5rem;
+  min-width: 1.5rem;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0.125rem;
+  flex-shrink: 0;
+}
+summary {
+  cursor: pointer;
+  padding: var(--space-1) 0;
+}
+/* WCAG 2.3.3 / user preference: no motion when the OS asks for less. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

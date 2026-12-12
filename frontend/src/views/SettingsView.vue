@@ -351,7 +351,10 @@ async function saveFee() {
       <p class="muted">
         {{ $t('settings.fees.exampleNote') }}
       </p>
-      <div class="table-wrap">
+      <div
+        class="table-wrap"
+        tabindex="0"
+      >
         <table>
           <thead>
             <tr>
@@ -636,7 +639,10 @@ async function saveFee() {
         >{{ $t('settings.llm.reasonLine', { reason: llmError(llmStatus.reason) }) }}</span>
       </p>
       <h3>{{ $t('settings.llm.allowedTitle') }}</h3>
-      <div class="table-wrap">
+      <div
+        class="table-wrap"
+        tabindex="0"
+      >
         <table>
           <thead>
             <tr>

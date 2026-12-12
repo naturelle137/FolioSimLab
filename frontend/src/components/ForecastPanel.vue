@@ -160,7 +160,10 @@ onMounted(async () => {
           role="img"
           :aria-label="$t('forecast.chartLabel')"
         />
-        <div class="table-wrap">
+        <div
+          class="table-wrap"
+          tabindex="0"
+        >
           <table data-testid="fold-table">
             <thead>
               <tr>
@@ -227,7 +230,10 @@ onMounted(async () => {
               class="muted"
             >{{ $t('forecast.gateReason', { reason: gate.reason }) }}</span>
           </p>
-          <div class="table-wrap">
+          <div
+            class="table-wrap"
+            tabindex="0"
+          >
             <table data-testid="coverage-table">
               <thead>
                 <tr>
@@ -289,6 +295,7 @@ onMounted(async () => {
         <div
           v-else
           class="table-wrap"
+          tabindex="0"
         >
           <table data-testid="chronos-table">
             <thead>

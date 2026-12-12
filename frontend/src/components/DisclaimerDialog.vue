@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
+import { useDialog } from '@/a11y'
 import { apiGet, apiSend } from '@/api/client'
 
 // null = still loading, false = must be accepted, true = accepted (stored server-side).
@@ -7,6 +8,8 @@ const emit = defineEmits<{ accepted: [] }>()
 const accepted = ref<boolean | null>(null)
 const failed = ref(false)
 const button = ref<HTMLButtonElement | null>(null)
+const dialog = ref<HTMLElement | null>(null)
+useDialog(() => accepted.value === false, dialog) // no Escape: the notice must be accepted
 
 onMounted(async () => {
   try {
@@ -15,6 +18,7 @@ onMounted(async () => {
     accepted.value = false // fail closed: the dialog is shown until acceptance is stored
   }
   if (accepted.value) emit('accepted')
+  await nextTick() // the dialog is rendered only now
   button.value?.focus()
 })
 
@@ -35,6 +39,7 @@ async function accept() {
     class="backdrop"
   >
     <div
+      ref="dialog"
       class="dialog"
       role="dialog"
       aria-modal="true"

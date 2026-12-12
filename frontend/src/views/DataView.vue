@@ -129,6 +129,7 @@ onUnmounted(() => clearTimeout(timer))
       <div
         v-else-if="status"
         class="table-wrap"
+        tabindex="0"
       >
         <table>
           <thead>
@@ -190,7 +191,10 @@ onUnmounted(() => clearTimeout(timer))
       <h2 id="fx-h">
         {{ $t('data.fx') }}
       </h2>
-      <div class="table-wrap">
+      <div
+        class="table-wrap"
+        tabindex="0"
+      >
         <table>
           <thead>
             <tr>

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { activeTheme, chartBase } from '@/theme'
 import { apiGet, apiSend } from '@/api/client'
+import { tabKeydown } from '@/a11y'
 import OnboardingHint from '@/components/OnboardingHint.vue'
 import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
@@ -63,7 +64,8 @@ const freshness = ref(false)
 const failed = ref(false)
 const loading = ref(true)
 const filter = ref('')
-const tab = ref<'overview' | 'strategy'>('overview')
+const TABS = ['overview', 'strategy'] as const
+const tab = ref<(typeof TABS)[number]>('overview')
 const date = ref('')
 const job = ref<Job | null>(null)
 const chart = ref<HTMLElement>()
@@ -105,14 +107,21 @@ async function load() {
     }
   } catch { failed.value = true } finally { loading.value = false }
 }
+const cell = (v: unknown) => v === null || v === undefined ? '–' : number(v as string | number)
+const chartData = computed(() => {
+  const series = id.value ? [{ name: selected.value?.name, data: performance.value[id.value]?.valuations.map(v => [v.day, v.value]) ?? [] }] : comparison.value.map(p => ({ name: `${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.name ?? ''}${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' ? ` (${t('portfolio.benchmark')})` : ''}`, data: p.series.map(x => [x.day, x.value]), benchmark: portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' }))
+  const days = [...new Set(series.flatMap(s => s.data.map(point => point[0] as string)))].sort()
+  return { series, days }
+})
+/** Text alternative of the chart (WCAG 1.1.1): the same points as a table. */
+const chartRows = computed(() => chartData.value.days.map(d => ({ day: d, values: chartData.value.series.map(s => s.data.find(point => point[0] === d)?.[1] ?? null) })))
 function draw() {
   plot?.dispose()
   if (!chart.value) return
   plot = echarts.init(chart.value)
   plot.setOption(chartBase())
   const styles = getComputedStyle(document.documentElement)
-  const series = id.value ? [{ name: selected.value?.name, data: performance.value[id.value]?.valuations.map(v => [v.day, v.value]) ?? [] }] : comparison.value.map(p => ({ name: `${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.name ?? ''}${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' ? ` (${t('portfolio.benchmark')})` : ''}`, data: p.series.map(x => [x.day, x.value]), benchmark: portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' }))
-  const days = [...new Set(series.flatMap(s => s.data.map(point => point[0] as string)))].sort()
+  const { series, days } = chartData.value
   plot.setOption({ animation: false, color: Array.from({ length: 6 }, (_, i) => styles.getPropertyValue(`--chart-${i + 1}`)), tooltip: { trigger: 'axis' }, legend: { type: 'scroll', top: 0, textStyle: { color: styles.getPropertyValue('--color-text') } }, grid: { left: 10, right: 15, bottom: 20, top: 50, containLabel: true }, xAxis: { type: 'category', data: days, axisLabel: { hideOverlap: true, formatter: (value: string) => day(value) } }, yAxis: { type: 'value', scale: true, axisLabel: { formatter: (value: number) => number(value) } }, series: series.map(s => ({ name: s.name, data: days.map(d => s.data.find(point => point[0] === d)?.[1] ?? null), type: 'line', showSymbol: true, itemStyle: { borderWidth: 0 }, showAllSymbol: true, symbolSize: 7, connectNulls: false, lineStyle: { width: 'benchmark' in s && s.benchmark ? 4 : 2 } })) })
 }
 async function poll() {
@@ -210,14 +219,16 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       :aria-label="$t('portfolio.tabs')"
     >
       <button
-        v-for="name in (['overview', 'strategy'] as const)"
+        v-for="name in TABS"
         :id="`tab-${name}`"
         :key="name"
         type="button"
         role="tab"
         :aria-selected="tab === name"
+        :tabindex="tab === name ? 0 : -1"
         :class="{ active: tab === name }"
         @click="tab = name"
+        @keydown="tabKeydown($event, TABS, tab, (n) => (tab = n as typeof tab))"
       >
         {{ name === 'overview' ? $t('portfolio.tabOverview') : $t('portfolio.tabStrategy') }}
       </button>
@@ -242,10 +253,60 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         role="img"
         :aria-label="id ? $t('portfolio.valueChart') : $t('portfolio.compare')"
       />
+      <details
+        v-if="chartRows.length"
+        class="chart-data"
+        data-testid="chart-data"
+      >
+        <summary>{{ $t('portfolio.chartData') }}</summary>
+        <div
+          class="table-wrap"
+          tabindex="0"
+        >
+          <table>
+            <caption>{{ id ? $t('portfolio.valueChart') : $t('portfolio.compare') }}</caption>
+            <thead>
+              <tr>
+                <th scope="col">
+                  {{ $t('portfolio.day') }}
+                </th>
+                <th
+                  v-for="s in chartData.series"
+                  :key="s.name"
+                  scope="col"
+                  class="num"
+                >
+                  {{ s.name }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="r in chartRows"
+                :key="r.day"
+              >
+                <th scope="row">
+                  {{ day(r.day) }}
+                </th>
+                <td
+                  v-for="(v, i) in r.values"
+                  :key="i"
+                  class="num"
+                >
+                  {{ cell(v) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
     </section>
     <template v-if="id && selected && tab === 'overview'">
       <section class="card">
-        <h2>{{ $t('portfolio.positions') }}</h2><div class="table-wrap">
+        <h2>{{ $t('portfolio.positions') }}</h2><div
+          class="table-wrap"
+          tabindex="0"
+        >
           <table>
             <thead><tr><th>{{ $t('portfolio.instrument') }}</th><th>{{ $t('portfolio.quantity') }}</th><th>{{ $t('portfolio.weight') }}</th><th>{{ $t('portfolio.cost') }}</th><th>{{ $t('portfolio.pnl') }}</th><th>{{ $t('portfolio.lots') }}</th></tr></thead><tbody>
               <tr
@@ -310,6 +371,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
               v-for="s in splits(risk)"
               :key="s.key"
               class="table-wrap"
+              tabindex="0"
             >
               <table>
                 <caption>{{ s.title }}</caption>
@@ -358,7 +420,10 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           v-for="type in types"
           :key="type"
           :value="type"
-        >{{ label(`portfolio.events.${type}`) }}</option></select></label><div class="table-wrap">
+        >{{ label(`portfolio.events.${type}`) }}</option></select></label><div
+          class="table-wrap"
+          tabindex="0"
+        >
           <table>
             <thead><tr><th>{{ $t('portfolio.date') }}</th><th>{{ $t('portfolio.type') }}</th><th>{{ $t('portfolio.details') }}</th></tr></thead><tbody>
               <tr

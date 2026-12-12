@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { activeTheme, chartBase } from '@/theme'
@@ -26,6 +26,9 @@ let plot: echarts.ECharts | undefined
 const { number } = useFormat()
 const money = (v: string | number | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | undefined) => number(v, { style: 'percent', maximumFractionDigits: 1 })
+const PERCENTILES = ['5', '25', '50', '75', '95']
+/** Text alternative of the chart (WCAG 1.1.1): percentile values at each full year. */
+const rows = computed(() => (result.value?.percentiles ? Array.from({ length: Math.floor((result.value.months ?? 0) / 12) + 1 }, (_, y) => ({ year: y, values: PERCENTILES.map(k => result.value?.percentiles?.[k]?.[y * 12]) })) : []))
 const label = (p: string) => t('portfolio.projection.percentile', { p })
 
 async function run() {
@@ -140,6 +143,49 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
           role="img"
           :aria-label="$t('portfolio.projection.chart')"
         />
+        <details data-testid="projection-table">
+          <summary>{{ $t('portfolio.projection.chartTable') }}</summary>
+          <div
+            class="table-wrap"
+            tabindex="0"
+          >
+            <table>
+              <caption>{{ $t('portfolio.projection.chart') }}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    {{ $t('portfolio.projection.yearColumn') }}
+                  </th>
+                  <th
+                    v-for="k in PERCENTILES"
+                    :key="k"
+                    scope="col"
+                    class="num"
+                  >
+                    {{ label(k) }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="r in rows"
+                  :key="r.year"
+                >
+                  <th scope="row">
+                    {{ r.year }}
+                  </th>
+                  <td
+                    v-for="(v, i) in r.values"
+                    :key="i"
+                    class="num"
+                  >
+                    {{ money(v) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
         <p v-if="result.return_source === 'benchmark'">
           {{ $t('portfolio.projection.sourceBenchmark', { id: result.benchmark }) }}
           <template v-if="result.benchmark_price_return_only">
