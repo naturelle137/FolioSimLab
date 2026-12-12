@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { apiGet, apiSend } from '@/api/client'
+import OnboardingHint from '@/components/OnboardingHint.vue'
 import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
@@ -146,9 +147,10 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       >
         {{ $t('portfolio.freshness') }} <RouterLink to="/daten">{{ $t('nav.data') }}</RouterLink>
       </p>
-      <p v-if="!loading && !portfolios.length">
-        {{ $t('portfolio.empty') }}
-      </p>
+      <template v-if="!loading && !portfolios.length">
+        <p>{{ $t('portfolio.empty') }}</p>
+        <OnboardingHint />
+      </template>
       <div
         v-if="!id"
         class="cards"

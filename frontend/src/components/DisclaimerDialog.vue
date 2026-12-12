@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { apiGet, apiSend } from '@/api/client'
 
 // null = still loading, false = must be accepted, true = accepted (stored server-side).
+const emit = defineEmits<{ accepted: [] }>()
 const accepted = ref<boolean | null>(null)
 const failed = ref(false)
 const button = ref<HTMLButtonElement | null>(null)
@@ -13,6 +14,7 @@ onMounted(async () => {
   } catch {
     accepted.value = false // fail closed: the dialog is shown until acceptance is stored
   }
+  if (accepted.value) emit('accepted')
   button.value?.focus()
 })
 
@@ -20,6 +22,7 @@ async function accept() {
   failed.value = false
   try {
     accepted.value = (await apiSend<{ accepted: boolean }>('PUT', '/settings/disclaimer')).accepted
+    if (accepted.value) emit('accepted')
   } catch {
     failed.value = true
   }

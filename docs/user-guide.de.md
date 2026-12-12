@@ -82,6 +82,16 @@ Beim ersten Start erscheint ein Hinweis („Bitte vor der Nutzung lesen"): keine
 Anlageberatung, keine echten Orders, Marktdaten von Dritten. Mit **Verstanden und
 akzeptiert** gelangst du zur Oberfläche.
 
+Danach führt eine kurze Einrichtung durch: (1) Sprache und Farbschema, (2) Steuerangaben
+(Kirchensteuer, Zusammenveranlagung, Anteil Sparer-Pauschbetrag; Basiswährung ist EUR),
+(3) Marktdaten von den konfigurierten Anbietern laden und (4) das erste simulierte Depot
+anlegen; die erste Einzahlung ist das Startkapital. Es gibt keine vorbelegten Beispielkurse,
+alle Werte stammen aus deinen Eingaben und den geladenen Daten. Eigene Kursdaten lassen sich
+stattdessen als CSV importieren (siehe Datenimport). **Später fortsetzen** überspringt die
+Einrichtung und merkt sich den Schritt; leere Ansichten bieten dann **Einrichtung fortsetzen**
+an. Abgeschlossen wird sie nie wieder gezeigt; **Einrichtung neu starten** in den
+Einstellungen beginnt von vorn.
+
 ![Übersicht](screenshots/overview.png)
 
 Die Navigation hat vier Bereiche: **Übersicht** (alle Depots und Vergleich),
