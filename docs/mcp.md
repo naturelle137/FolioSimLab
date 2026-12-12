@@ -37,6 +37,14 @@ command and argument in their stdio server configuration.
 `{"kind": "replay"}` and returns metric deltas and the diverging orders. The portfolio's
 real history is not changed.
 
+## Decision explanations
+
+`explain_decision(portfolio_id, seq)` (`seq` = 1-based position in the decision journal) returns
+a German explanation built only from recorded facts: `sentences` each cite `facts` ids,
+`source` is `template` or `llm:<model>`. A local-LLM text is used only if every number, date
+and instrument in it occurs in the facts it cites; otherwise the template is returned with
+`fallback_reason` and `violations`. Same data as `GET /api/portfolios/{id}/decisions/{seq}/explanation`.
+
 ## Streamable HTTP
 
 Start `foliosimlab serve --port 8000 --mcp-http` and connect an MCP streamable HTTP
