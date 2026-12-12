@@ -354,3 +354,14 @@ nur eine. Ohne Schlüssel bricht der Abruf sichtbar ab. ALFRED-Versionen werden 
 jeweiligen Veröffentlichungsstand berücksichtigt; bei älteren Daten muss die erste
 verfügbare Version nicht dem ursprünglichen Veröffentlichungstag entsprechen. Details
 und Nutzungsbedingungen: [Datenquellen](data-sources.md).
+
+## Vergleichsbericht
+
+Unter „Vergleichsbericht“ werden mehrere Depots (virtuelle Anleger) und passive Benchmarks im selben
+Zeitraum nebeneinandergestellt: Kennzahlen nach Kosten und Steuern, Entscheidungen nach Art
+(einschließlich „nichts tun“), Krisenregel-Auslöser, übernommene Varianten und das Delta gegenüber
+„nichts tun“ (kontrafaktisch, ab Beginn des Zeitraums). „Als Markdown und HTML exportieren“ legt den
+Bericht im Datenverzeichnis unter `reports/comparison/` ab; auf der Kommandozeile:
+`foliosimlab research compare --portfolio <ID> --portfolio <ID> --benchmark <ID>@<Version>`.
+Weichen Kapital, Sparplan, Steuer oder Broker der Depots ab, weist der Bericht darauf hin. Die
+Depots selbst bleiben unverändert. Simulation, keine Anlageberatung.

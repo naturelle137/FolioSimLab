@@ -72,6 +72,22 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   [--output r.json]` and `... adopt --portfolio P --evaluation E --variant V`. Config:
   `grid`, `max_variants`, `benchmark`, `configured_at`, `splits` (as for walk-forward).
   Gates must be registered first (`foliosimlab research gates register`).
+- `research/comparison.py` — multi-agent comparison report. Agents are simulated portfolios,
+  benchmarks are registered definitions simulated in a scratch database over the same period with
+  the cashflows, costs and tax profile of the reference (first) portfolio and its value at the
+  period start as capital. Per entry: `perf` metrics of the period (valuations already contain
+  fees and taxes), decision counts by kind/outcome (`strategy`/`hold` is "do nothing"; strategies
+  that write no strategy decision, e.g. `hold`, `target_weights`, count 0), crisis records, adopted
+  variants whose config version takes effect in the period, and the counterfactual `hold` delta
+  (`sim/counterfactual.py`, forked at `counterfactual_from`, default period start, replayed to the
+  portfolio's last day; if that is not possible `status = not_available` with a reason key).
+  Events/decisions count for the period after `start` (the start value contains them), or from
+  `start` if it is the portfolio's first day. Differing set-ups (capital, savings, dividends,
+  broker, tax) are listed under `conditions.differences`; a benchmark without data up to `end`
+  is `data_missing`. Equal TWR, equal rank. Ledgers are only read. Export (`write_report`):
+  content-addressed `.json`, `.md`, `.html` in `<data_dir>/reports/comparison/` with German labels
+  and light theme tokens from the frontend assets. CLI `foliosimlab research compare --portfolio P
+  [--portfolio Q] [--benchmark ID@V] [--start D] [--end D]`, API `POST /api/comparison`.
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application

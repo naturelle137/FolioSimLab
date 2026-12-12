@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Added
+- Multi-agent comparison reports (`research/comparison.py`): all simulated portfolios and registered passive benchmarks over one period under identical conditions, with metrics after costs and taxes, decision counts by type (incl. "do nothing"), crisis-rule triggers, adopted variants and the counterfactual do-nothing delta per agent. Export as JSON/Markdown/HTML in `<data_dir>/reports/comparison/`; `foliosimlab research compare`, `POST /api/comparison`, UI view "Vergleichsbericht". Counterfactual forks on a portfolio's first day now work (#94).
 - Strategy variants with out-of-sample adoption gates (`foliosimlab strategy variants evaluate|adopt`): parameter grid evaluated by the walk-forward runner after fees and taxes, decided by the pre-registered gates; adoption creates a new strategy version with a decision record, rejections and the multiple-testing count are recorded (#93).
 - Counterfactual engine (`sim/counterfactual.py`): fork a simulated portfolio's event-sourced ledger at a date into an in-memory branch and replay it to the original last day on the same data, taxes, fees and cashflows with an alternative path (do nothing, another strategy or config version, or skipping one recorded decision). Reports TWR, XIRR, max drawdown, taxes, fees deltas and the diverging orders; the real history is never modified. `foliosimlab sim counterfactual`, `POST /api/portfolios/{id}/counterfactual`, MCP tool `run_counterfactual` (#92).
 

@@ -3,15 +3,17 @@ import PortfolioView from '@/views/PortfolioView.vue'
 import DataView from '@/views/DataView.vue'
 import PortfoliosView from '@/views/PortfoliosView.vue'
 import ResearchView from '@/views/ResearchView.vue'
+import ComparisonView from '@/views/ComparisonView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 
-const VIEWS = { overview: PortfolioView, portfolios: PortfoliosView, data: DataView, research: ResearchView, settings: SettingsView } as const
+const VIEWS = { overview: PortfolioView, portfolios: PortfoliosView, data: DataView, research: ResearchView, comparison: ComparisonView, settings: SettingsView } as const
 
 export const NAV_ITEMS = [
   { section: 'overview', path: '/' },
   { section: 'portfolios', path: '/depots' },
   { section: 'data', path: '/daten' },
   { section: 'research', path: '/forschung' },
+  { section: 'comparison', path: '/vergleich' },
   { section: 'settings', path: '/einstellungen' },
 ] as const
 

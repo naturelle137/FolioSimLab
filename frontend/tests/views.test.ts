@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DisclaimerDialog from '@/components/DisclaimerDialog.vue'
+import ComparisonView from '@/views/ComparisonView.vue'
 import DataView from '@/views/DataView.vue'
 import ResearchView from '@/views/ResearchView.vue'
 import SettingsView from '@/views/SettingsView.vue'
@@ -156,5 +157,39 @@ describe('research view', () => {
     const w = mountView(ResearchView)
     await flushPromises()
     expect(w.find('[role=alert]').text()).toContain('nicht geladen')
+  })
+})
+
+describe('comparison view', () => {
+  const entry = (id: string, kind: string) => ({
+    kind, id, name: id, strategy_kind: 'passive', status: 'ok', rank: 1, final_value: '100.00',
+    metrics: { twr: '0.05', xirr: null, max_drawdown: '0.01', fees: '1.00', taxes: '0' },
+    decisions: { total: 1, do_nothing: 0, by_type: [{ kind: 'strategy', outcome: 'hold', count: 1 }] },
+    crisis: { triggers: 0, by_level: {} },
+    ...(kind === 'portfolio' ? { variants: [], counterfactual: { status: 'ok', deltas: { final_value: '-2.50' } } } : {}),
+  })
+  it('posts the selection and renders the report with formatted values', async () => {
+    const calls = stubApi({
+      'GET /api/portfolios': () => [{ portfolio_id: 'a', name: 'Depot A' }],
+      'GET /api/research/benchmarks': () => [{ id: 'b', version: 1 }],
+      'POST /api/comparison': () => ({
+        report: {
+          period: { start: '2021-01-01', end: '2021-02-01' }, conditions: { identical: false, differences: [{ portfolio_id: 'a', field: 'joint' }] },
+          agents: [entry('a', 'portfolio')], benchmarks: [entry('b@1', 'benchmark')],
+        },
+        files: null,
+      }),
+    })
+    const w = mountView(ComparisonView)
+    await flushPromises()
+    await w.findAll('input[type=checkbox]')[0].setValue(true)
+    await w.findAll('input[type=checkbox]')[1].setValue(true)
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(JSON.parse(calls.at(-1)!.body!)).toMatchObject({ portfolio_ids: ['a'], benchmarks: [{ id: 'b', version: 1 }], export: false })
+    expect(w.text()).toContain('5.00 %')
+    expect(w.text()).toContain('-2.50')
+    expect(w.text()).toContain('a: joint')
+    expect(w.text()).toContain('nichts getan')
   })
 })

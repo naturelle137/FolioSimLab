@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from foliosimlab import __version__
 from foliosimlab.api.backups import router as backups_router
+from foliosimlab.api.comparison import router as comparison_router
 from foliosimlab.api.data import router as data_router
 from foliosimlab.api.fred import router as fred_router
 from foliosimlab.api.notifications import router as notifications_router
@@ -76,6 +77,7 @@ def create_app(
     app.include_router(settings_router)
     app.include_router(backups_router)
     app.include_router(research_router)
+    app.include_router(comparison_router)
 
     @app.get("/api/health")
     def health() -> Health:
