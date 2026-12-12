@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Strategy variants with out-of-sample adoption gates (`foliosimlab strategy variants evaluate|adopt`): parameter grid evaluated by the walk-forward runner after fees and taxes, decided by the pre-registered gates; adoption creates a new strategy version with a decision record, rejections and the multiple-testing count are recorded (#93).
+
+### Changed
+- Walk-forward report version 4: per-fold `turnover` (traded value / mean NAV) next to the metrics.
+
 ## [0.5.0-alpha] - 2026-12-12
 Portfolio optimisation. Pre-release; tagged `v0.5.0-alpha`. ETF look-through (#89) and crisis rules (#91) shipped in 0.4.0-alpha, the risk analysis and goal projection (#77, #78) in 0.3.0-alpha; none of them is repeated here.
 

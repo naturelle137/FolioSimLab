@@ -174,7 +174,7 @@ def test_report_references_snapshot_and_is_reproducible(tmp_path: Path) -> None:
     b = run_walkforward(parse_spec(_with_snapshot(sid)), store, INSTRUMENTS, reg)
     assert report_json(a) == report_json(b)
     feats = [{"name": "ret_1m", "version": 1}, {"name": "vol_60d", "version": 1}]
-    assert a["report_version"] == 3
+    assert a["report_version"] == 4
     assert a["feature_snapshot"] == {"snapshot_id": sid, "features": feats}
     assert all(f["snapshot_id"] == sid and f["features"] == feats for f in a["folds"])
     assert a["spec"]["feature_snapshot"] == sid

@@ -55,6 +55,23 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   `configured_at`. `perf/compare.py` builds the benchmark simulation only via the
   registry. The report carries benchmark id, version, hash. CLI:
   `foliosimlab research benchmarks list|register`.
+- `strategy/variants.py` — strategy variants with out-of-sample adoption gates. A grid
+  over the current strategy parameters (dotted keys, e.g. `weights.AAA`) and guardrails,
+  at most `max_variants` (default 8, hard cap 20). Champion and each variant run through
+  the walk-forward runner (calendar capped at the portfolio's `last_day`, so nothing after
+  the decision day is read) and are compared with the pre-registered gates
+  (`research/gates.py`, verified against `gate_registration`): the gate slot `rank_ic`
+  carries the net TWR per test fold (after fees and taxes), `turnover` the traded value /
+  mean NAV, `max_drawdown` the worst fold. The in-sample TWR is reported but never
+  decides. The result stores `multiple_testing.n_trials`; only the passing variant with
+  the best mean fold score is adoptable. Adoption appends a strategy config version
+  (`sim/versions.py`, effective the day after `last_day`) whose reason cites evaluation
+  and gate; ledger and earlier versions stay untouched. Evaluations and adopt/reject
+  decisions are immutable rows (migration 0014, `variant_evaluation`, `variant_decision`).
+  CLI: `foliosimlab strategy variants evaluate --portfolio P --config variants.yaml
+  [--output r.json]` and `... adopt --portfolio P --evaluation E --variant V`. Config:
+  `grid`, `max_variants`, `benchmark`, `configured_at`, `splits` (as for walk-forward).
+  Gates must be registered first (`foliosimlab research gates register`).
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application
