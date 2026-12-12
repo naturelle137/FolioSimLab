@@ -139,8 +139,12 @@ of the canonical rows and feature name/version pairs, so identical inputs give
 the identical id; an existing snapshot is never rewritten. `read_snapshot`
 reads through DuckDB. CLI: `foliosimlab research features build --config
 <yaml|json>` with `universe`, `dates` (list or `{start, end, step_days}`) and
-optional `features`. Wiring the snapshot id into the walk-forward fold report
-is a follow-up.
+optional `features`. A walk-forward config may name a snapshot with
+`feature_snapshot: <id>`: the run calls `verify_snapshot` (manifest matches the
+Parquet rows, rows still hash to the id) and stops with an error if the
+snapshot is missing or altered. The id is part of the spec and so of
+`config_hash`; the report and every fold carry `snapshot_id` and the
+feature name/version list (`REPORT_VERSION` 3).
 
 FRED/ALFRED macro series (`data/macro_fred.py`, key in `<data_dir>/secrets/fred_api_key`)
 land in the same store as `macro:fred:<series>`, one row per vintage; see
