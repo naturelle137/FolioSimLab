@@ -7,7 +7,7 @@ import socket
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,6 +22,12 @@ if TYPE_CHECKING:
 
 HOST = "127.0.0.1"
 CF_KINDS = ("replay", "hold", "strategy", "version", "skip")
+
+
+def _when(value: str) -> datetime:
+    """``YYYY-MM-DD`` (midnight UTC) or an ISO datetime (naive means UTC)."""
+    dt = datetime.fromisoformat(value)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def free_port() -> int:
@@ -154,6 +160,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     bm.add_parser("list", help="list registered benchmarks with version and hash")
     bm.add_parser("register", help="register the definitions of benchmarks.yaml (immutable)")
+    kn = sub.add_parser("knowledge", help="document store and facts with source spans")
+    kn_sub = kn.add_subparsers(dest="knowledge_command", required=True)
+    ki = kn_sub.add_parser("import", help="import an HTML/XHTML/text document (append-only)")
+    ki.add_argument("path", type=Path)
+    ki.add_argument("--entity", required=True, help="entity id the document belongs to")
+    ki.add_argument("--available-at", type=_when, required=True, help="ISO date or datetime (UTC)")
+    ki.add_argument("--title", default=None)
+    ki.add_argument("--source", default=None, help="source name or URL")
+    ki.add_argument("--published-at", type=_when, default=None)
+    ki.add_argument("--licence-note", default=None)
+    ki.add_argument("--media-type", default=None)
+    ks = kn_sub.add_parser("search", help="full-text search, point-in-time")
+    ks.add_argument("query")
+    ks.add_argument("--entity", default=None)
+    ks.add_argument("--as-of", type=_when, default=None, help="default: now")
+    kf = kn_sub.add_parser("facts", help="list facts with source spans")
+    kf.add_argument("--entity", default=None)
+    kf.add_argument("--status", choices=["proposed", "accepted", "rejected"], default=None)
+    kf.add_argument("--document", default=None, help="document SHA-256")
+    kf.add_argument("--as-of", type=_when, default=None, help="default: now")
     strat = sub.add_parser("strategy", help="strategy commands").add_subparsers(
         dest="strategy_command", required=True
     )
@@ -405,6 +431,51 @@ def research_compare(args: argparse.Namespace) -> int:
         return 1
     print(json.dumps({k: str(v) for k, v in files.items()}, indent=2))
     print("Simulation, not investment advice.", file=sys.stderr)
+    return 0
+
+
+def knowledge_command(args: argparse.Namespace) -> int:
+    import json
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.knowledge import KnowledgeError, KnowledgeStore
+
+    data_dir = resolve_data_dir()
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+    store = KnowledgeStore(engine, data_dir)
+    as_of = getattr(args, "as_of", None) or datetime.now(UTC)
+    try:
+        if args.knowledge_command == "import":
+            doc, new = store.import_document(
+                args.path, args.entity, args.available_at, title=args.title, source=args.source,
+                published_at=args.published_at, licence_note=args.licence_note,
+                media_type=args.media_type,
+            )  # fmt: skip
+            print(f"{'imported' if new else 'unchanged'}\t{doc.sha256}\t{doc.title}")
+        elif args.knowledge_command == "search":
+            for h in store.search(args.query, args.entity, as_of=as_of):
+                print(f"{h.document_sha256}\t{h.section_ordinal}\t{h.title}\t{h.snippet}")
+        else:
+            for f in store.facts(
+                args.entity, status=args.status, document_sha256=args.document, as_of=as_of
+            ):
+                print(
+                    json.dumps(
+                        {
+                            "id": f.id, "entity": f.entity_id, "field": f.field,
+                            "value": str(f.value), "unit": f.unit, "period": f.period,
+                            "status": f.status, "document": f.document_sha256,
+                            "section": f.section_ordinal, "span": [f.char_start, f.char_end],
+                            "quote": f.quote, "method": f.method,
+                        },
+                        ensure_ascii=False,
+                    )
+                )  # fmt: skip
+    except KnowledgeError as exc:
+        print(f"foliosimlab knowledge: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -709,6 +780,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.research_command == "benchmarks":
             return research_benchmarks(args.benchmarks_command)
         return research_walkforward(args.config, args.output)
+    if args.command == "knowledge":
+        return knowledge_command(args)
     if args.command == "strategy":
         return strategy_variants(args)
     if args.command == "sim":
