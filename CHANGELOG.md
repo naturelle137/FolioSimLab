@@ -5,8 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [0.7.0-alpha] - 2026-12-12
+Probabilistic forecasting. Pre-release; tagged `v0.7.0-alpha`.
+
 ### Added
-- Forecast view in the research UI (`ForecastPanel`): model/horizon selection, per-fold interval coverage chart, raw vs conformal coverage table with gate status, Chronos-2 benchmark row with a "nicht PIT-sauber" badge, empty state with the CLI command. `GET /api/research/forecasts` now also returns `pit_clean` and `label` (#113).
+- Walk-forward quantile forecast models (`research/forecast.py`): naive empirical quantile, linear quantile regression and LightGBM quantile (extra `gbm`), configurable levels and horizons, quantile crossings sorted and counted, pinball loss, coverage and width per fold and pooled. `foliosimlab research forecast train|report`, `GET /api/research/forecasts`, German HTML report (#110).
+- Conformal calibration of forecast intervals (CQR with finite-sample correction, rolling/adaptive variant, purged calibration split disjoint from the test folds) and a coverage gate (`gates.yaml` v2: `coverage_level`, `coverage_tolerance`, `coverage_min_n`) that fails closed. `research forecast train --conformal`; reports and API show raw vs conformal coverage, binomial band and gate status (#111).
+- Chronos-2 forecast benchmark (`research forecast benchmark --model chronos-2`): same folds, horizons and report schema, always labelled "contemporary pretrained, not PIT-clean" and refused by the gates. Optional extra `chronos` (not bundled); weights are downloaded only with `--download` (#112).
+- Forecast view in the research UI (`ForecastPanel`): model/horizon selection, per-fold interval coverage chart, raw vs conformal coverage table with gate status, Chronos-2 benchmark row with a "nicht PIT-sauber" badge, empty state with the CLI command. `GET /api/research/forecasts` also returns `pit_clean` and `label` (#113).
 
 ## [0.6.0-alpha] - 2026-12-12
 Learning loop. Pre-release; tagged `v0.6.0-alpha`.

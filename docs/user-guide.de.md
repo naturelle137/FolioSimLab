@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v0.6.0-alpha)
+# FolioSimLab – Benutzerhandbuch (v0.7.0-alpha)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -23,7 +23,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.6.0-alpha ist eine
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.7.0-alpha ist eine
 Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -256,7 +256,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 0.6.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 0.7.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
@@ -352,6 +352,27 @@ Snapshot-ID und Feature-Versionen fest. Der Snapshot wird dabei geprüft und ref
 aber nicht als Strategieeingabe verwendet. Die vorhandenen Strategien werden im
 Trainingsfenster nicht angepasst; simuliert wird jeweils im Testfenster. Ergebnisse sind
 Forschung, keine Anlageberatung.
+
+### Wahrscheinlichkeitsprognosen
+`foliosimlab research forecast train --config prognose.yaml` rechnet im Walk-forward
+Quantil-Prognosen (naive empirische Quantile, lineare Quantilregression, optional LightGBM
+über den Zusatz `gbm`) für konfigurierbare Horizonte und Quantilstufen und schreibt einen
+Bericht mit Pinball-Verlust, Abdeckung und Intervallbreite je Zeitfenster. Mit `--conformal`
+(oder `conformal: {fraction: …}` in der Konfiguration) werden die Intervalle auf einem
+getrennten, zeitlich davor liegenden Kalibrierungsabschnitt konform kalibriert; der Bericht
+zeigt Abdeckung roh und kalibriert gegen den Sollwert samt Toleranzband und das Ergebnis der
+Abdeckungsprüfung (fehlende Daten ergeben „nicht ausgewertet", nie ein stilles Bestehen).
+`foliosimlab research forecast report <Bericht.json> [--conformal] [--benchmark]` erzeugt den
+HTML-Bericht. In der Oberfläche zeigt die Ansicht „Forschung" die Prognose mit Intervallen,
+Abdeckung je Zeitfenster und Prüfstatus.
+
+**Chronos-2 (nur Vergleich):** `foliosimlab research forecast benchmark --model chronos-2`
+vergleicht das vortrainierte Modell auf denselben Zeitfenstern. Es ist als „zeitgenössisch
+vortrainiert, nicht PIT-sauber" gekennzeichnet (die Trainingsdaten reichen über den
+Prognosezeitpunkt hinaus), wird nie registriert und besteht keine Prüfregel. Der Zusatz
+`chronos` (mit PyTorch) ist nicht im Installationspaket enthalten; die Modellgewichte werden
+nur mit der ausdrücklichen Option `--download` in den Datenordner (`models/chronos-2`)
+geladen. Alle Ergebnisse sind Rechenbeispiele, keine Anlageberatung.
 
 ### Makrodaten und FRED-Schlüssel
 `foliosimlab data macro --source ecb` lädt die unterstützten EZB-Reihen. Für FRED/ALFRED
