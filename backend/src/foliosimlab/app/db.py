@@ -21,6 +21,17 @@ def make_engine(data_dir: Path) -> Engine:
 
 
 def run_migrations(engine: Engine) -> None:
+    """Safely upgrade a file-backed database, including CLI entry points."""
+    database = engine.url.database
+    if database and database != ":memory:":
+        from foliosimlab.app.backup import migrate_with_backup
+
+        migrate_with_backup(engine, Path(database).parent)
+    else:
+        _run_migrations(engine)
+
+
+def _run_migrations(engine: Engine) -> None:
     cfg = Config()
     cfg.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
     with engine.begin() as conn:

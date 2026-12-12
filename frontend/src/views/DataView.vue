@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiGet, apiSend } from '@/api/client'
+import OnboardingHint from '@/components/OnboardingHint.vue'
 
 interface Gap { after: string; before: string; days: number }
 interface Err { provider: string; occurred_at: string; message_key: string; detail: string }
@@ -119,12 +120,12 @@ onUnmounted(() => clearTimeout(timer))
       <h2 id="inst-h">
         {{ $t('data.instruments') }}
       </h2>
-      <p
-        v-if="status && !status.instruments.length"
-        class="muted"
-      >
-        {{ $t('data.empty') }}
-      </p>
+      <template v-if="status && !status.instruments.length">
+        <p class="muted">
+          {{ $t('data.empty') }}
+        </p>
+        <OnboardingHint step="data" />
+      </template>
       <div
         v-else-if="status"
         class="table-wrap"

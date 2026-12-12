@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { activeTheme, chartBase } from '@/theme'
 import { apiSend } from '@/api/client'
+import { useFormat } from '@/i18n/format'
 
 interface Projection {
   status: 'ok' | 'insufficient_history' | 'no_valuation'
@@ -22,7 +23,7 @@ const failed = ref(false)
 const busy = ref(false)
 const chart = ref<HTMLElement>()
 let plot: echarts.ECharts | undefined
-const number = (v: string | number | undefined, options: Intl.NumberFormatOptions = {}) => v == null ? '–' : new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2, ...options }).format(Number(v))
+const { number } = useFormat()
 const money = (v: string | number | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | undefined) => number(v, { style: 'percent', maximumFractionDigits: 1 })
 const label = (p: string) => t('portfolio.projection.percentile', { p })

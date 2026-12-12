@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { apiSend } from '@/api/client'
 import './light.css'
 import './dark.css'
 import './hc-light.css'
@@ -86,4 +87,14 @@ export function chartBase(): Record<string, unknown> {
     xAxis: axis,
     yAxis: axis,
   }
+}
+
+export function isTheme(v: unknown): v is ThemeName {
+  return (THEMES as readonly unknown[]).includes(v)
+}
+
+/** Persist a concrete theme (onboarding), then apply it. The UI stays unchanged if saving fails. */
+export async function saveTheme(name: ThemeName): Promise<void> {
+  await apiSend('PUT', '/settings/theme', { theme: name })
+  setThemeSetting(name)
 }

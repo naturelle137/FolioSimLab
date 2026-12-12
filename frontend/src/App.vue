@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import UpdateNotice from '@/components/UpdateNotice.vue'
 import DisclaimerDialog from '@/components/DisclaimerDialog.vue'
+import OnboardingFlow from '@/components/OnboardingFlow.vue'
+import { loadOnboarding } from '@/onboarding'
 import { NAV_ITEMS } from '@/router'
 </script>
 
 <template>
   <div class="shell">
-    <DisclaimerDialog />
+    <DisclaimerDialog @accepted="loadOnboarding" />
+    <OnboardingFlow />
     <header class="shell-header">
       <img
         class="logo"

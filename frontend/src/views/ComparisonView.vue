@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
+import OnboardingHint from '@/components/OnboardingHint.vue'
+import { useFormat } from '@/i18n/format'
 
 interface Portfolio { portfolio_id: string; name: string }
 interface Benchmark { id: string; version: number }
@@ -36,9 +38,10 @@ const result = ref<Result | null>(null)
 
 const entries = computed(() => (result.value ? [...result.value.report.agents, ...result.value.report.benchmarks] : []))
 const dash = '–'
-const pct = (v: string | null | undefined) => (v == null ? dash : `${(Number(v) * 100).toFixed(2)} %`)
-const money = (v: string | null | undefined) => (v == null ? dash : Number(v).toFixed(2))
-const signed = (v: string | null | undefined) => (v == null ? dash : `${Number(v) >= 0 ? '+' : ''}${Number(v).toFixed(2)}`)
+const fmt = useFormat()
+const pct = (v: string | null | undefined) => (v == null ? dash : fmt.percent(v, { minimumFractionDigits: 2 }))
+const money = (v: string | null | undefined) => (v == null ? dash : fmt.fixed(v))
+const signed = (v: string | null | undefined) => (v == null ? dash : fmt.fixed(Number(v) + 0, 2, { signDisplay: 'always' })) // + 0: no "-0"
 const label = (group: string, key: string) => (te(`comparison.${group}.${key}`) ? t(`comparison.${group}.${key}`) : key)
 const delta = (e: Entry) =>
   e.counterfactual?.status === 'ok' ? signed(e.counterfactual.deltas?.final_value) : e.counterfactual ? t('comparison.notAvailable') : dash
@@ -110,12 +113,12 @@ onMounted(async () => {
           <legend class="sr-only">
             {{ $t('comparison.form.portfolios') }}
           </legend>
-          <p
-            v-if="!portfolios.length"
-            class="muted"
-          >
-            {{ $t('comparison.form.noPortfolios') }}
-          </p>
+          <template v-if="!portfolios.length">
+            <p class="muted">
+              {{ $t('comparison.form.noPortfolios') }}
+            </p>
+            <OnboardingHint step="portfolio" />
+          </template>
           <label
             v-for="p in portfolios"
             :key="p.portfolio_id"

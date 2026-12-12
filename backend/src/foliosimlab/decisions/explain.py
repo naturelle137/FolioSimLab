@@ -1,13 +1,13 @@
 """Natural-language explanations of recorded decisions; numbers are never invented.
 
 A *fact sheet* (stable ids such as ``payload.inputs.total``) is built from the immutable
-decision record and the ledger events it caused. The deterministic German **template**
-explanation is always available. If an LLM is ready it may phrase the explanation as JSON
-sentences that each cite fact ids; the text is accepted only if every number, date and
-instrument in a sentence occurs in the facts that sentence cites (German number format,
-see :func:`validate_sentences`). Any violation discards the LLM text, the template is
-shown and the reason is recorded. Results are cached immutably per decision + model +
-prompt version; the decision record is never altered. Not investment advice.
+decision record and the ledger events it caused. The deterministic **template**
+explanation (German or English, per the UI language) is always available. If an LLM is ready
+it may phrase the explanation as JSON sentences that each cite fact ids; the text is accepted
+only if every number, date and instrument in a sentence occurs in the facts that sentence
+cites (number format of the language, see :func:`validate_sentences`). Any violation discards
+the LLM text, the template is shown and the reason is recorded. Results are cached immutably
+per decision + model + prompt version; the decision record is never altered. Not investment advice.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ _NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
 _INSTRUMENT_KEYS = {"instrument_id", "instrument", "child_instrument_id"}
 _SKIP = {"data_refs", "data_ref", "rationale"}
 
-# German labels (the product UI is German in v0.1.x; message keys stay in ``key``).
+# German labels (default language; ``_EN`` below; message keys stay in ``key``).
 LABELS = {
     "amount": "Betrag", "instrument_id": "Instrument", "instrument": "Instrument",
     "child_instrument_id": "Abgespaltenes Instrument", "settlement_price": "Abrechnungskurs",
@@ -102,6 +102,129 @@ REASONS = {
 SAFE_TOKENS = {"EUR", "USD", "ETF", "TWR", "XIRR", "ISIN", "KI", "FIFO", "GBP", "CHF"}
 DISCLAIMER = "Simulation und Erklärung aus gespeicherten Fakten, keine Anlageberatung."
 
+# Fact labels, headings and sentence templates of the sheet, German (default) and English.
+# Names that are not listed fall back to the German tables above.
+_DE_TEXT = {
+    "day": "Tag", "kind": "Typ", "outcome": "Ergebnis", "strategy": "Strategie",
+    "config_version": "Konfigurationsversion", "reason": "Grund", "rationale": "Begründung",
+    "bar_date": "Kursdatum",
+    "header": "Am {day} wurde ein Eintrag vom Typ „{kind}“ mit dem Ergebnis „{outcome}“ erfasst "
+    "(Konfigurationsversion {version}).",
+    "rationale_line": "Begründung: {text}", "reason_line": "Grund: {text}",
+    "no_alt": "Es wurden keine Alternativen erwogen.",
+    "inputs": "Eingaben der Strategie", "order": "Betroffene Order",
+    "alternatives": "Erwogene Alternativen", "proposals": "Vorschläge der Strategie",
+    "snapshot": "Datengrundlage", "effects": "Buchungen und Steuerwirkung",
+    "disclaimer": DISCLAIMER,
+    "prompt": (
+        "Erkläre auf Deutsch in wenigen sachlichen Sätzen, warum diese Simulationsentscheidung "
+        "so ausgefallen ist. Nutze ausschließlich die folgenden Fakten (id | Bezeichnung | Wert). "
+        "Jeder Satz nennt in `facts` die ids der Fakten, auf die er sich stützt. Zahlen, Daten "
+        "und Instrumente müssen genau so (deutsche Schreibweise) in den genannten Fakten stehen; "
+        "erfinde nichts, rechne nichts, gib keine Empfehlung. Antworte als JSON "
+        '{{"sentences": [{{"text": "...", "facts": ["id"]}}]}}.\n\n'
+    ),
+}  # fmt: skip
+_EN_TEXT = {
+    "day": "Day", "kind": "Type", "outcome": "Outcome", "strategy": "Strategy",
+    "config_version": "Configuration version", "reason": "Reason", "rationale": "Rationale",
+    "bar_date": "Price date",
+    "header": "On {day} an entry of type “{kind}” with the outcome “{outcome}” was recorded "
+    "(configuration version {version}).",
+    "rationale_line": "Rationale: {text}", "reason_line": "Reason: {text}",
+    "no_alt": "No alternatives were considered.",
+    "inputs": "Strategy inputs", "order": "Affected order",
+    "alternatives": "Alternatives considered", "proposals": "Strategy proposals",
+    "snapshot": "Data basis", "effects": "Postings and tax effect",
+    "disclaimer": "Simulation and explanation from stored facts, not investment advice.",
+    "prompt": (
+        "Explain in English, in a few factual sentences, why this simulation decision turned "
+        "out as it did. Use only the following facts (id | label | value). Each sentence lists "
+        "in `facts` the ids of the facts it relies on. Numbers, dates and instruments must "
+        "appear exactly like this (English notation) in the cited facts; invent nothing, "
+        "calculate nothing, give no recommendation. Answer as JSON "
+        '{{"sentences": [{{"text": "...", "facts": ["id"]}}]}}.\n\n'
+    ),
+}  # fmt: skip
+_EN = {
+    "LABELS": {
+        "amount": "Amount", "instrument_id": "Instrument", "instrument": "Instrument",
+        "child_instrument_id": "Spun-off instrument", "settlement_price": "Settlement price",
+        "quantity": "Quantity", "price": "Price", "fee": "Fee", "value": "Value",
+        "side": "Side", "excess": "Excess", "advantage": "Advantage", "hurdle": "Hurdle",
+        "action": "Action", "total": "Total value", "cash": "Cash", "gross": "Gross",
+        "net_after_tax": "Net after tax", "level": "Level", "previous_level": "Previous level",
+        "chosen": "Chosen", "reason_key": "Reason", "sell": "Sell", "buy": "Buy",
+        "weight": "Weight", "target": "Target", "as_of": "As of", "benchmark": "Benchmark",
+    },
+    "KINDS": {
+        "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
+        "dividend_reinvest": "Reinvestment", "crisis": "Crisis rule", "spin_off": "Spin-off",
+        "delisting": "Delisting", "cash_merger": "Cash merger",
+    },
+    "OUTCOMES": {
+        "hold": "Hold", "decided": "Decided", "executed": "Executed", "rejected": "Rejected",
+        "observe": "Observe", "review": "Review", "act": "Act", "resolved": "Resolved",
+        "skipped": "Skipped",
+    },
+    "EVENTS": {
+        "Buy": "Buy", "Sell": "Sell", "Fee": "Fee", "DividendPaid": "Dividend",
+        "TaxPaid": "Tax paid", "TaxRefund": "Tax refunded", "Deposit": "Deposit",
+        "Withdrawal": "Withdrawal", "Split": "Stock split",
+    },
+    "SIDES": {"buy": "Buy", "sell": "Sell", "hold": "Hold"},
+    "RATIONALES": {
+        "strategy.hold.no_price": "No price available; hold the position.",
+        "strategy.passive.invest_cashflow": "Invest the available capital passively.",
+        "strategy.core_satellite.hold": "Hold positions.",
+        "strategy.core_satellite.invest": "Invest cash according to the target weights.",
+        "strategy.core_satellite.rebalance": "Move positions towards the target weights.",
+        "strategy.hybrid.hold": "Hold positions.",
+        "strategy.hybrid.invest": "Invest capital according to the valuation.",
+        "strategy.hybrid.switch": "Switch positions because of a higher valuation.",
+        "crisis.rationale.observe": "Observe: threshold reached, logged only.",
+        "crisis.rationale.review": "Review: higher threshold reached, no trade.",
+        "crisis.rationale.act": "Act: highest threshold reached, the strategy's rule is applied.",
+        "crisis.rationale.resolved": "All measures are below the thresholds again.",
+        "crisis.rationale.skipped": "No measurement possible because data is missing.",
+    },
+    "REASONS": {
+        "no_price_today": "No price available today",
+        "taxable_sell_avoided": "Taxable sale avoided",
+        "advantage_below_hurdle": "Advantage below the hurdle",
+        "crisis_pause": "Buying paused (crisis rule)",
+        "crisis_data_missing": "Data for the crisis rules is missing",
+        "crisis_disabled": "Crisis rules disabled",
+        "price_stale": "Price stale", "price_missing": "Price missing",
+        "insufficient_cash": "Insufficient cash",
+        "guardrail_no_short": "Guardrail: no short selling",
+        "guardrail_min_cash": "Guardrail: minimum cash undercut",
+        "guardrail_max_stock_allocation": "Guardrail: single-stock cap exceeded",
+        "guardrail_max_turnover": "Guardrail: monthly turnover limit exceeded",
+        "counterfactual_skipped": "Skipped in the counterfactual",
+        "instrument_not_in_universe": "Instrument not in the investment universe",
+        "currency_not_modelled": "Currency not modelled",
+        "invalid_order": "Invalid order",
+        "spin_off_data_incomplete": "Spin-off data incomplete",
+        "child_instrument_unknown": "Spun-off instrument unknown",
+    },
+}  # fmt: skip
+_TABLES = {"de": {"LABELS": LABELS, "KINDS": KINDS, "OUTCOMES": OUTCOMES, "EVENTS": EVENTS,
+                  "SIDES": SIDES, "RATIONALES": RATIONALES, "REASONS": REASONS},
+           "en": _EN}  # fmt: skip
+
+
+def _tbl(name: str, lang: str) -> dict[str, str]:
+    return _TABLES.get(lang, _TABLES["de"])[name]
+
+
+def _txt(lang: str) -> dict[str, str]:
+    return _EN_TEXT if lang == "en" else _DE_TEXT
+
+
+def disclaimer(lang: str = "de") -> str:
+    return _txt(lang)["disclaimer"]
+
 
 @dataclass(frozen=True)
 class Fact:
@@ -131,46 +254,56 @@ class Explanation:
     fallback_reason: str | None = None
     violations: list[dict[str, str]] = field(default_factory=list)
     cached: bool = False
+    lang: str = field(default="de", repr=False)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self) | {"disclaimer": DISCLAIMER}
+        return {k: v for k, v in asdict(self).items() if k != "lang"} | {
+            "disclaimer": disclaimer(self.lang)
+        }
 
 
 # -- formatting -------------------------------------------------------------------------
 
 
-def de_number(value: str | Decimal) -> str:
+def de_number(value: str | Decimal, lang: str = "de") -> str:
     d = Decimal(value)
     exp = int(d.as_tuple().exponent)
     if exp < -2:  # drop padding zeros beyond cents (same value)
         d = d.normalize()
         if int(d.as_tuple().exponent) > -2:
             d = d.quantize(Decimal("0.01"))
+    if lang == "en":
+        return f"{d:,f}"
     return f"{d:,f}".replace(",", "\0").replace(".", ",").replace("\0", ".")
 
 
-def de_date(d: date | str) -> str:
+def de_date(d: date | str, lang: str = "de") -> str:
+    """German ``dd.mm.yyyy``; English ISO ``yyyy-mm-dd`` (the validator accepts both)."""
     d = date.fromisoformat(d) if isinstance(d, str) else d
+    if lang == "en":
+        return d.isoformat()
     return f"{d.day:02d}.{d.month:02d}.{d.year}"
 
 
-def _label(path: str) -> str:
+def _label(path: str, lang: str = "de") -> str:
     parts = [p for p in path.split(".") if not p.isdigit()]
     leaf = parts[-1] if parts else path
-    return LABELS.get(leaf, leaf.replace("_", " "))
+    return _tbl("LABELS", lang).get(leaf, leaf.replace("_", " "))
 
 
 # -- fact sheet -------------------------------------------------------------------------
 
 
-def _fact(fid: str, value: Any, label: str, instrument: str | None = None) -> Fact | None:
+def _fact(
+    fid: str, value: Any, label: str, instrument: str | None = None, lang: str = "de"
+) -> Fact | None:
     if value is None or isinstance(value, bool | dict | list):
         return None
     s = value.isoformat() if isinstance(value, date) else str(value)
     if _DATE_ISO.match(s):
-        return Fact(fid, "date", s, label, de_date(s), instrument)
+        return Fact(fid, "date", s, label, de_date(s, lang), instrument)
     if isinstance(value, int | float | Decimal) or _NUMBER.match(s):
-        return Fact(fid, "number", s, label, de_number(s), instrument)
+        return Fact(fid, "number", s, label, de_number(s, lang), instrument)
     leaf = fid.rsplit(".", 1)[-1]
     if leaf in _INSTRUMENT_KEYS:
         return Fact(fid, "instrument", s, label, s, s)
@@ -178,44 +311,53 @@ def _fact(fid: str, value: Any, label: str, instrument: str | None = None) -> Fa
 
 
 def _flatten(
-    prefix: str, value: Any, instruments: set[str], inst: str | None, out: list[Fact]
-) -> None:
+    prefix: str, value: Any, instruments: set[str], inst: str | None, out: list[Fact],
+    lang: str = "de",
+) -> None:  # fmt: skip
     if isinstance(value, dict):
         for k in sorted(value):
             if prefix == "payload" and k in _SKIP:
                 continue
-            _flatten(f"{prefix}.{k}", value[k], instruments, k if k in instruments else inst, out)
+            _flatten(
+                f"{prefix}.{k}", value[k], instruments, k if k in instruments else inst, out, lang
+            )
     elif isinstance(value, list):
         for i, v in enumerate(value):
-            _flatten(f"{prefix}.{i}", v, instruments, inst, out)
-    elif (f := _fact(prefix, value, _label(prefix), inst)) is not None:
+            _flatten(f"{prefix}.{i}", v, instruments, inst, out, lang)
+    elif (f := _fact(prefix, value, _label(prefix, lang), inst, lang)) is not None:
         out.append(f)
 
 
 def build_fact_sheet(
-    d: DecisionRecord, events: Iterable[LedgerEvent], instruments: set[str]
+    d: DecisionRecord, events: Iterable[LedgerEvent], instruments: set[str], lang: str = "de"
 ) -> list[Fact]:
     """Facts of one decision with stable ids; ``events`` are the ledger events it caused."""
     out: list[Fact] = []
+    t = _txt(lang)
 
     def add(f: Fact | None) -> None:
         if f is not None:
             out.append(f)
 
-    add(_fact("decision.day", d.day, "Tag"))
-    add(_fact("decision.kind", d.kind, "Typ"))
-    add(_fact("decision.outcome", d.outcome, "Ergebnis"))
-    add(_fact("decision.strategy", d.strategy_ref, "Strategie"))
-    add(_fact("decision.config_version", d.config_version, "Konfigurationsversion"))
+    def fact(fid: str, value: Any, label: str, instrument: str | None = None) -> Fact | None:
+        return _fact(fid, value, label, instrument, lang)
+
+    add(fact("decision.day", d.day, t["day"]))
+    add(fact("decision.kind", d.kind, t["kind"]))
+    add(fact("decision.outcome", d.outcome, t["outcome"]))
+    add(fact("decision.strategy", d.strategy_ref, t["strategy"]))
+    add(fact("decision.config_version", d.config_version, t["config_version"]))
     if d.reason_key:
-        add(_fact("decision.reason", d.reason_key, "Grund"))
+        add(fact("decision.reason", d.reason_key, t["reason"]))
     rationale = d.payload.get("rationale")
     if isinstance(rationale, dict) and rationale.get("key"):
-        add(_fact("payload.rationale.key", rationale["key"], "Begründung"))
-        _flatten("payload.rationale.params", rationale.get("params") or {}, instruments, None, out)
+        add(fact("payload.rationale.key", rationale["key"], t["rationale"]))
+        _flatten(
+            "payload.rationale.params", rationale.get("params") or {}, instruments, None, out, lang
+        )
     elif isinstance(rationale, str):
-        add(_fact("payload.rationale.key", rationale, "Begründung"))
-    _flatten("payload", d.payload, instruments, None, out)
+        add(fact("payload.rationale.key", rationale, t["rationale"]))
+    _flatten("payload", d.payload, instruments, None, out, lang)
     # data snapshot: ``bar:<provider>:<instrument>:<date>`` references
     refs = dict(d.payload.get("data_refs") or {})
     if isinstance(d.payload.get("data_ref"), str):
@@ -223,7 +365,7 @@ def build_fact_sheet(
     for iid, ref in sorted(refs.items()):
         parts = str(ref).split(":")
         if len(parts) == 4 and parts[0] == "bar" and _DATE_ISO.match(parts[3]):
-            add(_fact(f"snapshot.{iid}.bar_date", parts[3], "Kursdatum", iid))
+            add(fact(f"snapshot.{iid}.bar_date", parts[3], t["bar_date"], iid))
     # ledger effects (orders, fees, dividends) and the tax they triggered
     caused = [e for e in events if e.decision_id == d.id]
     seqs = {f"{d.portfolio_id}:{e.sequence}" for e in caused}
@@ -236,10 +378,10 @@ def build_fact_sheet(
             if isinstance(raw, Decimal | str | int) and fld not in {"kind", "currency"}:
                 inst = str(raw) if fld in _INSTRUMENT_KEYS else None
                 add(
-                    _fact(
+                    fact(
                         f"effect.{e.sequence}.{name}.{fld}",
                         raw,
-                        f"{EVENTS.get(name, name)} {_label(fld)}",
+                        f"{_tbl('EVENTS', lang).get(name, name)} {_label(fld, lang)}",
                         inst,
                     )
                 )
@@ -253,15 +395,21 @@ def _ids(facts: dict[str, Fact], *wanted: str) -> tuple[str, ...]:
     return tuple(i for i in wanted if i in facts)
 
 
-def template_sentences(d: DecisionRecord, sheet: list[Fact]) -> list[Sentence]:
-    """Deterministic explanation straight from the facts (German, with message keys)."""
+def template_sentences(d: DecisionRecord, sheet: list[Fact], lang: str = "de") -> list[Sentence]:
+    """Deterministic explanation straight from the facts (German or English, with keys)."""
     f = {x.id: x for x in sheet}
+    t = _txt(lang)
     out: list[Sentence] = []
-    kind, outcome = KINDS.get(d.kind, d.kind), OUTCOMES.get(d.outcome, d.outcome)
+    kind = _tbl("KINDS", lang).get(d.kind, d.kind)
+    outcome = _tbl("OUTCOMES", lang).get(d.outcome, d.outcome)
     out.append(
         Sentence(
-            f"Am {f['decision.day'].display} wurde ein Eintrag vom Typ „{kind}“ mit dem Ergebnis "
-            f"„{outcome}“ erfasst (Konfigurationsversion {f['decision.config_version'].display}).",
+            t["header"].format(
+                day=f["decision.day"].display,
+                kind=kind,
+                outcome=outcome,
+                version=f["decision.config_version"].display,
+            ),
             _ids(f, "decision.day", "decision.kind", "decision.outcome", "decision.config_version"),
             "explain.tpl.header",
         )  # fmt: skip
@@ -270,7 +418,7 @@ def template_sentences(d: DecisionRecord, sheet: list[Fact]) -> list[Sentence]:
     if rat is not None and rat.value in RATIONALES:  # free-text rationales are not shown
         out.append(
             Sentence(
-                f"Begründung: {RATIONALES.get(rat.value, rat.value)}",
+                t["rationale_line"].format(text=_tbl("RATIONALES", lang).get(rat.value, rat.value)),
                 (rat.id,),
                 "explain.tpl.rationale",
             )  # fmt: skip
@@ -278,18 +426,18 @@ def template_sentences(d: DecisionRecord, sheet: list[Fact]) -> list[Sentence]:
     if d.reason_key:
         out.append(
             Sentence(
-                f"Grund: {REASONS.get(d.reason_key, d.reason_key)}",
+                t["reason_line"].format(text=_tbl("REASONS", lang).get(d.reason_key, d.reason_key)),
                 _ids(f, "decision.reason"),
                 "explain.tpl.reason",
             )  # fmt: skip
         )
     groups = (
-        ("explain.tpl.inputs", "Eingaben der Strategie", "payload.inputs."),
-        ("explain.tpl.order", "Betroffene Order", "payload.", None),
-        ("explain.tpl.alternatives", "Erwogene Alternativen", "payload.alternatives."),
-        ("explain.tpl.proposals", "Vorschläge der Strategie", "payload.proposals."),
-        ("explain.tpl.snapshot", "Datengrundlage", "snapshot."),
-        ("explain.tpl.effects", "Buchungen und Steuerwirkung", "effect."),
+        ("explain.tpl.inputs", t["inputs"], "payload.inputs."),
+        ("explain.tpl.order", t["order"], "payload.", None),
+        ("explain.tpl.alternatives", t["alternatives"], "payload.alternatives."),
+        ("explain.tpl.proposals", t["proposals"], "payload.proposals."),
+        ("explain.tpl.snapshot", t["snapshot"], "snapshot."),
+        ("explain.tpl.effects", t["effects"], "effect."),
     )
     for key, title, prefix, *_ in groups:
         if prefix == "payload.":  # top-level scalar fields of an order / action record
@@ -300,22 +448,22 @@ def template_sentences(d: DecisionRecord, sheet: list[Fact]) -> list[Sentence]:
         else:
             members = [x for x in sheet if x.id.startswith(prefix)]
         if key == "explain.tpl.alternatives" and not members:
-            out.append(Sentence("Es wurden keine Alternativen erwogen.", (), "explain.tpl.no_alt"))
+            out.append(Sentence(t["no_alt"], (), "explain.tpl.no_alt"))
             continue
         if members:
-            body = "; ".join(f"{x.label}: {_shown(x)}" for x in members)
+            body = "; ".join(f"{x.label}: {_shown(x, lang)}" for x in members)
             out.append(Sentence(f"{title}: {body}.", tuple(x.id for x in members), key))
     return out
 
 
-def _shown(x: Fact) -> str:
+def _shown(x: Fact, lang: str = "de") -> str:
     if x.kind != "text":
         return x.display
     leaf = x.id.rsplit(".", 1)[-1]
     if leaf == "side":
-        return SIDES.get(x.value, x.value)
+        return _tbl("SIDES", lang).get(x.value, x.value)
     if leaf == "reason_key":
-        return REASONS.get(x.value, x.value)
+        return _tbl("REASONS", lang).get(x.value, x.value)
     return x.value
 
 
@@ -335,18 +483,28 @@ _MONTHS = [
     "November",
     "Dezember",
 ]
+_MONTHS_EN = [
+    "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December",
+]  # fmt: skip
+_ISO = (re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b"), "ymd")
 _DATE_RES = (
     (re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b"), "dmy"),
-    (re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b"), "ymd"),
+    _ISO,
     (re.compile(rf"\b(\d{{1,2}})\. ({'|'.join(_MONTHS)}) (\d{{4}})\b"), "dMy"),
+)
+_DATE_RES_EN = (
+    _ISO,
+    (re.compile(rf"\b(\d{{1,2}}) ({'|'.join(_MONTHS_EN)}) (\d{{4}})\b"), "dMyEn"),
 )
 _TOKEN = re.compile(r"(?<![\w.])[A-Z][A-Z0-9]*(?:[.\-][A-Z0-9]+)*(?![\w])")
 _NUM = re.compile(r"\d+(?:\.\d{3})*(?:,\d+)?|\d+")
+_NUM_EN = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?|\d+")
 
 
-def _dates(s: str) -> tuple[str, list[date | None]]:
+def _dates(s: str, lang: str = "de") -> tuple[str, list[date | None]]:
     found: list[date | None] = []
-    for rx, mode in _DATE_RES:
+    for rx, mode in _DATE_RES_EN if lang == "en" else _DATE_RES:
 
         def take(m: re.Match[str], mode: str = mode) -> str:
             try:
@@ -355,6 +513,8 @@ def _dates(s: str) -> tuple[str, list[date | None]]:
                     found.append(date(int(g[2]), int(g[1]), int(g[0])))
                 elif mode == "ymd":
                     found.append(date(int(g[0]), int(g[1]), int(g[2])))
+                elif mode == "dMyEn":
+                    found.append(date(int(g[2]), _MONTHS_EN.index(g[1]) + 1, int(g[0])))
                 else:
                     found.append(date(int(g[2]), _MONTHS.index(g[1]) + 1, int(g[0])))
             except ValueError:
@@ -365,15 +525,17 @@ def _dates(s: str) -> tuple[str, list[date | None]]:
     return s, found
 
 
-def _dec(s: str) -> Decimal | None:
+def _dec(s: str, lang: str = "de") -> Decimal | None:
     try:
+        if lang == "en":
+            return Decimal(s.replace(",", ""))
         return Decimal(s.replace(".", "").replace(",", "."))
     except InvalidOperation:
         return None
 
 
 def validate_text(
-    sentence: str, cited: list[Fact], known_instruments: set[str]
+    sentence: str, cited: list[Fact], known_instruments: set[str], lang: str = "de"
 ) -> list[dict[str, str]]:
     """Violations of one sentence against the facts it cites (empty list: valid).
 
@@ -381,12 +543,12 @@ def validate_text(
     German-format parsing, dates must equal a cited date, instruments must be cited.
     """
     bad: list[dict[str, str]] = []
-    rest, dates = _dates(sentence)
+    rest, dates = _dates(sentence, lang)
     cited_dates = {x.value for x in cited if x.kind == "date"}
     for dt in dates:
         if dt is None or dt.isoformat() not in cited_dates:
             bad.append({"code": "date_not_in_facts", "text": "invalid" if dt is None else
-                        de_date(dt)})  # fmt: skip
+                        de_date(dt, lang)})  # fmt: skip
     cited_inst = {x.instrument for x in cited if x.instrument} | {
         x.value for x in cited if x.kind == "instrument"
     }
@@ -405,15 +567,15 @@ def validate_text(
         if x.kind == "number":
             v = Decimal(x.value)
             allowed |= {v, abs(v), v * 100, abs(v) * 100}
-    for m in _NUM.findall(rest):
-        parsed = _dec(m)
+    for m in (_NUM_EN if lang == "en" else _NUM).findall(rest):
+        parsed = _dec(m, lang)
         if parsed is None or parsed not in allowed:
             bad.append({"code": "number_not_in_facts", "text": m})
     return bad
 
 
 def validate_sentences(
-    items: list[dict[str, Any]], sheet: list[Fact], known_instruments: set[str]
+    items: list[dict[str, Any]], sheet: list[Fact], known_instruments: set[str], lang: str = "de"
 ) -> list[dict[str, str]]:
     by_id = {f.id: f for f in sheet}
     bad: list[dict[str, str]] = []
@@ -430,7 +592,7 @@ def validate_sentences(
         if not ids:
             bad.append({"code": "no_citation", "text": text_[:60]})
         cited = [by_id[i] for i in ids if i in by_id]
-        bad += validate_text(text_, cited, known_instruments)
+        bad += validate_text(text_, cited, known_instruments, lang)
     return bad
 
 
@@ -458,27 +620,20 @@ SCHEMA: dict[str, Any] = {
 }
 
 
-def build_prompt(d: DecisionRecord, sheet: list[Fact]) -> str:
-    lines = "\n".join(f"{f.id} | {f.label} | {_shown(f)}" for f in sheet)
-    return (
-        "Erkläre auf Deutsch in wenigen sachlichen Sätzen, warum diese Simulationsentscheidung "
-        "so ausgefallen ist. Nutze ausschließlich die folgenden Fakten (id | Bezeichnung | Wert). "
-        "Jeder Satz nennt in `facts` die ids der Fakten, auf die er sich stützt. Zahlen, Daten "
-        "und Instrumente müssen genau so (deutsche Schreibweise) in den genannten Fakten stehen; "
-        "erfinde nichts, rechne nichts, gib keine Empfehlung. Antworte als JSON "
-        '{"sentences": [{"text": "...", "facts": ["id"]}]}.\n\n' + lines
-    )
+def build_prompt(d: DecisionRecord, sheet: list[Fact], lang: str = "de") -> str:
+    lines = "\n".join(f"{f.id} | {f.label} | {_shown(f, lang)}" for f in sheet)
+    return _txt(lang)["prompt"].format() + lines
 
 
 # -- orchestration ----------------------------------------------------------------------
 
 
-def _row_to_explanation(row: Any, seq: int, sheet: list[Fact]) -> Explanation:
+def _row_to_explanation(row: Any, seq: int, sheet: list[Fact], lang: str) -> Explanation:
     sentences = [Sentence(s["text"], tuple(s["facts"]), s.get("key")) for s in
                  json.loads(row.sentences)]  # fmt: skip
     return Explanation(
         row.decision_id, seq, row.source, row.prompt_version, sentences, sheet,
-        row.fallback_reason, json.loads(row.violations), True,
+        row.fallback_reason, json.loads(row.violations), True, lang,
     )  # fmt: skip
 
 
@@ -490,38 +645,40 @@ def explain(
     *,
     provider: LlmProvider | None = None,
     model: str = "",
+    lang: str = "de",
 ) -> Explanation:
     """Explanation of ``d``; ``provider`` is given only when the LLM status is ``ready``."""
     with engine.connect() as c:
         known = {r[0] for r in c.execute(text("SELECT id FROM instrument"))}
-    sheet = build_fact_sheet(d, events, known)
-    template = template_sentences(d, sheet)
-    base = Explanation(d.id, seq, TEMPLATE, PROMPT_VERSION, template, sheet)
+    sheet = build_fact_sheet(d, events, known, lang)
+    template = template_sentences(d, sheet, lang)
+    base = Explanation(d.id, seq, TEMPLATE, PROMPT_VERSION, template, sheet, lang=lang)
     if provider is None or not model:
         return base
-    key = {"d": d.id, "m": model, "v": PROMPT_VERSION}
+    # The cache is per language; German keeps the plain model name (existing rows stay valid).
+    key = {"d": d.id, "m": model if lang == "de" else f"{model}@{lang}", "v": PROMPT_VERSION}
     with engine.connect() as c:
         row = c.execute(
             text("SELECT * FROM decision_explanation WHERE decision_id=:d AND model=:m "
                  "AND prompt_version=:v"), key,
         ).fetchone()  # fmt: skip
     if row is not None:
-        return _row_to_explanation(row, seq, sheet)
+        return _row_to_explanation(row, seq, sheet, lang)
     try:
-        res = provider.generate(build_prompt(d, sheet), SCHEMA)
+        res = provider.generate(build_prompt(d, sheet, lang), SCHEMA)
     except LlmError as exc:  # transient: not cached, the template is shown
         base.fallback_reason = f"explain.llm_failed:{exc.code}"
         return base
     items = res.data.get("sentences", []) if isinstance(res.data, dict) else []
     if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
         items = []
-    violations = validate_sentences(items, sheet, known)
+    violations = validate_sentences(items, sheet, known, lang)
     if violations:
         out = Explanation(d.id, seq, TEMPLATE, PROMPT_VERSION, template, sheet,
-                          "explain.llm_rejected", violations)  # fmt: skip
+                          "explain.llm_rejected", violations, lang=lang)  # fmt: skip
     else:
         sentences = [Sentence(i["text"].strip(), tuple(i["facts"])) for i in items]
-        out = Explanation(d.id, seq, f"llm:{model}", PROMPT_VERSION, sentences, sheet)
+        out = Explanation(d.id, seq, f"llm:{model}", PROMPT_VERSION, sentences, sheet, lang=lang)
     with engine.begin() as c:
         c.execute(
             text("INSERT OR IGNORE INTO decision_explanation (decision_id, model, prompt_version, "
