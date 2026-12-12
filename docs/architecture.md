@@ -248,8 +248,13 @@ restatements are later revisions.
   adjustment, cost basis preserved), realised P/L per consumed lot.
 - Rounding: cent amounts round half-even; a partial sell takes
   `round(lot.cost * taken / lot.quantity)`, the last lot of a sell takes the
-  remainder, so cost and proceeds reconcile to the cent. Fees are cash-only
-  (not added to lot cost basis; tax module must flag this).
+  remainder, so cost and proceeds reconcile to the cent. A `Fee` with an
+  `instrument_id` that follows an order of the same instrument (only tax events
+  in between) belongs to it: a buy fee is added to the lot cost
+  (§ 20 Abs. 4 Satz 1 EStG, BMF "Einzelfragen zur Abgeltungsteuer" Rz. 92 f.), a
+  sell fee reduces the proceeds of the consumed lots pro rata (cents half-even,
+  remainder on the last lot). Fees without instrument (custody) are cash-only
+  (§ 20 Abs. 9 EStG). No schema change: state is rebuilt by replay.
 - Invariants (violation raises `LedgerError`, the whole `record()` batch is
   rolled back): no negative cash unless `Portfolio.allow_negative_cash`, no
   selling more than held (hence no shorting), cent-exact positive amounts,
@@ -289,7 +294,7 @@ restatements are later revisions.
   `tax.flag.<code>`): Vorabpauschale without fund prices or Basiszins,
   withholding-tax credit (unknown country, funds), withholding refund (above
   treaty rate), pre-2018 fund
-  taxation, fees not in acquisition cost, unknown fund type, extrapolated
+  taxation, order fees that cannot be attributed to an order, unknown fund type, extrapolated
   rules. Non-EUR amounts raise `TaxNotModelled` (no FX in v1).
 - Vorabpauschale (§ 18 InvStG, `rules.BASISZINS` per year with the BMF letter
   cited): on the first event/trading day of a year (`TaxEngine.start_day`) the

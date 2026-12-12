@@ -10,7 +10,7 @@ Pauschbetrag usage resets and unused loss pots carry forward.
 Not modelled (each raises a queryable :class:`TaxFlag`, never a silent guess):
 Vorabpauschale without a fund price source or Basiszins, withholding tax of unknown source country
 or inside funds, pre-2018 fund taxation,
-fees in acquisition cost, unknown fund type, tax rules beyond the table.
+order fees that cannot be attributed to their order, unknown fund type, tax rules beyond the table.
 
 Corporate actions: a cash merger (Barabfindung) and a delisting settled at a price are
 sales (§ 20 Abs. 2 Satz 1 Nr. 1, Abs. 4 EStG) and realise gains/losses like a ``Sell``
@@ -86,7 +86,7 @@ VORABPAUSCHALE = "vorabpauschale_not_modelled"  # no fund price source or no Bas
 WITHHOLDING_CREDIT = "withholding_credit_not_modelled"  # unknown country / inside a fund
 WITHHOLDING_REFUND = "withholding_refund_not_modelled"  # withheld above the treaty rate
 PRE_2018_FUND = "pre_2018_fund_taxation_not_modelled"
-FEES_IN_COST = "fees_in_acquisition_cost_not_modelled"
+FEES_IN_COST = "fees_in_acquisition_cost_not_modelled"  # fee not attributable to an order
 FUND_TYPE_UNKNOWN = "fund_type_unknown_no_teilfreistellung"
 RULES_EXTRAPOLATED = "tax_rules_extrapolated"
 SPIN_OFF_CONDITIONS = "spin_off_conditions_not_modelled"
@@ -193,6 +193,7 @@ class TaxEngine:
     def _process(self, e: LedgerEvent, n_real: int, pre: dict[int, Decimal]) -> list[LedgerEvent]:
         # The mirror state counts only tax-free events, so it is fed a local gap-free
         # sequence; flags and ``causation_id`` keep the caller's ledger sequence.
+        before = list(self._state.realised)
         cash_before = self._state.cash.get(e.currency, ZERO) if isinstance(e, StockMerger) else ZERO
         self._state.apply(replace(e, sequence=self._state.last_sequence + 1))
         year = e.event_time.year
@@ -207,7 +208,17 @@ class TaxEngine:
             case Buy() if self._is_fund(e.instrument_id):
                 self._fund_flags(e, e.instrument_id)
             case Fee(instrument_id=iid) if iid is not None:
-                self._flag(FEES_IN_COST, e, iid)
+                if not self._state.fee_attributed:
+                    self._flag(FEES_IN_COST, e, iid)
+                else:
+                    # Buy fee: ledger added it to the lot cost, nothing is taxed now. Sell fee:
+                    # proceeds shrink (§ 20 Abs. 4 Satz 1 EStG, BMF Einzelfragen zur
+                    # Abgeltungsteuer Rz. 92 f.); the gain was already settled, so book the
+                    # (negative) change per lot (fund: before Teilfreistellung) and re-settle.
+                    for old, new in zip(before, self._state.realised, strict=True):
+                        if new.proceeds != old.proceeds:
+                            self._add(cur, new.instrument_id, new.proceeds - old.proceeds, e)
+                            taxable = True
             case SpinOff():
                 # § 20 Abs. 4a Satz 7 EStG: no income; the ledger already split the cost basis.
                 for iid in (e.instrument_id, e.child_instrument_id):

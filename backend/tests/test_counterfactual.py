@@ -70,22 +70,23 @@ def test_do_nothing_vs_scripted_sell_matches_hand_computed_values(
     w = trade_world(tmp_path, monkeypatch)
     before = dump(w)
     r = run_counterfactual(w.engine, w.store, "p", Alternative("hold"), D2)
-    # Actual: buy fee 1.00, 1999/10 = 199.9 sh. Sell 100 @ 25: lot cost 1000.00, proceeds
-    # 2500, gain 1500 - 2021 allowance 801 = 699: KapESt 174.75, Soli 9.61 (9.61125);
-    # fee 1.00. Cash 10000 - 1999 - 1 + 2500 - 1 - 184.36 = 10314.64, 99.9 sh @ 25 = 2497.50.
-    # Final value 12812.14, taxes 184.36, fees 2.00.
+    # Actual: buy fee 1.00, 1999/10 = 199.9 sh, cost 2000.00. Sell 100 @ 25: lot cost 1000.50,
+    # proceeds 2500 - 1.00 sell fee = 2499, gain 1498.50 - 801 allowance = 697.50: KapESt
+    # 174.38 (174.375), Soli 9.59 (9.5909). Cash 10000 - 1999 - 1 + 2500 - 1 - 183.97 = 10315.03,
+    # 99.9 sh @ 25 = 2497.50.
+    # Final value 12812.53, taxes 183.97, fees 2.00.
     # Do nothing: cash 8000.00, 199.9 sh @ 25 = 4997.50, final 12997.50, no tax, fee 1.00.
-    assert r["actual"]["final_value"] == "12812.14"
+    assert r["actual"]["final_value"] == "12812.53"
     assert r["counterfactual"]["final_value"] == "12997.50"
-    assert (r["actual"]["metrics"]["taxes"], r["actual"]["metrics"]["fees"]) == ("184.36", "2.00")
+    assert (r["actual"]["metrics"]["taxes"], r["actual"]["metrics"]["fees"]) == ("183.97", "2.00")
     assert (r["counterfactual"]["metrics"]["taxes"], r["counterfactual"]["metrics"]["fees"]) == (
         "0", "1.00")  # fmt: skip
-    # Delta 185.36 = 184.36 tax + 1.00 fee saved.
-    assert r["deltas"]["final_value"] == "185.36"
-    assert (r["deltas"]["taxes"], r["deltas"]["fees"]) == ("-184.36", "-1.00")
+    # Delta 184.97 = 183.97 tax + 1.00 fee saved.
+    assert r["deltas"]["final_value"] == "184.97"
+    assert (r["deltas"]["taxes"], r["deltas"]["fees"]) == ("-183.97", "-1.00")
     # TWR: day 1 value 9999.00 (8000 cash + 199.9 * 10); day 2 and 3 are flat at the new value.
-    # actual 12812.14/9999 - 1 = 0.28133..., do nothing 12997.50/9999 - 1 = 0.29987...
-    assert D(r["actual"]["metrics"]["twr"]) == (D("12812.14") / D("9999") - 1).quantize(
+    # actual 12812.53/9999 - 1 = 0.28138..., do nothing 12997.50/9999 - 1 = 0.29987...
+    assert D(r["actual"]["metrics"]["twr"]) == (D("12812.53") / D("9999") - 1).quantize(
         D(r["actual"]["metrics"]["twr"])
     )
     assert D(r["counterfactual"]["metrics"]["twr"]) == (D("12997.50") / D("9999") - 1).quantize(
@@ -190,7 +191,7 @@ def test_skip_one_recorded_decision(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     r = run_counterfactual(w.engine, w.store, "p", Alternative("skip", decision_id=sell))
     assert r["fork_date"] == "2021-04-01"  # default: the skipped decision's day
     assert r["counterfactual"]["final_value"] == "12997.50"  # same as do nothing here
-    assert r["deltas"]["taxes"] == "-184.36"
+    assert r["deltas"]["taxes"] == "-183.97"
     b = fork(w.engine, w.store, "p", date(2021, 4, 1), Alternative("skip", decision_id=sell))
     b.sim.advance("p", b.end)
     rejected = [d for d in list_decisions(b.engine, "p") if d.outcome == "rejected"]

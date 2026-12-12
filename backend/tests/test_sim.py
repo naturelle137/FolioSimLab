@@ -107,8 +107,9 @@ def test_three_year_run_reconciles_to_hand_computed_values(tmp_path: Path) -> No
     assert sum(e.amount.amount for e in events if isinstance(e, Fee)) == D("2.00")
     assert sum(e.amount.amount for e in events if isinstance(e, Deposit)) == D("4600.00")
     assert sum(1 for e in events if isinstance(e, Split)) == 1
-    # Cash in 4600 + 75.00 + 1589.60 - tax 155.51 - fees 2.00 = cost basis of all lots.
-    assert sum(x.cost for x in st.lots) == D("6107.09")
+    # Cash in 4600 + 75.00 + 1589.60 - tax 155.51 = cost basis of all lots, which include
+    # both 1.00 buy fees (§ 20 Abs. 4 Satz 1 EStG).
+    assert sum(x.cost for x in st.lots) == D("6109.09")
     with w.sim.db.connect() as c:
         snap = c.execute(text("select total_cents, cash_cents from valuation_snapshot "
                               "order by day desc limit 1")).one()  # fmt: skip
@@ -262,11 +263,12 @@ def test_sell_taxes_and_guardrails(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     })  # fmt: skip
     w.sim.create("p", "t", SimConfig(("S",), date(2021, 3, 1), D("10000")), NOW)
     w.sim.advance("p")
-    # Buy: fee 1.00, 1999/10 = 199.9 sh, cost 1999.00. Sell 100 @ 25: lot cost
-    # 1999 * 100/199.9 = 1000.00, proceeds 2500, gain 1500 - 2021 allowance 801 = 699:
-    # KapESt 174.75, Soli 9.61125 -> 9.61. Cash: 10000 - 1999 - 1 + 2500 - 1 - 184.36.
+    # Buy: fee 1.00, 1999/10 = 199.9 sh, cost 1999 + 1 fee = 2000.00. Sell 100 @ 25: lot cost
+    # 2000 * 100/199.9 = 1000.50, proceeds 2500 - 1 fee = 2499, gain 1498.50 - 801 allowance
+    # = 697.50: KapESt 174.375 -> 174.38, Soli 9.5909 -> 9.59.
+    # Cash: 10000 - 1999 - 1 + 2500 - 1 - 183.97 = 10315.03.
     st = w.ledger.state("p")
-    assert st.cash == {"EUR": D("10314.64")} and st.positions() == {"S": D("99.9")}
+    assert st.cash == {"EUR": D("10315.03")} and st.positions() == {"S": D("99.9")}
     assert [(d.outcome, d.reason_key) for d in list_decisions(w.engine, "p")] == [
         ("executed", None),
         ("executed", None),
@@ -275,6 +277,9 @@ def test_sell_taxes_and_guardrails(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         ("rejected", "instrument_not_in_universe"),
     ]
     assert sum(1 for e in w.ledger.events("p") if isinstance(e, Sell)) == 1
+    # Buy fee 1.00 entered the lot cost (1999 above), sell fee 1.00 reduced the proceeds:
+    # no unattributed-fee flag in a run with broker fees (§ 20 Abs. 4 Satz 1 EStG).
+    assert [r.proceeds for r in st.realised] == [D("2499.00")]
 
 
 def test_max_position_weight_guardrail(tmp_path: Path) -> None:
@@ -384,8 +389,9 @@ def test_performance_and_comparison(tmp_path: Path) -> None:
     assert result["valuations"][0]["value"] == "999.00"
     assert result["valuations"][1]["value"] == "1998.00"
     # Position value of 999 doubled; gain 999 is below the 2021 allowance only partly:
-    # (999 - 801) * 25% plus 5.5% solidarity = 52.22, plus 1 fee.
-    assert result["valuations"][1]["net_liquidation_value"] == "1944.78"
+    # Cost 1000 incl. 1 buy fee: (998 - 801) * 25% = 49.25 plus 5.5% solidarity 2.71 = 51.96,
+    # plus 1 sell fee: 1998 - 51.96 - 1.
+    assert result["valuations"][1]["net_liquidation_value"] == "1945.04"
     assert D(result["metrics"]["twr"]) == D("1")
     assert result["risk_free_source"] == "zero_no_ecb_rate"
     compare = client.get("/api/compare?ids=p,q").json()["portfolios"]

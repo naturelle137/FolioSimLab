@@ -4,6 +4,7 @@ import sqlite3
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 from pathlib import Path
+from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -24,7 +25,7 @@ from foliosimlab.core.events import (
     Withdrawal,
 )
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType, Portfolio
-from foliosimlab.core.ledger import LedgerError
+from foliosimlab.core.ledger import LedgerError, LedgerState
 from foliosimlab.core.money import Money
 
 P = "p1"
@@ -210,3 +211,32 @@ def test_rebuild_restores_dropped_derived_state(svc: LedgerService, tmp_path: Pa
             c.execute(f"DELETE FROM {tbl}")
     assert svc.rebuild(P).to_dict() == before
     assert svc.state(P).to_dict() == before
+
+
+def test_order_fees_enter_lot_cost_and_proceeds() -> None:
+    """Buy fee raises the lot cost, sell fee lowers proceeds pro rata (§ 20 Abs. 4 EStG)."""
+    t = datetime(2024, 1, 2, tzinfo=UTC)
+    seq = iter(range(1, 20))
+
+    def ev(cls: Any, **kw: Any) -> Any:
+        return cls(portfolio_id="p", sequence=next(seq), event_time=t, **kw)
+
+    st = LedgerState("p")
+
+    def m(x: str) -> Money:
+        return Money(D(x), "EUR")
+
+    st.apply(ev(Deposit, amount=m("5000")))
+    st.apply(ev(Buy, instrument_id="A", quantity=D(3), price=D(100), currency="EUR"))
+    st.apply(ev(Fee, amount=m("1.00"), instrument_id="A"))
+    st.apply(ev(Buy, instrument_id="A", quantity=D(3), price=D(100), currency="EUR"))
+    st.apply(ev(Fee, amount=m("1.00"), instrument_id="A"))
+    st.apply(ev(Fee, amount=m("2.00")))  # custody: cash only
+    assert [x.cost for x in st.lots] == [D("301.00"), D("301.00")]
+    st.apply(ev(Sell, instrument_id="A", quantity=D(4), price=D(110), currency="EUR"))
+    st.apply(ev(Fee, amount=m("1.00"), instrument_id="A"))
+    # proceeds 440.00 split 3/4 : 1/4 = 330 / 110; fee 1.00 split 0.75 (half-even) / 0.25
+    assert [r.proceeds for r in st.realised] == [D("329.25"), D("109.75")]
+    assert st.fee_attributed
+    # cash: 5000 - 600 - 1 - 1 - 2 (custody) + 440 - 1
+    assert st.cash["EUR"] == D("4835.00")

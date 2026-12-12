@@ -446,7 +446,7 @@
     "flags": {
       "vorabpauschale_not_modelled": "Vorabpauschale nicht modelliert",
       "withholding_credit_not_modelled": "Anrechnung ausländischer Quellensteuer nicht modelliert",
-      "fees_in_acquisition_cost_not_modelled": "Gebühren in Anschaffungskosten nicht modelliert",
+      "fees_in_acquisition_cost_not_modelled": "Gebühr ohne zugehörige Order nicht in den Anschaffungskosten modelliert",
       "stock_merger_conditions_not_modelled": "Bedingungen des Aktientauschs nicht geprüft (Fonds oder Fremdwährung)",
       "fund_type_unknown_no_teilfreistellung": "Fondstyp unbekannt, keine Teilfreistellung",
       "tax_rules_extrapolated": "Steuerregeln fortgeschrieben",

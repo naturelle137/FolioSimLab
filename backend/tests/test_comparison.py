@@ -108,22 +108,23 @@ def test_golden_report_matches_hand_computed_values(
                                "identical": True, "differences": []}  # fmt: skip
     e = by_id(r)
     # active: buy fee 1.00, 1999/10 = 199.9 sh; D1 value 8000 + 1999 = 9999.00. D2: sell 100 @ 25,
-    # gain 1500 - 801 allowance = 699: KapESt 174.75 + Soli 9.61 = 184.36, fee 1.00; cash
-    # 10314.64 + 99.9 sh * 25 = 12812.14 (D2 and D3). TWR = 12812.14 / 9999 - 1.
+    # cost 1000.50 incl. buy fee, proceeds 2499 after sell fee, gain 1498.50 - 801 allowance =
+    # 697.50: KapESt 174.38 + Soli 9.59 = 183.97, fee 1.00; cash
+    # 10315.03 + 99.9 sh * 25 = 12812.53 (D2 and D3). TWR = 12812.53 / 9999 - 1.
     a = e["active"]
-    assert (a["start_value"], a["final_value"]) == ("9999.00", "12812.14")
-    assert a["metrics"]["twr"] == "0.2813421342"
-    assert (a["metrics"]["fees"], a["metrics"]["taxes"]) == ("2.00", "184.36")
+    assert (a["start_value"], a["final_value"]) == ("9999.00", "12812.53")
+    assert a["metrics"]["twr"] == "0.2813811381"
+    assert (a["metrics"]["fees"], a["metrics"]["taxes"]) == ("2.00", "183.97")
     assert a["decisions"] == {
         "total": 2, "do_nothing": 0,
         "by_type": [{"kind": "proposal", "outcome": "executed", "count": 2}],
     }  # fmt: skip
-    # Do nothing from D2: 8000 cash + 199.9 sh * 25 = 12997.50, no tax, fee 1.00 -> +185.36.
+    # Do nothing from D2: 8000 cash + 199.9 sh * 25 = 12997.50, no tax, fee 1.00 -> +184.97.
     cf = a["counterfactual"]
     assert (cf["status"], cf["fork_date"], cf["matches_period"]) == ("ok", "2021-04-01", True)
-    assert (cf["final_value"], cf["do_nothing_final_value"]) == ("12812.14", "12997.50")
-    assert cf["deltas"]["final_value"] == "185.36"
-    assert (cf["deltas"]["taxes"], cf["deltas"]["fees"]) == ("-184.36", "-1.00")
+    assert (cf["final_value"], cf["do_nothing_final_value"]) == ("12812.53", "12997.50")
+    assert cf["deltas"]["final_value"] == "184.97"
+    assert (cf["deltas"]["taxes"], cf["deltas"]["fees"]) == ("-183.97", "-1.00")
     # passive and the registered benchmark: all in on D1, fee 1.00, 9999 / 10 = 999.9 sh ->
     # 9999.00 on D1, 999.9 * 25 = 24997.50 from D2; TWR 1.5.
     for key in ("passive", "syn-s@1"):
@@ -161,20 +162,20 @@ def test_period_inside_the_history_excludes_what_the_start_value_contains(
     w, registry = setup(tmp_path, monkeypatch)
     r = report(w, registry, start=D2)
     e = by_id(r)
-    # From D2 on, the sale (D2) is already in the start value 12812.14: nothing else happens.
+    # From D2 on, the sale (D2) is already in the start value 12812.53: nothing else happens.
     a = e["active"]
-    assert (a["start_value"], a["final_value"]) == ("12812.14", "12812.14")
+    assert (a["start_value"], a["final_value"]) == ("12812.53", "12812.53")
     assert (a["metrics"]["twr"], a["metrics"]["fees"], a["metrics"]["taxes"]) == (
         "0E-10", "0", "0")  # fmt: skip
     assert a["decisions"]["total"] == 0
-    # The benchmark starts with that value on D2: 12812.14 - fee 1.00 = 12811.14 at 25.
-    assert r["conditions"]["benchmark_capital"] == "12812.14"
+    # The benchmark starts with that value on D2: 12812.53 - fee 1.00 = 12811.53 at 25.
+    assert r["conditions"]["benchmark_capital"] == "12812.53"
     b = e["syn-s@1"]
     assert (b["start_value"], b["final_value"], b["metrics"]["fees"]) == (
-        "12811.14", "12811.14", "1.00")  # fmt: skip
+        "12811.53", "12811.53", "1.00")  # fmt: skip
     # The counterfactual defaults to the period start D2 and agrees with the golden test.
     assert a["counterfactual"]["fork_date"] == "2021-04-01"
-    assert a["counterfactual"]["deltas"]["final_value"] == "185.36"
+    assert a["counterfactual"]["deltas"]["final_value"] == "184.97"
 
 
 def test_differing_conditions_are_flagged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -243,9 +244,9 @@ def test_export_writes_german_markdown_and_html_once(
     assert md == render_markdown(r)
     assert md.startswith("# Vergleichsbericht\n")
     assert "Zeitraum: 2021-03-01 – 2021-05-03" in md
-    assert "| 4 | active | Depot | scripted | ok | 28.13 % |" in md
+    assert "| 4 | active | Depot | scripted | ok | 28.14 % |" in md
     assert "| 1 | syn-s | Benchmark | target_weights | ok | 150.00 % |" in md
-    assert "| active | 2 | 0 | 0 | 0 | +185.36 |" in md  # decisions, do nothing, crisis, variants
+    assert "| active | 2 | 0 | 0 | 0 | +184.97 |" in md  # decisions, do nothing, crisis, variants
     assert "| cautious | 4 | 2 | 0 | 0 | +0.00 |" in md
     assert "| cautious | Strategie | nichts getan | 2 |" in md
     page = files["html"].read_text(encoding="utf-8")

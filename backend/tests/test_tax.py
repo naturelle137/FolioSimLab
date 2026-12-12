@@ -187,7 +187,6 @@ def test_mixed_fund_teilfreistellung_and_dividend() -> None:
 def test_flags_are_queryable() -> None:
     f = Feed()
     f.buy("UK", 1, 100, 2024)
-    f.go(Fee, 2024, amount=Money(D("1"), "EUR"), instrument_id="UK")
     f.go(
         DividendPaid,
         2024,
@@ -196,6 +195,7 @@ def test_flags_are_queryable() -> None:
         withholding=Money(D("15"), "EUR"),
         net=Money(D("85"), "EUR"),
     )
+    f.go(Fee, 2024, amount=Money(D("1"), "EUR"), instrument_id="UK")  # no order: unattributable
     f.sell("UK", 1, 120, 2024)
     codes = {x.code for x in f.engine.flags}
     assert codes == {
@@ -203,7 +203,8 @@ def test_flags_are_queryable() -> None:
         E.FEES_IN_COST,
         E.WITHHOLDING_CREDIT,
     }
-    assert [x.code for x in f.engine.flags_for(3)] == [E.WITHHOLDING_CREDIT]
+    assert [x.code for x in f.engine.flags_for(2)] == [E.WITHHOLDING_CREDIT]
+    assert [x.code for x in f.engine.flags_for(3)] == [E.FEES_IN_COST]
     assert not f.engine.flags_with(E.VORABPAUSCHALE)  # no year boundary crossed
 
 
@@ -319,3 +320,82 @@ def test_fund_withholding_keeps_flag() -> None:
     _div(f, "EQF", "100", "15")
     assert E.WITHHOLDING_CREDIT in {x.code for x in f.engine.flags}
     assert f.summ().kapest == D("17.50")  # 70 * 25 %, no credit
+
+
+# -- order fees in the tax basis (§ 20 Abs. 4 Satz 1 EStG; BMF "Einzelfragen zur
+# Abgeltungsteuer" Rz. 92 f.). Rates 2024: Kapest 25 %, Soli 5.5 % of it, allowance 1000 EUR.
+
+
+def fee(f: Feed, iid: str, amount: str, year: int = 2024, month: int = 6) -> list[LedgerEvent]:
+    return f.go(Fee, year, month, amount=Money(D(amount), "EUR"), instrument_id=iid)
+
+
+def test_buy_and_sell_fee_reduce_taxable_gain() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    f.buy("S", 100, 100, 2024)  # cost 10000.00
+    fee(f, "S", "10", month=1)  # buy fee -> cost 10010.00
+    f.sell("S", 100, 200, 2024)  # proceeds 20000.00
+    # gain before sell fee 20000 - 10010 = 9990 -> kapest 2497.50
+    assert D("2497.50") == f.summ().kapest
+    out = fee(f, "S", "20")  # sell fee -> proceeds 19980, gain 9970 (20000 - 10010 - 20)
+    # hand: 9970 * 25 % = 2492.50 (refund 5.00); soli 137.09 instead of 137.36 (refund 0.27)
+    assert f.summ().stock_pnl == D("9970.00")
+    assert f.summ().kapest == D("2492.50")
+    assert amounts(out) == [("TaxRefund", "kapest", D("5.00")), ("TaxRefund", "soli", D("0.27"))]
+    assert not f.engine.flags_with(E.FEES_IN_COST)
+
+
+def test_partial_fifo_sell_allocates_buy_fee_pro_rata() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    f.buy("S", 10, 100, 2024, 1)
+    fee(f, "S", "7", month=1)  # lot 1: 10 sh, cost 1007.00
+    f.buy("S", 10, 100, 2024, 2)
+    f.sell("S", 4, 150, 2024, 3)  # 4 sh of lot 1: cost 1007 * 4/10 = 402.80, proceeds 600
+    assert f.summ().stock_pnl == D("197.20")
+    fee(f, "S", "3", month=3)  # proceeds 597 -> gain 194.20
+    assert f.summ().stock_pnl == D("194.20")
+    f.sell("S", 6, 150, 2024, 4)  # rest of lot 1: cost 604.20, proceeds 900 -> +295.80
+    assert f.summ().stock_pnl == D("490.00")  # 194.20 + 295.80
+
+
+def test_sell_after_split_keeps_fee_basis() -> None:
+    from foliosimlab.core.events import Split
+
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    f.buy("S", 10, 100, 2024, 1)
+    fee(f, "S", "10", month=1)  # cost 1010.00
+    f.go(Split, 2024, 2, instrument_id="S", numerator=2, denominator=1)  # 20 sh, cost unchanged
+    f.sell("S", 20, 60, 2024, 3)  # proceeds 1200 -> gain 190
+    assert f.summ().stock_pnl == D("190.00")
+
+
+def test_loss_with_fees_enters_loss_pot() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    f.buy("S", 10, 100, 2023, 1)
+    fee(f, "S", "5", 2023, 1)  # cost 1005
+    f.sell("S", 10, 90, 2023, 6)  # proceeds 900
+    fee(f, "S", "5", 2023, 6)  # proceeds 895 -> loss 110
+    assert f.summ().stock_pnl == D("-110.00")
+    assert f.summ().stock_loss_carry_out == D("110.00")
+    f.buy("S", 10, 100, 2024, 1)
+    f.sell("S", 10, 130, 2024, 6)  # gain 300 - 110 carried = 190 -> kapest 47.50
+    assert f.summ().kapest == D("47.50")
+
+
+def test_fund_fee_is_deducted_before_teilfreistellung() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    f.buy("EQ", 10, 100, 2024, 1)
+    fee(f, "EQ", "10", month=1)  # cost 1010
+    f.sell("EQ", 10, 150, 2024, 6)  # proceeds 1500
+    fee(f, "EQ", "10")  # proceeds 1490: gain 480 * (1 - 30 %) = 336.00
+    assert f.summ().other_income == D("336.00")
+    assert not f.engine.flags_with(E.FEES_IN_COST)
+
+
+def test_custody_fee_is_neither_basis_nor_flagged() -> None:
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    f.buy("S", 1, 100, 2024, 1)
+    f.go(Fee, 2024, 2, amount=Money(D("5"), "EUR"))  # § 20 Abs. 9 EStG: not deductible
+    f.sell("S", 1, 150, 2024, 3)
+    assert f.summ().stock_pnl == D("50.00")
+    assert not f.engine.flags

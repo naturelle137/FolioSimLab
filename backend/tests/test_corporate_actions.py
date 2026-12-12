@@ -271,12 +271,13 @@ def test_sim_applies_spin_off_then_cash_merger_on_effective_dates(tmp_path: Path
     ])  # fmt: skip
     w.sim.advance("p")
     st = w.ledger.state("p")
-    # 1000 at 10, fee 1.00 -> 99.9 shares cost 999.00; spin-off 49.95 C (cost 199.80);
-    # merger 99.9 x 12 = 1198.80 vs parent cost 799.20 -> pnl 399.60; the target-weight
+    # 1000 at 10, fee 1.00 -> 99.9 shares cost 999.00 + 1.00 buy fee = 1000.00;
+    # spin-off 49.95 C (cost 200.00);
+    # merger 99.9 x 12 = 1198.80 vs parent cost 800.00 -> pnl 398.80; the target-weight
     # strategy then reinvests the proceeds the same day: (1198.80 - 1.00 fee) / 10 = 119.78
     assert st.positions() == {"C": D("49.95"), "S": D("119.78")}
-    assert [x.cost for x in st.lots if x.instrument_id == "C"] == [D("199.80")]
-    assert st.realised_pnl() == {"EUR": D("399.60")}
+    assert [x.cost for x in st.lots if x.instrument_id == "C"] == [D("200.00")]
+    assert st.realised_pnl() == {"EUR": D("398.80")}
     kinds = [(d.kind, d.outcome) for d in list_decisions(w.engine, "p")
              if d.kind in ("spin_off", "cash_merger")]  # fmt: skip
     assert kinds == [("spin_off", "executed"), ("cash_merger", "executed")]
@@ -291,7 +292,7 @@ def test_sim_delisting_worthless_and_idempotent(tmp_path: Path) -> None:
     w = sim_world(tmp_path, [act(CorporateActionKind.DELISTING, date(2024, 2, 5), "0")])
     w.sim.advance("p")
     st = w.ledger.state("p")
-    assert st.positions() == {} and st.realised_pnl() == {"EUR": D("-999.00")}
+    assert st.positions() == {} and st.realised_pnl() == {"EUR": D("-1000.00")}
     assert not any(isinstance(e, TaxPaid) for e in w.ledger.events("p"))
     assert len([e for e in w.ledger.events("p") if isinstance(e, Delisting)]) == 1
 
