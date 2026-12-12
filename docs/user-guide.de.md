@@ -196,11 +196,12 @@ Version 0.1.0 ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
-konfigurierbare Brokergebühren.
+Vorabpauschale (§ 18 InvStG, aus Fondskursen und Basiszins; fehlen diese, erscheint ein
+Kennzeichen), konfigurierbare Brokergebühren.
 
 **Nicht modelliert** (die App zeigt dann ein sichtbares Kennzeichen statt einer
 stillen Näherung):
-- Vorabpauschale
+- Vorabpauschale ohne Fondskurse oder ohne hinterlegten Basiszins
 - Anrechnung ausländischer Quellensteuer, auch fondsintern
 - Gebühren als Teil der Anschaffungskosten
 - Fondstypen außerhalb der erfassten Typen (ohne Teilfreistellung angesetzt)

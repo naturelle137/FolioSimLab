@@ -33,7 +33,8 @@ First MVP: a closed loop on real data for Windows x64, macOS arm64 and Linux x64
 - German user guide (`docs/user-guide.de.md`) and README screenshots.
 
 ### Known limitations
-See the "Grenzen" section of the user guide: Vorabpauschale, foreign withholding tax
+See the "Grenzen" section of the user guide: Vorabpauschale without fund prices or
+Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 

@@ -143,84 +143,84 @@ instruments:
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "AAPL"}
+    tickers: {yahoo: "AAPL", sec: "AAPL"}
   - id: US5949181045
     isin: US5949181045
     name: "Microsoft"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "MSFT"}
+    tickers: {yahoo: "MSFT", sec: "MSFT"}
   - id: US0231351067
     isin: US0231351067
     name: "Amazon"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "AMZN"}
+    tickers: {yahoo: "AMZN", sec: "AMZN"}
   - id: US02079K3059
     isin: US02079K3059
     name: "Alphabet A"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "GOOGL"}
+    tickers: {yahoo: "GOOGL", sec: "GOOGL"}
   - id: US67066G1040
     isin: US67066G1040
     name: "NVIDIA"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "NVDA"}
+    tickers: {yahoo: "NVDA", sec: "NVDA"}
   - id: US46625H1005
     isin: US46625H1005
     name: "JPMorgan Chase"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "JPM"}
+    tickers: {yahoo: "JPM", sec: "JPM"}
   - id: US4781601046
     isin: US4781601046
     name: "Johnson & Johnson"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "JNJ"}
+    tickers: {yahoo: "JNJ", sec: "JNJ"}
   - id: US7427181091
     isin: US7427181091
     name: "Procter & Gamble"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "PG"}
+    tickers: {yahoo: "PG", sec: "PG"}
   - id: US1912161007
     isin: US1912161007
     name: "Coca-Cola"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "KO"}
+    tickers: {yahoo: "KO", sec: "KO"}
   - id: US30231G1022
     isin: US30231G1022
     name: "Exxon Mobil"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "XOM"}
+    tickers: {yahoo: "XOM", sec: "XOM"}
   - id: US92826C8394
     isin: US92826C8394
     name: "Visa"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "V"}
+    tickers: {yahoo: "V", sec: "V"}
   - id: US9311421039
     isin: US9311421039
     name: "Walmart"
     currency: USD
     type: equity
     dividend_country: US
-    tickers: {yahoo: "WMT"}
+    tickers: {yahoo: "WMT", sec: "WMT"}
   - id: IE00B4L5Y983
     isin: IE00B4L5Y983
     name: "iShares Core MSCI World UCITS ETF USD (Acc)"
