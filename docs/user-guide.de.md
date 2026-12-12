@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v0.5.0-alpha)
+# FolioSimLab – Benutzerhandbuch (v0.6.0-alpha)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -23,7 +23,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.5.0-alpha ist eine
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.6.0-alpha ist eine
 Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -170,6 +170,17 @@ Unterschiede bei TWR, XIRR, maximalem Verlust, Steuern und Gebühren sowie die a
 Orders. Die echte Historie wird nicht verändert; das Ergebnis ist ein Rechenbeispiel, keine
 Anlageberatung.
 
+**Strategie-Varianten (Freigabe nur außerhalb der Stichprobe):** `foliosimlab strategy variants
+evaluate --portfolio <ID> --config varianten.yaml` rechnet ein Parameterraster (begrenzte Zahl
+an Kombinationen) mit dem Walk-forward-Lauf nach Gebühren und Steuern durch. Entscheiden
+allein die vorab festgelegten Freigaberegeln; die Kennzahlen innerhalb der Stichprobe dienen nur
+der Information. Eine bestandene Variante übernimmt `foliosimlab strategy variants adopt
+--portfolio <ID> --evaluation <Auswertung> --variant <Variante>` als neue Strategieversion ab
+dem nächsten Simulationsschritt; frühere Versionen und das Journal bleiben unverändert.
+Ablehnungen und die Zahl der getesteten Varianten (Mehrfachtest) werden festgehalten. Das
+Ergebnis ist ein Rechenbeispiel, keine Anlageberatung.
+
+
 Das Buchungsjournal ist unveränderlich: Der Depotzustand lässt sich jederzeit aus den
 Ereignissen neu berechnen.
 
@@ -245,7 +256,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 0.5.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 0.6.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,

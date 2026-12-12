@@ -13,7 +13,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 > **Keine Anlageberatung.** FolioSimLab ist ein Simulations- und Lernwerkzeug.
 > Es führt niemals echte Orders aus.
 
-## Eigenschaften (v0.5.0-alpha)
+## Eigenschaften (v0.6.0-alpha)
 - Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
@@ -25,6 +25,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Forschungswerkzeuge mit zeitpunktbezogenen Daten, Feature-Snapshots, Walk-forward-Tests und versionierten Vergleichs- und Freigaberegeln
 - Krisenregeln (beobachten / prüfen / handeln) als Teil der versionierten Strategie
 - Kontrafaktische Analyse: Portfolio ab einem Datum mit alternativem Entscheidungspfad nachrechnen (nichts tun, andere Strategie, Entscheidung auslassen); die echte Historie bleibt unverändert
+- Strategie-Varianten: Parameterraster, Übernahme nur über vorab festgelegte Out-of-sample-Freigaberegeln nach Kosten und Steuern
 - Vergleichsberichte: alle simulierten Depots und passiven Benchmarks im selben Zeitraum nach Kosten und Steuern, Export als Markdown/HTML
 - Portfolio-Optimierung (minimale Varianz, Mittelwert-Varianz) als reiner Vorschlag, ohne Orders (optional: `optimise`)
 - MCP-Server für KI-Assistenten
@@ -38,7 +39,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 (Synthetische Beispieldaten.)
 
 ## Status
-Version 0.5.0-alpha (Vorabversion; v0.1.0 war der MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 0.6.0-alpha (Vorabversion; v0.1.0 war der MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architektur](docs/architecture.md) · [Änderungen](CHANGELOG.md).
 
 ## Download und Installation
