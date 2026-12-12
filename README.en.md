@@ -13,7 +13,7 @@ explained; "do nothing" is a first-class option.
 > **Not investment advice.** FolioSimLab is a simulation and learning tool.
 > It never places real orders.
 
-## Features (v0.6.0-alpha)
+## Features (v0.7.0-alpha)
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
@@ -26,6 +26,7 @@ explained; "do nothing" is a first-class option.
 - Crisis rules (observe / review / act) as part of the versioned strategy
 - Counterfactuals: replay a portfolio from a date with an alternative decision path (do nothing, another strategy, skip a decision); the real history stays unchanged
 - Strategy variants: parameter grid, adopted only through pre-registered out-of-sample gates after costs and taxes
+- Probabilistic forecasts: walk-forward quantile models, conformal calibration with a coverage gate, Chronos-2 as an optional benchmark only (not PIT-clean) and a forecast view
 - Comparison reports: all simulated portfolios and passive benchmarks over one period, after costs and taxes, exported as Markdown/HTML
 - Portfolio optimisation (minimum variance, mean-variance) as a suggestion only, no orders (optional extra `optimise`)
 - MCP server for AI assistants
@@ -39,7 +40,7 @@ explained; "do nothing" is a first-class option.
 (Synthetic sample data; the UI is German until v0.9.0.)
 
 ## Status
-Version 0.6.0-alpha (pre-release; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 0.7.0-alpha (pre-release; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md).
 
 ## Download and installation
