@@ -287,6 +287,18 @@ queries. Funds are one position in their fund currency, flagged `not_looked_thro
 instrument master has no sector field, so sector exposure is reported as `unknown`; it is never
 inferred. A position without a usable price yields `status: incomplete` and no weights.
 
+## Projection API
+`POST /api/portfolios/{id}/projection` (`perf/projection.py`; body: `target`, `years` 1-40,
+`monthly_contribution`, optional `seed`, `paths`, `benchmark`) bootstraps the portfolio's
+flow-neutral daily returns (TWR index) in overlapping 21-day blocks, one block per simulated
+month, with a savings contribution at each month end. It returns monthly 5/25/50/75/95
+percentile paths (nearest rank) and the share of paths ending at or above the target. The seed
+makes it deterministic; a constant return reproduces the closed-form annuity value. With fewer
+than 252 daily returns the optional `benchmark` instrument's history is used and marked
+(`return_source: benchmark`, price-only when adjustment factors are missing); without it the
+status is `insufficient_history` and nothing is invented. Taxes, fees and inflation are
+reported as `not_modelled`. The UI labels it a projection, not a forecast.
+
 ## Performance API
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and
