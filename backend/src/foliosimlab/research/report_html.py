@@ -100,10 +100,49 @@ def render_forecast(report: dict[str, Any]) -> str:
             f'<div class="scroll"><table><thead><tr>{head}</tr></thead>'
             f"<tbody>{body}</tbody></table></div></section>"
         )
+    if "conformal" in report:
+        sections.append(_conformal_html(report["conformal"], labels, esc))
     return (
         '<!doctype html><html lang="de" data-theme="light"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{esc(labels['title'])}</title><style>{theme} {_CSS}</style></head><body><main>"
         f"<h1>{esc(labels['title'])}</h1><p>{esc(report['model_id'])} · {esc(report['kind'])}</p>"
         f"<p>{esc(labels['disclaimer'])}</p>{''.join(sections)}</main></body></html>"
+    )
+
+
+def _conformal_html(c: dict[str, Any], labels: dict[str, str], esc: Any) -> str:
+    gate = c["gate"]
+    status = {
+        "evaluated": labels["gatePassed"]
+        if all(gate["results"].values())
+        else labels["gateFailed"],
+        "not_evaluated": labels["gateNotEvaluated"],
+    }[gate["status"]]
+    reason = f" ({esc(gate['reason'])})" if gate.get("reason") else ""
+    heads = [
+        "horizon",
+        "nominal",
+        "observations",
+        "rawCoverage",
+        "conformalCoverage",
+        "band",
+        "inBand",
+    ]
+    rows = [
+        [
+            r["horizon"], r["nominal"], r["n"], f"{r['raw_coverage']:.4f}",
+            f"{r['conformal_coverage']:.4f}", f"{r['band'][0]:.4f} – {r['band'][1]:.4f}",
+            labels["yes"] if r["in_band"] else labels["no"],
+        ]
+        for r in c["coverage"]
+        if r["fold"] is None
+    ]  # fmt: skip
+    head = "".join(f'<th scope="col">{esc(labels[h])}</th>' for h in heads)
+    body = "".join("<tr>" + "".join(f"<td>{esc(v)}</td>" for v in r) + "</tr>" for r in rows)
+    return (
+        f"<section><h2>{esc(labels['conformal'])}</h2>"
+        f"<p>{esc(labels['gate'])}: {esc(status)}{reason}</p>"
+        f'<div class="scroll"><table><thead><tr>{head}</tr></thead>'
+        f"<tbody>{body}</tbody></table></div></section>"
     )

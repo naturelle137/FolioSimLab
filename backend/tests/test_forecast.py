@@ -183,3 +183,56 @@ def test_cli_and_api(
     assert data["reports"][0]["model_id"] == "fc" and data["reports"][0]["horizons"][0]["overall"]
     cfg.write_text(json.dumps(config("magic")))
     assert main(["research", "forecast", "train", "--config", str(cfg)]) == 1
+
+
+def test_conformal_coverage_and_gate(tmp_path: Path) -> None:
+    from foliosimlab.research.gates import register_gates
+
+    build(tmp_path, True)
+    reg = registry(tmp_path)
+    register_gates(reg._engine)
+    report, _ = forecast.train(tmp_path, config("linear", conformal={"fraction": 0.3}), reg)
+    c = report["conformal"]
+    pooled = [r for r in c["coverage"] if r["fold"] is None and r["level"] == 0.9]
+    assert len(pooled) == 1 and abs(pooled[0]["conformal_coverage"] - 0.9) < 0.03
+    assert c["gate"]["status"] == "evaluated" and c["gate"]["results"]["coverage"] is True
+    assert "conformal" not in forecast.train(tmp_path, config("naive"), reg)[0]
+
+
+def test_conformal_not_evaluated_without_gate_level(tmp_path: Path) -> None:
+    build(tmp_path, False)
+    cfg = config("naive", quantiles=[0.25, 0.5, 0.75], conformal={})
+    report, _ = forecast.train(tmp_path, cfg, registry(tmp_path))
+    assert report["conformal"]["gate"]["status"] == "not_evaluated"
+
+
+def test_conformal_too_few_calibration_samples(tmp_path: Path) -> None:
+    build(tmp_path, False)
+    with pytest.raises(ValueError, match="calibration window is empty"):
+        forecast.train(tmp_path, config("naive", conformal={"fraction": 0.001}), registry(tmp_path))
+    with pytest.raises(ValueError, match="invalid conformal"):
+        forecast.train(tmp_path, config("naive", conformal={"fraction": 2}), registry(tmp_path))
+
+
+def test_conformal_cli_api_html(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    build(tmp_path, True)
+    monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path))
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps(config("linear")))
+    assert main(["research", "gates", "register"]) == 0
+    assert main(["research", "forecast", "train", "--config", str(cfg), "--conformal"]) == 0
+    out = tmp_path / "research" / "forecasts" / "fc.json"
+    assert main(["research", "forecast", "report", str(out), "--conformal"]) == 0
+    html_text = out.with_suffix(".html").read_text(encoding="utf-8")
+    assert "Konformale Kalibrierung" in html_text and "bestanden" in html_text
+    api = TestClient(create_app(tmp_path)).get("/api/research/forecasts").json()
+    conf = api["reports"][0]["conformal"]
+    assert conf["gate"]["status"] == "evaluated"
+    assert all(r["fold"] is None for r in conf["coverage"])
+    plain = tmp_path / "plain.json"
+    data = json.loads(out.read_text())
+    del data["conformal"]
+    plain.write_text(json.dumps(data))
+    assert main(["research", "forecast", "report", str(plain), "--conformal"]) == 1

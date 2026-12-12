@@ -77,8 +77,16 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   horizon and level, raw vs conformal width and an exact binomial acceptance band;
   `gates.evaluate_coverage` (gate version 2: `coverage_level`, `coverage_tolerance`,
   `coverage_min_n`) requires conformalised 90 % coverage within tolerance on every horizon.
-  Wiring to the quantile models, `--conformal` and the API field follow with the forecast
-  module (#110).
+  `foliosimlab research forecast train --conformal` (or `conformal: {fraction: 0.25}` in
+  the config) carves the last `fraction` of each fold's training segment out as calibration
+  window (`split_calibration`, purged by the horizon; labels reaching the test window are
+  dropped and `assert_disjoint` checks the rest against the test fold), fits on the remainder,
+  conformalises every symmetric interval and adds a `conformal` section to the report:
+  coverage rows, plus `gate` (`evaluated` with `evaluate_coverage` results, or
+  `not_evaluated` with a reason, e.g. no 0.05/0.95 levels). `/api/research/forecasts` returns
+  the pooled rows and gate status; `forecast report` renders them (`--conformal` fails if the
+  section is missing). The gate result is informational for forecast reports; model promotion
+  still uses the four rank-IC gates.
   CLI: `foliosimlab strategy variants evaluate --portfolio P --config variants.yaml
   [--output r.json]` and `... adopt --portfolio P --evaluation E --variant V`. Config:
   `grid`, `max_variants`, `benchmark`, `configured_at`, `splits` (as for walk-forward).

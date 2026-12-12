@@ -30,6 +30,9 @@ from typing import Any
 import numpy as np
 import yaml
 
+from foliosimlab.research.calibration import coverage_report
+from foliosimlab.research.conformal import assert_disjoint, calibrate, split_calibration
+from foliosimlab.research.gates import GateError, evaluate_coverage, load_gates
 from foliosimlab.research.models import ModelRegistry
 from foliosimlab.research.ranking import _gbm_params, load_panel
 from foliosimlab.research.walkforward import Mode, SplitSpec, make_folds
@@ -37,6 +40,7 @@ from foliosimlab.research.walkforward import Mode, SplitSpec, make_folds
 DEFAULT_QUANTILES = (0.05, 0.25, 0.5, 0.75, 0.95)
 KINDS = {"naive", "linear", "lgbm"}
 FORECASTS_DIR = Path("research") / "forecasts"
+DEFAULT_CALIBRATION_FRACTION = 0.25
 DISCLAIMER = "Descriptive statistics of a simulation; not investment advice."
 _IRLS_ITERATIONS = 200
 _EPS = 1e-8
@@ -173,6 +177,13 @@ def _check(config: dict[str, Any]) -> tuple[list[float], list[int]]:
     ):
         raise ValueError("invalid quantile levels or horizons")
     features = list(config["features"])
+    conf = config.get("conformal")
+    if conf is not None and (
+        not isinstance(conf, dict)
+        or set(conf) - {"fraction"}
+        or not 0 < float(conf.get("fraction", DEFAULT_CALIBRATION_FRACTION)) < 1
+    ):
+        raise ValueError("invalid conformal config")
     if config["kind"] not in KINDS or not features or len(set(features)) != len(features):
         raise ValueError("invalid model kind or features")
     return levels, horizons
@@ -202,6 +213,9 @@ def train(
             default=str,
         ).encode()
     ).hexdigest()
+    conf = config.get("conformal")
+    fraction = float(conf.get("fraction", DEFAULT_CALIBRATION_FRACTION)) if conf is not None else 0
+    cov_rows: list[dict[str, Any]] = []
     registered: list[dict[str, Any]] = []
     by_horizon: list[dict[str, Any]] = []
     for horizon in horizons:
@@ -215,13 +229,23 @@ def train(
             test_start = dates[fold.test[0]]
             cutoff = datetime.combine(test_start, time.min, tzinfo=UTC)
             rows: list[tuple[date, list[float], float]] = []
+            cal_rows: list[tuple[list[float], float]] = []
+            cal_kept: set[int] = set()
+            train_idx = list(fold.train)
+            cal_idx: set[int] = set()
+            if conf is not None:
+                split = split_calibration(train_idx, fraction, horizon)
+                train_idx, cal_idx = split.train, set(split.calibration)
             excluded_train = sum(missing[dates[i]] for i in fold.train)
-            for idx in fold.train:
+            for idx in train_idx + sorted(cal_idx):
                 day = dates[idx]
                 for iid, x in samples[day]:
                     target = label(day, iid, cutoff)
                     if target is None or target[1] >= test_start:
                         excluded_train += 1
+                    elif idx in cal_idx:
+                        cal_rows.append((x, target[0]))
+                        cal_kept.add(idx)
                     else:
                         rows.append((day, x, target[0]))
             if not rows:
@@ -247,6 +271,24 @@ def train(
                 artifact["boosters"] = dumps
                 boosters = [lgb.Booster(model_str=d) for d in dumps]
                 predict = _predict_lgbm(boosters)
+            cal_pairs: list[tuple[int, int, float, np.ndarray, np.ndarray]] = []
+            if conf is not None:
+                if not cal_rows:
+                    raise ValueError("fold has no calibration labels before its test window")
+                # labels reaching the test window were dropped above; the rest must be disjoint
+                assert_disjoint(sorted(cal_kept), list(fold.test), horizon)
+                cal_pred = np.sort(predict(np.asarray([x for x, _ in cal_rows])), axis=1)
+                y_cal = np.asarray([t for _, t in cal_rows])
+                cal_pairs = [
+                    (
+                        levels.index(lo_q),
+                        levels.index(hi_q),
+                        nominal,
+                        cal_pred[:, levels.index(lo_q)],
+                        cal_pred[:, levels.index(hi_q)],
+                    )
+                    for lo_q, hi_q, nominal in _intervals(levels)
+                ]
             acc = _Acc(levels)
             excluded_test = sum(missing[dates[i]] for i in fold.test)
             for idx in fold.test:
@@ -259,7 +301,20 @@ def train(
                 raw = predict(np.asarray([x for x, _ in kept]))
                 srt = np.sort(raw, axis=1)
                 crossings = int(np.sum(np.any(raw != srt, axis=1)))
-                acc.add(np.asarray([t[0] for _, t in kept if t is not None]), srt, crossings)
+                y_test = np.asarray([t[0] for _, t in kept if t is not None])
+                acc.add(y_test, srt, crossings)
+                for i, j, nominal, lo_cal, hi_cal in cal_pairs:
+                    clo, chi = calibrate(
+                        y_cal.tolist(), lo_cal.tolist(), hi_cal.tolist(),
+                        srt[:, i].tolist(), srt[:, j].tolist(), 1 - nominal,
+                    )  # fmt: skip
+                    cov_rows += [
+                        dict(fold=fold.index, horizon=horizon, level=nominal, y=float(y),
+                             lo=float(a), hi=float(b), clo=c, chi=d)
+                        for y, a, b, c, d in zip(
+                            y_test, srt[:, i], srt[:, j], clo, chi, strict=True
+                        )
+                    ]  # fmt: skip
             if acc.n == 0:
                 raise ValueError("fold has no evaluable observations")
             overall.merge(acc)
@@ -272,6 +327,7 @@ def train(
                     "horizon": horizon,
                     "quantiles": [str(q) for q in levels],
                     "splits": splits.to_dict(),
+                    **({"conformal_fraction": str(fraction)} if conf is not None else {}),
                     **({"gbm": {k: str(v) for k, v in gbm.items()}} if gbm else {}),
                 },
                 training_start=min(d for d, _, _ in rows),
@@ -304,7 +360,25 @@ def train(
         "horizons": by_horizon,
         "disclaimer": DISCLAIMER,
     }
+    if conf is not None:
+        report["conformal"] = _conformal_section(cov_rows, fraction)
     return report, registered
+
+
+def _conformal_section(rows: list[dict[str, Any]], fraction: float) -> dict[str, Any]:
+    """Coverage per horizon/level/fold plus the coverage gate status (never silently skipped)."""
+    section: dict[str, Any] = {
+        "method": "cqr",
+        "calibration_fraction": fraction,
+        **coverage_report(rows),
+    }
+    try:
+        gates = load_gates()
+        section["gate"] = {"status": "evaluated", "gate_version": gates["version"],
+                           "results": evaluate_coverage(section, gates)}  # fmt: skip
+    except GateError as exc:
+        section["gate"] = {"status": "not_evaluated", "reason": str(exc), "results": {}}
+    return section
 
 
 def _predict_naive(quantiles: list[float]) -> Any:
