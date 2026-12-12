@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Forecast view in the research UI (`ForecastPanel`): model/horizon selection, per-fold interval coverage chart, raw vs conformal coverage table with gate status, Chronos-2 benchmark row with a "nicht PIT-sauber" badge, empty state with the CLI command. `GET /api/research/forecasts` now also returns `pit_clean` and `label` (#113).
+
 ## [0.6.0-alpha] - 2026-12-12
 Learning loop. Pre-release; tagged `v0.6.0-alpha`.
 

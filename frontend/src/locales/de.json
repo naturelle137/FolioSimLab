@@ -508,8 +508,21 @@
     "no": "nein",
     "benchmark": "Benchmark",
     "notPitClean": "zeitgenössisch vortrainiert, nicht PIT-sauber",
+    "pitBadge": "nicht PIT-sauber",
     "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
-    "unavailable": "Nicht verfügbar"
+    "unavailable": "Nicht verfügbar",
+    "loadFailed": "Prognosedaten konnten nicht geladen werden.",
+    "empty": "Noch kein Prognoselauf vorhanden. Erzeugen mit:",
+    "model": "Modell",
+    "horizonDays": "{n} Handelstage",
+    "perFold": "Abdeckung der Intervalle je Fold (gestrichelt: nominal)",
+    "chartLabel": "Diagramm: empirische Abdeckung der Prognoseintervalle je Fold im Vergleich zum nominalen Niveau",
+    "notConformal": "Dieser Lauf wurde nicht konformal kalibriert (Option --conformal).",
+    "noBenchmark": "Kein Chronos-2-Benchmark für diesen Horizont vorhanden.",
+    "notPitCleanHint": "Chronos-2 ist zeitgenössisch vortrainiert; seine Trainingsdaten reichen in die Testzeiträume. Die Werte sind nicht point-in-time-sauber und nur ein Vergleichsmaßstab, kein Gate.",
+    "unreadable": "Prognosebericht {file} nicht lesbar.",
+    "gateLabel": "Abdeckungs-Gate:",
+    "gateReason": " ({reason})"
   },
   "research": {
     "intro": "Nur lesende Ansicht: registrierte Modelle, festgelegte Benchmarks und gespeicherte Walk-forward-Berichte. Beschreibende Statistik von Simulationen, keine Anlageberatung.",
