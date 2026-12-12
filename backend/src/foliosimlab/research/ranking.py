@@ -17,6 +17,55 @@ from foliosimlab.research.features import read_snapshot
 from foliosimlab.research.models import ModelRegistry
 from foliosimlab.research.walkforward import Mode, SplitSpec, make_folds
 
+GBM_DEFAULTS: dict[str, Any] = {
+    "n_estimators": 100,
+    "learning_rate": 0.1,
+    "num_leaves": 7,
+    "min_child_samples": 5,
+    "seed": 0,
+}
+
+
+def _gbm_params(config: dict[str, Any]) -> dict[str, Any]:
+    params = GBM_DEFAULTS | dict(config.get("gbm") or {})
+    if set(params) != set(GBM_DEFAULTS):
+        raise ValueError("unknown gbm parameter")
+    ok = (
+        int(params["n_estimators"]) >= 1
+        and 0 < float(params["learning_rate"]) <= 1
+        and int(params["num_leaves"]) >= 2
+        and int(params["min_child_samples"]) >= 1
+    )
+    if not ok:
+        raise ValueError("invalid gbm parameters")
+    return params
+
+
+def _fit_gbm(x: np.ndarray, y: np.ndarray, params: dict[str, Any]) -> str:
+    """Fit a LightGBM (MIT) regressor deterministically; return its text dump."""
+    try:
+        import lightgbm as lgb
+    except ImportError as exc:  # optional extra `gbm`
+        raise ValueError(
+            "kind 'lgbm' needs the optional extra: pip install foliosimlab[gbm]"
+        ) from exc
+    booster = lgb.train(
+        {
+            "objective": "regression",
+            "learning_rate": float(params["learning_rate"]),
+            "num_leaves": int(params["num_leaves"]),
+            "min_data_in_leaf": int(params["min_child_samples"]),
+            "seed": int(params["seed"]),
+            "deterministic": True,
+            "force_row_wise": True,
+            "num_threads": 1,
+            "verbosity": -1,
+        },
+        lgb.Dataset(x, label=y),
+        num_boost_round=int(params["n_estimators"]),
+    )
+    return str(booster.model_to_string())
+
 
 def _ranks(values: list[float]) -> np.ndarray:
     a = np.asarray(values)
@@ -47,12 +96,17 @@ def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> di
     horizon = int(config["horizon"])
     alpha = float(config.get("alpha", 1))
     quantile = float(config.get("quantile", 0.2))
-    if kind not in {"naive", "linear"} or not features or len(set(features)) != len(features):
+    if (
+        kind not in {"naive", "linear", "lgbm"}
+        or not features
+        or len(set(features)) != len(features)
+    ):
         raise ValueError("invalid model kind or features")
     if kind == "naive" and len(features) != 1:
         raise ValueError("naive requires exactly one feature")
     if horizon < 1 or not np.isfinite(alpha) or alpha <= 0 or not 0 < quantile <= 0.5:
         raise ValueError("invalid horizon, alpha or quantile")
+    gbm = _gbm_params(config) if kind == "lgbm" else None
     sp = config["splits"]
     splits = SplitSpec(
         Mode(sp["mode"]),
@@ -138,7 +192,15 @@ def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> di
         y = np.asarray([target for _, _, target in training])
         mean, scale = x.mean(axis=0), x.std(axis=0)
         scale[scale == 0] = 1
-        if kind == "linear":
+        booster: Any = None
+        if kind == "lgbm":
+            import lightgbm as lgb
+
+            assert gbm is not None
+            dump = _fit_gbm(x, y, gbm)
+            booster = lgb.Booster(model_str=dump)
+            mean, scale, weights, intercept = np.zeros(1), np.ones(1), np.zeros(1), 0.0
+        elif kind == "linear":
             z = (x - mean) / scale
             weights = np.linalg.solve(z.T @ z + alpha * np.eye(len(features)), z.T @ (y - y.mean()))
             intercept = float(y.mean())
@@ -150,9 +212,15 @@ def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> di
         for idx in fold.test:
             day = dates[idx]
             day_rows = samples[day]
-            predictions = [
-                float((np.asarray(row[1]) - mean) / scale @ weights + intercept) for row in day_rows
-            ]
+            if booster is not None and day_rows:
+                predictions = [
+                    float(v) for v in booster.predict(np.asarray([r[1] for r in day_rows]))
+                ]
+            else:
+                predictions = [
+                    float((np.asarray(row[1]) - mean) / scale @ weights + intercept)
+                    for row in day_rows
+                ]
             scores.extend(
                 {"date": day.isoformat(), "instrument": row[0], "score": score}
                 for row, score in zip(day_rows, predictions, strict=True)
@@ -180,12 +248,15 @@ def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> di
             "weights": weights.tolist(),
             "intercept": intercept,
         }
+        if booster is not None:
+            artifact["booster"] = dump
         record = registry.register(
             str(config["model_id"]),
             kind,
             json.dumps(artifact, sort_keys=True, separators=(",", ":")).encode(),
             hyperparameters={
                 "alpha": str(alpha),
+                **({"gbm": {k: str(v) for k, v in gbm.items()}} if gbm else {}),
                 "horizon": horizon,
                 "quantile": str(quantile),
                 "splits": splits.to_dict(),

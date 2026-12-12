@@ -354,7 +354,7 @@ remain unavailable; the journal does not modify the ledger.
 See [Strategies](strategies.md#config-versions-per-portfolio): immutable versions (migration 0008) with effective date and reason, decisions reference `config_version`, REST and the portfolio "Strategie" tab.
 
 ## Model registry (implemented, `research/models.py`)
-Trained models are registered with provenance: id, per-id version, kind, hyperparameters, training window, feature set id, benchmark id, code version (`git describe`, else package version), Decimal metrics (stored as strings) and the artifact `<data_dir>/models/<id>/v<n>.bin` with its sha256 (migration 0009). Version rows and the status event log are immutable (DB triggers); the artifact file is created exclusively, so registering never overwrites. `load_artifact` re-hashes and raises `ArtifactError` on mismatch. Status `candidate|champion|retired` is the latest event; `promote(model, gate_results)` records a promotion (retiring the previous champion) only if gate results are non-empty and all passed; the gates themselves belong to the champion-challenger work. CLI: `foliosimlab research models list|show <id> [--version N]`. No ML dependency: artifacts are opaque bytes.
+Trained models are registered with provenance: id, per-id version, kind, hyperparameters, training window, feature set id, benchmark id, code version (`git describe`, else package version), Decimal metrics (stored as strings) and the artifact `<data_dir>/models/<id>/v<n>.bin` with its sha256 (migration 0009). Version rows and the status event log are immutable (DB triggers); the artifact file is created exclusively, so registering never overwrites. `load_artifact` re-hashes and raises `ArtifactError` on mismatch. Status `candidate|champion|retired` is the latest event; `promote(model, gate_results)` records a promotion (retiring the previous champion) only if gate results are non-empty and all passed; the gates themselves belong to the champion-challenger work. CLI: `foliosimlab research models list|show <id> [--version N]`. Artifacts are opaque bytes to the registry.
 
 ## MCP
 The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).
@@ -394,7 +394,7 @@ Run `foliosimlab research models train --config ranking.yaml` with, for example:
 ```yaml
 snapshot_id: <feature snapshot id>
 model_id: baseline
-kind: linear # or naive (exactly one feature)
+kind: linear # or naive (exactly one feature), or lgbm (optional extra `gbm`)
 features: [mom_12_1]
 horizon: 5
 benchmark_id: world
@@ -402,6 +402,14 @@ alpha: 1
 quantile: 0.2
 splits: {mode: expanding, train_size: 60, test_size: 20, purge: 0, embargo: 0}
 ```
+
+Kind `lgbm` fits a LightGBM gradient-boosted regression tree ensemble on the same
+folds and labels (extra `gbm`, see [packaging](packaging.md); not in the desktop
+bundle). Optional `gbm:` keys: `n_estimators` (100), `learning_rate` (0.1),
+`num_leaves` (7), `min_child_samples` (5), `seed` (0); unknown keys are rejected.
+Training is single-threaded and deterministic, so equal seed and data give equal
+scores. The registered artifact JSON carries the LightGBM text dump (`booster`).
+Without LightGBM installed the kind fails with a visible message.
 
 Bars have no source availability timestamps; fetched timestamps bound training
 labels, but feature snapshots can still contain revised historical bars and

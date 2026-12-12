@@ -40,6 +40,9 @@ foliosimlab = "foliosimlab.app.cli:main"
 desktop = [
     "pywebview>=5.3 ; sys_platform != 'linux'",
 ]
+gbm = [
+    "lightgbm>=4.5",
+]
 
 [build-system]
 requires = ["hatchling"]
