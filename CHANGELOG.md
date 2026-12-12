@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [0.6.0-alpha] - 2026-12-12
+Learning loop. Pre-release; tagged `v0.6.0-alpha`.
+
 ### Added
 - Multi-agent comparison reports (`research/comparison.py`): all simulated portfolios and registered passive benchmarks over one period under identical conditions, with metrics after costs and taxes, decision counts by type (incl. "do nothing"), crisis-rule triggers, adopted variants and the counterfactual do-nothing delta per agent. Export as JSON/Markdown/HTML in `<data_dir>/reports/comparison/`; `foliosimlab research compare`, `POST /api/comparison`, UI view "Vergleichsbericht". Counterfactual forks on a portfolio's first day now work (#94).
 - Strategy variants with out-of-sample adoption gates (`foliosimlab strategy variants evaluate|adopt`): parameter grid evaluated by the walk-forward runner after fees and taxes, decided by the pre-registered gates; adoption creates a new strategy version with a decision record, rejections and the multiple-testing count are recorded (#93).
