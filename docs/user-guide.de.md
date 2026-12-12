@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v0.8.0-alpha)
+# FolioSimLab – Benutzerhandbuch (v0.9.0)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -25,8 +25,8 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.8.0-alpha ist eine
-Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.9.0 ist die erste
+Produktversion. Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
     shasum -a 256 -c SHA256SUMS --ignore-missing  # macOS
@@ -223,6 +223,18 @@ Simulation, keine Anlageberatung.
 - **Broker-Gebührenprofile:** eigene Fixgebühren, prozentuale Gebühren, Mindest- und
   Höchstgebühren, Sparplankonditionen.
 - **Datenspeicher:** Datenordner und portabler Modus.
+- **Sprache:** Deutsch oder Englisch; beim ersten Start gilt die Sprache des Betriebssystems.
+  Zahlen, Prozent- und Datumsangaben, Erklärtexte und Berichte folgen der Sprache.
+- **Design:** System, hell, dunkel, Hochkontrast hell oder Hochkontrast dunkel. „System"
+  folgt dem Betriebssystem einschließlich der Kontrast-Einstellung und wechselt sofort.
+- **Barrierefreiheit:** Die Oberfläche zielt auf WCAG 2.2 Stufe AA und wird auf jeder Seite
+  und in jedem Dialog automatisch geprüft. Alles ist per Tastatur bedienbar (Sprunglink,
+  Tab, Pfeiltasten in Reitern, Escape schließt Dialoge); Diagramme bieten ihre Daten als
+  Tabelle. Details: [accessibility.md](accessibility.md).
+- **Update-Prüfung:** standardmäßig aus. Wenn aktiv, fragt FolioSimLab höchstens einmal
+  täglich die GitHub-Releases-API (`api.github.com`) ab und zeigt einen schließbaren
+  Hinweis; es wird nichts automatisch geladen oder installiert.
+- **Einrichtung:** **Einrichtung neu starten** wiederholt die Einrichtung vom ersten Start.
 - **Telegram-Benachrichtigungen:** optional und standardmäßig aus. Nach automatischen
   Läufen sendet FolioSimLab eine Nachricht an deinen eigenen Telegram-Bot. Der Token
   bleibt nur auf diesem Rechner.
@@ -240,6 +252,9 @@ es werden keine Kurse erfunden.
 Jede Änderung an der Konfiguration einer Strategie erzeugt eine neue Version, die ab dem
 nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle Versionen;
 frühere Versionen und Entscheidungen bleiben unverändert.
+
+### Datenkompatibilität
+Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v0.9.0) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Siehe [data-compatibility.md](data-compatibility.md).
 
 ### Datensicherung
 `foliosimlab backup create` legt ein ZIP im Datenordner an,
@@ -268,7 +283,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 0.8.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 0.9.0 ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
@@ -290,8 +305,8 @@ stillen Näherung):
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
 Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das
 Startuniversum ist klein; Ticker können sich ändern (dann *Keine Daten*). macOS-Pakete
-sind nicht notarisiert, Windows-Pakete nicht signiert. Die Oberfläche ist bis v0.9.0
-nur deutsch und hell.
+sind nicht notarisiert, Windows-Pakete nicht signiert. Die Oberfläche gibt es auf
+Deutsch und Englisch.
 
 ## 10. FAQ
 **Brauche ich ein Konto oder Internet?** Kein Konto. Internet nur zum Laden von

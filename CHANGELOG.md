@@ -5,9 +5,21 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+First product release (not a pre-release); tagged `v0.9.0`. FolioSimLab is usable in German and English, offers four themes plus system, passes an automated WCAG 2.2 AA gate, guides a new user to a first simulated portfolio and upgrades existing data without loss.
+
 ### Added
-- WCAG 2.2 AA audit (#137): axe gate (`@axe-core/playwright`) on all routes and dialogs in `light` and `hc-dark`; dialog focus trap, Escape and focus return, skip link, tab arrow-key navigation, keyboard-focusable scroll tables, 24 px targets, reduced-motion, data tables for the portfolio and projection charts. See [docs/accessibility.md](docs/accessibility.md).
-- First-run onboarding (#138): after the disclaimer, a skippable and resumable flow (language and theme, tax settings, market-data fetch, first portfolio with first deposit as starting capital); never shown again once finished, "Restart setup" in Settings, empty views point to the next step. New `GET/PUT /api/settings/onboarding` and `GET/PUT /api/settings/theme` (stored in the settings store; installs that already have a portfolio count as finished).
+- English UI (#135): complete `en` catalogue with a de/en key-parity test, language setting in Settings (`GET/PUT /api/settings/language`), `Intl` formatting and language-following backend texts.
+- Theme switch (#136): `system | light | dark | hc-light | hc-dark` with WCAG 2.2 contrast tests over all token pairs, themed charts and matching window background (`GET/PUT /api/settings/theme`).
+- First-run onboarding (#138): skippable, resumable flow from language and theme to a first simulated portfolio; "Restart setup" in Settings (`GET/PUT /api/settings/onboarding`).
+- Opt-in update check (#139), off by default: at most one anonymous GitHub Releases request per day, notice only, nothing is downloaded.
+- WCAG 2.2 AA audit (#137): axe gate on all routes and dialogs in `light` and `hc-dark`, dialog focus handling, tab keys, skip link, 24 px targets, reduced motion, data tables for charts. See [docs/accessibility.md](docs/accessibility.md).
+- Data compatibility guarantees (#148): consistent backup before every schema upgrade, migration on a copy, unknown revisions refused, upgrade matrix over all released schemas. See [docs/data-compatibility.md](docs/data-compatibility.md).
+- English user guide and README parity (#127, #140).
+
+### Changed
+- Version 0.9.0 (backend, packaging specs, installer script). Guides and READMEs cover language, themes, accessibility, onboarding, update check and data compatibility.
+- From this release, schema changes are additive where possible; removals need a documented deprecation window of one minor release.
 
 ## [0.8.0-alpha] - 2026-12-12
 Text and knowledge layer. Pre-release; tagged `v0.8.0-alpha`. Everything works without a local LLM; the model is optional and never decides.

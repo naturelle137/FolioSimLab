@@ -1,4 +1,4 @@
-# FolioSimLab – User guide (v0.8.0-alpha)
+# FolioSimLab – User guide (v0.9.0)
 
 > **Not investment advice.** FolioSimLab simulates virtual portfolios with historical market data. It never places real orders or connects to brokers. Past results do not predict future returns; tax and fee models are assumptions, not tax advice.
 
@@ -104,6 +104,11 @@ Optional `crisis` rules in the strategy configuration measure portfolio and benc
 - **Tax profile:** church tax (none/8%/9%), joint assessment and allocated tax exemption. The saver's allowance is €1,000 or €2,000 (§ 20(9) EStG). The profile applies to new simulations.
 - **Broker fee profiles:** fixed and percentage fees, minimum and maximum fees, and savings-plan terms.
 - **Data storage:** active data directory and portable mode.
+- **Language:** German or English, stored in the app; the first start follows your operating system language. Numbers, percentages and dates follow the language, as do explanatory texts and reports.
+- **Theme:** system, light, dark, high-contrast light or high-contrast dark. "System" follows the operating system, including the high-contrast preference, and switches live.
+- **Accessibility:** the interface targets WCAG 2.2 level AA and is checked automatically on every route and dialog. You can use it with the keyboard only (skip link, Tab, arrow keys on tabs, Escape closes dialogs); charts offer their data as tables. Details: [accessibility](accessibility.md).
+- **Update check:** off by default. When enabled, the app asks the GitHub Releases API (`api.github.com`) at most once a day and shows a dismissible notice; nothing is downloaded or installed automatically.
+- **Setup:** **Restart setup** repeats the first-run onboarding.
 - **Telegram notifications:** optional and off by default. After automatic runs the app can message your own bot. Its token remains on this computer.
 
 ![Settings, German interface](screenshots/settings.png)
@@ -113,6 +118,9 @@ At the configured time (default 18:00 local time), the app updates prices and ad
 
 ### Strategy configuration and versions
 Every strategy configuration change creates a version effective at the next simulation step. **Versionsverlauf** on the portfolio page lists all versions; previous versions and decisions stay unchanged.
+
+### Data compatibility
+On every start the app upgrades an existing database automatically. Before a schema change it writes a consistent backup to `<data directory>/backups/` and migrates a copy first; if that fails your data stays untouched. All released versions (v0.1.0 to v0.9.0) are supported starting points. Downgrading a data directory is not supported: keep a backup and the matching older app. See [data compatibility](data-compatibility.md).
 
 ### Backup
 `foliosimlab backup create` creates a ZIP in the data directory, `foliosimlab backup list` lists backups, and `foliosimlab backup restore <path-to-zip>` restores one after backing up the previous state.
@@ -129,7 +137,7 @@ Example Claude Desktop `claude_desktop_config.json` (adjust the path):
 On Windows check the installation path, e.g. `C:\\Users\\<Name>\\AppData\\Local\\Programs\\FolioSimLab\\FolioSimLab.exe`, and double backslashes in JSON. On Linux use the AppImage or extracted `FolioSimLab` path. For Claude Code: `claude mcp add --transport stdio foliosimlab -- <path> mcp`. See [MCP details](mcp.md), including HTTP. Your assistant can read portfolio data; enable HTTP only for trusted local programs.
 
 ## 9. Limitations
-Version 0.7.0-alpha is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries), and configurable broker fees.
+Version 0.9.0 is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries), and configurable broker fees.
 
 Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.
@@ -138,7 +146,7 @@ Not modelled cases are visibly flagged instead of silently approximated:
 - Tax years without stored rules (carried forward and flagged); exchange rates other than EUR/foreign currency.
 - Corporate actions other than splits, spin-offs, delistings and cash settlements, such as stock mergers and subscription rights.
 
-Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data. macOS packages are not notarised and Windows packages are unsigned. The interface is German and light only until v0.9.0.
+Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data. macOS packages are not notarised and Windows packages are unsigned. The interface is available in German and English.
 
 ## 10. FAQ
 **Account or internet?** No account. Internet is needed to fetch market data; simulations run offline.

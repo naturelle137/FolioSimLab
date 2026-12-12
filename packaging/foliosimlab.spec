@@ -52,5 +52,5 @@ if sys.platform == "darwin":
         name="FolioSimLab.app",
         icon=str(icon) if icon.is_file() else None,
         bundle_identifier="io.github.naturelle137.foliosimlab",
-        info_plist={"CFBundleShortVersionString": "0.8.0", "NSHighResolutionCapable": True},
+        info_plist={"CFBundleShortVersionString": "0.9.0", "NSHighResolutionCapable": True},
     )
