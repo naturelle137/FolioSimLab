@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v0.1.0)
+# FolioSimLab – Benutzerhandbuch (v0.2.0-alpha)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -22,7 +22,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.1.0 ist eine
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.2.0-alpha ist eine
 Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -166,7 +166,20 @@ besagen, dass dieser Wert eine bekannte Lücke enthält (siehe [Grenzen](#9-gren
 
 ![Einstellungen](screenshots/settings.png)
 
-Datensicherung: `foliosimlab backup create` legt ein ZIP im Datenordner an,
+### Automatischer Tageslauf
+FolioSimLab aktualisiert täglich zur eingestellten Uhrzeit (Standard 18:00, lokale Zeit)
+die Kursdaten und führt danach alle Depots bis zum letzten Kurs fort. Ein verpasster Lauf
+wird beim nächsten Start nachgeholt, solange die App läuft. Schlägt ein Datenabruf fehl,
+bleiben die gespeicherten Kurse unverändert und der Lauf erscheint als *fehlgeschlagen*;
+es werden keine Kurse erfunden.
+
+### Strategie-Konfiguration und Versionen
+Jede Änderung an der Konfiguration einer Strategie erzeugt eine neue Version, die ab dem
+nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle Versionen;
+frühere Versionen und Entscheidungen bleiben unverändert.
+
+### Datensicherung
+`foliosimlab backup create` legt ein ZIP im Datenordner an,
 `backup list` listet, `backup restore <Pfad-zum-ZIP>` stellt wieder her (mit Sicherung des
 Vorzustands).
 
@@ -192,22 +205,24 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 0.1.0 ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 0.2.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
 Vorabpauschale (§ 18 InvStG, aus Fondskursen und Basiszins; fehlen diese, erscheint ein
-Kennzeichen), konfigurierbare Brokergebühren.
+Kennzeichen), Anrechnung ausländischer Quellensteuer auf Dividenden (§ 32d Abs. 5 EStG,
+bis zum DBA-Satz, für Länder des Startuniversums), konfigurierbare Brokergebühren.
 
 **Nicht modelliert** (die App zeigt dann ein sichtbares Kennzeichen statt einer
 stillen Näherung):
 - Vorabpauschale ohne Fondskurse oder ohne hinterlegten Basiszins
-- Anrechnung ausländischer Quellensteuer, auch fondsintern
+- Quellensteuer für Länder außerhalb des Startuniversums, fondsintern einbehaltene
+  Quellensteuer und die Erstattung des über dem DBA-Satz liegenden Anteils
 - Gebühren als Teil der Anschaffungskosten
 - Fondstypen außerhalb der erfassten Typen (ohne Teilfreistellung angesetzt)
 - Steuerregeln für Jahre, für die keine Regeln hinterlegt sind (fortgeschrieben, markiert)
 - Wechselkurse außer EUR/Fremdwährung
-- Spin-offs, Delistings und Barabfindungen
+- Spin-offs, Delistings und Barabfindungen (von Kapitalmaßnahmen sind nur Aktiensplits modelliert)
 
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
 Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das

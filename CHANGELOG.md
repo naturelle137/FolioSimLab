@@ -5,9 +5,30 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [0.2.0-alpha] - Unreleased
+Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is published.
+
 ### Added
-- `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
+- Background scheduler: daily data update followed by continuation of all simulated
+  portfolios; missed runs are caught up at start; run history via the API (#35).
+- Backup and restore of the local data directory (`foliosimlab backup create|list|restore`),
+  restore keeps a pre-restore backup (#36).
+- Optional Telegram notifications after automatic runs (opt-in, off by default) (#42).
+- Vorabpauschale for investment funds (§ 18 InvStG) (#34).
+- Foreign dividend withholding tax and its creditable amount (§ 32d Abs. 5 EStG) for the
+  countries of the starter universe (#40).
+- Strategy configuration versioning with version history in the UI (#43).
+- Point-in-time observation store with `available_at`, walk-forward runner with purging and
+  embargo (`foliosimlab research walkforward`), SEC EDGAR fundamentals and ECB macro series
+  (`foliosimlab data macro --source ecb`, `data fundamentals`) (#47, #48, #55, #56).
+
 - `foliosimlab research features build`: immutable feature snapshots (Parquet/DuckDB) with content-hash ids and manifest (#58).
+### Known limitations
+- Corporate actions: only stock splits are modelled. Spin-offs, delistings and cash mergers
+  remain not modelled and are not part of this release.
+- Withholding tax: countries outside the starter universe, tax withheld inside funds and the
+  refund claim for amounts above the treaty rate are flagged as not modelled.
+- macOS builds are not notarised and Windows builds are not signed.
 
 ## [0.1.0] - Unreleased
 First MVP: a closed loop on real data for Windows x64, macOS arm64 and Linux x64.
