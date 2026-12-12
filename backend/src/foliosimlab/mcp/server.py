@@ -12,6 +12,7 @@ from mcp.types import CallToolResult, TextContent
 from sqlalchemy import text
 
 from foliosimlab.api import data, performance, portfolios
+from foliosimlab.api.explain import explanation
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.strategy.factory import KINDS
@@ -72,6 +73,15 @@ def make_mcp(app: FastAPI) -> FastMCP:
     def get_decisions(portfolio_id: str, day: date | None = None) -> dict[str, Any]:
         portfolios.get_portfolio(request, portfolio_id)
         return result(portfolios.get_decisions(request, portfolio_id, day))
+
+    @server.tool()
+    def explain_decision(portfolio_id: str, seq: int) -> dict[str, Any]:
+        """Explain decision ``seq`` (1-based journal position) from its recorded facts only.
+
+        Sentences cite fact ids; ``source`` is ``template`` or ``llm:<model>``.
+        """
+        portfolios.get_portfolio(request, portfolio_id)
+        return result(explanation(request, portfolio_id, seq))
 
     @server.tool()
     def get_data_status(as_of: date | None = None) -> dict[str, Any]:

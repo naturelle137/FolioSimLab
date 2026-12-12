@@ -345,6 +345,17 @@
       "missing": "Fehlt"
     },
     "noAlternatives": "Keine Alternativen erwogen.",
+    "explain": {
+      "show": "Erklärung anzeigen",
+      "title": "Erklärung",
+      "failed": "Die Erklärung konnte nicht geladen werden.",
+      "sourceTemplate": "Vorlage",
+      "sourceLlm": "Lokales Sprachmodell",
+      "facts": "Zitierte Fakten ({count})",
+      "disclaimer": "Erklärung aus gespeicherten Fakten der Simulation, keine Anlageberatung.",
+      "llm_rejected": "Der Text des Sprachmodells enthielt Angaben außerhalb der zitierten Fakten und wurde verworfen; es wird die Vorlage gezeigt.",
+      "llm_failed": "Das Sprachmodell war nicht verfügbar; es wird die Vorlage gezeigt."
+    },
     "actions": {
       "buy": "Kauf",
       "sell": "Verkauf",
