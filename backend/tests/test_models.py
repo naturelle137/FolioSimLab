@@ -96,7 +96,7 @@ def test_promotion_refused_without_passing_gates(reg: ModelRegistry) -> None:
     m = add(reg)
     for gates in ({}, {"min_folds": True, "rank_ic": False, "turnover": True, "drawdown": True}):
         with pytest.raises(PromotionRefused):
-            reg.promote(m, gates, gate_version=1, gate_hash=gate_hash(load_gates()))
+            reg.promote(m, gates, gate_version=2, gate_hash=gate_hash(load_gates()))
     assert reg.get("ridge", 1).status is ModelStatus.CANDIDATE
     assert len(reg.history("ridge", 1)) == 1
 
@@ -106,18 +106,18 @@ def test_promote_retires_previous_champion(reg: ModelRegistry) -> None:
     a, b = add(reg), add(reg)
     gates = {"min_folds": True, "rank_ic": True, "turnover": True, "drawdown": True}
     assert (
-        reg.promote(a, gates, gate_version=1, gate_hash=gate_hash(load_gates())).status
+        reg.promote(a, gates, gate_version=2, gate_hash=gate_hash(load_gates())).status
         is ModelStatus.CHAMPION
     )
     assert (
-        reg.promote(b, gates, gate_version=1, gate_hash=gate_hash(load_gates())).status
+        reg.promote(b, gates, gate_version=2, gate_hash=gate_hash(load_gates())).status
         is ModelStatus.CHAMPION
     )
     assert reg.get("ridge", 1).status is ModelStatus.RETIRED
     assert reg.history("ridge", 2)[-1]["gate_results"] == gates
     with pytest.raises(RegistryError):
         reg.promote(
-            a, gates, gate_version=1, gate_hash=gate_hash(load_gates())
+            a, gates, gate_version=2, gate_hash=gate_hash(load_gates())
         )  # retired models cannot come back
     assert reg.retire(b, "stale").status is ModelStatus.RETIRED
 

@@ -29,14 +29,23 @@ def load_gates(path: Path = DEFINITIONS_FILE) -> dict[str, Any]:
             "ic_margin",
             "max_turnover",
             "max_drawdown_gap",
+            "coverage_level",
+            "coverage_tolerance",
+            "coverage_min_n",
         }:
             raise GateError("invalid gate definition fields")
-        for key in ("version", "min_folds", "required_folds"):
+        for key in ("version", "min_folds", "required_folds", "coverage_min_n"):
             if type(raw[key]) is not int or raw[key] < 1:
                 raise GateError(f"{key} must be a positive integer")
         if raw["required_folds"] > raw["min_folds"]:
             raise GateError("required_folds exceeds min_folds")
-        for key in ("ic_margin", "max_turnover", "max_drawdown_gap"):
+        for key in (
+            "ic_margin",
+            "max_turnover",
+            "max_drawdown_gap",
+            "coverage_level",
+            "coverage_tolerance",
+        ):
             val = Decimal(str(raw[key]))
             if not val.is_finite() or val < 0:
                 raise GateError(f"{key} must be finite and nonnegative")
@@ -134,3 +143,27 @@ def evaluate(
         }
     except KeyError as exc:
         raise GateError(f"missing metric {exc.args[0]}") from exc
+
+
+def evaluate_coverage(report: dict[str, Any], gates: dict[str, Any]) -> dict[str, bool]:
+    """Coverage gate on a ``calibration.coverage_report`` result; fails closed.
+
+    Uses the pooled (all folds) rows at the gate's nominal level. Every horizon present must
+    have at least ``coverage_min_n`` forecasts and conformalised coverage within
+    ``coverage_tolerance`` of nominal. Returns one entry per horizon plus ``"all"``; a report
+    without any pooled row at that level is a ``GateError``.
+    """
+    level = float(gates["coverage_level"])
+    tol = float(gates["coverage_tolerance"])
+    try:
+        pooled = [r for r in report["coverage"] if r["fold"] is None and r["level"] == level]
+        if not pooled:
+            raise GateError("no pooled coverage rows at the gate level")
+        result = {
+            f"coverage_h{r['horizon']}": r["n"] >= gates["coverage_min_n"]
+            and abs(r["conformal_coverage"] - level) <= tol
+            for r in pooled
+        }
+    except (KeyError, TypeError) as exc:
+        raise GateError(f"invalid coverage report: {exc}") from exc
+    return {**result, "coverage": all(result.values())}

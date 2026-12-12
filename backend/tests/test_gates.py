@@ -104,7 +104,7 @@ def test_cli_first_promotion_and_refusal(
     )
     assert "rank_ic: PASS" in capsys.readouterr().out
     history = reg.history("ridge", 1)[-1]
-    assert history["gate_version"] == 1 and history["gate_hash"]
+    assert history["gate_version"] == 2 and history["gate_hash"]
     assert all(history["gate_results"].values())
     bad = metrics()
     bad["turnover"] = "2"

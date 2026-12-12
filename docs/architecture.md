@@ -68,6 +68,17 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   (`sim/versions.py`, effective the day after `last_day`) whose reason cites evaluation
   and gate; ledger and earlier versions stay untouched. Evaluations and adopt/reject
   decisions are immutable rows (migration 0014, `variant_evaluation`, `variant_decision`).
+- `research/conformal.py` — conformalised quantile regression (Romano et al. 2019) on a
+  calibration window carved from the end of each walk-forward training segment
+  (`split_calibration`, purged by the label horizon; `assert_disjoint` refuses any overlap
+  with a test fold), plus a rolling variant that uses only labels already realised
+  (`lag` = horizon). Too few calibration samples raise instead of approximating.
+  `research/calibration.coverage_report` gives nominal vs empirical coverage per fold,
+  horizon and level, raw vs conformal width and an exact binomial acceptance band;
+  `gates.evaluate_coverage` (gate version 2: `coverage_level`, `coverage_tolerance`,
+  `coverage_min_n`) requires conformalised 90 % coverage within tolerance on every horizon.
+  Wiring to the quantile models, `--conformal` and the API field follow with the forecast
+  module (#110).
   CLI: `foliosimlab strategy variants evaluate --portfolio P --config variants.yaml
   [--output r.json]` and `... adopt --portfolio P --evaluation E --variant V`. Config:
   `grid`, `max_variants`, `benchmark`, `configured_at`, `splits` (as for walk-forward).

@@ -43,7 +43,7 @@ def test_models_with_promotion_history(tmp_path: Path) -> None:
         training_end=date(2019, 12, 31), feature_set_id="fs-1", benchmark_id="bm-1",
         metrics={"ic": D("0.0312")}, code_ver="v0-test",
     )  # fmt: skip
-    reg.promote(m, GATES, "gates passed", gate_version=1, gate_hash=gate_hash(load_gates()))
+    reg.promote(m, GATES, "gates passed", gate_version=2, gate_hash=gate_hash(load_gates()))
     c = TestClient(app)
     [row] = c.get("/api/research/models").json()
     assert (row["model_id"], row["version"], row["status"]) == ("ridge", 1, "champion")
