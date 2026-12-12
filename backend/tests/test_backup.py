@@ -152,6 +152,8 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
 
     # automatic backup before a migration on startup
     with engine.begin() as c:
+        c.execute(text("DROP TABLE variant_decision"))
+        c.execute(text("DROP TABLE variant_evaluation"))
         c.execute(text("DROP TABLE fund_holding"))
         c.execute(text("DROP TABLE fund_holdings_version"))
         c.execute(text("DROP TABLE model_calibration"))
