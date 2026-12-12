@@ -44,17 +44,21 @@ const FEE_FIELDS = ['flat', 'percent', 'minimum', 'maximum', 'savings_plan_flat'
 
 onMounted(async () => {
   try {
-    ;[tax.value, fees.value, storage.value, notify.value, llm.value, llmStatus.value] = await Promise.all([
+    ;[tax.value, fees.value, storage.value, notify.value] = await Promise.all([
       apiGet<TaxProfile>('/settings/tax-profile'),
       apiGet<FeeProfile[]>('/settings/fee-profiles'),
       apiGet<Storage>('/settings/storage'),
       apiGet<Notify>('/notifications'),
-      apiGet<LlmSettings>('/settings/llm'),
-      apiGet<LlmStatus>('/llm/status'),
     ])
     loaded.value = true
   } catch {
     loadError.value = true
+  }
+  try {
+    // Optional feature: a failure here must not block the core settings.
+    ;[llm.value, llmStatus.value] = await Promise.all([apiGet<LlmSettings>('/settings/llm'), apiGet<LlmStatus>('/llm/status')])
+  } catch {
+    llmStatus.value = null
   }
 })
 
