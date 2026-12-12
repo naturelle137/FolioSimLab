@@ -51,7 +51,7 @@ Packages for Windows x64 (installer, portable ZIP), macOS arm64 (DMG) and Linux 
 (AppImage, tar.gz) with `SHA256SUMS` are on
 [Releases](https://github.com/naturelle137/FolioSimLab/releases).
 First-launch notes (SmartScreen, Gatekeeper), usage, MCP setup, limitations and FAQ are in the
-[user guide](docs/user-guide.de.md) (German). Package details: [docs/packaging.md](docs/packaging.md).
+[user guide (English)](docs/user-guide.en.md) · [Benutzerhandbuch (Deutsch)](docs/user-guide.de.md). Package details: [docs/packaging.md](docs/packaging.md).
 
 ## Development
 See [AGENTS.md](AGENTS.md) and [development strategy](docs/strategy.md).
