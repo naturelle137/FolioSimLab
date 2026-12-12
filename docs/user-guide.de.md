@@ -1,0 +1,235 @@
+# FolioSimLab – Benutzerhandbuch (v0.1.0)
+
+> **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
+> Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
+> Ergebnisse der Vergangenheit sagen nichts über künftige Erträge voraus; Steuer- und
+> Gebührenmodelle sind Annahmen und keine Steuerberatung.
+
+FolioSimLab läuft vollständig lokal: ohne Konto, ohne Cloud, ohne Telemetrie. Der
+Server lauscht nur auf `127.0.0.1`.
+
+## Inhalt
+1. [Installation](#1-installation)
+2. [Portabler Modus](#2-portabler-modus)
+3. [Erster Start](#3-erster-start)
+4. [Daten aktualisieren](#4-daten-aktualisieren)
+5. [Depots anlegen](#5-depots-anlegen)
+6. [Entscheidungen lesen](#6-entscheidungen-lesen)
+7. [Einstellungen](#7-einstellungen)
+8. [MCP für KI-Assistenten](#8-mcp-für-ki-assistenten)
+9. [Grenzen](#9-grenzen)
+10. [FAQ](#10-faq)
+
+## 1. Installation
+Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.1.0 ist eine
+Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
+
+    sha256sum -c SHA256SUMS --ignore-missing      # Linux
+    shasum -a 256 -c SHA256SUMS --ignore-missing  # macOS
+
+| System | Paket |
+|---|---|
+| Windows 11 (x64) | `FolioSimLab-<Version>-windows-x64-setup.exe` (Installer, ohne Administratorrechte) oder `…-windows-x64-portable.zip` |
+| macOS (Apple Silicon) | `FolioSimLab-<Version>-macos-arm64.dmg` |
+| Linux (x64) | `FolioSimLab-<Version>-linux-x64.AppImage` oder `…-linux-x64.tar.gz` |
+
+Die Programme sind nicht von einer Zertifizierungsstelle signiert. Beim ersten Start
+warnen Windows und macOS deshalb. Das ist erwartbar und nur einmal nötig.
+
+### Windows (SmartScreen)
+1. `…-setup.exe` ausführen. Erscheint „Der Computer wurde durch Windows geschützt",
+   auf **Weitere Informationen** und dann **Trotzdem ausführen** klicken.
+2. Der Installer installiert für den aktuellen Benutzer; Start über das Startmenü.
+3. Für die Portable-Variante das ZIP entpacken und `FolioSimLab.exe` starten
+   (siehe [Portabler Modus](#2-portabler-modus)).
+
+Die Oberfläche nutzt WebView2, das unter Windows 11 vorinstalliert ist.
+
+### macOS (Gatekeeper)
+1. DMG öffnen und `FolioSimLab.app` nach „Programme" ziehen.
+2. Beim ersten Start **Rechtsklick → Öffnen → Öffnen** wählen. Alternativ unter
+   „Systemeinstellungen → Datenschutz & Sicherheit" ganz unten **Trotzdem öffnen**
+   wählen.
+3. Hilft beides nicht, im Terminal die Quarantäne-Markierung entfernen:
+   `xattr -dr com.apple.quarantine /Applications/FolioSimLab.app`
+
+### Linux
+- AppImage: `chmod +x FolioSimLab-*.AppImage`, dann starten. (Je nach Distribution
+  wird FUSE 2 benötigt, z. B. Paket `libfuse2`; alternativ
+  `./FolioSimLab-*.AppImage --appimage-extract-and-run`.)
+- tar.gz: entpacken und `./FolioSimLab` starten.
+
+Unter Linux öffnet FolioSimLab die Oberfläche im Standardbrowser (unter Windows und
+macOS in einem eigenen Fenster). Der Server läuft, bis das Programm beendet wird
+(`Strg+C` im Terminal).
+
+## 2. Portabler Modus
+Liegt eine Datei `portable.flag` neben dem Programm, speichert FolioSimLab alle Daten
+im Ordner `data` daneben. Die ZIP- und tar.gz-Pakete enthalten die Datei bereits;
+Installer nicht. So lässt sich das Programm samt Daten auf einem USB-Stick mitnehmen.
+Ohne Flag liegen die Daten im üblichen Benutzerdatenordner des Systems. Unter
+**Einstellungen → Datenspeicher** zeigt die App den aktiven Ordner und den Modus.
+Die Umgebungsvariable `FOLIOSIMLAB_DATA_DIR` hat Vorrang vor beidem.
+
+Es läuft immer nur eine Instanz; ein zweiter Start öffnet die laufende.
+
+## 3. Erster Start
+Beim ersten Start erscheint ein Hinweis („Bitte vor der Nutzung lesen"): keine
+Anlageberatung, keine echten Orders, Marktdaten von Dritten. Mit **Verstanden und
+akzeptiert** gelangst du zur Oberfläche.
+
+![Übersicht](screenshots/overview.png)
+
+Die Navigation hat vier Bereiche: **Übersicht** (alle Depots und Vergleich),
+**Depots**, **Daten** und **Einstellungen**. Empfohlene Reihenfolge:
+
+1. Unter **Einstellungen** das Steuerprofil prüfen (Kirchensteuer, Zusammenveranlagung,
+   Anteil des Freistellungsauftrags).
+2. Unter **Daten** die Kursdaten laden.
+3. Ein Depot anlegen.
+
+## 4. Daten aktualisieren
+Unter **Daten → Daten aktualisieren** lädt FolioSimLab das Startuniversum (etwa 30
+Großunternehmen und 10 UCITS-ETFs) von den Datenquellen: Tageskurse, Dividenden und
+Splits von Yahoo Finance, Wechselkurse von der EZB. Das braucht eine
+Internetverbindung und kann einige Minuten dauern. Wiederholte Aktualisierungen laden
+nur Neues nach.
+
+![Datenstatus](screenshots/data.png)
+
+Die Tabelle zeigt je Instrument den Status (*Aktuell*, *Veraltet*, *Keine Daten*),
+den ersten und letzten Kurs, Lücken und Fehler. Schlägt ein einzelnes Instrument fehl,
+laden die übrigen trotzdem. FolioSimLab erfindet nie fehlende Kurse: Fehlt ein Kurs,
+stoppt der betroffene Schritt mit sichtbarem Hinweis.
+
+Im Terminal geht dasselbe mit `foliosimlab data update`.
+
+**Datenlizenzen.** Die Daten werden auf deinem Rechner abgerufen und lokal
+zwischengespeichert. Sie gehören nicht zum Projekt und werden nicht weitergegeben. Es
+gelten die Nutzungsbedingungen der Anbieter (Yahoo Finance: persönliche Nutzung; EZB:
+Quellenangabe „European Central Bank, euro foreign exchange reference rates"). Eine
+Weitergabe der Daten oder von Auswertungen, die sie enthalten, ist nicht vorgesehen.
+Einzelheiten: [data-sources.md](data-sources.md).
+
+## 5. Depots anlegen
+Unter **Depots → Neues Depot**:
+
+| Feld | Bedeutung |
+|---|---|
+| Depotname | frei wählbar |
+| Instrument | Kerninstrument, aus den geladenen Daten |
+| Startdatum | Beginn der Simulation, auch in der Vergangenheit |
+| Startkapital / Monatlicher Sparbetrag | Einmalzahlung und Sparplan (Tag im Monat) |
+| Dividenden | wieder anlegen, auszahlen oder anteilig aufteilen |
+| Broker-Beispielprofil | Gebührenmodell (Neobroker, Direktbank, Filialbank) – erfundene Beispielwerte, keine echten Preise |
+| Strategie | *Halten*, *Passiv*, *Zielgewicht*, *Kern und Satelliten* oder *Hybrid* |
+
+Mit der Option **Vergleichsgruppe** entstehen Passiv- und Hybrid-Depot unter gleichen
+Bedingungen nebeneinander. Das neue Depot startet ohne ausgeführte Simulation; auf der
+Depotseite führt **Simulation fortsetzen** (bis zu einem Datum) oder **Bis zu den
+neuesten Daten fortsetzen** sie aus. Derselbe Ablauf dient für den Backtest ab einem
+historischen Startdatum und für die Fortführung bis heute.
+
+![Depot](screenshots/portfolio.png)
+
+Die Depotseite zeigt Wert und kumulierte Kennzahlen (TWR, XIRR, maximaler Rückgang),
+den Wertverlauf, Positionen mit Steuerlosen, das Transaktionsjournal (filterbar) und die
+Entscheidungen. Der Reiter **Strategie** zeigt die aktuelle Konfiguration; eine Änderung
+erzeugt eine neue Version, die ab dem nächsten Simulationsschritt gilt – frühere
+Versionen und Entscheidungen bleiben unverändert.
+
+Das Buchungsjournal ist unveränderlich: Der Depotzustand lässt sich jederzeit aus den
+Ereignissen neu berechnen.
+
+## 6. Entscheidungen lesen
+Unter **Entscheidungen** erscheint jeder Strategie-Vorschlag mit Datum, Ergebnis
+(*Halten*, *Entschieden*, *Ausgeführt*, *Abgelehnt*), Begründung und den **geprüften
+Alternativen** (Kauf, Verkauf, Tausch, Halten) mit dem jeweiligen Grund, z. B.
+„Steuerpflichtiger Verkauf vermieden" oder „Vorteil unterhalb der Hürde".
+**Nichts tun ist eine vollwertige Entscheidung.** Kein Kurs verfügbar bedeutet: Position
+halten und das sichtbar festhalten.
+
+Hinweise wie „Vorabpauschale nicht modelliert" oder „Kurs veraltet" an einem Depotwert
+besagen, dass dieser Wert eine bekannte Lücke enthält (siehe [Grenzen](#9-grenzen)).
+
+## 7. Einstellungen
+- **Steuerprofil:** Kirchensteuer (keine/8 %/9 %), Zusammenveranlagung, Anteil des
+  Freistellungsauftrags. Sparer-Pauschbetrag 1.000 € bzw. 2.000 € (§ 20 Abs. 9 EStG).
+  Das Profil gilt für neue Simulationen.
+- **Broker-Gebührenprofile:** eigene Fixgebühren, prozentuale Gebühren, Mindest- und
+  Höchstgebühren, Sparplankonditionen.
+- **Datenspeicher:** Datenordner und portabler Modus.
+- **Telegram-Benachrichtigungen:** optional und standardmäßig aus. Nach automatischen
+  Läufen sendet FolioSimLab eine Nachricht an deinen eigenen Telegram-Bot. Der Token
+  bleibt nur auf diesem Rechner.
+
+![Einstellungen](screenshots/settings.png)
+
+Datensicherung: `foliosimlab backup create` legt ein ZIP im Datenordner an,
+`backup list` listet, `backup restore <Pfad-zum-ZIP>` stellt wieder her (mit Sicherung des
+Vorzustands).
+
+## 8. MCP für KI-Assistenten
+FolioSimLab enthält einen MCP-Server, über den KI-Assistenten (z. B. Claude Desktop,
+Claude Code) deine Depots lesen, vergleichen und Simulationen anlegen können. Es gibt
+kein Werkzeug für echte Orders und keines zum Löschen. Jedes Ergebnis trägt den
+Hinweis `disclaimer: true`.
+
+Beispiel (Claude Desktop, `claude_desktop_config.json`; Pfad anpassen):
+
+```json
+{"mcpServers": {"foliosimlab": {"command": "/Applications/FolioSimLab.app/Contents/MacOS/FolioSimLab", "args": ["mcp"]}}}
+```
+
+Windows: `C:\\Users\\<Name>\\AppData\\Local\\Programs\\FolioSimLab\\FolioSimLab.exe`
+(Pfad der Installation prüfen; Backslashes in JSON verdoppeln). Linux: Pfad zur
+AppImage oder zum entpackten `FolioSimLab`. Claude Code:
+`claude mcp add --transport stdio foliosimlab -- <Pfad> mcp`.
+Alle Details, auch zu HTTP: [mcp.md](mcp.md).
+
+Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus nur für
+vertrauenswürdige lokale Programme.
+
+## 9. Grenzen
+Version 0.1.0 ist ein Minimum, kein vollständiges Steuerprogramm.
+
+**Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
+Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
+konfigurierbare Brokergebühren.
+
+**Nicht modelliert** (die App zeigt dann ein sichtbares Kennzeichen statt einer
+stillen Näherung):
+- Vorabpauschale
+- Anrechnung ausländischer Quellensteuer, auch fondsintern
+- Gebühren als Teil der Anschaffungskosten
+- Fondstypen außerhalb der erfassten Typen (ohne Teilfreistellung angesetzt)
+- Steuerregeln für Jahre, für die keine Regeln hinterlegt sind (fortgeschrieben, markiert)
+- Wechselkurse außer EUR/Fremdwährung
+- Spin-offs, Delistings und Barabfindungen
+
+Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
+Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das
+Startuniversum ist klein; Ticker können sich ändern (dann *Keine Daten*). macOS-Pakete
+sind nicht notarisiert, Windows-Pakete nicht signiert. Die Oberfläche ist bis v0.9.0
+nur deutsch und hell.
+
+## 10. FAQ
+**Brauche ich ein Konto oder Internet?** Kein Konto. Internet nur zum Laden von
+Marktdaten; Simulationen laufen offline.
+
+**Warum steht „Marktdaten sind unvollständig oder veraltet"?** Mindestens ein Instrument
+hat alte Kurse oder Lücken. Unter **Daten** aktualisieren.
+
+**Kann ich damit echte Orders aufgeben?** Nein, nie.
+
+**Wo liegen meine Daten?** Unter **Einstellungen → Datenspeicher**.
+
+**Wie deinstalliere ich?** Windows: über „Apps"; macOS: App löschen; Linux: Datei
+löschen. Der Datenordner bleibt bestehen und kann von Hand gelöscht werden.
+
+**Die Oberfläche öffnet sich nicht (Linux).** Die Adresse (`http://127.0.0.1:<Port>`)
+steht in `instance.json` im Datenordner; im Browser öffnen.
+
+**Fehler melden:** [GitHub Issues](https://github.com/naturelle137/FolioSimLab/issues)
+(ohne persönliche Daten).
