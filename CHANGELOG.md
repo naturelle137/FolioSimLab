@@ -9,44 +9,34 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 - Research view "Forschung" (`/forschung`, read-only): registered models with promotion history, benchmark registry, walk-forward reports from `<data_dir>/research/reports/*.json`; API `/api/research/{models,benchmarks,reports}` (#76).
 
 ## [0.2.0-alpha] - 2026-12-12
-Continuous paper trading. Pre-release; tagged `v0.2.0-alpha`.
+Continuous paper trading: portfolios now keep running automatically, taxes cover more real-world cases, and a research toolkit for reproducible strategy evaluation is included. Pre-release.
 
 ### Added
-- Background scheduler: daily data update followed by continuation of all simulated
-  portfolios; missed runs are caught up at start; run history via the API (#35).
-- Backup and restore of the local data directory (`foliosimlab backup create|list|restore`),
-  restore keeps a pre-restore backup (#36).
-- Optional Telegram notifications after automatic runs (opt-in, off by default) (#42).
+**Automation and operations**
+- Background scheduler: daily data update, then continuation of all simulated portfolios; missed runs are caught up at start; run history via the API (#35).
+- Backup and restore of the local data directory (`foliosimlab backup create|list|restore`); a restore keeps a pre-restore backup (#36).
+- Optional Telegram notifications after automatic runs (off by default) (#42).
+
+**Taxes and corporate actions**
 - Vorabpauschale for investment funds (§ 18 InvStG) (#34).
-- Foreign dividend withholding tax and its creditable amount (§ 32d Abs. 5 EStG) for the
-  countries of the starter universe (#40).
-- Strategy configuration versioning with version history in the UI (#43).
-- Point-in-time observation store with `available_at`, walk-forward runner with purging and
-  embargo (`foliosimlab research walkforward`), SEC EDGAR fundamentals and ECB macro series
-  (`foliosimlab data macro --source ecb`, `data fundamentals`) (#47, #48, #55, #56).
-- `foliosimlab research features build`: immutable feature snapshots (Parquet/DuckDB) with content-hash ids and manifest (#58).
+- Foreign dividend withholding tax and its creditable amount (§ 32d Abs. 5 EStG) for the starter-universe countries (#40).
 - Corporate actions: spin-off, delisting and cash merger as ledger events with tax handling, CSV import and simulation on the effective date (#44).
-- `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
-- FRED/ALFRED macro series (CPI, federal funds rate, 10y Treasury, unemployment) as
-  point-in-time observations with one row per vintage; optional user-supplied API key
-  (`PUT /api/settings/fred`, stored outside SQLite); `foliosimlab data macro --source fred` (#57).
-- Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
-- Model registry with immutable versions, artifact checksums and provenance (#60).
-- Walk-forward reports can reference verified feature snapshots and include their ids and
-  feature versions (#71).
-- Preregistered champion-challenger promotion gates compare candidate metrics with the
-  current champion or a registered benchmark and record the results (#74).
-- Concentration and currency risk per portfolio and date: position weights, top-N,
-  Herfindahl index, currency and asset type split in the API and portfolio view (#77).
+
+**Portfolio and strategies**
+- Strategy configuration versioning with version history in the UI (#43).
+- Concentration and currency risk per portfolio: position weights, top-N, Herfindahl index, currency and asset-type split in the API and portfolio view (#77).
+
+**Data and research**
+- Point-in-time observation store (`available_at`) and walk-forward runner with purging and embargo (`foliosimlab research walkforward`) (#47, #48).
+- Point-in-time data sources: SEC EDGAR fundamentals, ECB macro series (HICP, deposit rate, €STR, 10y yield) and FRED/ALFRED series with one row per vintage and an optional API key (`foliosimlab data fundamentals`, `data macro --source ecb|fred`) (#55, #56, #57).
+- Immutable feature snapshots (Parquet/DuckDB) with content-hash ids (`foliosimlab research features build`); walk-forward reports can reference them (#58, #71).
+- Benchmark and model registries with immutable, hashed versions; walk-forward runs refuse changed or late-registered benchmarks (#59, #60).
+- Preregistered champion-challenger promotion gates against the current champion or a registered benchmark (#74).
 
 ### Known limitations
-- Corporate actions: tax effects outside the modelled spin-off, delisting and cash-merger
-  cases are flagged as not modelled.
-- Withholding tax: countries outside the starter universe, tax withheld inside funds and the
-  refund claim for amounts above the treaty rate are flagged as not modelled.
-- Risk weights exclude cash; fund holdings are not looked through and unknown sectors are
-  not inferred. Missing prices leave the risk calculation incomplete.
-- Promotion gates do not verify the provenance or comparability of supplied benchmark metrics.
+- Corporate actions and withholding tax: cases outside the modelled scope (other countries, tax withheld inside funds, refunds above the treaty rate) are flagged as not modelled.
+- Risk figures exclude cash, do not look through funds and are incomplete when prices are missing.
+- Promotion gates do not verify the provenance of supplied benchmark metrics.
 - macOS builds are not notarised and Windows builds are not signed.
 
 ## [0.1.0] - 2026-12-12
