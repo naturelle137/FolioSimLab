@@ -29,6 +29,14 @@ Claude Code: `claude mcp add --transport stdio foliosimlab -- /absolute/path/to/
 (use the platform-specific executable path above). Other clients can use the same
 command and argument in their stdio server configuration.
 
+## Counterfactuals
+
+`run_counterfactual(portfolio_id, alternative, fork_date?)` replays a portfolio from
+`fork_date` with `{"kind": "hold"}` (do nothing), `{"kind": "strategy", "strategy": {...}}`,
+`{"kind": "version", "version": N}`, `{"kind": "skip", "decision_id": "..."}` or
+`{"kind": "replay"}` and returns metric deltas and the diverging orders. The portfolio's
+real history is not changed.
+
 ## Streamable HTTP
 
 Start `foliosimlab serve --port 8000 --mcp-http` and connect an MCP streamable HTTP

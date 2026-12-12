@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Counterfactual engine (`sim/counterfactual.py`): fork a simulated portfolio's event-sourced ledger at a date into an in-memory branch and replay it to the original last day on the same data, taxes, fees and cashflows with an alternative path (do nothing, another strategy or config version, or skipping one recorded decision). Reports TWR, XIRR, max drawdown, taxes, fees deltas and the diverging orders; the real history is never modified. `foliosimlab sim counterfactual`, `POST /api/portfolios/{id}/counterfactual`, MCP tool `run_counterfactual` (#92).
+
 ## [0.5.0-alpha] - 2026-12-12
 Portfolio optimisation. Pre-release; tagged `v0.5.0-alpha`. ETF look-through (#89) and crisis rules (#91) shipped in 0.4.0-alpha, the risk analysis and goal projection (#77, #78) in 0.3.0-alpha; none of them is repeated here.
 

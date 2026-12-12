@@ -331,6 +331,34 @@ creates ledger events or orders.
   (`pip install foliosimlab[optimise]`) and not part of the default desktop bundle; without it
   the endpoint answers `optimise.solver_missing`.
 
+## Counterfactual engine (`sim/counterfactual.py`)
+`fork(engine, store, pid, fork_date, alternative)` copies instruments, ledger events,
+decision records and valuation snapshots of the days *before* `fork_date` (and the
+config versions, see below) into an in-memory SQLite branch (own migrated schema), rebuilds
+the derived ledger state by replay and runs the ordinary `Simulator` from `fork_date` to the
+original `last_day`. Market data is shared read-only (as-of queries); the original database is
+only read. Replaying the original versions reproduces the original ledger, decisions and
+snapshots exactly (the engine is deterministic; tested).
+
+Alternatives: `replay`; `hold` (do nothing: strategy `hold` from the fork, savings and
+dividends still follow the portfolio configuration); `strategy` (a strategy spec);
+`version` (strategy and guardrails of a recorded config version); `skip` (the original path
+but one executed order decision is rejected with reason `counterfactual_skipped`; the
+fork date defaults to that decision's day). Config versions effective on/after the fork are
+dropped for `hold`/`strategy`/`version` and replaced by one version effective from the fork.
+
+Result: `actual` and `counterfactual` summaries (final value and the metrics of
+`perf.compare.portfolio_metrics`, the same function behind the performance API), `deltas`
+(counterfactual minus actual: `twr`, `xirr`, `max_drawdown`, `taxes`, `fees`, `dividends`,
+`final_value`; `null` where a side is not computable) and `diverging_decisions` (orders only
+one path made, per day). Metrics span the whole history; the shared part before the fork
+cancels in the deltas. Interfaces: `foliosimlab sim counterfactual --portfolio ID
+--alternative replay|hold|strategy|version|skip [--fork-date D] [--strategy FILE.yaml]
+[--version N] [--decision ID]`, `POST /api/portfolios/{id}/counterfactual`
+(`{"alternative": {"kind": ...}, "fork_date": "YYYY-MM-DD", "risk_free": "0"}`), MCP tool
+`run_counterfactual`. Errors are message keys (`counterfactual.*`). A what-if simulation,
+not investment advice.
+
 ## Performance API
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and
