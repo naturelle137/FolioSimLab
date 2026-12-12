@@ -42,6 +42,22 @@ def build_parser() -> argparse.ArgumentParser:
     fund = data.add_parser("fundamentals", help="fetch SEC EDGAR fundamentals (US equities)")
     fund.add_argument("--instrument", default=None, help="only this instrument id")
     fund.add_argument("--user-agent", default=None, help="SEC User-Agent (saved), e.g. 'App a@b.c'")
+    hold = data.add_parser("holdings", help="ETF holdings for look-through").add_subparsers(
+        dest="holdings_command", required=True
+    )
+    hi = hold.add_parser("import", help="import a provider holdings CSV for a registered fund")
+    hi.add_argument("isin", help="ISIN of the registered fund")
+    hi.add_argument("file", type=Path, help="holdings CSV (see docs/data-import.md)")
+    hi.add_argument("--as-of", required=True, help="date of the holdings, YYYY-MM-DD")
+    hi.add_argument("--source", required=True, help="provenance, e.g. the provider's file name/URL")
+    hi.add_argument("--delimiter", default=",", help="CSV delimiter (default ',')")
+    hi.add_argument(
+        "--map",
+        action="append",
+        default=[],
+        metavar="FIELD=HEADER",
+        help="column mapping: isin, name, weight, currency, sector or country",
+    )
     macro.add_argument("--series", default=None, help="only this series id, e.g. UNRATE")
     backup = sub.add_parser("backup", help="back up and restore local data").add_subparsers(
         dest="backup_command", required=True
@@ -132,6 +148,32 @@ def data_macro_ecb() -> int:
     for entity, err in result.errors.items():
         print(f"  error {entity}: {err.key} {err.detail}", file=sys.stderr)
     return 1 if result.errors else 0
+
+
+def data_holdings_import(args: argparse.Namespace) -> int:
+    from datetime import date
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.holdings import HoldingsError, HoldingsStore
+
+    engine = make_engine(resolve_data_dir())
+    run_migrations(engine)
+    try:
+        mapping = dict(m.split("=", 1) for m in args.map)
+        version, rows, created = HoldingsStore(engine).import_file(
+            args.isin,
+            args.file,
+            date.fromisoformat(args.as_of),
+            args.source,
+            mapping,
+            args.delimiter,
+        )
+    except (HoldingsError, ValueError, OSError) as exc:
+        print(f"foliosimlab data holdings: {exc}", file=sys.stderr)
+        return 1
+    print(f"{'imported' if created else 'unchanged'}: version {version}, {rows} rows", flush=True)
+    return 0
 
 
 def data_fundamentals(instrument: str | None, user_agent: str | None) -> int:
@@ -401,6 +443,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "data":
         if args.data_command == "macro":
             return data_macro_fred(args.series) if args.source == "fred" else data_macro_ecb()
+        if args.data_command == "holdings":
+            return data_holdings_import(args)
         if args.data_command == "fundamentals":
             return data_fundamentals(args.instrument, args.user_agent)
         return data_update()

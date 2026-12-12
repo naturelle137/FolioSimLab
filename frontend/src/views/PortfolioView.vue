@@ -12,7 +12,7 @@ interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; lots: { id: number; acquired_at: string; quantity: string; cost: string; currency: string }[] }
-interface Risk { status: 'ok' | 'empty' | 'incomplete'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[] }
+interface Risk { status: 'ok' | 'empty' | 'incomplete'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
 interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown> }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null }
 defineProps<{ section?: string }>()
@@ -34,9 +34,10 @@ const fieldValue = (key: string, v: unknown): string => {
 }
 const fields = (o: Record<string, unknown>) => Object.entries(o).map(([k, v]) => ({ key: k, name: fieldLabel(k), text: fieldValue(k, v) }))
 const splits = (r: Risk) => [
-  { key: 'currency', title: t('portfolio.risk.currency'), rows: Object.entries(r.currency ?? {}).map(([k, v]) => ({ k, name: k, v })) },
+  { key: 'currency', title: t('portfolio.risk.currency'), rows: Object.entries(r.currency ?? {}).map(([k, v]) => ({ k, name: k === 'unknown' ? t('portfolio.risk.unknown') : k, v })) },
   { key: 'assetType', title: t('portfolio.risk.assetType'), rows: Object.entries(r.asset_type ?? {}).map(([k, v]) => ({ k, name: t(`portfolio.risk.${k}`), v })) },
   { key: 'sector', title: t('portfolio.risk.sector'), rows: Object.entries(r.sector ?? {}).map(([k, v]) => ({ k, name: k === 'unknown' ? t('portfolio.risk.unknown') : k, v })) },
+  ...(r.country ? [{ key: 'country', title: t('portfolio.risk.country'), rows: Object.entries(r.country).map(([k, v]) => ({ k, name: k === 'unknown' ? t('portfolio.risk.unknown') : k, v })) }] : []),
 ]
 const alternatives = (d: Decision) => (Array.isArray(d.payload.alternatives) ? d.payload.alternatives : []) as Record<string, unknown>[]
 const punctuation = { colon: ':', dot: '·', dash: '–', open: '(', close: ')' }
@@ -48,6 +49,10 @@ const latestDecisions = ref<Record<string, Decision | undefined>>({})
 const holdings = ref<Holding[]>([])
 const journal = ref<Event[]>([])
 const risk = ref<Risk | null>(null)
+const lookThrough = ref(false)
+async function loadRisk() {
+  risk.value = await apiGet<Risk>(`/portfolios/${id.value}/risk${lookThrough.value ? '?look_through=true' : ''}`).catch(() => null)
+}
 const comparison = ref<{ portfolio_id: string; series: Point[] }[]>([])
 const freshness = ref(false)
 const failed = ref(false)
@@ -85,7 +90,7 @@ async function load() {
       latestDecisions.value = Object.fromEntries(portfolios.value.map((p, i) => [p.portfolio_id, logs[i]?.filter(d => d.kind === 'strategy').at(-1)]))
     }
     if (id.value) {
-      risk.value = await apiGet<Risk>(`/portfolios/${id.value}/risk`).catch(() => null)
+      await loadRisk()
       ;[holdings.value, journal.value, decisions.value] = await Promise.all([
         apiGet<Holding[]>(`/portfolios/${id.value}/holdings`), apiGet<Event[]>(`/portfolios/${id.value}/journal`), apiGet<Decision[]>(`/portfolios/${id.value}/decisions`),
       ])
@@ -262,6 +267,14 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         data-testid="risk"
       >
         <h2>{{ $t('portfolio.risk.title') }}</h2>
+        <label class="toggle">
+          <input
+            v-model="lookThrough"
+            type="checkbox"
+            data-testid="look-through"
+            @change="loadRisk"
+          > {{ $t('portfolio.risk.lookThroughToggle') }}
+        </label>
         <p v-if="!risk">
           {{ $t('portfolio.risk.unavailable') }}
         </p>
@@ -310,8 +323,17 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
               </table>
             </div>
           </div>
+          <p
+            v-for="h in risk.holdings"
+            :key="h.instrument_id"
+          >
+            {{ $t('portfolio.risk.holdingsInfo', { id: h.instrument_id, date: day(h.as_of), source: h.source, unknown: percent(h.unknown) }) }}
+          </p>
+          <p v-if="risk.inconsistent_holdings?.length">
+            {{ $t('portfolio.risk.holdingsInconsistent', { ids: risk.inconsistent_holdings.join(', ') }) }}
+          </p>
           <p v-if="risk.not_looked_through?.length">
-            {{ $t('portfolio.risk.lookThroughNote', { ids: risk.not_looked_through.join(', ') }) }}
+            {{ $t(risk.look_through ? 'portfolio.risk.holdingsMissing' : 'portfolio.risk.lookThroughNote', { ids: risk.not_looked_through.join(', ') }) }}
           </p>
           <p>{{ $t('portfolio.risk.sectorNote') }}</p>
         </template>

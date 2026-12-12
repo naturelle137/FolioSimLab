@@ -43,14 +43,19 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha`.
   current champion or a registered benchmark and record the results (#74).
 - Concentration and currency risk per portfolio and date: position weights, top-N,
   Herfindahl index, currency and asset type split in the API and portfolio view (#77).
+- ETF look-through for the risk analysis from user-imported holdings
+  (`foliosimlab data holdings import`, `GET /api/portfolios/{id}/risk?look_through=true`,
+  toggle in the risk panel): immutable holdings versions per fund and `as_of`, aggregated
+  constituent, currency, sector and country exposure, `unknown` remainder, funds without
+  holdings flagged (#89).
 
 ### Known limitations
 - Corporate actions: tax effects outside the modelled spin-off, delisting and cash-merger
   cases are flagged as not modelled.
 - Withholding tax: countries outside the starter universe, tax withheld inside funds and the
   refund claim for amounts above the treaty rate are flagged as not modelled.
-- Risk weights exclude cash; fund holdings are not looked through and unknown sectors are
-  not inferred. Missing prices leave the risk calculation incomplete.
+- Risk weights exclude cash; fund holdings are looked through only where the user imported
+  them (no bundled holdings) and unknown sectors are not inferred. Missing prices leave the risk calculation incomplete.
 - Promotion gates do not verify the provenance or comparability of supplied benchmark metrics.
 - macOS builds are not notarised and Windows builds are not signed.
 

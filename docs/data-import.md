@@ -36,3 +36,39 @@ flagged in the import report and not stored; extreme jumps (>50 % day over day,
 raw close) are flagged and stored. Imported data is marked non-redistributable.
 `GET /api/data/status[?as_of=YYYY-MM-DD]` reports per instrument the last bar,
 staleness, gaps (>5 calendar days between bars) and recent provider errors.
+
+## Fund holdings (ETF look-through)
+
+For the optional look-through in the risk analysis (`GET /api/portfolios/{id}/risk?look_through=true`,
+toggle in the risk panel). FolioSimLab bundles and scrapes no holdings: only files you import
+are used (`backend/tests/fixtures/holdings/fund_a.csv`).
+
+```
+foliosimlab data holdings import <ISIN> <file.csv> --as-of YYYY-MM-DD --source "<provenance>" \
+    [--delimiter ';'] [--map weight="Weight (%)" --map name=Security ...]
+```
+
+The ISIN must belong to an ETF instrument used in a portfolio. UTF-8 (BOM allowed), header row,
+`.` decimal point.
+
+| field | required | default header names (case-insensitive) |
+| --- | --- | --- |
+| `weight` | yes | `weight`, `weight %`, `weight (%)`, `weight_percent`, `% of net assets` (percent, `%` suffix allowed) |
+| `isin` | one of `isin`/`name` | `isin`, `constituent_isin` |
+| `name` | one of `isin`/`name` | `name`, `constituent`, `holding`, `security` |
+| `currency` | no | `currency`, `ccy` |
+| `sector` | no | `sector` |
+| `country` | no | `country`, `location` |
+
+`--map FIELD=HEADER` overrides the header of a field. A row with an invalid weight (outside
+0..100), a duplicate constituent, or a file whose weights sum to more than 100.5 % rejects the
+whole file; nothing is stored then. Missing currency/sector/country stay `unknown`, never guessed.
+
+Each import is an immutable version per fund and `as_of` with its source label and file hash;
+re-importing an identical file is a no-op, a changed file for the same date becomes a new version
+(the newest one wins). Risk on a day `d` uses the latest version with `as_of <= d`; later files
+are never used. Without such a version the fund stays one opaque position and is listed as
+not looked through. Weights summing to 100 % +- 0.5 % are rescaled to 100 %; a smaller sum leaves
+the remainder as `unknown` (shown per fund in the response under `holdings`). Exposures are
+aggregated per constituent (ISIN, else name) across funds and directly held stocks with the same
+ISIN; concentration and the Herfindahl index use the aggregated exposures.

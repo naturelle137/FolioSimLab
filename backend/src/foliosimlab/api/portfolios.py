@@ -17,6 +17,7 @@ from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
+from foliosimlab.data.holdings import HoldingsStore
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import FundTaxType
 from foliosimlab.data.ports import InstrumentType as DataType
@@ -347,8 +348,13 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
 
 
 @router.get("/api/portfolios/{pid}/risk")
-def get_risk(request: Request, pid: str, as_of: date | None = None) -> dict[str, Any]:
-    """Concentration, currency and asset-type exposure as of ``as_of`` (default: last sim day)."""
+def get_risk(
+    request: Request, pid: str, as_of: date | None = None, look_through: bool = False
+) -> dict[str, Any]:
+    """Concentration, currency and asset-type exposure as of ``as_of`` (default: last sim day).
+
+    ``look_through=true`` replaces funds by their imported constituents (``as_of <=`` day).
+    """
     sim = _sim(request)
     try:
         sim.config(pid)
@@ -357,9 +363,10 @@ def get_risk(request: Request, pid: str, as_of: date | None = None) -> dict[str,
     day = as_of or sim.last_day(pid)
     ledger = LedgerService(request.app.state.engine)
     if day is None:
-        return {"as_of": None, **compute_risk([])}
+        return {"as_of": None, **compute_risk([], look_through)}
     state = ledger.state(pid, datetime.combine(day, time.max, UTC))
     store = MarketStore(request.app.state.data_dir)
+    holdings = HoldingsStore(request.app.state.engine)
     positions = []
     for iid, quantity in sorted(state.positions().items()):
         inst = ledger.get_instrument(iid)
@@ -367,8 +374,9 @@ def get_risk(request: Request, pid: str, as_of: date | None = None) -> dict[str,
         value = round_cents(quantity * price.close) if price.close is not None else None
         kind = "equity" if inst.type is InstrumentType.STOCK else "fund"
         # No sector: the instrument master carries none yet, so it is reported as "unknown".
-        positions.append(Position(iid, value, inst.currency, kind))
-    return {"as_of": day.isoformat(), **compute_risk(positions)}
+        version = holdings.as_of(iid, day) if look_through and kind == "fund" else None
+        positions.append(Position(iid, value, inst.currency, kind, None, inst.isin, version))
+    return {"as_of": day.isoformat(), **compute_risk(positions, look_through)}
 
 
 class DecisionOut(BaseModel):
