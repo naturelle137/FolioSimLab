@@ -47,7 +47,7 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
   `benchmarks.py` + `benchmarks.yaml`: benchmark registry. Definitions (id, version,
   kind `single_instrument|passive`, instruments/weights, rebalancing `cashflow`,
-  currency) are registered immutably (migration 0009, table `benchmark_registration`,
+  currency) are registered immutably (migration 0010, table `benchmark_registration`,
   SHA-256 content hash, `registered_at`; update/delete are rejected by triggers). A changed
   definition needs a new version; old versions stay resolvable. A walk-forward config
   names `benchmark: {id, version}` and `configured_at`; the run refuses to start if the
@@ -297,6 +297,9 @@ remain unavailable; the journal does not modify the ledger.
 
 ## Strategy config versions (implemented, `sim/versions.py`)
 See [Strategies](strategies.md#config-versions-per-portfolio): immutable versions (migration 0008) with effective date and reason, decisions reference `config_version`, REST and the portfolio "Strategie" tab.
+
+## Model registry (implemented, `research/models.py`)
+Trained models are registered with provenance: id, per-id version, kind, hyperparameters, training window, feature set id, benchmark id, code version (`git describe`, else package version), Decimal metrics (stored as strings) and the artifact `<data_dir>/models/<id>/v<n>.bin` with its sha256 (migration 0009). Version rows and the status event log are immutable (DB triggers); the artifact file is created exclusively, so registering never overwrites. `load_artifact` re-hashes and raises `ArtifactError` on mismatch. Status `candidate|champion|retired` is the latest event; `promote(model, gate_results)` records a promotion (retiring the previous champion) only if gate results are non-empty and all passed; the gates themselves belong to the champion-challenger work. CLI: `foliosimlab research models list|show <id> [--version N]`. No ML dependency: artifacts are opaque bytes.
 
 ## MCP
 The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).
