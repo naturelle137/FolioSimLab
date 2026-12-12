@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 - FRED/ALFRED macro series (CPI, federal funds rate, 10y Treasury, unemployment) as
   point-in-time observations with one row per vintage; optional user-supplied API key
   (`PUT /api/settings/fred`, stored outside SQLite); `foliosimlab data macro --source fred`.
+- `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
 
 ## [0.1.0] - Unreleased
 First MVP: a closed loop on real data for Windows x64, macOS arm64 and Linux x64.

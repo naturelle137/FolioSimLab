@@ -35,6 +35,8 @@ def build_parser() -> argparse.ArgumentParser:
         dest="data_command", required=True
     )
     data.add_parser("update", help="load the starter universe and fetch Yahoo bars and ECB FX")
+    macro = data.add_parser("macro", help="fetch macro series as point-in-time observations")
+    macro.add_argument("--source", choices=["ecb"], required=True, help="macro data source")
     fund = data.add_parser("fundamentals", help="fetch SEC EDGAR fundamentals (US equities)")
     fund.add_argument("--instrument", default=None, help="only this instrument id")
     fund.add_argument("--user-agent", default=None, help="SEC User-Agent (saved), e.g. 'App a@b.c'")
@@ -80,6 +82,23 @@ def data_update() -> int:
         print(f"  error {e.subject}: {e.message_key} {e.detail}", file=sys.stderr)
     print(f"updated {progress.done - len(progress.errors)}/{progress.total}", flush=True)
     return 1 if progress.errors else 0
+
+
+def data_macro() -> int:
+    from datetime import date
+
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.macro_ecb import EcbMacroProvider, update_macro
+    from foliosimlab.data.observations import ObservationStore
+
+    data_dir = resolve_data_dir()
+    print(f"FolioSimLab: updating ECB macro series in {data_dir}", flush=True)
+    result = update_macro(ObservationStore(data_dir), EcbMacroProvider(), date.today())
+    for entity, n in result.appended.items():
+        print(f"  {entity}: {n} new observations", flush=True)
+    for entity, err in result.errors.items():
+        print(f"  error {entity}: {err.key} {err.detail}", file=sys.stderr)
+    return 1 if result.errors else 0
 
 
 def data_fundamentals(instrument: str | None, user_agent: str | None) -> int:
@@ -205,6 +224,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return data_macro(args.series)
         if args.data_command == "fundamentals":
             return data_fundamentals(args.instrument, args.user_agent)
+        if args.data_command == "macro":
+            return data_macro()
         return data_update()
 
     import uvicorn

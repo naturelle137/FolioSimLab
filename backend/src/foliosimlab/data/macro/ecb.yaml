@@ -1,0 +1,38 @@
+# ECB macro series (ECB Data Portal, SDMX). One entry per entity ``macro:ecb:<key>``.
+# flow/series: path below https://data-api.ecb.europa.eu/service/data/
+# lag_days: conservative publication lag after the period end. The ECB CSV carries
+# no publication timestamp, so ``available_at`` = midnight UTC after
+# ``period_end + lag_days``; the lag must never be shorter than the true release delay.
+series:
+  - key: hicp_ea_annual
+    name: HICP euro area, annual rate of change (all items)
+    flow: ICP
+    series: M.U2.N.000000.4.ANR
+    unit: percent
+    frequency: monthly
+    lag_days: 20   # Eurostat flash ~1st working day, final ~17th-19th of the next month
+    start: "1997-01-01"
+  - key: deposit_facility_rate
+    name: ECB deposit facility rate (level)
+    flow: FM
+    series: B.U2.EUR.4F.KR.DFR.LEV
+    unit: percent
+    frequency: daily
+    lag_days: 1    # decisions are effective on announced dates; one-day margin
+    start: "1999-01-01"
+  - key: estr
+    name: Euro short-term rate (EUR STR)
+    flow: EST
+    series: B.EU000A2X2A25.WT
+    unit: percent
+    frequency: daily
+    lag_days: 1    # published 08:00 CET on the next TARGET day
+    start: "2019-10-01"
+  - key: gov_yield_10y
+    name: Euro area 10y government bond yield (AAA, spot, ECB yield curve)
+    flow: YC
+    series: B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y
+    unit: percent
+    frequency: daily
+    lag_days: 1    # published after TARGET close
+    start: "2004-09-06"

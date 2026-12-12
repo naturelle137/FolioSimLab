@@ -97,6 +97,20 @@ class ObservationStore:
         tmp.rename(self.root / f"{uuid.uuid4().hex}.parquet")
         return len(rows)
 
+    def latest_values(self, entity_id: str, field: str) -> dict[datetime, Decimal | str]:
+        """Latest known value per ``observed_at`` (any ``available_at``), for dedup."""
+        if not any(self.root.glob("*.parquet")):
+            return {}
+        with duckdb.connect(":memory:") as con:
+            rows = con.execute(
+                "select observed_at, value, value_type from read_parquet(?)"
+                " where entity_id = ? and field = ?"
+                " qualify row_number() over (partition by observed_at"
+                " order by available_at desc, fetched_at desc) = 1",
+                [str(self.root / "*.parquet"), entity_id, field],
+            ).fetchall()
+        return {o.astimezone(UTC): Decimal(v) if vt == "decimal" else v for o, v, vt in rows}
+
     def as_of(
         self,
         entity_id: str,
