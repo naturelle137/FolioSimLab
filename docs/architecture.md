@@ -287,6 +287,18 @@ queries. Funds are one position in their fund currency, flagged `not_looked_thro
 instrument master has no sector field, so sector exposure is reported as `unknown`; it is never
 inferred. A position without a usable price yields `status: incomplete` and no weights.
 
+## Projection API
+`POST /api/portfolios/{id}/projection` (`perf/projection.py`; body: `target`, `years` 1-40,
+`monthly_contribution`, optional `seed`, `paths`, `benchmark`) bootstraps the portfolio's
+flow-neutral daily returns (TWR index) in overlapping 21-day blocks, one block per simulated
+month, with a savings contribution at each month end. It returns monthly 5/25/50/75/95
+percentile paths (nearest rank) and the share of paths ending at or above the target. The seed
+makes it deterministic; a constant return reproduces the closed-form annuity value. With fewer
+than 252 daily returns the optional `benchmark` instrument's history is used and marked
+(`return_source: benchmark`, price-only when adjustment factors are missing); without it the
+status is `insufficient_history` and nothing is invented. Taxes, fees and inflation are
+reported as `not_modelled`. The UI labels it a projection, not a forecast.
+
 ## Performance API
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and
@@ -346,6 +358,55 @@ Trained models are registered with provenance: id, per-id version, kind, hyperpa
 
 ## MCP
 The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).
+
+## Ranking calibration
+
+`foliosimlab research models calibration <id> <version> --input rows.csv` reads
+UTF-8 CSV with `date,instrument,score,return`. Dates are ISO dates; score and
+realised forward return are decimal numbers, or empty for missing data. Rows
+must be unique per date and instrument and should be out-of-sample; the tool
+cannot establish their provenance. It reports coverage, equal-count score
+quintiles per date (ties remain together), pooled mean scores and realised
+returns, and per-date Spearman rank IC (null for constant ranks or fewer than
+two observations). The reliability table compares score and realised return;
+scores are not assumed to be probabilities or returns. Deterministic JSON and
+a self-contained German HTML report are stored under `reports/`, with paths
+and SHA-256 hashes attached to the registered model version. Reports describe
+simulation research and are not investment advice. The report embeds the German
+locale and light theme from the canonical frontend sources at generation time;
+installed packages and desktop builds include those sources.
+
+## Ranking baselines
+`research/ranking.py` trains naive single-feature and standardised ridge models on
+feature snapshots, evaluates cross-sectional rank IC, top-minus-bottom return
+spread and top-quantile positive-return hit rate per walk-forward fold, and
+registers each fitted fold in the model registry. Targets use adjusted closes on
+the decision day and N subsequent union-calendar trading days; missing exact
+bars, adjustments or features are excluded and counted. Scores include all rows
+with complete features, even when their future labels are unavailable; only metrics
+exclude and count those labels. Training labels must end strictly before the test
+window and use bars fetched before that window, in addition to configured purge
+and embargo. The cache overwrites earlier provider revisions, so unavailable
+historical vintages are excluded and counted, never replaced with later revisions.
+The report and registered JSON artifacts contain scores and fitted parameters.
+Run `foliosimlab research models train --config ranking.yaml` with, for example:
+
+```yaml
+snapshot_id: <feature snapshot id>
+model_id: baseline
+kind: linear # or naive (exactly one feature)
+features: [mom_12_1]
+horizon: 5
+benchmark_id: world
+alpha: 1
+quantile: 0.2
+splits: {mode: expanding, train_size: 60, test_size: 20, purge: 0, embargo: 0}
+```
+
+Bars have no source availability timestamps; fetched timestamps bound training
+labels, but feature snapshots can still contain revised historical bars and
+adjustment factors. Therefore this is not a vintage-clean total-return dataset. Results are
+research statistics, not investment advice.
 
 ## Promotion gates
 

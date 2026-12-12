@@ -13,6 +13,8 @@ icon_arg = [str(icon)] if icon.is_file() and sys.platform != "linux" else None
 
 datas = [
     (str(web), "web"),
+    (str(root / "frontend/src/locales/de.json"), "foliosimlab/research/report_assets/locales"),
+    (str(root / "frontend/src/theme/light.css"), "foliosimlab/research/report_assets/theme"),
     (str(backend / "src/foliosimlab/app/migrations"), "foliosimlab/app/migrations"),
     (str(root / "packaging" / "build" / "THIRD_PARTY_LICENSES.txt"), "."),
     (str(root / "LICENSE"), "."),

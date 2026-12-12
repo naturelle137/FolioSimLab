@@ -65,10 +65,16 @@ def build_parser() -> argparse.ArgumentParser:
     models = research.add_parser("models", help="model registry").add_subparsers(
         dest="models_command", required=True
     )
+    train = models.add_parser("train", help="train ranking baselines")
+    train.add_argument("--config", type=Path, required=True)
     models.add_parser("list", help="list registered model versions")
     show = models.add_parser("show", help="show one model version with provenance")
     show.add_argument("model_id")
     show.add_argument("--version", type=int, default=None, help="default: latest")
+    cal = models.add_parser("calibration", help="calibrate independent ranking rows")
+    cal.add_argument("model_id")
+    cal.add_argument("version", type=int)
+    cal.add_argument("--input", type=Path, required=True, help="CSV: date,instrument,score,return")
     promote = models.add_parser("promote", help="evaluate gates and promote a candidate")
     promote.add_argument("model_id")
     promote.add_argument("version", type=int)
@@ -281,9 +287,26 @@ def research_models(args: argparse.Namespace) -> int:
     run_migrations(engine)
     reg = ModelRegistry(engine, data_dir)
     try:
+        if args.models_command == "train":
+            from foliosimlab.research.ranking import parse_config, train
+
+            print(
+                json.dumps(
+                    train(data_dir, parse_config(args.config.read_text(encoding="utf-8")), reg),
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
+            return 0
         if args.models_command == "list":
             for m in reg.list_models():
                 print(f"{m.model_id}\tv{m.version}\t{m.kind}\t{m.status}\t{m.created_at}")
+            return 0
+        if args.models_command == "calibration":
+            from foliosimlab.research.calibration import write_report
+
+            path, digest = write_report(reg, args.model_id, args.version, args.input)
+            print(f"{path}\t{digest}")
             return 0
         if args.models_command == "promote":
             m = reg.get(args.model_id, args.version)
@@ -315,6 +338,21 @@ def research_models(args: argparse.Namespace) -> int:
         out = {k: (v.isoformat() if isinstance(v, date) else str(v) if k == "status" else v)
                for k, v in asdict(m).items()}  # fmt: skip
         out["history"] = reg.history(m.model_id, m.version)
+        from sqlalchemy import text
+
+        with engine.connect() as conn:
+            reports = (
+                conn.execute(
+                    text(
+                        "SELECT path,sha256,html_path,html_sha256 FROM model_calibration "
+                        "WHERE model_id=:m AND version=:v ORDER BY sha256"
+                    ),
+                    {"m": m.model_id, "v": m.version},
+                )
+                .mappings()
+                .all()
+            )
+        out["calibration_reports"] = [dict(report) for report in reports]
         print(json.dumps(out, indent=2, sort_keys=True))
     except (RegistryError, GateError, OSError, ValueError, KeyError) as exc:
         print(f"foliosimlab research: {exc}", file=sys.stderr)

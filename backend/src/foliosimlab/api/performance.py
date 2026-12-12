@@ -6,6 +6,7 @@ from decimal import Decimal, DecimalException
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from foliosimlab.api.portfolios import _sim
@@ -34,6 +35,7 @@ from foliosimlab.perf.metrics import (
     volatility,
     xirr,
 )
+from foliosimlab.perf.projection import project
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from foliosimlab.tax.fees import EXAMPLE_PROFILES
@@ -199,3 +201,54 @@ def compare(request: Request, ids: str, risk_free: Decimal = Decimal(0)) -> dict
             }
         )
     return {"portfolios": result}
+
+
+class ProjectionIn(BaseModel):
+    target: Decimal = Field(gt=0)
+    years: int = Field(ge=1, le=40)
+    monthly_contribution: Decimal = Field(default=Decimal(0), ge=0)
+    seed: int = 42
+    paths: int = Field(default=1000, ge=100, le=5000)
+    benchmark: str | None = None  # instrument id used when the portfolio history is too short
+
+
+def _benchmark_returns(store: MarketStore, instrument_id: str) -> tuple[list[Decimal], bool]:
+    """Daily returns of the benchmark; adjusted closes where all bars carry a factor."""
+    bars = {b.day: b for b in store.bars(instrument_id)}  # one bar per day (latest provider)
+    ordered = [bars[d] for d in sorted(bars)]
+    adjusted = bool(ordered) and all(b.adj_factor is not None for b in ordered)
+    closes = [b.close * b.adj_factor if adjusted and b.adj_factor else b.close for b in ordered]
+    return [b / a - 1 for a, b in zip(closes, closes[1:], strict=False) if a > 0], adjusted
+
+
+@router.post("/api/portfolios/{pid}/projection")
+def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str, Any]:
+    """Monte-Carlo projection of the portfolio value towards a target (not a forecast)."""
+    perf = performance(request, pid, Decimal(0))
+    values = [v["value"] for v in perf["valuations"]]
+    if not values or values[-1] is None:
+        return {"status": "no_valuation", "not_modelled": ["taxes", "fees", "inflation"]}
+    index = [Decimal(p["value"]) for p in perf["series"]]
+    returns = [b / a - 1 for a, b in zip(index, index[1:], strict=False) if a > 0]
+    source, price_only = "portfolio", False
+    if len(returns) < 252 and body.benchmark:
+        returns, adjusted = _benchmark_returns(
+            MarketStore(request.app.state.data_dir), body.benchmark
+        )
+        source, price_only = "benchmark", not adjusted
+    result = project(
+        returns,
+        start_value=Decimal(values[-1]),
+        monthly_contribution=body.monthly_contribution,
+        years=body.years,
+        target=body.target,
+        seed=body.seed,
+        paths=body.paths,
+    )
+    return {
+        **result,
+        "return_source": source,
+        "benchmark": body.benchmark if source == "benchmark" else None,
+        "benchmark_price_return_only": price_only,
+        "as_of": perf["valuations"][-1]["day"],
+    }

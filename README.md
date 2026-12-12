@@ -21,7 +21,8 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Kennzahlen wie TWR, XIRR, CAGR, maximaler Drawdown, Sharpe
 - Automatischer Tageslauf (Datenupdate und Fortführung), Datensicherung und Wiederherstellung, optionale Telegram-Benachrichtigungen
 - Versionierte Strategie-Konfiguration mit Versionsverlauf
-- Reproduzierbare Forschung: Point-in-Time-Daten, Feature-Snapshots, Benchmark-Registry und Walk-Forward-Berichte
+- Konzentrations- und Währungsrisiko für Depotpositionen; Fonds werden nicht durchgerechnet
+- Forschungswerkzeuge mit zeitpunktbezogenen Daten, Feature-Snapshots, Walk-forward-Tests und versionierten Vergleichs- und Freigaberegeln
 - MCP-Server für KI-Assistenten
 - Oberfläche auf Deutsch (Englisch ab v0.9.0), helles Design (dunkel und Hochkontrast ab v0.9.0)
 

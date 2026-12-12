@@ -21,7 +21,8 @@ explained; "do nothing" is a first-class option.
 - Metrics such as TWR, XIRR, CAGR, max drawdown, Sharpe
 - Automatic daily run (data update and continuation), backup and restore, optional Telegram notifications
 - Versioned strategy configuration with version history
-- Reproducible research: point-in-time data, feature snapshots, benchmark registry and walk-forward reports
+- Concentration and currency risk for portfolio positions; fund holdings are not looked through
+- Research tools with point-in-time data, feature snapshots, walk-forward tests, and versioned benchmarks and promotion gates
 - MCP server for AI assistants
 - German UI (English from v0.9.0), light theme (dark and high-contrast from v0.9.0)
 
