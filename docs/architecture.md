@@ -266,6 +266,13 @@ land in the same store as `macro:fred:<series>`, one row per vintage; see
   `strategy_version`, `inputs`, `proposals`, `alternatives`, `chosen`,
   `rationale {key, params}` (i18n key `strategy.<kind>.<case>`) and
   `data_refs` (bars used). `GET /api/portfolios/{id}/decisions[?day=]`.
+- Crisis rules (`strategy/crisis.py`, config in `strategy.crisis`, see
+  `docs/strategies.md`): evaluated each step from point-in-time data before the
+  strategy proposes; a `crisis` decision record on every level change
+  (`observe`/`review`/`act`/`resolved`/`skipped`); only `act` alters that day's
+  proposals (`pause_buys` → rejected `crisis_pause`, or `rebalance`). Tracking
+  state is rebuilt from `valuation_snapshot`, ledger cashflows and the last
+  crisis record, so chunked and one-shot runs are identical.
 - Not modelled yet: non-EUR instruments (rejected `currency_not_modelled`;
   dividends in other currencies are recorded as rejected), foreign
   withholding tax, exchange calendars, `available_at` filtering of bars.

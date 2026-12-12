@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { apiGet, apiSend } from '@/api/client'
+import CrisisPanel from '@/components/CrisisPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 
@@ -20,7 +21,7 @@ const { t, te } = useI18n()
 const label = (key: string) => te(key) ? t(key) : t('portfolio.unknown')
 const rationale = (d: Decision) => {
   const value = d.payload.rationale as { key?: string } | undefined
-  return value?.key ? label(value.key) : d.reason_key ? label(d.reason_key) : t('portfolio.unknown')
+  return value?.key ? label(value.key) : d.reason_key ? label(te(`portfolio.reasons.${d.reason_key}`) ? `portfolio.reasons.${d.reason_key}` : d.reason_key) : t('portfolio.unknown')
 }
 const fieldLabel = (key: string) => te(`portfolio.fields.${key}`) ? t(`portfolio.fields.${key}`) : key
 const fieldValue = (key: string, v: unknown): string => {
@@ -338,6 +339,10 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           <p>{{ $t('portfolio.risk.sectorNote') }}</p>
         </template>
       </section>
+      <CrisisPanel
+        :key="`${id}-${selected.last_day}`"
+        :portfolio-id="id"
+      />
       <ProjectionPanel
         v-if="id"
         :portfolio-id="id"

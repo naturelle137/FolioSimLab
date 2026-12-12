@@ -311,7 +311,10 @@
     "reasons": {
       "no_price_today": "Heute kein Kurs verfügbar",
       "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",
-      "advantage_below_hurdle": "Vorteil unterhalb der Hürde"
+      "advantage_below_hurdle": "Vorteil unterhalb der Hürde",
+      "crisis_pause": "Kauf pausiert (Krisenregel)",
+      "crisis_data_missing": "Daten für die Krisenregeln fehlen",
+      "crisis_disabled": "Krisenregeln deaktiviert"
     },
     "fields": {
       "amount": "Betrag",
@@ -346,13 +349,19 @@
       "strategy": "Strategie",
       "proposal": "Vorschlag",
       "dividend": "Dividende",
-      "dividend_reinvest": "Wiederanlage"
+      "dividend_reinvest": "Wiederanlage",
+      "crisis": "Krisenregel"
     },
     "outcomes": {
       "hold": "Halten",
       "decided": "Entschieden",
       "executed": "Ausgeführt",
-      "rejected": "Abgelehnt"
+      "rejected": "Abgelehnt",
+      "observe": "Beobachten",
+      "review": "Prüfen",
+      "act": "Handeln",
+      "resolved": "Beendet",
+      "skipped": "Übersprungen"
     },
     "flags": {
       "vorabpauschale_not_modelled": "Vorabpauschale nicht modelliert",
@@ -369,7 +378,32 @@
       "done": "Abgeschlossen",
       "failed": "Fehlgeschlagen"
     },
-    "benchmark": "Vergleichsmaßstab"
+    "benchmark": "Vergleichsmaßstab",
+    "crisis": {
+      "title": "Krisenregeln",
+      "current": "Aktuelle Stufe:",
+      "disabled": "(Regeln in der aktuellen Strategieversion nicht aktiv)",
+      "explain": "Beobachten protokolliert nur, Prüfen erzeugt eine begründete Entscheidung ohne Handel, Handeln wendet die in der Strategie festgelegte Regel an. Keine Anlageberatung.",
+      "empty": "Noch keine Stufenwechsel.",
+      "change": "Stufe von {from} auf {to}",
+      "skipped": "Messung nicht möglich: Daten fehlen",
+      "unavailable": "Nicht verfügbar",
+      "levels": {
+        "none": "Keine",
+        "observe": "Beobachten",
+        "review": "Prüfen",
+        "act": "Handeln"
+      },
+      "actions": {
+        "pause_buys": "Käufe pausiert",
+        "rebalance": "Rückführung auf Zielgewichte"
+      },
+      "metrics": {
+        "portfolio_drawdown": "Depot-Verlust vom Höchststand",
+        "benchmark_drawdown": "Vergleichsmaßstab-Verlust vom Höchststand",
+        "benchmark_volatility": "Schwankung des Vergleichsmaßstabs (annualisiert)"
+      }
+    }
   },
   "strategy": {
     "hold": {
@@ -503,6 +537,15 @@
       "folds": "Folds",
       "twr": "Ø TWR",
       "excess": "Ø Mehrertrag zum Benchmark"
+    }
+  },
+  "crisis": {
+    "rationale": {
+      "observe": "Beobachten: Schwelle erreicht, nur protokolliert.",
+      "review": "Prüfen: höhere Schwelle erreicht, kein Handel.",
+      "act": "Handeln: höchste Schwelle erreicht, die Regel der Strategie wird angewendet.",
+      "resolved": "Alle Messwerte wieder unter den Schwellen.",
+      "skipped": "Keine Messung möglich, weil Daten fehlen."
     }
   }
 }
