@@ -22,15 +22,19 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is pub
   embargo (`foliosimlab research walkforward`), SEC EDGAR fundamentals and ECB macro series
   (`foliosimlab data macro --source ecb`, `data fundamentals`) (#47, #48, #55, #56).
 - `foliosimlab research features build`: immutable feature snapshots (Parquet/DuckDB) with content-hash ids and manifest (#58).
+- Corporate actions: spin-off, delisting and cash merger as ledger events with tax handling, CSV import and simulation on the effective date (#44).
+- `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
+- FRED/ALFRED macro series (CPI, federal funds rate, 10y Treasury, unemployment) as
+  point-in-time observations with one row per vintage; optional user-supplied API key
+  (`PUT /api/settings/fred`, stored outside SQLite); `foliosimlab data macro --source fred` (#57).
+- Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
 
 ### Known limitations
-- Corporate actions: only stock splits are modelled. Spin-offs, delistings and cash mergers
-  remain not modelled and are not part of this release.
+- Corporate actions: tax effects outside the modelled spin-off, delisting and cash-merger
+  cases are flagged as not modelled.
 - Withholding tax: countries outside the starter universe, tax withheld inside funds and the
   refund claim for amounts above the treaty rate are flagged as not modelled.
 - macOS builds are not notarised and Windows builds are not signed.
-- `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
-- Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
 
 ## [0.1.0] - Unreleased
 First MVP: a closed loop on real data for Windows x64, macOS arm64 and Linux x64.

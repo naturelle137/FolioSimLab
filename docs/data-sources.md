@@ -63,3 +63,28 @@ dropped. Year-to-date periods, unexpected units and concepts a company does not 
 skipped and listed in the command output (`skipped ...`), never filled. Re-running appends
 the (identical) rows again; `as_of` is unaffected. Limits: only the curated us-gaap tags, no
 foreign filers (IFRS), US dollar values only.
+
+## FRED/ALFRED macro series (`data/macro_fred.py`)
+`foliosimlab data macro --source fred [--series UNRATE]` fetches the series listed in
+`data/macro/fred.yaml` (initial set: CPIAUCSL, FEDFUNDS, DGS10, UNRATE; add a series by
+appending an entry) and appends them to the point-in-time `ObservationStore` as entity
+`macro:fred:<series>`, field `value`. Source: Federal Reserve Bank of St. Louis,
+`api.stlouisfed.org/fred/series/observations`; licence `fred-terms-of-use`
+(https://fred.stlouisfed.org/docs/api/terms_of_use.html), fetched by the user at runtime for
+local use, never redistributed (`redistribution_allowed=False`).
+
+API key: free, user-supplied (https://fred.stlouisfed.org/docs/api/api_key.html). Set it via
+`PUT /api/settings/fred` (`{"api_key": "<32 chars>"}`; `""` removes it, omitted keeps it);
+`GET` returns only `key_set`/`available`. It is stored in `<data_dir>/secrets/fred_api_key`
+(mode 0600), not in SQLite, so backups and exports cannot contain it, and it is never
+logged: errors carry the series id and HTTP status, never the request URL. Without a key the
+source is unavailable: the command exits 1 with `data.fred.key_missing` before any request.
+
+Vintages: the request spans the whole real-time period, so FRED returns one row per
+(observation date, vintage). `observed_at` = observation date, `available_at` = the vintage's
+`realtime_start`, so each revision is its own row and `as_of` returns the value known at the
+decision time. For old data the first ALFRED vintage is not the original release date; such
+rows count as known from that vintage on, never earlier. Missing values (`.`) are skipped
+and listed in the output, never filled. Re-running appends identical rows again; `as_of` is
+unaffected. Limits: no UI yet; series are not seasonally re-adjusted or transformed.
+
