@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Concentration and currency risk per portfolio and date (`GET /api/portfolios/{id}/risk`,
+  panel in the portfolio detail view): weights, top-N, Herfindahl index, currency and asset
+  type split; sector only where known, otherwise `unknown`; funds not looked through (#77).
+
 ## [0.2.0-alpha] - Unreleased
 Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is published.
 
