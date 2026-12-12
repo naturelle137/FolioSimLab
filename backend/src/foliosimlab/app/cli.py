@@ -117,9 +117,19 @@ def build_parser() -> argparse.ArgumentParser:
     fct = fc.add_parser("train", help="train, evaluate and register quantile models")
     fct.add_argument("--config", type=Path, required=True, help="YAML or JSON forecast config")
     fct.add_argument("--output", type=Path, default=None, help="default: data dir forecasts/")
+    fct.add_argument(
+        "--conformal",
+        action="store_true",
+        help="conformalise intervals (CQR) and report coverage gate",
+    )
     fcr = fc.add_parser("report", help="render a forecast report JSON as HTML")
     fcr.add_argument("input", type=Path, help="forecast report JSON")
     fcr.add_argument("--output", type=Path, default=None, help="default: next to the JSON")
+    fcr.add_argument(
+        "--conformal",
+        action="store_true",
+        help="fail unless the report contains conformal coverage",
+    )
     fcr.add_argument("--benchmark", type=Path, default=None, help="chronos-2 benchmark report JSON")
     fcb = fc.add_parser("benchmark", help="benchmark a pretrained model (not PIT-clean)")
     fcb.add_argument("--model", choices=["chronos-2"], required=True)
@@ -537,6 +547,8 @@ def research_forecast(args: argparse.Namespace) -> int:
     try:
         if args.forecast_command == "report":
             report = json.loads(args.input.read_text(encoding="utf-8"))
+            if args.conformal and "conformal" not in report:
+                raise ValueError("report has no conformal section (train with --conformal)")
             out = args.output or args.input.with_suffix(".html")
             bench = args.benchmark and json.loads(args.benchmark.read_text(encoding="utf-8"))
             out.write_text(render_forecast(report, bench), encoding="utf-8")
@@ -558,6 +570,8 @@ def research_forecast(args: argparse.Namespace) -> int:
         engine = make_engine(data_dir)
         run_migrations(engine)
         config = forecast.parse_config(args.config.read_text(encoding="utf-8"))
+        if args.conformal:
+            config.setdefault("conformal", {})
         report, registered = forecast.train(data_dir, config, ModelRegistry(engine, data_dir))
         out = args.output or data_dir / forecast.FORECASTS_DIR / f"{report['model_id']}.json"
         out.parent.mkdir(parents=True, exist_ok=True)

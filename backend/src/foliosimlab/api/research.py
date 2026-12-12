@@ -143,6 +143,18 @@ class ForecastsOut(BaseModel):
     unreadable: list[str]
 
 
+def _conformal_summary(section: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Pooled conformal coverage rows and gate status; ``None`` if not conformalised."""
+    if section is None:
+        return None
+    return {
+        "method": section["method"],
+        "calibration_fraction": section["calibration_fraction"],
+        "gate": section["gate"],
+        "coverage": [r for r in section["coverage"] if r["fold"] is None],
+    }
+
+
 @router.get("/api/research/forecasts")
 def list_forecasts(request: Request) -> ForecastsOut:
     """Quantile forecast reports (``foliosimlab research forecast train``), read-only."""
@@ -155,6 +167,7 @@ def list_forecasts(request: Request) -> ForecastsOut:
             reports.append({"file": path.name, "config_hash": raw["config_hash"],
                             "model_id": raw["model_id"], "kind": raw["kind"],
                             "quantiles": raw["quantiles"], "horizons": raw["horizons"],
+                            "conformal": _conformal_summary(raw.get("conformal")),
                             "disclaimer": raw.get("disclaimer")})  # fmt: skip
         except (OSError, ValueError, KeyError, TypeError):
             unreadable.append(path.name)
