@@ -509,6 +509,37 @@ labels, but feature snapshots can still contain revised historical bars and
 adjustment factors. Therefore this is not a vintage-clean total-return dataset. Results are
 research statistics, not investment advice.
 
+## Quantile forecasts
+`research/forecast.py` predicts forward-return quantiles per instrument-day and horizon
+instead of a point score, on the same snapshots, labels (`ranking.load_panel`),
+walk-forward folds, purge and embargo as the ranking baselines. Training labels must end
+before the test window and use bars fetched before it. Kinds: `naive` (empirical
+quantiles of the training labels), `linear` (linear quantile regression on standardised
+features, iteratively reweighted least squares on the pinball loss, numpy only) and `lgbm`
+(LightGBM quantile objective, extra `gbm`; fails visibly when absent). Predicted quantiles
+are sorted per row; the number of rows that needed it is reported (`crossings_fixed`).
+Metrics per fold and pooled over all folds, per horizon: pinball loss per level, empirical
+coverage and mean width of each symmetric interval (0.25-0.75 is the 50 % and 0.05-0.95
+the 90 % interval by default). Each fold and horizon registers a `forecast-<kind>` model
+version with provenance. The JSON report has no timestamps and is byte-identical for equal
+config and data.
+
+```yaml
+snapshot_id: <feature snapshot id>
+model_id: fc
+kind: linear # or naive, lgbm
+features: [vol_20]
+horizons: [1, 5]
+quantiles: [0.05, 0.25, 0.5, 0.75, 0.95] # optional, this is the default
+benchmark_id: world
+splits: {mode: expanding, train_size: 60, test_size: 20, purge: 5, embargo: 0}
+```
+
+`foliosimlab research forecast train --config fc.yaml` writes
+`<data dir>/research/forecasts/<model_id>.json`; `forecast report FILE.json` renders a
+German HTML page next to it; `GET /api/research/forecasts` lists the stored reports
+read-only. Results are research statistics, not investment advice.
+
 ## Promotion gates
 
 Register `research/gates.yaml` with `foliosimlab research gates register` before

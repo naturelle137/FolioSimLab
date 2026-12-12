@@ -111,6 +111,15 @@ def build_parser() -> argparse.ArgumentParser:
     promote.add_argument(
         "--benchmark-metrics", type=Path, help="JSON benchmark results for the first champion"
     )
+    fc = research.add_parser("forecast", help="walk-forward quantile forecasts").add_subparsers(
+        dest="forecast_command", required=True
+    )
+    fct = fc.add_parser("train", help="train, evaluate and register quantile models")
+    fct.add_argument("--config", type=Path, required=True, help="YAML or JSON forecast config")
+    fct.add_argument("--output", type=Path, default=None, help="default: data dir forecasts/")
+    fcr = fc.add_parser("report", help="render a forecast report JSON as HTML")
+    fcr.add_argument("input", type=Path, help="forecast report JSON")
+    fcr.add_argument("--output", type=Path, default=None, help="default: next to the JSON")
     gates = research.add_parser("gates", help="promotion gate registry").add_subparsers(
         dest="gates_command", required=True
     )
@@ -508,6 +517,37 @@ def research_features_build(config: Path) -> int:
     return 0
 
 
+def research_forecast(args: argparse.Namespace) -> int:
+    import json
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.research import forecast
+    from foliosimlab.research.models import ModelRegistry, RegistryError
+    from foliosimlab.research.report_html import render_forecast
+
+    try:
+        if args.forecast_command == "report":
+            report = json.loads(args.input.read_text(encoding="utf-8"))
+            out = args.output or args.input.with_suffix(".html")
+            out.write_text(render_forecast(report), encoding="utf-8")
+            print(out)
+            return 0
+        data_dir = resolve_data_dir()
+        engine = make_engine(data_dir)
+        run_migrations(engine)
+        config = forecast.parse_config(args.config.read_text(encoding="utf-8"))
+        report, registered = forecast.train(data_dir, config, ModelRegistry(engine, data_dir))
+        out = args.output or data_dir / forecast.FORECASTS_DIR / f"{report['model_id']}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(forecast.report_json(report), encoding="utf-8")
+        print(f"{out}\t{len(registered)} model versions registered")
+    except (RegistryError, OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"foliosimlab research forecast: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def research_models(args: argparse.Namespace) -> int:
     import json
     from datetime import datetime
@@ -625,6 +665,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 1
         if args.research_command == "optimise":
             return research_optimise(args)
+        if args.research_command == "forecast":
+            return research_forecast(args)
         if args.research_command == "models":
             return research_models(args)
         if args.research_command == "compare":

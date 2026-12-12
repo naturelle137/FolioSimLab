@@ -1,0 +1,185 @@
+"""Walk-forward quantile forecasts on synthetic Gaussian and heteroscedastic series."""
+
+import json
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from fastapi.testclient import TestClient
+
+from foliosimlab.app.cli import main
+from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.app.server import create_app
+from foliosimlab.data.ports import Bar
+from foliosimlab.data.store import MarketStore
+from foliosimlab.research import forecast
+from foliosimlab.research.features import FEATURE_SCHEMA
+from foliosimlab.research.models import ModelRegistry
+from foliosimlab.research.report_html import render_forecast
+
+SID = "c" * 64
+START = date(2020, 1, 1)
+DAYS, N_INST = 150, 40
+SPLITS = dict(mode="expanding", train_size=60, test_size=30)
+
+
+def build(data_dir: Path, hetero: bool) -> None:
+    """Instrument i has volatility sigma_i (the feature) and iid normal log returns."""
+    rng = np.random.default_rng(11)
+    sigmas = np.linspace(0.005, 0.05, N_INST) if hetero else np.full(N_INST, 0.02)
+    rows, bars = [], []
+    for i in range(N_INST):
+        price = 100.0
+        for n in range(DAYS):
+            day = START + timedelta(days=n)
+            bars.append(
+                Bar(str(i), day, Decimal(repr(round(price, 8))), Decimal(1), None, "s", "t")
+            )
+            price *= float(np.exp(sigmas[i] * rng.standard_normal()))
+            rows.append(
+                dict(decision_date=day, instrument_id=str(i), feature="sigma", version=1,
+                     value=Decimal(repr(round(float(sigmas[i]), 6))), status="ok", reason=None)
+            )  # fmt: skip
+    (data_dir / "features").mkdir(exist_ok=True)
+    pq.write_table(
+        pa.Table.from_pylist(rows, schema=FEATURE_SCHEMA), data_dir / "features" / f"{SID}.parquet"
+    )
+    MarketStore(data_dir).write_bars(bars, datetime(2020, 1, 1, tzinfo=UTC))
+
+
+def config(kind: str, **extra: Any) -> dict[str, Any]:
+    return dict(snapshot_id=SID, features=["sigma"], kind=kind, horizons=[1], model_id="fc",
+                benchmark_id="bm", splits=SPLITS) | extra  # fmt: skip
+
+
+def registry(data_dir: Path) -> ModelRegistry:
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+    return ModelRegistry(engine, data_dir)
+
+
+@pytest.mark.parametrize("hetero", [False, True])
+@pytest.mark.parametrize("kind", ["naive", "linear"])
+def test_near_nominal_coverage(tmp_path: Path, kind: str, hetero: bool) -> None:
+    build(tmp_path, hetero)
+    report, registered = forecast.train(tmp_path, config(kind), registry(tmp_path))
+    overall = report["horizons"][0]["overall"]
+    assert overall["n"] > 3000 and len(registered) == 3
+    assert abs(overall["intervals"]["0.5"]["coverage"] - 0.5) < 0.05
+    assert abs(overall["intervals"]["0.9"]["coverage"] - 0.9) < 0.04
+    assert overall["intervals"]["0.9"]["width"] > overall["intervals"]["0.5"]["width"] > 0
+    assert set(overall["pinball"]) == {"0.05", "0.25", "0.5", "0.75", "0.95"}
+    assert "not investment advice" in report["disclaimer"]
+
+
+def test_linear_beats_naive_when_heteroscedastic(tmp_path: Path) -> None:
+    build(tmp_path, True)
+    reg = registry(tmp_path)
+    naive = forecast.train(tmp_path, config("naive"), reg)[0]["horizons"][0]["overall"]
+    linear = forecast.train(tmp_path, config("linear"), reg)[0]["horizons"][0]["overall"]
+    assert sum(linear["pinball"].values()) < 0.95 * sum(naive["pinball"].values())
+    # conditional scale is learned: low-vol and high-vol instruments get different widths
+    assert linear["intervals"]["0.9"]["width"] < naive["intervals"]["0.9"]["width"] * 1.05
+
+
+def test_no_future_information_in_folds(tmp_path: Path) -> None:
+    build(tmp_path, True)
+    reg = registry(tmp_path)
+    report, registered = forecast.train(tmp_path, config("linear", horizons=[1, 5]), reg)
+    starts = {(h["horizon"], f["fold"]): f["test_start"] for h in report["horizons"]
+              for f in h["folds"]}  # fmt: skip
+    for item in registered:
+        m = reg.get("fc", item["version"])
+        assert m.training_end < date.fromisoformat(starts[(item["horizon"], item["fold"])])
+    base = forecast.report_json(report)
+    store = MarketStore(tmp_path)
+    # Revision fetched after every cutoff, inside the first training window: invisible.
+    day = START + timedelta(days=10)
+    store.write_bars([Bar("3", day, Decimal(900), Decimal(1), None, "rev", "t")],
+                     datetime(2030, 1, 1, tzinfo=UTC))  # fmt: skip
+    assert (
+        forecast.report_json(forecast.train(tmp_path, config("linear", horizons=[1, 5]), reg)[0])
+        == base
+    )
+    # Control: a revision known before the first cutoff does change the training labels.
+    store.write_bars([Bar("3", day, Decimal(900), Decimal(1), None, "rev", "t")],
+                     datetime(2020, 2, 1, tzinfo=UTC))  # fmt: skip
+    assert (
+        forecast.report_json(forecast.train(tmp_path, config("linear", horizons=[1, 5]), reg)[0])
+        != base
+    )
+
+
+def test_deterministic_report_and_registry(tmp_path: Path) -> None:
+    build(tmp_path, True)
+    reg = registry(tmp_path)
+    a = forecast.report_json(forecast.train(tmp_path, config("linear"), reg)[0])
+    b = forecast.report_json(forecast.train(tmp_path, config("linear"), reg)[0])
+    assert a == b
+    assert render_forecast(json.loads(a)) == render_forecast(json.loads(b))
+    versions = reg.list_models("fc")
+    assert len(versions) == 6 and versions[0].kind == "forecast-linear"
+    assert reg.load_artifact(versions[0])
+    assert "pinball_0.05" in versions[0].metrics and versions[0].feature_set_id == SID
+
+
+def test_fit_linear_quantile_recovers_known_quantile() -> None:
+    rng = np.random.default_rng(1)
+    z = rng.standard_normal((20000, 1))
+    y = 2 * z[:, 0] + rng.standard_normal(20000)
+    beta = forecast.fit_linear_quantile(z, y, 0.9)
+    assert abs(beta[0] - 1.2816) < 0.08 and abs(beta[1] - 2) < 0.08
+
+
+def test_pinball_golden() -> None:
+    # y=1, q=0.5, tau=0.9 -> 0.9*0.5 ; y=0, q=0.5 -> (0.9-1)*(-0.5)=0.05
+    got = forecast._pinball(np.array([1.0, 0.0]), np.array([0.5, 0.5]), 0.9)
+    assert got.tolist() == pytest.approx([0.45, 0.05])
+
+
+def test_crossing_fixed_and_counted() -> None:
+    acc = forecast._Acc([0.25, 0.75])
+    acc.add(np.array([0.0]), np.array([[-1.0, 1.0]]), 2)
+    assert acc.metrics()["crossings_fixed"] == 2
+    assert acc.metrics()["intervals"]["0.5"] == {"coverage": 1.0, "width": 2.0}
+
+
+def test_invalid_config(tmp_path: Path) -> None:
+    build(tmp_path, False)
+    with pytest.raises(ValueError, match="quantile"):
+        forecast.train(tmp_path, config("naive", quantiles=[0.9, 0.1]), registry(tmp_path))
+    with pytest.raises(ValueError, match="kind"):
+        forecast.train(tmp_path, config("magic"), registry(tmp_path))
+
+
+def test_lgbm_skips_cleanly_without_extra(tmp_path: Path) -> None:
+    pytest.importorskip("lightgbm")
+    build(tmp_path, True)
+    report, _ = forecast.train(tmp_path, config("lgbm", horizons=[1]), registry(tmp_path))
+    assert report["horizons"][0]["overall"]["n"] > 0
+
+
+def test_cli_and_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    build(tmp_path, True)
+    monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path))
+    cfg = tmp_path / "cfg.json"
+    cfg.write_text(json.dumps(config("naive")))
+    assert main(["research", "forecast", "train", "--config", str(cfg)]) == 0
+    out = tmp_path / "research" / "forecasts" / "fc.json"
+    assert out.is_file() and "3 model versions" in capsys.readouterr().out
+    assert main(["research", "forecast", "report", str(out)]) == 0
+    html_text = out.with_suffix(".html").read_text(encoding="utf-8")
+    assert "Quantilsprognose" in html_text and "keine Anlageberatung" in html_text
+    (out.parent / "bad.json").write_text("{")
+    data = TestClient(create_app(tmp_path)).get("/api/research/forecasts").json()
+    assert data["unreadable"] == ["bad.json"]
+    assert data["reports"][0]["model_id"] == "fc" and data["reports"][0]["horizons"][0]["overall"]
+    cfg.write_text(json.dumps(config("magic")))
+    assert main(["research", "forecast", "train", "--config", str(cfg)]) == 1

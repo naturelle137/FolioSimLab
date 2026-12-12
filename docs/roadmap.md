@@ -63,7 +63,7 @@ Counterfactual engine, strategy variants with out-of-sample gates,
 multi-agent comparison reports.
 
 ## v0.7.0 — Probabilistic forecasting
-Quantile models, conformal calibration, Chronos-2 benchmark (marked as
+Quantile models (walk-forward `research/forecast.py`: naive, linear, LightGBM), conformal calibration, Chronos-2 benchmark (marked as
 contemporary pretrained, not PIT-clean).
 
 ## v0.8.0 — Text and knowledge layer
