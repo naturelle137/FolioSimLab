@@ -37,12 +37,22 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha`.
   point-in-time observations with one row per vintage; optional user-supplied API key
   (`PUT /api/settings/fred`, stored outside SQLite); `foliosimlab data macro --source fred` (#57).
 - Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
+- Model registry with immutable versions, artifact checksums and provenance (#60).
+- Walk-forward reports can reference verified feature snapshots and include their ids and
+  feature versions (#71).
+- Preregistered champion-challenger promotion gates compare candidate metrics with the
+  current champion or a registered benchmark and record the results (#74).
+- Concentration and currency risk per portfolio and date: position weights, top-N,
+  Herfindahl index, currency and asset type split in the API and portfolio view (#77).
 
 ### Known limitations
 - Corporate actions: tax effects outside the modelled spin-off, delisting and cash-merger
   cases are flagged as not modelled.
 - Withholding tax: countries outside the starter universe, tax withheld inside funds and the
   refund claim for amounts above the treaty rate are flagged as not modelled.
+- Risk weights exclude cash; fund holdings are not looked through and unknown sectors are
+  not inferred. Missing prices leave the risk calculation incomplete.
+- Promotion gates do not verify the provenance or comparability of supplied benchmark metrics.
 - macOS builds are not notarised and Windows builds are not signed.
 
 ## [0.1.0] - 2026-12-12
