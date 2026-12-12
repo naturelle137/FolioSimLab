@@ -222,7 +222,7 @@ stillen Näherung):
 - Fondstypen außerhalb der erfassten Typen (ohne Teilfreistellung angesetzt)
 - Steuerregeln für Jahre, für die keine Regeln hinterlegt sind (fortgeschrieben, markiert)
 - Wechselkurse außer EUR/Fremdwährung
-- Spin-offs, Delistings und Barabfindungen (von Kapitalmaßnahmen sind nur Aktiensplits modelliert)
+- Andere Kapitalmaßnahmen als Aktiensplits, Spin-offs, Delistings und Barabfindungen (z. B. Fusionen gegen Aktien, Bezugsrechte)
 
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
 Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das

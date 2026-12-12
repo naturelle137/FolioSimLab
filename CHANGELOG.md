@@ -5,8 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
-## [0.2.0-alpha] - Unreleased
-Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is published.
+## [0.2.0-alpha] - 2026-12-12
+Continuous paper trading. Pre-release; tagged `v0.2.0-alpha`.
 
 ### Added
 - Background scheduler: daily data update followed by continuation of all simulated
@@ -22,17 +22,18 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is pub
   embargo (`foliosimlab research walkforward`), SEC EDGAR fundamentals and ECB macro series
   (`foliosimlab data macro --source ecb`, `data fundamentals`) (#47, #48, #55, #56).
 - `foliosimlab research features build`: immutable feature snapshots (Parquet/DuckDB) with content-hash ids and manifest (#58).
+- `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
+- Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
+- Corporate actions: spin-off, delisting and cash merger as ledger events with FIFO lot and cost-basis handling, tax rules (§ 20 Abs. 2, 4, 4a Satz 7, 6 EStG), CSV import and simulation support; unmodelled cases are flagged (#44).
 
 ### Known limitations
-- Corporate actions: only stock splits are modelled. Spin-offs, delistings and cash mergers
-  remain not modelled and are not part of this release.
+- Corporate actions: splits, spin-offs, delistings and cash mergers are modelled; other
+  actions (e.g. stock mergers, rights issues) remain not modelled and are flagged.
 - Withholding tax: countries outside the starter universe, tax withheld inside funds and the
   refund claim for amounts above the treaty rate are flagged as not modelled.
 - macOS builds are not notarised and Windows builds are not signed.
-- `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
-- Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-12
 First MVP: a closed loop on real data for Windows x64, macOS arm64 and Linux x64.
 
 ### Added
@@ -62,5 +63,6 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v0.2.0-alpha...HEAD
+[0.2.0-alpha]: https://github.com/naturelle137/FolioSimLab/releases/tag/v0.2.0-alpha
 [0.1.0]: https://github.com/naturelle137/FolioSimLab/releases/tag/v0.1.0
