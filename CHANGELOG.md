@@ -29,6 +29,8 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha` after v0.1.0 is pub
 - Withholding tax: countries outside the starter universe, tax withheld inside funds and the
   refund claim for amounts above the treaty rate are flagged as not modelled.
 - macOS builds are not notarised and Windows builds are not signed.
+- `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
+- Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
 
 ## [0.1.0] - Unreleased
 First MVP: a closed loop on real data for Windows x64, macOS arm64 and Linux x64.

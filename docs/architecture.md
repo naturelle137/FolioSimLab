@@ -43,8 +43,18 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - `research/` — reproducible research runs. `walkforward.py`: expanding/rolling
   split generator with purge and embargo, runner over the `sim` engine per fold
   (clock bounded to the fold), per-fold `perf` metrics, aggregate report with
-  config hash and benchmark id fixed before any result. CLI:
+  config hash and benchmark id/version/hash fixed before any result. CLI:
   `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
+  `benchmarks.py` + `benchmarks.yaml`: benchmark registry. Definitions (id, version,
+  kind `single_instrument|passive`, instruments/weights, rebalancing `cashflow`,
+  currency) are registered immutably (migration 0010, table `benchmark_registration`,
+  SHA-256 content hash, `registered_at`; update/delete are rejected by triggers). A changed
+  definition needs a new version; old versions stay resolvable. A walk-forward config
+  names `benchmark: {id, version}` and `configured_at`; the run refuses to start if the
+  benchmark is unregistered, changed in the YAML after registration, or registered after
+  `configured_at`. `perf/compare.py` builds the benchmark simulation only via the
+  registry. The report carries benchmark id, version, hash. CLI:
+  `foliosimlab research benchmarks list|register`.
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application

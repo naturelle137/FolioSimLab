@@ -68,6 +68,11 @@ def build_parser() -> argparse.ArgumentParser:
     show = models.add_parser("show", help="show one model version with provenance")
     show.add_argument("model_id")
     show.add_argument("--version", type=int, default=None, help="default: latest")
+    bm = research.add_parser("benchmarks", help="benchmark registry").add_subparsers(
+        dest="benchmarks_command", required=True
+    )
+    bm.add_parser("list", help="list registered benchmarks with version and hash")
+    bm.add_parser("register", help="register the definitions of benchmarks.yaml (immutable)")
     sub.add_parser("mcp", help="start the MCP server over stdio")
     sub.add_parser("version", help="print the version")
     return parser
@@ -157,6 +162,27 @@ def backup_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def research_benchmarks(command: str) -> int:
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.research.benchmarks import BenchmarkError, BenchmarkRegistry
+
+    engine = make_engine(resolve_data_dir())
+    run_migrations(engine)
+    registry = BenchmarkRegistry(engine)
+    try:
+        if command == "register":
+            for ref, new in registry.register():
+                print(f"{'registered' if new else 'unchanged'}\t{ref}")
+        else:
+            for r in registry.list():
+                print(f"{r.definition.ref}\t{r.content_hash}\t{r.registered_at.isoformat()}")
+    except BenchmarkError as exc:
+        print(f"foliosimlab research benchmarks: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def research_walkforward(config: Path, output: Path | None) -> int:
     from foliosimlab.api.portfolios import _FUNDS, _TYPES
     from foliosimlab.app.db import make_engine, run_migrations
@@ -164,6 +190,7 @@ def research_walkforward(config: Path, output: Path | None) -> int:
     from foliosimlab.core.instruments import Instrument
     from foliosimlab.data.instruments import InstrumentMaster
     from foliosimlab.data.store import MarketStore
+    from foliosimlab.research.benchmarks import BenchmarkRegistry
     from foliosimlab.research.walkforward import parse_spec, report_json, run_walkforward
 
     try:
@@ -172,8 +199,11 @@ def research_walkforward(config: Path, output: Path | None) -> int:
         engine = make_engine(data_dir)
         run_migrations(engine)
         master = InstrumentMaster(engine)
+        registry = BenchmarkRegistry(engine)
+        registered = registry.get(spec.benchmark)  # unknown ones are refused by the run
+        bench_ids = registered.definition.instruments if registered else ()
         instruments = {}
-        for iid in {*spec.sim.instruments, spec.benchmark}:
+        for iid in {*spec.sim.instruments, *bench_ids}:
             m = master.get(iid)
             if m is None or m.type not in _TYPES:
                 raise ValueError(f"instrument {iid!r} unknown or not modelled")
@@ -181,7 +211,7 @@ def research_walkforward(config: Path, output: Path | None) -> int:
                 iid, _TYPES[m.type], m.currency, m.isin, None,
                 _FUNDS[m.fund_tax_type] if m.fund_tax_type else None, m.dividend_country,
             )  # fmt: skip
-        report = run_walkforward(spec, MarketStore(data_dir), instruments)
+        report = run_walkforward(spec, MarketStore(data_dir), instruments, registry)
     except (OSError, ValueError, KeyError) as exc:
         print(f"foliosimlab research: {exc}", file=sys.stderr)
         return 1
@@ -254,6 +284,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return research_features_build(args.config)
         if args.research_command == "models":
             return research_models(args)
+        if args.research_command == "benchmarks":
+            return research_benchmarks(args.benchmarks_command)
         return research_walkforward(args.config, args.output)
     if args.command == "backup":
         return backup_command(args)
