@@ -155,7 +155,12 @@ def test_optimise_endpoint_trades_and_no_lookahead(tmp_path: Path) -> None:
     assert sum(D(i["delta_weight"]) for i in trades["items"]) == 0  # fully invested both sides
     # No look-ahead: a different as_of in the future of the data changes nothing about the past.
     later = client.post("/api/portfolios/p/optimise", json={**body, "as_of": "2030-01-01"}).json()
-    assert later["observations"] == 399
+    assert later["status"] == "stale_data" and "weights" not in later
+    assert later["instrument_ids"] == ["A", "B"]
+    inside = client.post(
+        "/api/portfolios/p/optimise", json={**body, "as_of": (d1 + timedelta(399)).isoformat()}
+    ).json()
+    assert inside["status"] == "ok" and inside["observations"] == 399
     assert client.post("/api/portfolios/p/optimise", json=body).json() == out
     # Infeasible caps -> 422 with the message key; unknown portfolio -> 404.
     bad = client.post("/api/portfolios/p/optimise", json={**body, "max_weight": "0.4"})
@@ -165,6 +170,22 @@ def test_optimise_endpoint_trades_and_no_lookahead(tmp_path: Path) -> None:
         client.post("/api/portfolios/p/optimise", json={**body, "objective": "x"}).status_code
         == 422
     )
+
+
+def test_data_gap_stops(tmp_path: Path) -> None:
+    w = world(tmp_path, ("A", "B"))
+    d1 = date(2021, 1, 4)
+    for iid in ("A", "B"):
+        days = [i for i in range(120) if not (iid == "B" and 50 <= i < 70)]  # 20-day hole in B
+        bars(w, iid, {d1 + timedelta(i): str(100 + i % 7) for i in days})
+    cfg = SimConfig(
+        ("A", "B"), d1, D("1000"), strategy={"kind": "target_weights", "weights": {"A": "1"}}
+    )
+    w.sim.create("p", "p", cfg, NOW)
+    client = TestClient(create_app(tmp_path))
+    body = {"objective": "min_variance", "as_of": (d1 + timedelta(119)).isoformat()}
+    out = client.post("/api/portfolios/p/optimise", json=body).json()
+    assert out["status"] == "data_gap" and "weights" not in out
 
 
 def test_ignores_data_after_as_of(tmp_path: Path) -> None:

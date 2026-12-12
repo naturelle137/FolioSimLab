@@ -25,6 +25,7 @@ from foliosimlab.perf.optimise import (
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 
 NOT_MODELLED = ["taxes", "fees", "fx", "liquidity"]
+MAX_GAP_DAYS = 7  # longer holes in the shared price dates are missing data, not a holiday
 DEFAULT_LOOKBACK = 756  # about three years of daily returns
 
 
@@ -68,8 +69,20 @@ def run_optimise(
     for iid in ids:
         closes[iid], adjusted = _closes(store, iid, day)
         price_only = price_only or not adjusted
+    base = {"as_of": day.isoformat(), "not_modelled": NOT_MODELLED, "price_return_only": price_only}
+    # Stale or missing history stops the run with a visible status; no weights are invented.
+    stale = [i for i in ids if not closes[i] or (day - max(closes[i])).days > MAX_STALENESS_DAYS]
+    if stale:
+        return {**base, "status": "stale_data", "instrument_ids": stale}
     common = sorted(set.intersection(*(set(c) for c in closes.values())) if closes else set())
     common = common[-(lookback + 1) :]
+    gaps = [
+        b.isoformat()
+        for a, b in zip(common, common[1:], strict=False)
+        if (b - a).days > MAX_GAP_DAYS
+    ]
+    if gaps:
+        return {**base, "status": "data_gap", "gap_ends": gaps[:10]}
     returns = {
         i: [closes[i][b] / closes[i][a] - 1 for a, b in zip(common, common[1:], strict=False)]
         for i in ids
@@ -78,7 +91,6 @@ def run_optimise(
         returns, kinds, objective=objective, risk_aversion=risk_aversion,
         constraints=Constraints(max_weight, type_bounds),
     )  # fmt: skip
-    base = {"as_of": day.isoformat(), "not_modelled": NOT_MODELLED, "price_return_only": price_only}
     if result["status"] != "ok":
         return {**base, **result}
     weights: dict[str, Decimal] = result["weights"]
