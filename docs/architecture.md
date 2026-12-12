@@ -107,6 +107,21 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   content-addressed `.json`, `.md`, `.html` in `<data_dir>/reports/comparison/` with German labels
   and light theme tokens from the frontend assets. CLI `foliosimlab research compare --portfolio P
   [--portfolio Q] [--benchmark ID@V] [--start D] [--end D]`, API `POST /api/comparison`.
+- `knowledge/` — local document store and facts with exact source references (migration
+  0015). `document` is identified by the SHA-256 of the original bytes (stored unchanged under
+  `<data_dir>/documents/<sha256>`; re-import is a no-op), `document_section` holds page/heading
+  sections with character offsets into the normalised text and an FTS5 index; both are
+  append-only (triggers reject UPDATE/DELETE). `fact` (entity, field, `Decimal` or text value,
+  unit, period, `available_at`, document hash + section + char span + verbatim quote, method
+  `xbrl|manual|llm:<model>`, confidence) is frozen apart from the one-way status change
+  `proposed` → `accepted|rejected` (reason key). `accept` runs schema validation (field, unit,
+  period, method) and the plausibility check (quote verbatim at the span, numeric value among
+  the numbers of the quote, English or German separators); failure raises and leaves the fact
+  `proposed`. Search and fact listings are point-in-time (`available_at <= as_of`). Extraction
+  is stdlib only: HTML/XHTML (headings start sections) and plain text (form feed = page); PDF is
+  not supported (no permissively licensed dependency) and fails with `knowledge.pdf_not_supported`.
+  CLI `foliosimlab knowledge import|search|facts`, API `GET /api/knowledge/documents`,
+  `/documents/{sha}`, `/facts`.
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application
