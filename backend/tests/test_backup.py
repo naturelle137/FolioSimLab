@@ -268,3 +268,75 @@ def test_cli(
     assert path.name in capsys.readouterr().out
     assert main(["backup", "restore", str(path)]) == 0
     assert main(["backup", "restore", str(tmp_path / "missing.zip")]) == 1
+
+
+@pytest.mark.parametrize(
+    ("release", "revision"),
+    [
+        ("v0.1.0", "0008"),
+        ("v0.2.0-alpha", "0011"),
+        ("v0.3.0-alpha", "0012"),
+        ("v0.4.0-alpha", "0013"),
+        ("v0.5.0-alpha", "0013"),
+        ("v0.6.0-alpha", "0014"),
+        ("v0.7.0-alpha", "0014"),
+    ],
+)
+def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: str) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    d = tmp_path / release
+    engine = make_engine(d)
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(backup.__file__).parent / "migrations"))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, revision)
+    _seed(d, "p1", "123.45")
+    before = _replay(d, "p1")
+    info = backup.migrate_with_backup(engine, d)
+    assert info is not None and info.schema_revision == revision
+    assert backup._db_revision(db_path(d)) == backup.head_revision()
+    assert _replay(d, "p1") == before
+    backup.restore_backup(engine, d, info.path)
+    assert _replay(d, "p1") == before
+    assert backup._db_revision(db_path(d)) == backup.head_revision()
+
+
+def test_failed_upgrade_leaves_original_and_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    d = tmp_path / "d"
+    engine = _fresh(d)
+    _seed(d, "p1", "42.00")
+    before = _replay(d, "p1")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='0014'"))
+
+    def fail(staged: Engine) -> None:
+        with staged.begin() as conn:
+            conn.execute(text("DROP TABLE ledger_cash"))
+        raise RuntimeError("injected migration failure")
+
+    monkeypatch.setattr(backup, "_run_migrations", fail)
+    with pytest.raises(RuntimeError, match="injected"):
+        backup.migrate_with_backup(engine, d)
+    assert backup._db_revision(db_path(d)) == "0014"
+    assert _replay(d, "p1") == before
+    assert backup.list_backups(d)[0].schema_revision == "0014"
+
+
+def test_newer_live_schema_rejected_without_changes(tmp_path: Path) -> None:
+    d = tmp_path / "d"
+    engine = _fresh(d)
+    _seed(d, "p1", "9.00")
+    before = _replay(d, "p1")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE alembic_version SET version_num='9999'"))
+    with pytest.raises(backup.BackupError, match="Bitte FolioSimLab aktualisieren") as exc:
+        run_migrations(engine)
+    assert exc.value.key == "backup.schema_newer"
+    assert backup._db_revision(db_path(d)) == "9999"
+    assert _replay(d, "p1") == before
+    assert not backup.list_backups(d)
