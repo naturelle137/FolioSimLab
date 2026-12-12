@@ -38,6 +38,7 @@ describe('theme tokens', () => {
       ['--color-on-primary', '--color-primary'],
       ['--color-primary-text', '--color-surface'],
       ['--color-negative', '--color-surface'],
+      ['--color-warning', '--color-surface'],
     ]
     for (const [fg, bg] of pairs) {
       const ratio = contrast(k[fg], k[bg])

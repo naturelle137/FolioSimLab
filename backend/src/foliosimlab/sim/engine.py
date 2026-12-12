@@ -60,6 +60,15 @@ from foliosimlab.sim.clock import savings_due_date, savings_key, trading_days
 from foliosimlab.sim.config import DividendMode, SimConfig
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
 from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
+from foliosimlab.strategy.crisis import (
+    CrisisRules,
+    Level,
+    PortfolioIndex,
+    evaluate,
+    last_crisis,
+    rebalance_proposals,
+    stored_totals,
+)
 from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.tax.engine import FundPrices, TaxEngine
 from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
@@ -77,6 +86,15 @@ class AdvanceResult:
     days: int
     last_day: date | None
     events: int
+
+
+@dataclass(slots=True)
+class CrisisState:
+    """Crisis tracking carried across the days of one ``advance`` (rebuilt from stored data)."""
+
+    index: PortfolioIndex
+    level: Level | None
+    skipped: bool  # the latest record says "data missing" (no new record until data returns)
 
 
 class Simulator:
@@ -174,17 +192,29 @@ class Simulator:
             e.causation_id for e in history if isinstance(e, Deposit) and e.causation_id is not None
         }
         working = self.ledger.state(portfolio_id)
-        in_force: dict[int, tuple[SimConfig, Strategy]] = {}  # one strategy per config version
+        in_force: dict[int, tuple[SimConfig, Strategy, CrisisRules | None]] = {}  # per version
+        flows: dict[date, Decimal] = {}  # net deposits per day, to keep the portfolio index clean
+        for e in history:
+            if isinstance(e, Deposit | Withdrawal):
+                sign = 1 if isinstance(e, Deposit) else -1
+                d = e.event_time.date()
+                flows[d] = flows.get(d, Decimal(0)) + sign * e.amount.amount
+        level, outcome = last_crisis(self.db, portfolio_id)
+        crisis = CrisisState(
+            PortfolioIndex.rebuild(stored_totals(self.db, portfolio_id), flows), level,
+            outcome == "skipped",
+        )  # fmt: skip
         prev = last if last else cfg.start_date - timedelta(days=1)
         n_events = 0
         for i, day in enumerate(days):
             v = version_for(versions, day)
             if v.version not in in_force:
                 vcfg = v.apply(cfg)
-                in_force[v.version] = (vcfg, make_strategy(vcfg.strategy))
-            vcfg, strategy = in_force[v.version]
+                strategy = make_strategy(vcfg.strategy)
+                in_force[v.version] = (vcfg, strategy, CrisisRules.parse(vcfg.strategy, strategy))
+            vcfg, strategy, rules = in_force[v.version]
             step = _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
-                        v.version)  # fmt: skip
+                        v.version, crisis, rules)  # fmt: skip
             n_events += len(step.run())
             prev = day
             if progress is not None:
@@ -262,8 +292,12 @@ class _Day:
         day: date,
         prev: date,
         config_version: int = 1,
+        crisis: CrisisState | None = None,
+        rules: CrisisRules | None = None,
     ) -> None:
         self.sim, self.cfg, self.strategy = sim, cfg, strategy
+        self.crisis = crisis or CrisisState(PortfolioIndex(), None, False)
+        self.rules = rules
         self.config_version = config_version
         self.pid, self.base = portfolio.id, portfolio.base_currency
         self.instruments, self.w, self.tax, self.done = instruments, working, tax, done
@@ -337,7 +371,8 @@ class _Day:
         self._book(self.tax.start_day(self.day))  # Vorabpauschale of the previous year
         savings_today = self._cashflows()
         self._corporate_actions()
-        values, _ = self.values()
+        flow = self._net_flow()
+        values, unpriced_now = self.values()
         ctx = StepContext(
             self.day,
             self.cash(),
@@ -351,12 +386,21 @@ class _Day:
             _cost_basis(self.w),
             self.history,
         )  # fmt: skip
+        act = self._crisis(ctx, flow, unpriced_now)
         self.strategy.observe(ctx)
         proposals = self.strategy.propose()
         parent = self._strategy_decision(self.strategy.explain(), proposals, ctx)
+        pause = False
+        if act and self.rules is not None:
+            if self.rules.act == "rebalance":
+                weights: dict[str, Decimal] = self.strategy.weights  # type: ignore[attr-defined]
+                proposals = rebalance_proposals(ctx, weights, self.rules.rebalance_band)
+            else:
+                pause = True
         for p in proposals:
             if p.side is not Side.HOLD:
-                self._order(p, "proposal", parent)
+                self._order(p, "proposal", parent,
+                            "crisis_pause" if pause and p.side is Side.BUY else None)  # fmt: skip
         values, unpriced = self.values()
         positions = sum(values.values(), Decimal(0))
         cash = self.cash()
@@ -374,7 +418,58 @@ class _Day:
                 {"d": self.day.isoformat(), "p": self.pid},
             )
 
-        return self.sim.ledger.record(self.events, within=store)
+        recorded = self.sim.ledger.record(self.events, within=store)
+        self.crisis.index.commit(cash + positions, flow)
+        return recorded
+
+    def _net_flow(self) -> Decimal:
+        """Deposits minus withdrawals booked today (no flow follows the strategy step)."""
+        return sum(
+            (e.amount.amount if isinstance(e, Deposit) else -e.amount.amount
+             for e in self.events if isinstance(e, Deposit | Withdrawal)),
+            Decimal(0),
+        )  # fmt: skip
+
+    def _crisis(self, ctx: StepContext, flow: Decimal, unpriced: int) -> bool:
+        """Evaluate the crisis rules; a record on every level change. True: ``act`` is active."""
+        st, rules = self.crisis, self.rules
+        if rules is None:
+            if st.level is not None:  # rules switched off by a new config version
+                self._crisis_record(None, "resolved", "crisis_disabled", None, {})
+                st.level = None
+            return False
+        total = ctx.cash + sum(ctx.values.values(), Decimal(0))
+        drawdown = None if unpriced else st.index.drawdown(total, flow)
+        bench = self.history(rules.benchmark) if rules.benchmark else []
+        ev = evaluate(rules, self.day, drawdown, bench)
+        extra = {"metrics": ev.metrics, "unavailable": ev.unavailable,
+                 "benchmark": rules.benchmark,
+                 "benchmark_as_of": bench[-1][0] if bench else None}  # fmt: skip
+        if not ev.metrics:  # nothing measurable: stop visibly, never guess a level
+            if not st.skipped:
+                self._crisis_record(st.level, "skipped", "crisis_data_missing", st.level, extra)
+            st.skipped = True
+            return False
+        st.skipped = False
+        if ev.level is not st.level:
+            outcome = ev.level.value if ev.level else "resolved"
+            self._crisis_record(ev.level, outcome, None, st.level, extra, rules.act)
+            st.level = ev.level
+        return ev.level is Level.ACT
+
+    def _crisis_record(
+        self, level: Level | None, outcome: str, reason: str | None, prev: Level | None,
+        extra: dict[str, Any], action: str | None = None,
+    ) -> None:  # fmt: skip
+        payload = {
+            "as_of": self.day,
+            "level": level.value if level else "none",
+            "previous_level": prev.value if prev else "none",
+            "action": action if level is Level.ACT else None,
+            "rationale": {"key": f"crisis.rationale.{outcome}", "params": {}},
+            **extra,
+        }
+        self._record(self._decision_id(), "crisis", outcome, reason, _jsonable(payload))
 
     def history(self, iid: str) -> list[tuple[date, Decimal]]:
         """Closes up to today (never later), adjusted for splits with ex-date up to today."""
@@ -641,7 +736,9 @@ class _Day:
             return "guardrail_min_cash"
         return None
 
-    def _order(self, p: Proposal, kind: str, parent: str | None = None) -> None:
+    def _order(
+        self, p: Proposal, kind: str, parent: str | None = None, blocked: str | None = None
+    ) -> None:
         """Guardrails, execution at the raw close, fee; every outcome is a decision record."""
         did = self._decision_id()
         base: dict[str, object] = {
@@ -655,6 +752,8 @@ class _Day:
         def reject(reason: str) -> None:
             self._record(did, kind, "rejected", reason, base)
 
+        if blocked:
+            return reject(blocked)
         iid = p.instrument_id
         if iid not in self.cfg.instruments:
             return reject("instrument_not_in_universe")
