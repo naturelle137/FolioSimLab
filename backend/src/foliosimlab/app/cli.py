@@ -65,6 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
     models = research.add_parser("models", help="model registry").add_subparsers(
         dest="models_command", required=True
     )
+    train = models.add_parser("train", help="train ranking baselines")
+    train.add_argument("--config", type=Path, required=True)
     models.add_parser("list", help="list registered model versions")
     show = models.add_parser("show", help="show one model version with provenance")
     show.add_argument("model_id")
@@ -281,6 +283,17 @@ def research_models(args: argparse.Namespace) -> int:
     run_migrations(engine)
     reg = ModelRegistry(engine, data_dir)
     try:
+        if args.models_command == "train":
+            from foliosimlab.research.ranking import parse_config, train
+
+            print(
+                json.dumps(
+                    train(data_dir, parse_config(args.config.read_text(encoding="utf-8")), reg),
+                    indent=2,
+                    sort_keys=True,
+                )
+            )
+            return 0
         if args.models_command == "list":
             for m in reg.list_models():
                 print(f"{m.model_id}\tv{m.version}\t{m.kind}\t{m.status}\t{m.created_at}")
