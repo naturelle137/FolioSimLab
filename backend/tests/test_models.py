@@ -11,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 
 from foliosimlab.app import cli
 from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.research.gates import gate_hash, load_gates, register_gates
 from foliosimlab.research.models import (
     ArtifactError,
     ModelRecord,
@@ -55,7 +56,7 @@ def test_float_metric_rejected(reg: ModelRegistry) -> None:
     with pytest.raises(RegistryError):
         reg.register("x", "k", b"a", hyperparameters={}, training_start=date(2020, 1, 1),
                      training_end=date(2020, 2, 1), feature_set_id="f", benchmark_id="b",
-                     metrics={"ic": 0.1})  # type: ignore[dict-item]  # fmt: skip
+                     metrics={"ic": 0.1})  # fmt: skip
 
 
 def test_tampered_artifact_detected(reg: ModelRegistry, tmp_path: Path) -> None:
@@ -91,23 +92,33 @@ def test_existing_artifact_file_is_not_overwritten(reg: ModelRegistry, tmp_path:
 
 
 def test_promotion_refused_without_passing_gates(reg: ModelRegistry) -> None:
+    register_gates(reg._engine)
     m = add(reg)
-    for gates in ({}, {"oos": True, "dsr": False}):
+    for gates in ({}, {"min_folds": True, "rank_ic": False, "turnover": True, "drawdown": True}):
         with pytest.raises(PromotionRefused):
-            reg.promote(m, gates)
+            reg.promote(m, gates, gate_version=1, gate_hash=gate_hash(load_gates()))
     assert reg.get("ridge", 1).status is ModelStatus.CANDIDATE
     assert len(reg.history("ridge", 1)) == 1
 
 
 def test_promote_retires_previous_champion(reg: ModelRegistry) -> None:
+    register_gates(reg._engine)
     a, b = add(reg), add(reg)
-    gates = {"oos": True, "dsr": True}
-    assert reg.promote(a, gates).status is ModelStatus.CHAMPION
-    assert reg.promote(b, gates).status is ModelStatus.CHAMPION
+    gates = {"min_folds": True, "rank_ic": True, "turnover": True, "drawdown": True}
+    assert (
+        reg.promote(a, gates, gate_version=1, gate_hash=gate_hash(load_gates())).status
+        is ModelStatus.CHAMPION
+    )
+    assert (
+        reg.promote(b, gates, gate_version=1, gate_hash=gate_hash(load_gates())).status
+        is ModelStatus.CHAMPION
+    )
     assert reg.get("ridge", 1).status is ModelStatus.RETIRED
     assert reg.history("ridge", 2)[-1]["gate_results"] == gates
     with pytest.raises(RegistryError):
-        reg.promote(a, gates)  # retired models cannot come back
+        reg.promote(
+            a, gates, gate_version=1, gate_hash=gate_hash(load_gates())
+        )  # retired models cannot come back
     assert reg.retire(b, "stale").status is ModelStatus.RETIRED
 
 
@@ -126,4 +137,4 @@ def test_cli_list_show(reg: ModelRegistry, tmp_path: Path, monkeypatch: pytest.M
 def test_migration_creates_tables(reg: ModelRegistry) -> None:
     eng: Engine = reg._engine
     with eng.connect() as c:
-        assert c.execute(text("select version_num from alembic_version")).scalar_one() == "0010"
+        assert c.execute(text("select version_num from alembic_version")).scalar_one() == "0011"
