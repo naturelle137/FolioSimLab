@@ -64,6 +64,35 @@ skipped and listed in the command output (`skipped ...`), never filled. Re-runni
 the (identical) rows again; `as_of` is unaffected. Limits: only the curated us-gaap tags, no
 foreign filers (IFRS), US dollar values only.
 
+## ESEF / Inline-XBRL fundamentals (`data/esef.py`)
+`foliosimlab data esef import PATH --entity ID --available-at TS` loads an ESEF report package
+(`.zip`) or an iXBRL `.xhtml` through Arelle (`arelle-release`, Apache-2.0, pinned) and appends
+a small IFRS concept set to the point-in-time `ObservationStore`.
+`foliosimlab data esef fetch --lei LEI --entity ID` does the same for every filing that
+filings.xbrl.org lists for the LEI (JSON API `/api/entities/<LEI>?include=filings`, packages
+cached under `<data_dir>/cache/esef`). Source: filings.xbrl.org (XBRL International), the
+filings are the issuers' public disclosures; they are not redistributed
+(`redistribution_allowed=False`). Loading a real package makes Arelle fetch the IFRS/ESEF
+taxonomy from xbrl.org on first use (Arelle's own web cache).
+
+Fields (ifrs-full): `revenue`, `operating_cash_flow` (so `ocf_margin` works for EU issuers),
+`profit_loss`, `dividends_paid`, `equity`, `total_assets`, `shares_outstanding`; annual
+duration facts only. `observed_at` = period end; `unit` = currency code or `shares`;
+`source_ref` = `<LEI>|<report file>|decimals=<n>`.
+
+`available_at` is never the period end: filings.xbrl.org `date_added` for fetched filings
+(time the package became available there, a conservative upper bound of the real publication
+time), `--available-at` for local files (ISO datetime with offset, or a date meaning the end of
+that day UTC). Without it the import is refused; so is a time before the period end. A changed
+value for an existing (entity, field, period) is a later revision (restatement); unchanged
+values are not appended again. Skipped facts are counted by reason in the command output
+(`dimensions`, `unknown_concept`, `nil`, `non_annual_period`, `unit_not_modelled`,
+`conflicting_duplicate`, `unchanged`, ...).
+
+Limit (Germany): German issuers file at the Unternehmensregister, which is not reliably
+mirrored on filings.xbrl.org and is not scraped here. Download the package yourself and use
+`import`. Not modelled: facts with dimensions (segments), non-IFRS taxonomies, quarterly data.
+
 ## FRED/ALFRED macro series (`data/macro_fred.py`)
 `foliosimlab data macro --source fred [--series UNRATE]` fetches the series listed in
 `data/macro/fred.yaml` (initial set: CPIAUCSL, FEDFUNDS, DGS10, UNRATE; add a series by
