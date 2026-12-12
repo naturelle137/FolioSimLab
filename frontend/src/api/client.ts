@@ -46,3 +46,12 @@ export async function apiSend<T>(method: 'PUT' | 'POST', path: string, body?: un
   if (!res.ok) throw await failure(res)
   return (await res.json()) as T
 }
+
+/** POST raw bytes (document import); metadata travels in the query string. */
+export async function apiUpload<T>(path: string, query: Record<string, string>, body: Blob): Promise<T> {
+  const url = new URL(apiUrl(path))
+  for (const [k, v] of Object.entries(query)) if (v) url.searchParams.set(k, v)
+  const res = await fetch(url, { method: 'POST', headers: { Accept: 'application/json' }, body })
+  if (!res.ok) throw await failure(res)
+  return (await res.json()) as T
+}

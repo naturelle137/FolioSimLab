@@ -9,6 +9,7 @@
     "portfolios": "Depots",
     "data": "Daten",
     "research": "Forschung",
+    "knowledge": "Wissen",
     "comparison": "Vergleichsbericht",
     "settings": "Einstellungen"
   },
@@ -27,6 +28,9 @@
     },
     "research": {
       "title": "Forschung"
+    },
+    "knowledge": {
+      "title": "Wissen"
     },
     "comparison": {
       "title": "Vergleichsbericht"
@@ -713,6 +717,106 @@
       "sim": {
         "portfolio_unknown": "Depot unbekannt."
       }
+    }
+  },
+  "knowledge": {
+    "intro": "Dokumente importieren, Fakten extrahieren und jeden Fakt neben seinem wörtlichen Beleg prüfen. Ein Sprachmodell schlägt nur vor; übernommen wird ein Fakt erst, wenn Zitat, Zahl und Quelle geprüft sind. Keine Anlageberatung.",
+    "loadFailed": "Wissensdaten konnten nicht geladen werden.",
+    "documents": {
+      "title": "Dokumente",
+      "empty": "Noch keine Dokumente. Importiere unten einen Geschäftsbericht oder ein Factsheet (HTML oder Text).",
+      "open": "Öffnen",
+      "openLabel": "Dokument {title} öffnen",
+      "colTitle": "Titel",
+      "colEntity": "Entität",
+      "colAvailable": "Verfügbar ab",
+      "colHash": "Hash"
+    },
+    "import": {
+      "title": "Dokument importieren",
+      "file": "Datei (HTML oder Text)",
+      "entity": "Entität",
+      "entityHint": "z. B. ISIN oder Kennung des Unternehmens",
+      "published": "Veröffentlicht am",
+      "submit": "Importieren",
+      "done": "Importiert: {title}",
+      "unchanged": "Bereits vorhanden (unverändert): {title}",
+      "missing": "Bitte Datei, Entität und Veröffentlichungszeit angeben."
+    },
+    "search": {
+      "title": "Volltextsuche",
+      "query": "Suchbegriff",
+      "submit": "Suchen",
+      "empty": "Keine Treffer.",
+      "hitLabel": "Treffer in {title}, {section}",
+      "section": "Abschnitt {n}",
+      "failed": "Die Suche ist fehlgeschlagen.",
+      "hitSuffix": " · {section}"
+    },
+    "detail": {
+      "title": "Dokument: {title}",
+      "meta": "{entity} · verfügbar ab {date} · SHA-256 {hash}",
+      "sections": "Abschnitte",
+      "noSections": "Dieses Dokument hat keine Abschnitte.",
+      "noDoc": "Wähle ein Dokument, um Abschnitte und Fakten zu sehen.",
+      "loadFailed": "Das Dokument konnte nicht geladen werden."
+    },
+    "facts": {
+      "title": "Fakten",
+      "empty": "Noch keine Fakten. Starte die Extraktion, um Vorschläge zu prüfen.",
+      "colField": "Feld",
+      "colValue": "Wert",
+      "colUnit": "Einheit",
+      "colPeriod": "Periode",
+      "colMethod": "Methode",
+      "colStatus": "Status",
+      "colReason": "Ablehnungsgrund",
+      "evidence": "Beleg",
+      "evidenceLabel": "Beleg für {field} {period} anzeigen",
+      "quote": "Wörtlicher Beleg",
+      "status": {
+        "proposed": "Vorgeschlagen",
+        "accepted": "Übernommen",
+        "rejected": "Abgelehnt"
+      },
+      "unmatched": "Das vorgeschlagene Zitat steht nicht wörtlich im Dokument: „{quote}“"
+    },
+    "reason": {
+      "xbrl_mismatch": "Weicht von den XBRL-/EDGAR-Daten ab.",
+      "field_not_requested": "Feld wurde nicht angefragt.",
+      "proposal_invalid": "Vorschlag unvollständig oder ungültig.",
+      "quote_mismatch": "Zitat steht nicht wörtlich an dieser Stelle.",
+      "value_not_in_quote": "Der Wert steht nicht im Zitat.",
+      "field_unknown": "Unbekanntes Feld.",
+      "unit_invalid": "Ungültige Einheit.",
+      "period_invalid": "Ungültige Periode.",
+      "method_invalid": "Ungültige Methode.",
+      "span_outside_section": "Stelle liegt außerhalb des Abschnitts.",
+      "section_unknown": "Unbekannter Abschnitt.",
+      "fact_before_document": "Fakt wäre vor dem Dokument verfügbar."
+    },
+    "extract": {
+      "action": "Extrahieren",
+      "running": "Extraktion läuft …",
+      "progress": "Fortschritt der Extraktion",
+      "done": "Extraktion beendet: {accepted} übernommen, {rejected} abgelehnt, {duplicate} doppelt, {invalid} ungültig.",
+      "failed": "Extraktion fehlgeschlagen.",
+      "llm": "Sprachmodell: {state}",
+      "blocked": "Extraktion nicht möglich: {state}.",
+      "setup": "Sprachmodell unter Einstellungen einrichten."
+    },
+    "error": {
+      "pdf_not_supported": "PDF wird noch nicht unterstützt; bitte HTML oder Text importieren.",
+      "media_type_unsupported": "Dateityp nicht unterstützt (HTML oder Text).",
+      "decode_failed": "Die Datei ist kein gültiger UTF-8-Text.",
+      "empty_document": "Das Dokument enthält keinen Text.",
+      "entity_missing": "Bitte eine Entität angeben.",
+      "naive_datetime": "Die Zeitangabe ist ungültig.",
+      "too_large": "Die Datei ist zu groß.",
+      "query_empty": "Bitte einen Suchbegriff eingeben.",
+      "llm_not_ready": "Das Sprachmodell ist nicht bereit.",
+      "extract_running": "Für dieses Dokument läuft bereits eine Extraktion.",
+      "unknown": "Unbekannter Fehler."
     }
   }
 }

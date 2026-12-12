@@ -10,6 +10,8 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 - ESEF/iXBRL fundamentals via Arelle into the point-in-time store (`data/esef.py`): local report import and filings.xbrl.org fetch by LEI, `available_at` from the source or explicit (never the period end), restatements as later revisions, counted skip reasons. `foliosimlab data esef import|fetch`; PyInstaller bundle collects Arelle (#121).
 - Knowledge layer (`knowledge/`, migration 0015): append-only SHA-256 document store, sections with FTS5, facts with source span and verbatim quote validated before acceptance; `foliosimlab knowledge import|search|facts`, `GET /api/knowledge/*` (#122).
 
+- Knowledge view (`/wissen`, `KnowledgeView.vue`): document list and import, full-text search, sections with the fact quote highlighted at its span, facts table with status and reject reason, "Extrahieren" with job progress and LLM status. New `POST /api/knowledge/documents` (raw body upload) and `GET /api/knowledge/search` (#126).
+
 ## [0.7.0-alpha] - 2026-12-12
 Probabilistic forecasting. Pre-release; tagged `v0.7.0-alpha`.
 

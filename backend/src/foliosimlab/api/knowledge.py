@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import tempfile
 import threading
 import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path, PurePath
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -48,6 +50,51 @@ def list_documents(
     request: Request, entity: str | None = None, as_of: datetime | None = None
 ) -> list[dict[str, Any]]:
     return [_json(d) for d in _store(request).documents(entity, _as_of(as_of))]
+
+
+MAX_UPLOAD = 20 * 1024 * 1024
+
+
+@router.post("/api/knowledge/documents", status_code=201)
+async def import_document(
+    request: Request,
+    entity: str,
+    available_at: datetime,
+    filename: str,
+    title: str | None = None,
+    published_at: datetime | None = None,
+    source: str | None = None,
+) -> dict[str, Any]:
+    """Import the raw request body as a document (HTML or text; identical bytes are a no-op)."""
+    for t in (available_at, published_at):
+        if t is not None and t.tzinfo is None:
+            raise HTTPException(422, "knowledge.naive_datetime")
+    data = await request.body()
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "knowledge.too_large")
+    name = PurePath(filename).name or "document"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / name
+        path.write_bytes(data)
+        try:
+            doc, created = _store(request).import_document(
+                path, entity, available_at, title=title or None, source=source or None,
+                published_at=published_at,
+            )  # fmt: skip
+        except KnowledgeError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    return {**_json(doc), "created": created}
+
+
+@router.get("/api/knowledge/search")
+def search(
+    request: Request, q: str, entity: str | None = None, as_of: datetime | None = None
+) -> list[dict[str, Any]]:
+    try:
+        hits = _store(request).search(q, entity, as_of=_as_of(as_of))
+    except KnowledgeError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return [asdict(h) for h in hits]
 
 
 @router.get("/api/knowledge/documents/{sha}")

@@ -231,6 +231,28 @@ def test_api(tmp_path: Path, html: Path) -> None:
     assert c.get("/api/knowledge/facts", params={"as_of": "2024-01-01T00:00:00"}).status_code == 422
 
 
+def test_api_import_and_search(tmp_path: Path, html: Path) -> None:
+    c = TestClient(create_app(tmp_path))
+    q = {"entity": "muster", "available_at": "2024-03-01T00:00:00Z", "filename": "r.html"}
+    r = c.post("/api/knowledge/documents", params=q, content=html.read_bytes())
+    assert (
+        r.status_code == 201 and r.json()["created"] is True and r.json()["entity_id"] == "muster"
+    )
+    again = c.post("/api/knowledge/documents", params=q, content=html.read_bytes())
+    assert again.json()["created"] is False and again.json()["sha256"] == r.json()["sha256"]
+    bad = c.post("/api/knowledge/documents", params={**q, "filename": "r.pdf"}, content=b"x")
+    assert bad.status_code == 422 and bad.json()["detail"] == "knowledge.pdf_not_supported"
+    naive = {**q, "available_at": "2024-03-01T00:00:00"}
+    assert c.post("/api/knowledge/documents", params=naive, content=b"x").status_code == 422
+    hits = c.get("/api/knowledge/search", params={"q": "widgets", "as_of": "2024-03-02T00:00:00Z"})
+    assert hits.json()[0]["document_sha256"] == r.json()["sha256"]
+    early = c.get("/api/knowledge/search", params={"q": "widgets", "as_of": "2024-02-01T00:00:00Z"})
+    assert early.json() == []
+    assert c.get("/api/knowledge/search", params={"q": "!!"}).json()["detail"] == (
+        "knowledge.query_empty"
+    )
+
+
 def test_cli(
     tmp_path: Path, html: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
