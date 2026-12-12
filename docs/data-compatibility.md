@@ -1,0 +1,29 @@
+# Data compatibility
+
+FolioSimLab upgrades existing SQLite data automatically on startup and through
+CLI commands. Supported starting points are all released schemas: v0.1.0
+(revision 0008), v0.2.0-alpha (0011), v0.3.0-alpha (0012), v0.4.0-alpha and
+v0.5.0-alpha (0013), v0.6.0-alpha and v0.7.0-alpha (0014), and v0.8.0-alpha
+(0016). The upgrade matrix builds each released schema and checks ledger replay
+and backup/restore.
+
+Before upgrading, the application creates a consistent SQLite archive under
+`<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
+the original database untouched and the backup available. An unknown revision
+is refused before migration; use a compatible newer application. Backups keep
+the newest five archives by default; `FOLIOSIMLAB_BACKUP_RETENTION` changes
+the count. `foliosimlab backup create --include-cache` also includes the market
+cache. `foliosimlab backup list` and `foliosimlab backup restore PATH` list and
+restore archives; restore checks checksums and creates a pre-restore backup.
+Close other FolioSimLab processes using the same data directory before upgrading
+or restoring; the backup lock only coordinates operations within one process.
+Restart the app after restoring. Back up other data directory contents separately:
+archives do not include documents, observations, models or secrets.
+
+From v0.9.0, schema changes must be additive where possible and preserve existing
+data and replay. Removal or incompatible changes require a documented deprecation
+window of at least one minor release and a tested migration. Downgrading a data
+directory is not supported; keep a backup and the corresponding older application.
+Documented export formats are stable interfaces: incompatible changes require a
+versioned format and the same deprecation window. Internal SQLite tables are not
+an export interface.

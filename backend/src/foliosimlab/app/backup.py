@@ -29,7 +29,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, text
 
 from foliosimlab import __version__
-from foliosimlab.app.db import DB_FILENAME, db_path, make_engine, run_migrations
+from foliosimlab.app.db import DB_FILENAME, _run_migrations, db_path, make_engine
 
 BACKUP_DIR = "backups"
 CACHE_DIR = "market"
@@ -247,7 +247,7 @@ def restore_backup(engine: Engine, data_dir: Path, archive: Path) -> BackupInfo 
             # Migrate the extracted copy first so a failing migration leaves live data untouched.
             staged = make_engine(work)
             try:
-                run_migrations(staged)
+                _run_migrations(staged)
             finally:
                 staged.dispose()
             cache_files = [n for n in manifest["files"] if n != DB_FILENAME]
@@ -269,20 +269,37 @@ def restore_backup(engine: Engine, data_dir: Path, archive: Path) -> BackupInfo 
 
 
 def migrate_with_backup(engine: Engine, data_dir: Path) -> BackupInfo | None:
-    """Run migrations; first back up an existing database that is not yet at head."""
+    """Back up and migrate a staged copy, leaving the live database intact on failure."""
     with _LOCK:
-        info = None
-        if db_path(data_dir).is_file():
-            with engine.connect() as c:
-                has = c.execute(
-                    text("SELECT 1 FROM sqlite_master WHERE name='alembic_version'")
-                ).fetchone()
-                current = (
-                    c.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                    if has
-                    else None
-                )
-            if current is not None and current != head_revision():
-                info = _create(data_dir, include_cache=False, label=f"pre-migration-{current}")
-        run_migrations(engine)
+        source = db_path(data_dir)
+        if not source.is_file():
+            _run_migrations(engine)
+            return None
+        with engine.connect() as c:
+            has = c.execute(
+                text("SELECT 1 FROM sqlite_master WHERE name='alembic_version'")
+            ).fetchone()
+            current = (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar() if has else None
+            )
+        if current is not None and current not in _known_revisions():
+            raise BackupError(
+                "backup.schema_newer",
+                "Diese Datenbankversion wird nicht unterstützt. Bitte FolioSimLab aktualisieren.",
+            )
+        if current == head_revision():
+            return None
+        info = _create(data_dir, include_cache=False, label=f"pre-migration-{current or 'base'}")
+        with tempfile.TemporaryDirectory(dir=data_dir, prefix=".migration-") as tmp:
+            work = Path(tmp)
+            with zipfile.ZipFile(info.path) as z:
+                _validate(z)
+                z.extract(DB_FILENAME, work)
+            staged = make_engine(work)
+            try:
+                _run_migrations(staged)
+            finally:
+                staged.dispose()
+            engine.dispose()
+            _snapshot(work / DB_FILENAME, source)
         return info
