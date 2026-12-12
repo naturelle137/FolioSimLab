@@ -28,6 +28,8 @@ const { t, te } = useI18n()
 const llm = ref<LlmSettings>({ provider: 'none', endpoint: '', model: '' })
 const llmStatus = ref<LlmStatus | null>(null)
 const llmMsg = ref<{ ok: boolean; text: string } | null>(null)
+const updateCheck = ref(false)
+const updateMsg = ref<{ ok: boolean; text: string } | null>(null)
 const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], token_set: false, last_result: null })
 const notifyToken = ref('')
 const notifyMsg = ref<{ ok: boolean; text: string } | null>(null)
@@ -60,7 +62,22 @@ onMounted(async () => {
   } catch {
     llmStatus.value = null
   }
+  try {
+    updateCheck.value = (await apiGet<{ enabled: boolean }>('/settings/update-check')).enabled
+  } catch {
+    /* optional feature; stays off */
+  }
 })
+
+async function saveUpdateCheck() {
+  updateMsg.value = null
+  try {
+    updateCheck.value = (await apiSend<{ enabled: boolean }>('PUT', '/settings/update-check', { enabled: updateCheck.value })).enabled
+    updateMsg.value = { ok: true, text: t('settings.saved') }
+  } catch {
+    updateMsg.value = { ok: false, text: t('settings.saveFailed') }
+  }
+}
 
 async function saveTax() {
   taxMsg.value = null
@@ -547,6 +564,42 @@ async function saveFee() {
       <p class="muted">
         {{ $t('settings.llm.pullHint') }}
       </p>
+    </section>
+
+    <section
+      class="card"
+      aria-labelledby="update-h"
+    >
+      <h2 id="update-h">
+        {{ $t('update.title') }}
+      </h2>
+      <p class="muted">
+        {{ $t('update.intro') }}
+      </p>
+      <form @submit.prevent="saveUpdateCheck">
+        <fieldset :disabled="!loaded">
+          <label class="field check">
+            <input
+              v-model="updateCheck"
+              type="checkbox"
+            >
+            {{ $t('update.enabled') }}
+          </label>
+          <button
+            type="submit"
+            class="primary"
+          >
+            {{ $t('settings.save') }}
+          </button>
+          <p
+            v-if="updateMsg"
+            :class="updateMsg.ok ? 'ok' : 'error'"
+            role="status"
+          >
+            {{ updateMsg.text }}
+          </p>
+        </fieldset>
+      </form>
     </section>
 
     <section

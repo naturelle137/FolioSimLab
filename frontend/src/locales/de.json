@@ -829,5 +829,14 @@
       "extract_running": "Für dieses Dokument läuft bereits eine Extraktion.",
       "unknown": "Unbekannter Fehler."
     }
+  },
+  "update": {
+    "title": "Update-Prüfung",
+    "intro": "Optional und standardmäßig aus. Wenn aktiviert, fragt FolioSimLab höchstens einmal täglich bei GitHub an, ob eine neuere Version erschienen ist. Dabei werden keine Kennungen oder Nutzungsdaten gesendet. Es wird nichts automatisch heruntergeladen oder installiert.",
+    "enabled": "Nach Updates suchen (Anfrage an api.github.com)",
+    "notice": "Neue Version verfügbar: {version}",
+    "notesTitle": "Änderungen:",
+    "link": "Zur Release-Seite",
+    "dismiss": "Hinweis schließen"
   }
 }
