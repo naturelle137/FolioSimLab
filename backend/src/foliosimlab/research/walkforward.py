@@ -22,8 +22,9 @@ estimated on it. The benchmark (buy-and-hold of one instrument, same costs and t
 simulated the same way. The benchmark must be registered (``research.benchmarks``) with
 id and version before the run is configured; the run refuses to start if it is unknown,
 changed after registration or registered after ``configured_at``. Fold definitions,
-benchmark id/version/hash and the config hash are fixed before the first simulation
-starts and are part of the report.
+benchmark id/version/hash, the optional feature snapshot id (verified against its manifest
+and stored rows; missing or altered snapshots stop the run) and the config hash are fixed
+before the first simulation starts and are part of the report.
 
 Not investment advice; descriptive statistics of a simulation.
 """
@@ -52,12 +53,13 @@ from foliosimlab.data.store import MarketStore
 from foliosimlab.perf import metrics
 from foliosimlab.perf.compare import benchmark_config
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
+from foliosimlab.research.features import verify_snapshot
 from foliosimlab.sim.clock import trading_days
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.engine import Simulator
 
 CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
-REPORT_VERSION = 2
+REPORT_VERSION = 3
 
 
 class Mode(StrEnum):
@@ -134,6 +136,7 @@ class WalkForwardSpec:
     splits: SplitSpec
     calendar_start: date | None = None
     calendar_end: date | None = None
+    feature_snapshot: str | None = None  # feature snapshot id (``research.features``)
 
     def to_dict(self) -> dict[str, Any]:
         sim = self.sim.to_dict()
@@ -145,6 +148,7 @@ class WalkForwardSpec:
             "splits": self.splits.to_dict(),
             "calendar_start": _iso(self.calendar_start),
             "calendar_end": _iso(self.calendar_end),
+            "feature_snapshot": self.feature_snapshot,
         }
 
 
@@ -206,6 +210,7 @@ def parse_spec(text: str) -> WalkForwardSpec:
         splits,
         _date(raw.get("calendar_start")),
         _date(raw.get("calendar_end")),
+        None if raw.get("feature_snapshot") is None else str(raw["feature_snapshot"]),
     )
 
 
@@ -346,6 +351,7 @@ def run_walkforward(
         None if spec.calendar_start is None else _prev(spec.calendar_start),
         spec.calendar_end,
     )
+    snapshot = _snapshot_ref(spec, store)
     folds = make_folds(len(calendar), spec.splits)
     if not folds:
         raise ValueError("the calendar is too short for a single fold")
@@ -357,6 +363,8 @@ def run_walkforward(
         for f, d in zip(folds, definitions, strict=True):
             start, end = calendar[f.test[0]], calendar[f.test[-1]]
             row: dict[str, Any] = dict(d)
+            if snapshot is not None:
+                row.update(snapshot_id=snapshot["snapshot_id"], features=snapshot["features"])
             for key, cfg in (("strategy", spec.sim), ("benchmark", bench)):
                 work = Path(tmp) / f"{f.index}-{key}"
                 cfg = _with_start(cfg, start)
@@ -389,10 +397,23 @@ def run_walkforward(
             "hash": reg.content_hash,
             "registered_at": reg.registered_at.isoformat(),
         },
+        "feature_snapshot": snapshot,
         "spec": spec.to_dict(),
         "disclaimer": "Descriptive statistics of a simulation; not investment advice.",
         "folds": results,
         "aggregate": aggregate,
+    }
+
+
+def _snapshot_ref(spec: WalkForwardSpec, store: MarketStore) -> dict[str, Any] | None:
+    """Verified id and feature name/version list of the configured snapshot, if any."""
+    if spec.feature_snapshot is None:
+        return None
+    manifest = verify_snapshot(store.data_dir, spec.feature_snapshot)
+    versions = sorted(manifest["feature_versions"].items())
+    return {
+        "snapshot_id": spec.feature_snapshot,
+        "features": [{"name": n, "version": v} for n, v in versions],
     }
 
 
