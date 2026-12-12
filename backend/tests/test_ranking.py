@@ -46,7 +46,7 @@ def test_training_and_cli(
         dict(
             row,
             feature="noise",
-            value=Decimal(noise[int(row["instrument_id"])]),
+            value=Decimal(noise[int(str(row["instrument_id"]))]),
             status="ok",
             reason=None,
         )
