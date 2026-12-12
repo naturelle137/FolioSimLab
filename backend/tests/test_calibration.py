@@ -77,3 +77,24 @@ def test_cli_report(
     assert hashlib.sha256((tmp_path / html_path).read_bytes()).hexdigest() == html_sha
     assert json.loads((tmp_path / path).read_text())["model"]["id"] == "ridge"
     assert "Kalibrierungsbericht" in (tmp_path / html_path).read_text()
+
+
+def test_html_embeds_current_canonical_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from foliosimlab.research import report_html
+
+    source = Path(__file__).resolve().parents[2] / "frontend" / "src"
+    assets = tmp_path / "report_assets"
+    (assets / "locales").mkdir(parents=True)
+    (assets / "theme").mkdir()
+    locale = json.loads((source / "locales/de.json").read_text(encoding="utf-8"))
+    locale["calibration"]["title"] = "Changed <title>"
+    (assets / "locales/de.json").write_text(json.dumps(locale), encoding="utf-8")
+    theme = (source / "theme/light.css").read_text(encoding="utf-8").replace("#f5f7fa", "#abcdef")
+    (assets / "theme/light.css").write_text(theme, encoding="utf-8")
+    monkeypatch.setattr(report_html, "files", lambda _: tmp_path)
+    report = calibration(rows())
+    report["model"] = {"id": "synthetic", "version": 1}
+    rendered = report_html.render(report)
+    assert "Changed &lt;title&gt;" in rendered
+    assert "#abcdef" in rendered
+    assert 'data-theme="light"' in rendered

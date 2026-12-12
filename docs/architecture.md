@@ -352,7 +352,9 @@ two observations). The reliability table compares score and realised return;
 scores are not assumed to be probabilities or returns. Deterministic JSON and
 a self-contained German HTML report are stored under `reports/`, with paths
 and SHA-256 hashes attached to the registered model version. Reports describe
-simulation research and are not investment advice.
+simulation research and are not investment advice. The report embeds the German
+locale and light theme from the canonical frontend sources at generation time;
+installed packages and desktop builds include those sources.
 ## Promotion gates
 
 Register `research/gates.yaml` with `foliosimlab research gates register` before

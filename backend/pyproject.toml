@@ -48,6 +48,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/foliosimlab"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"../frontend/src/locales/de.json" = "foliosimlab/research/report_assets/locales/de.json"
+"../frontend/src/theme/light.css" = "foliosimlab/research/report_assets/theme/light.css"
+
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
