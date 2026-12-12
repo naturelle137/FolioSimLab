@@ -17,6 +17,7 @@ from foliosimlab.api.comparison import router as comparison_router
 from foliosimlab.api.data import router as data_router
 from foliosimlab.api.fred import router as fred_router
 from foliosimlab.api.knowledge import router as knowledge_router
+from foliosimlab.api.llm import router as llm_router
 from foliosimlab.api.notifications import router as notifications_router
 from foliosimlab.api.performance import router as performance_router
 from foliosimlab.api.portfolios import Jobs
@@ -76,6 +77,7 @@ def create_app(
     app.include_router(portfolios_router)
     app.include_router(performance_router)
     app.include_router(settings_router)
+    app.include_router(llm_router)
     app.include_router(backups_router)
     app.include_router(research_router)
     app.include_router(comparison_router)

@@ -23,6 +23,7 @@ explained; "do nothing" is a first-class option.
 - Versioned strategy configuration with version history
 - Concentration and currency risk for portfolio positions; optional ETF look-through from holdings you import
 - Research tools with point-in-time data, feature snapshots, walk-forward tests, and versioned benchmarks and promotion gates
+- Optional local language model (Ollama or llama.cpp on 127.0.0.1, only Apache-2.0/MIT weights): optional, local, no cloud, never needed for core functions
 - Crisis rules (observe / review / act) as part of the versioned strategy
 - Counterfactuals: replay a portfolio from a date with an alternative decision path (do nothing, another strategy, skip a decision); the real history stays unchanged
 - Strategy variants: parameter grid, adopted only through pre-registered out-of-sample gates after costs and taxes

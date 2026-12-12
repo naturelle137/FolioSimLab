@@ -114,6 +114,45 @@
         "error": "Unbekannter Fehler beim Senden.",
         "token_format": "Der Token hat ein ungültiges Format."
       }
+    },
+    "llm": {
+      "title": "Lokales Sprachmodell",
+      "intro": "Optional, lokal, keine Cloud: FolioSimLab spricht nur mit Ollama oder llama.cpp auf diesem Rechner (127.0.0.1) und lädt selbst keine Modelle herunter. Kein Kernfeature benötigt es. Es werden nur Modelle mit Apache-2.0- oder MIT-Gewichten zugelassen.",
+      "provider": "Anbieter",
+      "providerNone": "Aus",
+      "providerOllama": "Ollama",
+      "providerLlamacpp": "llama.cpp-Server",
+      "endpoint": "Adresse (nur lokal)",
+      "endpointHint": "Leer lassen für den Standard des Anbieters.",
+      "model": "Modell",
+      "modelNone": "Kein Modell gewählt",
+      "state": {
+        "not_configured": "Nicht eingerichtet",
+        "unreachable": "Nicht erreichbar",
+        "model_missing": "Modell fehlt",
+        "ready": "Bereit"
+      },
+      "allowedTitle": "Zugelassene Modelle",
+      "colModel": "Modell",
+      "colLicense": "Gewichte-Lizenz",
+      "colSource": "Quelle",
+      "colInstalled": "Installiert",
+      "installedYes": "Ja",
+      "installedNo": "Nein",
+      "installedUnknown": "–",
+      "pullHint": "Modelle selbst bereitstellen, z. B. mit „ollama pull qwen3:4b“. Bei llama.cpp den Server mit --alias starten.",
+      "error": {
+        "endpoint_not_local": "Nur lokale Adressen (127.0.0.1, localhost, ::1) sind erlaubt.",
+        "endpoint_invalid": "Die Adresse ist ungültig.",
+        "model_not_allowed": "Dieses Modell steht nicht auf der Liste der zugelassenen Modelle.",
+        "model_missing": "Das Modell ist beim Anbieter nicht vorhanden.",
+        "timeout": "Zeitüberschreitung.",
+        "unreachable": "Der Server ist nicht erreichbar.",
+        "http_error": "Der Server meldet einen Fehler.",
+        "bad_response": "Unerwartete Antwort des Servers."
+      },
+      "statusLine": "Status: {state}",
+      "reasonLine": "({reason})"
     }
   },
   "data": {
