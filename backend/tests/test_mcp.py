@@ -35,6 +35,7 @@ def test_stdio(tmp_path: Path) -> None:
                 "get_performance",
                 "compare_portfolios",
                 "get_decisions",
+                "explain_decision",
                 "get_data_status",
                 "list_strategies",
                 "list_instruments",
