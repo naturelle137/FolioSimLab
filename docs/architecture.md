@@ -279,6 +279,14 @@ a comparison creates passive and hybrid portfolios with matching settings. Creat
 backtest. The simulator currently uses its shipped example broker fees, not
 edits made in settings; the form says so explicitly.
 
+## Risk API
+`GET /api/portfolios/{id}/risk[?as_of=YYYY-MM-DD]` (`perf/risk.py`) returns position weights
+(share of invested market value, cash excluded), top-1/3/5 concentration, the Herfindahl index
+and currency and asset-type (equity/fund) splits as of the date, valued through `as_of` price
+queries. Funds are one position in their fund currency, flagged `not_looked_through`. The
+instrument master has no sector field, so sector exposure is reported as `unknown`; it is never
+inferred. A position without a usable price yields `status: incomplete` and no weights.
+
 ## Performance API
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and

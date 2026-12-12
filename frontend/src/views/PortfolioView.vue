@@ -11,6 +11,7 @@ interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; lots: { id: number; acquired_at: string; quantity: string; cost: string; currency: string }[] }
+interface Risk { status: 'ok' | 'empty' | 'incomplete'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[] }
 interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown> }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null }
 defineProps<{ section?: string }>()
@@ -31,6 +32,11 @@ const fieldValue = (key: string, v: unknown): string => {
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
 const fields = (o: Record<string, unknown>) => Object.entries(o).map(([k, v]) => ({ key: k, name: fieldLabel(k), text: fieldValue(k, v) }))
+const splits = (r: Risk) => [
+  { key: 'currency', title: t('portfolio.risk.currency'), rows: Object.entries(r.currency ?? {}).map(([k, v]) => ({ k, name: k, v })) },
+  { key: 'assetType', title: t('portfolio.risk.assetType'), rows: Object.entries(r.asset_type ?? {}).map(([k, v]) => ({ k, name: t(`portfolio.risk.${k}`), v })) },
+  { key: 'sector', title: t('portfolio.risk.sector'), rows: Object.entries(r.sector ?? {}).map(([k, v]) => ({ k, name: k === 'unknown' ? t('portfolio.risk.unknown') : k, v })) },
+]
 const alternatives = (d: Decision) => (Array.isArray(d.payload.alternatives) ? d.payload.alternatives : []) as Record<string, unknown>[]
 const punctuation = { colon: ':', dot: '·', dash: '–', open: '(', close: ')' }
 const route = useRoute()
@@ -40,6 +46,7 @@ const decisions = ref<Decision[]>([])
 const latestDecisions = ref<Record<string, Decision | undefined>>({})
 const holdings = ref<Holding[]>([])
 const journal = ref<Event[]>([])
+const risk = ref<Risk | null>(null)
 const comparison = ref<{ portfolio_id: string; series: Point[] }[]>([])
 const freshness = ref(false)
 const failed = ref(false)
@@ -77,6 +84,7 @@ async function load() {
       latestDecisions.value = Object.fromEntries(portfolios.value.map((p, i) => [p.portfolio_id, logs[i]?.filter(d => d.kind === 'strategy').at(-1)]))
     }
     if (id.value) {
+      risk.value = await apiGet<Risk>(`/portfolios/${id.value}/risk`).catch(() => null)
       ;[holdings.value, journal.value, decisions.value] = await Promise.all([
         apiGet<Holding[]>(`/portfolios/${id.value}/holdings`), apiGet<Event[]>(`/portfolios/${id.value}/journal`), apiGet<Decision[]>(`/portfolios/${id.value}/decisions`),
       ])
@@ -248,6 +256,65 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           </table>
         </div>
       </section>
+      <section
+        class="card"
+        data-testid="risk"
+      >
+        <h2>{{ $t('portfolio.risk.title') }}</h2>
+        <p v-if="!risk">
+          {{ $t('portfolio.risk.unavailable') }}
+        </p>
+        <p v-else-if="risk.status === 'empty'">
+          {{ $t('portfolio.risk.empty') }}
+        </p>
+        <p
+          v-else-if="risk.status === 'incomplete'"
+          class="error"
+        >
+          {{ $t('portfolio.risk.incomplete', { ids: risk.unpriced.join(', ') }) }}
+        </p>
+        <template v-else>
+          <p>{{ $t('portfolio.risk.asOf', { date: day(risk.as_of) }) }}</p>
+          <dl class="fields">
+            <template
+              v-for="(share, n) in risk.top_n"
+              :key="n"
+            >
+              <dt>{{ $t('portfolio.risk.top', { n }) }}</dt><dd>{{ percent(share) }}</dd>
+            </template>
+            <dt>{{ $t('portfolio.risk.herfindahl') }}</dt><dd>{{ number(risk.herfindahl, { maximumFractionDigits: 3 }) }}</dd>
+          </dl>
+          <div class="splits">
+            <div
+              v-for="s in splits(risk)"
+              :key="s.key"
+              class="table-wrap"
+            >
+              <table>
+                <caption>{{ s.title }}</caption>
+                <thead><tr><th>{{ $t('portfolio.risk.category') }}</th><th>{{ $t('portfolio.risk.share') }}</th></tr></thead><tbody>
+                  <tr
+                    v-for="r in s.rows"
+                    :key="r.k"
+                  >
+                    <td>{{ r.name }}</td><td>
+                      <span
+                        class="bar"
+                        :style="{ width: `${Number(r.v) * 100}%` }"
+                        aria-hidden="true"
+                      /> {{ percent(r.v) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <p v-if="risk.not_looked_through?.length">
+            {{ $t('portfolio.risk.lookThroughNote', { ids: risk.not_looked_through.join(', ') }) }}
+          </p>
+          <p>{{ $t('portfolio.risk.sectorNote') }}</p>
+        </template>
+      </section>
       <section class="card">
         <h2>{{ $t('portfolio.journal') }}</h2><label>{{ $t('portfolio.filter') }} <select v-model="filter"><option value="">{{ $t('portfolio.all') }}</option><option
           v-for="type in types"
@@ -307,6 +374,9 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 .tabs button[aria-selected='true'] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-weight: var(--font-weight-bold); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); }
 .summary { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
+.splits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); }
+.bar { display: block; height: 0.5rem; max-width: 100%; background: var(--color-primary); border-radius: var(--radius-sm, 2px); }
+caption { text-align: left; font-weight: var(--font-weight-bold); }
 .chart { width: 100%; height: 20rem; }
 form { margin-top: var(--space-3); }
 dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: 0; overflow-wrap: anywhere; }
