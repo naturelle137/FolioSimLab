@@ -6,6 +6,8 @@ import argparse
 import socket
 import sys
 from collections.abc import Sequence
+from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 
 from foliosimlab import __version__
@@ -59,6 +61,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fb = feat.add_parser("build", help="build an immutable feature snapshot")
     fb.add_argument("--config", type=Path, required=True, help="YAML or JSON feature config")
+    models = research.add_parser("models", help="model registry").add_subparsers(
+        dest="models_command", required=True
+    )
+    models.add_parser("list", help="list registered model versions")
+    show = models.add_parser("show", help="show one model version with provenance")
+    show.add_argument("model_id")
+    show.add_argument("--version", type=int, default=None, help="default: latest")
     sub.add_parser("mcp", help="start the MCP server over stdio")
     sub.add_parser("version", help="print the version")
     return parser
@@ -199,6 +208,36 @@ def research_features_build(config: Path) -> int:
     return 0
 
 
+def research_models(args: argparse.Namespace) -> int:
+    import json
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.research.models import ModelRegistry, RegistryError
+
+    data_dir = resolve_data_dir()
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+    reg = ModelRegistry(engine, data_dir)
+    try:
+        if args.models_command == "list":
+            for m in reg.list_models():
+                print(f"{m.model_id}\tv{m.version}\t{m.kind}\t{m.status}\t{m.created_at}")
+            return 0
+        rows = reg.list_models(args.model_id)
+        if not rows:
+            raise RegistryError(f"unknown model {args.model_id!r}")
+        m = rows[-1] if args.version is None else reg.get(args.model_id, args.version)
+        out = {k: (v.isoformat() if isinstance(v, date) else str(v) if k == "status" else v)
+               for k, v in asdict(m).items()}  # fmt: skip
+        out["history"] = reg.history(m.model_id, m.version)
+        print(json.dumps(out, indent=2, sort_keys=True))
+    except RegistryError as exc:
+        print(f"foliosimlab research: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "version":
@@ -213,6 +252,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "research":
         if args.research_command == "features":
             return research_features_build(args.config)
+        if args.research_command == "models":
+            return research_models(args)
         return research_walkforward(args.config, args.output)
     if args.command == "backup":
         return backup_command(args)
