@@ -38,10 +38,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     data.add_parser("update", help="load the starter universe and fetch Yahoo bars and ECB FX")
     macro = data.add_parser("macro", help="fetch macro series as point-in-time observations")
-    macro.add_argument("--source", choices=["ecb"], required=True, help="macro data source")
+    macro.add_argument("--source", choices=["ecb", "fred"], required=True, help="macro source")
     fund = data.add_parser("fundamentals", help="fetch SEC EDGAR fundamentals (US equities)")
     fund.add_argument("--instrument", default=None, help="only this instrument id")
     fund.add_argument("--user-agent", default=None, help="SEC User-Agent (saved), e.g. 'App a@b.c'")
+    macro.add_argument("--series", default=None, help="only this series id, e.g. UNRATE")
     backup = sub.add_parser("backup", help="back up and restore local data").add_subparsers(
         dest="backup_command", required=True
     )
@@ -100,7 +101,7 @@ def data_update() -> int:
     return 1 if progress.errors else 0
 
 
-def data_macro() -> int:
+def data_macro_ecb() -> int:
     from datetime import date
 
     from foliosimlab.app.paths import resolve_data_dir
@@ -131,6 +132,23 @@ def data_fundamentals(instrument: str | None, user_agent: str | None) -> int:
         n, report = fetch_fundamentals(engine, data_dir, date.today(), instrument, user_agent)
     except (ProviderError, ValueError) as exc:
         print(f"foliosimlab data fundamentals: {exc}", file=sys.stderr)
+        return 1
+    for line in report.skipped:
+        print(f"  skipped {line}", file=sys.stderr)
+    print(f"appended {n} observations", flush=True)
+    return 0
+
+
+def data_macro_fred(series: str | None) -> int:
+    from datetime import date
+
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.macro_fred import fetch_macro
+
+    try:
+        n, report = fetch_macro(resolve_data_dir(), date.today(), series)
+    except (ProviderError, ValueError) as exc:
+        print(f"foliosimlab data macro: {exc}", file=sys.stderr)
         return 1
     for line in report.skipped:
         print(f"  skipped {line}", file=sys.stderr)
@@ -294,10 +312,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         return run_desktop(static_dir=args.static_dir, port=args.port, headless=args.headless)
     if args.command == "data":
+        if args.data_command == "macro":
+            return data_macro_fred(args.series) if args.source == "fred" else data_macro_ecb()
         if args.data_command == "fundamentals":
             return data_fundamentals(args.instrument, args.user_agent)
-        if args.data_command == "macro":
-            return data_macro()
         return data_update()
 
     import uvicorn

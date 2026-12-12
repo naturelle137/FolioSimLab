@@ -22,13 +22,16 @@ Continuous paper trading. Pre-release; tagged `v0.2.0-alpha`.
   embargo (`foliosimlab research walkforward`), SEC EDGAR fundamentals and ECB macro series
   (`foliosimlab data macro --source ecb`, `data fundamentals`) (#47, #48, #55, #56).
 - `foliosimlab research features build`: immutable feature snapshots (Parquet/DuckDB) with content-hash ids and manifest (#58).
+- Corporate actions: spin-off, delisting and cash merger as ledger events with tax handling, CSV import and simulation on the effective date (#44).
 - `foliosimlab data macro --source ecb`: ECB macro series (HICP, deposit rate, €STR, 10y yield) as point-in-time observations (#56).
+- FRED/ALFRED macro series (CPI, federal funds rate, 10y Treasury, unemployment) as
+  point-in-time observations with one row per vintage; optional user-supplied API key
+  (`PUT /api/settings/fred`, stored outside SQLite); `foliosimlab data macro --source fred` (#57).
 - Benchmark registry: immutable, hashed benchmark definitions (`research/benchmarks.yaml`, migration 0010); walk-forward runs must reference a registered `id`+`version` and refuse changed or late-registered benchmarks; CLI `foliosimlab research benchmarks list|register` (#59).
-- Corporate actions: spin-off, delisting and cash merger as ledger events with FIFO lot and cost-basis handling, tax rules (§ 20 Abs. 2, 4, 4a Satz 7, 6 EStG), CSV import and simulation support; unmodelled cases are flagged (#44).
 
 ### Known limitations
-- Corporate actions: splits, spin-offs, delistings and cash mergers are modelled; other
-  actions (e.g. stock mergers, rights issues) remain not modelled and are flagged.
+- Corporate actions: tax effects outside the modelled spin-off, delisting and cash-merger
+  cases are flagged as not modelled.
 - Withholding tax: countries outside the starter universe, tax withheld inside funds and the
   refund claim for amounts above the treaty rate are flagged as not modelled.
 - macOS builds are not notarised and Windows builds are not signed.

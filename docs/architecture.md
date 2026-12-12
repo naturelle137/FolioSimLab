@@ -142,6 +142,10 @@ reads through DuckDB. CLI: `foliosimlab research features build --config
 optional `features`. Wiring the snapshot id into the walk-forward fold report
 is a follow-up.
 
+FRED/ALFRED macro series (`data/macro_fred.py`, key in `<data_dir>/secrets/fred_api_key`)
+land in the same store as `macro:fred:<series>`, one row per vintage; see
+`docs/data-sources.md`.
+
 ## Ledger (implemented)
 - `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
   types (`events.py`) and `LedgerState` (`ledger.py`), a deterministic fold
