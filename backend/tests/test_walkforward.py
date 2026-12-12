@@ -1,8 +1,6 @@
 """Walk-forward splits (hand-checked on a synthetic calendar) and an end-to-end run."""
 
-import csv
 import json
-from datetime import UTC, date, datetime
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -11,9 +9,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from foliosimlab.app import cli
-from foliosimlab.core.instruments import Instrument, InstrumentType
-from foliosimlab.data.ports import Bar
-from foliosimlab.data.store import MarketStore
+from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.research import benchmarks
 from foliosimlab.research.walkforward import (
     Mode,
     SplitSpec,
@@ -22,18 +19,13 @@ from foliosimlab.research.walkforward import (
     report_json,
     run_walkforward,
 )
-
-FIXTURE = Path(__file__).parent / "fixtures" / "walkforward_bars.csv"
-CONFIG = """
-sim:
-  instruments: [AAA, BBB]
-  start_capital: 1000
-  savings_amount: 100
-  broker_profile: neobroker
-  strategy: {kind: target_weights, weights: {AAA: "0.5", BBB: "0.5"}}
-benchmark: BBB
-splits: {mode: expanding, train_size: 30, test_size: 15, purge: 2, embargo: 1}
-"""
+from wf_support import (
+    BENCH_YAML,
+    CONFIG,
+    INSTRUMENTS,
+    load_bars,
+    make_registry,
+)
 
 
 def test_expanding_boundaries_purge_and_embargo() -> None:
@@ -87,26 +79,13 @@ def test_train_never_overlaps_test_or_its_labels(
         assert f.test[-1] < n
 
 
-def load_bars(tmp: Path) -> MarketStore:
-    store = MarketStore(tmp)
-    with FIXTURE.open() as fh:
-        bars = [
-            Bar(r["instrument_id"], date.fromisoformat(r["day"]), D(r["close"]), None, None,
-                "synthetic", f"synthetic:{r['instrument_id']}:{r['day']}")
-            for r in csv.DictReader(fh)
-        ]  # fmt: skip
-    store.write_bars(bars, datetime(2024, 4, 1, tzinfo=UTC))
-    return store
-
-
-INSTRUMENTS = {i: Instrument(i, InstrumentType.STOCK, "EUR") for i in ("AAA", "BBB")}
-
-
 def test_two_folds_end_to_end_and_reproducible(tmp_path: Path) -> None:
     spec = parse_spec(CONFIG)
     store = load_bars(tmp_path / "data")
-    a = run_walkforward(spec, store, INSTRUMENTS)
-    b = run_walkforward(parse_spec(CONFIG), load_bars(tmp_path / "data2"), INSTRUMENTS)
+    reg = make_registry(tmp_path / "reg")
+    a = run_walkforward(spec, store, INSTRUMENTS, reg)
+    reg2 = make_registry(tmp_path / "reg2")
+    b = run_walkforward(parse_spec(CONFIG), load_bars(tmp_path / "data2"), INSTRUMENTS, reg2)
     assert report_json(a) == report_json(b)  # same input -> identical report
     assert len(a["folds"]) == 2
     f0, f1 = a["folds"]
@@ -125,18 +104,21 @@ def test_two_folds_end_to_end_and_reproducible(tmp_path: Path) -> None:
     assert a["aggregate"]["twr"]["n"] == 2
     assert a["aggregate"]["excess_twr_vs_benchmark"]["n"] == 2
     assert len(a["config_hash"]) == 64
+    assert a["benchmark"]["id"] == "bbb" and a["benchmark"]["version"] == 1
+    assert a["benchmark"]["hash"] == reg.get(spec.benchmark).content_hash  # type: ignore[union-attr]
     # A different split changes the hash.
     other = parse_spec(CONFIG.replace("purge: 2", "purge: 3"))
-    assert run_walkforward(other, store, INSTRUMENTS)["config_hash"] != a["config_hash"]
+    assert run_walkforward(other, store, INSTRUMENTS, reg)["config_hash"] != a["config_hash"]
 
 
 def test_missing_instrument_and_short_calendar(tmp_path: Path) -> None:
     store = load_bars(tmp_path)
+    reg = make_registry(tmp_path / "reg")
     with pytest.raises(ValueError, match="not available"):
-        run_walkforward(parse_spec(CONFIG), store, {"AAA": INSTRUMENTS["AAA"]})
+        run_walkforward(parse_spec(CONFIG), store, {"AAA": INSTRUMENTS["AAA"]}, reg)
     big = parse_spec(CONFIG.replace("train_size: 30", "train_size: 200"))
     with pytest.raises(ValueError, match="too short"):
-        run_walkforward(big, store, INSTRUMENTS)
+        run_walkforward(big, store, INSTRUMENTS, reg)
 
 
 def test_floats_in_config_stay_exact() -> None:
@@ -146,7 +128,6 @@ def test_floats_in_config_stay_exact() -> None:
 
 def test_cli_prints_a_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                              capsys: pytest.CaptureFixture[str]) -> None:  # fmt: skip
-    from foliosimlab.app.db import make_engine, run_migrations
     from foliosimlab.data.instruments import Instrument as Master
     from foliosimlab.data.instruments import InstrumentMaster
     from foliosimlab.data.ports import InstrumentType as DataType
@@ -157,8 +138,14 @@ def test_cli_prints_a_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     for i in ("AAA", "BBB"):
         InstrumentMaster(engine).upsert(Master(i, i, "EUR", DataType.EQUITY))
     load_bars(tmp_path)
+    bench_file = tmp_path / "b.yaml"
+    bench_file.write_text(BENCH_YAML, encoding="utf-8")
+    monkeypatch.setattr(benchmarks, "DEFINITIONS_FILE", bench_file)
+    assert cli.main(["research", "benchmarks", "register"]) == 0
+    assert "bbb@1" in capsys.readouterr().out
     cfg = tmp_path / "wf.yaml"
-    cfg.write_text(CONFIG, encoding="utf-8")
+    # the benchmark was registered just now: configure the run after that
+    cfg.write_text(CONFIG.replace("2024-04-01", "2099-01-01"), encoding="utf-8")
     out = tmp_path / "report.json"
     assert cli.main(["research", "walkforward", "--config", str(cfg), "--output", str(out)]) == 0
     assert len(json.loads(out.read_text())["folds"]) == 2

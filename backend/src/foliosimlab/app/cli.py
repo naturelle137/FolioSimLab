@@ -6,6 +6,8 @@ import argparse
 import socket
 import sys
 from collections.abc import Sequence
+from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 
 from foliosimlab import __version__
@@ -55,6 +57,23 @@ def build_parser() -> argparse.ArgumentParser:
     wf = research.add_parser("walkforward", help="walk-forward run with purging and embargo")
     wf.add_argument("--config", type=Path, required=True, help="YAML or JSON walk-forward config")
     wf.add_argument("--output", type=Path, default=None, help="write the JSON report here")
+    feat = research.add_parser("features", help="feature snapshots").add_subparsers(
+        dest="features_command", required=True
+    )
+    fb = feat.add_parser("build", help="build an immutable feature snapshot")
+    fb.add_argument("--config", type=Path, required=True, help="YAML or JSON feature config")
+    models = research.add_parser("models", help="model registry").add_subparsers(
+        dest="models_command", required=True
+    )
+    models.add_parser("list", help="list registered model versions")
+    show = models.add_parser("show", help="show one model version with provenance")
+    show.add_argument("model_id")
+    show.add_argument("--version", type=int, default=None, help="default: latest")
+    bm = research.add_parser("benchmarks", help="benchmark registry").add_subparsers(
+        dest="benchmarks_command", required=True
+    )
+    bm.add_parser("list", help="list registered benchmarks with version and hash")
+    bm.add_parser("register", help="register the definitions of benchmarks.yaml (immutable)")
     sub.add_parser("mcp", help="start the MCP server over stdio")
     sub.add_parser("version", help="print the version")
     return parser
@@ -161,6 +180,27 @@ def backup_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def research_benchmarks(command: str) -> int:
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.research.benchmarks import BenchmarkError, BenchmarkRegistry
+
+    engine = make_engine(resolve_data_dir())
+    run_migrations(engine)
+    registry = BenchmarkRegistry(engine)
+    try:
+        if command == "register":
+            for ref, new in registry.register():
+                print(f"{'registered' if new else 'unchanged'}\t{ref}")
+        else:
+            for r in registry.list():
+                print(f"{r.definition.ref}\t{r.content_hash}\t{r.registered_at.isoformat()}")
+    except BenchmarkError as exc:
+        print(f"foliosimlab research benchmarks: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def research_walkforward(config: Path, output: Path | None) -> int:
     from foliosimlab.api.portfolios import _FUNDS, _TYPES
     from foliosimlab.app.db import make_engine, run_migrations
@@ -168,6 +208,7 @@ def research_walkforward(config: Path, output: Path | None) -> int:
     from foliosimlab.core.instruments import Instrument
     from foliosimlab.data.instruments import InstrumentMaster
     from foliosimlab.data.store import MarketStore
+    from foliosimlab.research.benchmarks import BenchmarkRegistry
     from foliosimlab.research.walkforward import parse_spec, report_json, run_walkforward
 
     try:
@@ -176,8 +217,11 @@ def research_walkforward(config: Path, output: Path | None) -> int:
         engine = make_engine(data_dir)
         run_migrations(engine)
         master = InstrumentMaster(engine)
+        registry = BenchmarkRegistry(engine)
+        registered = registry.get(spec.benchmark)  # unknown ones are refused by the run
+        bench_ids = registered.definition.instruments if registered else ()
         instruments = {}
-        for iid in {*spec.sim.instruments, spec.benchmark}:
+        for iid in {*spec.sim.instruments, *bench_ids}:
             m = master.get(iid)
             if m is None or m.type not in _TYPES:
                 raise ValueError(f"instrument {iid!r} unknown or not modelled")
@@ -185,7 +229,7 @@ def research_walkforward(config: Path, output: Path | None) -> int:
                 iid, _TYPES[m.type], m.currency, m.isin, None,
                 _FUNDS[m.fund_tax_type] if m.fund_tax_type else None, m.dividend_country,
             )  # fmt: skip
-        report = run_walkforward(spec, MarketStore(data_dir), instruments)
+        report = run_walkforward(spec, MarketStore(data_dir), instruments, registry)
     except (OSError, ValueError, KeyError) as exc:
         print(f"foliosimlab research: {exc}", file=sys.stderr)
         return 1
@@ -195,6 +239,50 @@ def research_walkforward(config: Path, output: Path | None) -> int:
     else:
         output.write_text(text, encoding="utf-8")
         print(f"report {report['config_hash']} -> {output}")
+    return 0
+
+
+def research_features_build(config: Path) -> int:
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.research.features import build_snapshot, parse_config
+
+    try:
+        cfg = parse_config(config.read_text(encoding="utf-8"))
+        snap = build_snapshot(resolve_data_dir(), cfg.universe, cfg.dates, cfg.features)
+    except (OSError, ValueError) as exc:
+        print(f"foliosimlab research: {exc}", file=sys.stderr)
+        return 1
+    print(f"snapshot {snap.snapshot_id} -> {snap.path}")
+    return 0
+
+
+def research_models(args: argparse.Namespace) -> int:
+    import json
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.research.models import ModelRegistry, RegistryError
+
+    data_dir = resolve_data_dir()
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+    reg = ModelRegistry(engine, data_dir)
+    try:
+        if args.models_command == "list":
+            for m in reg.list_models():
+                print(f"{m.model_id}\tv{m.version}\t{m.kind}\t{m.status}\t{m.created_at}")
+            return 0
+        rows = reg.list_models(args.model_id)
+        if not rows:
+            raise RegistryError(f"unknown model {args.model_id!r}")
+        m = rows[-1] if args.version is None else reg.get(args.model_id, args.version)
+        out = {k: (v.isoformat() if isinstance(v, date) else str(v) if k == "status" else v)
+               for k, v in asdict(m).items()}  # fmt: skip
+        out["history"] = reg.history(m.model_id, m.version)
+        print(json.dumps(out, indent=2, sort_keys=True))
+    except RegistryError as exc:
+        print(f"foliosimlab research: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -210,6 +298,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         make_mcp(create_app()).run(transport="stdio")
         return 0
     if args.command == "research":
+        if args.research_command == "features":
+            return research_features_build(args.config)
+        if args.research_command == "models":
+            return research_models(args)
+        if args.research_command == "benchmarks":
+            return research_benchmarks(args.benchmarks_command)
         return research_walkforward(args.config, args.output)
     if args.command == "backup":
         return backup_command(args)

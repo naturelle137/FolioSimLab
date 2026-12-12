@@ -43,8 +43,18 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - `research/` — reproducible research runs. `walkforward.py`: expanding/rolling
   split generator with purge and embargo, runner over the `sim` engine per fold
   (clock bounded to the fold), per-fold `perf` metrics, aggregate report with
-  config hash and benchmark id fixed before any result. CLI:
+  config hash and benchmark id/version/hash fixed before any result. CLI:
   `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
+  `benchmarks.py` + `benchmarks.yaml`: benchmark registry. Definitions (id, version,
+  kind `single_instrument|passive`, instruments/weights, rebalancing `cashflow`,
+  currency) are registered immutably (migration 0010, table `benchmark_registration`,
+  SHA-256 content hash, `registered_at`; update/delete are rejected by triggers). A changed
+  definition needs a new version; old versions stay resolvable. A walk-forward config
+  names `benchmark: {id, version}` and `configured_at`; the run refuses to start if the
+  benchmark is unregistered, changed in the YAML after registration, or registered after
+  `configured_at`. `perf/compare.py` builds the benchmark simulation only via the
+  registry. The report carries benchmark id, version, hash. CLI:
+  `foliosimlab research benchmarks list|register`.
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application
@@ -105,6 +115,32 @@ rewritten. A restatement is a row with the same `observed_at` and a later
 DuckDB, sees only rows with `available_at <= decision_time`, picks the latest
 `observed_at` and its latest revision, and returns `ok`/`stale`/`missing`
 (stale: older than `max_age`); values are never interpolated.
+
+## Feature snapshots (implemented, `research/features.py`)
+Features are `(name, inputs, function, version)` computed per instrument and
+decision date. Decision time is the end of the decision date (UTC): bars with
+`day <= date` and observations with `available_at <= decision time` are
+visible, nothing later (bars have no `available_at` yet). Initial features:
+trailing returns 1/3/6/12 months, 12-1 momentum, 60-day volatility (sample
+std of 60 daily simple returns, not annualised), 12-month max drawdown,
+trailing-12-month dividend yield (raw dividends / latest raw close; `missing`
+with no dividend data or a split in the window) and `ocf_margin` (operating
+cash flow / revenue of the same period, observations only). Price features use
+`close * adj_factor`; reference prices may be at most 5 calendar days old.
+Anything that cannot be computed is a row with `status = missing` and a
+`reason`, never filled. Values are `Decimal`, rounded half-even to 12 places
+(`decimal128(38,12)`).
+
+`build_snapshot(data_dir, universe, dates, feature_set)` writes
+`<data_dir>/features/<snapshot_id>.parquet` plus `<snapshot_id>.manifest.json`
+(feature versions, per-instrument SHA-256 input fingerprints of bars, corporate
+actions and the observations read, code version). `snapshot_id` is the SHA-256
+of the canonical rows and feature name/version pairs, so identical inputs give
+the identical id; an existing snapshot is never rewritten. `read_snapshot`
+reads through DuckDB. CLI: `foliosimlab research features build --config
+<yaml|json>` with `universe`, `dates` (list or `{start, end, step_days}`) and
+optional `features`. Wiring the snapshot id into the walk-forward fold report
+is a follow-up.
 
 FRED/ALFRED macro series (`data/macro_fred.py`, key in `<data_dir>/secrets/fred_api_key`)
 land in the same store as `macro:fred:<series>`, one row per vintage; see
@@ -183,9 +219,10 @@ land in the same store as `macro:fred:<series>`, one row per vintage; see
   (`reinvest` / `payout` as `Withdrawal` / `split` share), example broker fee
   profile, tax profile, strategy spec, optional `max_position_weight`
   guardrail. `execution=next_open` raises `SimNotModelled` (bars have no opens).
-- Per day: start capital and savings deposits → splits, then dividends
+- Per day: start capital and savings deposits → splits, spin-offs, then dividends
   (gross = quantity × per-share value, tax via `TaxEngine`, mode applied to the
-  net) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
+  net), then position-ending delistings and cash mergers (`SpinOff`, `Delisting`,
+  `CashMerger` events; tax rules in the `tax/engine.py` docstring) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
   only, no shorting, cash, configurable limits, see below) → execution
   at the raw close of the day with fees (fractional quantities down to 1e-6) →
   tax settlement. Only a bar *on* the day is tradable: a stale or missing price
@@ -291,6 +328,9 @@ remain unavailable; the journal does not modify the ledger.
 
 ## Strategy config versions (implemented, `sim/versions.py`)
 See [Strategies](strategies.md#config-versions-per-portfolio): immutable versions (migration 0008) with effective date and reason, decisions reference `config_version`, REST and the portfolio "Strategie" tab.
+
+## Model registry (implemented, `research/models.py`)
+Trained models are registered with provenance: id, per-id version, kind, hyperparameters, training window, feature set id, benchmark id, code version (`git describe`, else package version), Decimal metrics (stored as strings) and the artifact `<data_dir>/models/<id>/v<n>.bin` with its sha256 (migration 0009). Version rows and the status event log are immutable (DB triggers); the artifact file is created exclusively, so registering never overwrites. `load_artifact` re-hashes and raises `ArtifactError` on mismatch. Status `candidate|champion|retired` is the latest event; `promote(model, gate_results)` records a promotion (retiring the previous champion) only if gate results are non-empty and all passed; the gates themselves belong to the champion-challenger work. CLI: `foliosimlab research models list|show <id> [--version N]`. No ML dependency: artifacts are opaque bytes.
 
 ## MCP
 The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).

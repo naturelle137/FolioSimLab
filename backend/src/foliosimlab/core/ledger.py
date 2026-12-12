@@ -18,12 +18,15 @@ from typing import Any
 
 from foliosimlab.core.events import (
     Buy,
+    CashMerger,
+    Delisting,
     Deposit,
     DividendPaid,
     Fee,
     InterestPaid,
     LedgerEvent,
     Sell,
+    SpinOff,
     Split,
     TaxPaid,
     TaxRefund,
@@ -164,9 +167,21 @@ class LedgerState:
                 lots.append(
                     Lot(e.sequence, e.instrument_id, e.event_time, e.quantity, cost, e.currency)
                 )
+                lots.sort(key=lambda x: x.lot_id)  # spin-off child ids exceed later buy ids
             case Sell():
                 self._check_trade(e.quantity, e.price)
-                self._sell(e, cash, lots, realised)
+                self._sell(
+                    e, e.instrument_id, e.quantity, e.price, e.currency, cash, lots, realised
+                )
+            case Delisting(settlement_price=px) | CashMerger(cash_per_share=px):
+                if px < 0:
+                    raise LedgerError("price per share must not be negative")
+                held = self.position(e.instrument_id)
+                if held <= 0:
+                    raise LedgerError(f"no position in {e.instrument_id} to close")
+                self._sell(e, e.instrument_id, held, px, e.currency, cash, lots, realised)
+            case SpinOff():
+                lots = self._spin_off(e, lots)
             case Split():
                 if e.numerator <= 0 or e.denominator <= 0:
                     raise LedgerError("split ratio must be positive")
@@ -197,31 +212,77 @@ class LedgerState:
             raise LedgerError("quantity and price must be positive")
 
     @staticmethod
+    def _spin_off(e: SpinOff, lots: list[Lot]) -> list[Lot]:
+        """Cost basis moves proportionally to the child lots (parent keeps the remainder).
+
+        Child lot ids are ``(spin-off sequence << 32) + n`` with ``n`` the child's index (unique,
+        also for lots that are themselves spin-off children);
+        ``lots`` stays ordered by ``lot_id``, FIFO within an instrument is by acquisition time.
+        """
+        if e.ratio <= 0 or not Decimal(0) <= e.cost_share <= 1:
+            raise LedgerError("spin-off needs ratio > 0 and 0 <= cost_share <= 1")
+        if e.child_instrument_id == e.instrument_id:
+            raise LedgerError("spin-off child must differ from the parent")
+        out: list[Lot] = []
+        children: list[Lot] = []
+        for x in lots:
+            if x.instrument_id != e.instrument_id:
+                out.append(x)
+                continue
+            child_cost = round_cents(x.cost * e.cost_share)
+            out.append(replace(x, cost=x.cost - child_cost))
+            qty = (x.quantity * e.ratio).quantize(QTY_QUANTUM, rounding=ROUND_HALF_EVEN)
+            if qty > 0:
+                children.append(
+                    Lot(
+                        (e.sequence << 32) + len(children),
+                        e.child_instrument_id,
+                        x.acquired_at,
+                        qty,
+                        child_cost,
+                        x.currency,
+                    )
+                )
+        if not children:
+            raise LedgerError(f"no position in {e.instrument_id} to spin off from")
+        return sorted(out + children, key=lambda x: x.lot_id)
+
+    @staticmethod
     def _sell(
-        e: Sell, cash: dict[str, Decimal], lots: list[Lot], realised: list[RealisedLot]
+        e: LedgerEvent,
+        instrument_id: str,
+        quantity: Decimal,
+        price: Decimal,
+        currency: str,
+        cash: dict[str, Decimal],
+        lots: list[Lot],
+        realised: list[RealisedLot],
     ) -> None:
-        held = sum((x.quantity for x in lots if x.instrument_id == e.instrument_id), Decimal(0))
-        if e.quantity > held:
-            raise LedgerError(f"cannot sell {e.quantity} of {e.instrument_id}, held {held}")
-        total = round_cents(e.quantity * e.price)
-        remaining, allocated = e.quantity, Decimal(0)
-        for i, lot in enumerate(list(lots)):
+        held = sum((x.quantity for x in lots if x.instrument_id == instrument_id), Decimal(0))
+        if quantity > held:
+            raise LedgerError(f"cannot sell {quantity} of {instrument_id}, held {held}")
+        total = round_cents(quantity * price)
+        remaining, allocated = quantity, Decimal(0)
+        fifo = sorted(
+            (i for i, x in enumerate(lots) if x.instrument_id == instrument_id),
+            key=lambda i: (lots[i].acquired_at, lots[i].lot_id),
+        )
+        for i in fifo:
+            lot = lots[i]
             if remaining == 0:
                 break
-            if lot.instrument_id != e.instrument_id:
-                continue
-            if lot.currency != e.currency:
+            if lot.currency != currency:
                 raise LedgerError("sell currency differs from lot currency")
             take = min(lot.quantity, remaining)
             last = take == remaining
             cost = lot.cost if take == lot.quantity else round_cents(lot.cost * take / lot.quantity)
-            proceeds = total - allocated if last else round_cents(total * take / e.quantity)
+            proceeds = total - allocated if last else round_cents(total * take / quantity)
             allocated += proceeds
             remaining -= take
             realised.append(
                 RealisedLot(e.sequence, lot.lot_id, lot.instrument_id, e.event_time, take,
-                            cost, proceeds, e.currency)
+                            cost, proceeds, currency)
             )  # fmt: skip
             lots[i] = replace(lot, quantity=lot.quantity - take, cost=lot.cost - cost)
         lots[:] = [x for x in lots if x.quantity > 0]
-        cash[e.currency] = cash.get(e.currency, Decimal(0)) + total
+        cash[currency] = cash.get(currency, Decimal(0)) + total

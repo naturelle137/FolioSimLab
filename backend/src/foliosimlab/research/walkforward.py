@@ -19,8 +19,11 @@ the simulated clock is bounded to the fold; all prices are read point-in-time by
 engine. The strategies of this code base have no fitting step, so the train window is
 recorded (and available as warm-up history through ``as_of`` reads) but nothing is
 estimated on it. The benchmark (buy-and-hold of one instrument, same costs and taxes) is
-simulated the same way. Fold definitions, benchmark id and the config hash are fixed
-before the first simulation starts and are part of the report.
+simulated the same way. The benchmark must be registered (``research.benchmarks``) with
+id and version before the run is configured; the run refuses to start if it is unknown,
+changed after registration or registered after ``configured_at``. Fold definitions,
+benchmark id/version/hash and the config hash are fixed before the first simulation
+starts and are part of the report.
 
 Not investment advice; descriptive statistics of a simulation.
 """
@@ -47,12 +50,14 @@ from foliosimlab.core.events import Deposit, Withdrawal
 from foliosimlab.core.instruments import Instrument
 from foliosimlab.data.store import MarketStore
 from foliosimlab.perf import metrics
+from foliosimlab.perf.compare import benchmark_config
+from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 from foliosimlab.sim.clock import trading_days
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.engine import Simulator
 
 CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
-REPORT_VERSION = 1
+REPORT_VERSION = 2
 
 
 class Mode(StrEnum):
@@ -124,7 +129,8 @@ def make_folds(n: int, spec: SplitSpec) -> list[Fold]:
 @dataclass(frozen=True, slots=True)
 class WalkForwardSpec:
     sim: SimConfig  # ``start_date`` is replaced per fold
-    benchmark: str
+    benchmark: BenchmarkRef
+    configured_at: datetime  # when the run was configured; the benchmark must predate it
     splits: SplitSpec
     calendar_start: date | None = None
     calendar_end: date | None = None
@@ -134,7 +140,8 @@ class WalkForwardSpec:
         del sim["start_date"]
         return {
             "sim": sim,
-            "benchmark": self.benchmark,
+            "benchmark": {"id": self.benchmark.id, "version": self.benchmark.version},
+            "configured_at": self.configured_at.isoformat(),
             "splits": self.splits.to_dict(),
             "calendar_start": _iso(self.calendar_start),
             "calendar_end": _iso(self.calendar_end),
@@ -165,7 +172,7 @@ def parse_spec(text: str) -> WalkForwardSpec:
     raw = yaml.load(text, Loader=_Loader)  # noqa: S506 - SafeLoader subclass
     if not isinstance(raw, dict):
         raise ValueError("walk-forward config must be a mapping")
-    for key in ("sim", "benchmark", "splits"):
+    for key in ("sim", "benchmark", "configured_at", "splits"):
         if key not in raw:
             raise ValueError(f"walk-forward config lacks {key!r}")
     sim = dict(raw["sim"])
@@ -185,9 +192,17 @@ def parse_spec(text: str) -> WalkForwardSpec:
         int(sp.get("purge", 0)),
         int(sp.get("embargo", 0)),
     )
+    bm = raw["benchmark"]
+    if not isinstance(bm, dict) or "id" not in bm or "version" not in bm:
+        raise ValueError("walk-forward config 'benchmark' needs id and version")
+    cfg_at = raw["configured_at"]
+    configured_at = cfg_at if isinstance(cfg_at, datetime) else datetime.fromisoformat(str(cfg_at))
+    if configured_at.tzinfo is None:
+        raise ValueError("configured_at must carry a UTC offset")
     return WalkForwardSpec(
         SimConfig.from_dict(base),
-        str(raw["benchmark"]),
+        BenchmarkRef(str(bm["id"]), int(bm["version"])),
+        configured_at,
         splits,
         _date(raw.get("calendar_start")),
         _date(raw.get("calendar_end")),
@@ -200,9 +215,15 @@ def _date(v: Any) -> date | None:
     return v if isinstance(v, date) else date.fromisoformat(str(v))
 
 
-def config_hash(spec: WalkForwardSpec, calendar: Sequence[date], folds: Sequence[Fold]) -> str:
-    """SHA-256 over the normalised spec and the fold definitions (as dates)."""
-    payload = {"spec": spec.to_dict(), "folds": [_fold_def(f, calendar) for f in folds]}
+def config_hash(
+    spec: WalkForwardSpec, calendar: Sequence[date], folds: Sequence[Fold], benchmark_hash: str
+) -> str:
+    """SHA-256 over the normalised spec, the benchmark hash and the fold definitions."""
+    payload = {
+        "spec": spec.to_dict(),
+        "benchmark_hash": benchmark_hash,
+        "folds": [_fold_def(f, calendar) for f in folds],
+    }
     return hashlib.sha256(_canonical(payload).encode()).hexdigest()
 
 
@@ -306,10 +327,16 @@ def run_walkforward(
     spec: WalkForwardSpec,
     store: MarketStore,
     instruments: Mapping[str, Instrument],
+    registry: BenchmarkRegistry,
     progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
-    """Run all folds and return the JSON-serialisable report (deterministic)."""
-    ids = (*spec.sim.instruments, spec.benchmark)
+    """Run all folds and return the JSON-serialisable report (deterministic).
+
+    Raises ``BenchmarkError`` before any simulation if the benchmark is unregistered,
+    changed or registered after the run was configured.
+    """
+    bench, reg = benchmark_config(registry, spec.benchmark, spec.configured_at, spec.sim)
+    ids = (*spec.sim.instruments, *bench.instruments)
     missing = [i for i in ids if i not in instruments]
     if missing:
         raise ValueError(f"instruments not available: {', '.join(sorted(set(missing)))}")
@@ -323,22 +350,8 @@ def run_walkforward(
     if not folds:
         raise ValueError("the calendar is too short for a single fold")
     # Everything below is fixed before the first simulation runs.
-    chash = config_hash(spec, calendar, folds)
+    chash = config_hash(spec, calendar, folds, reg.content_hash)
     definitions = [_fold_def(f, calendar) for f in folds]
-    bench = SimConfig(
-        (spec.benchmark,),
-        spec.sim.start_date,
-        spec.sim.start_capital,
-        spec.sim.savings_amount,
-        spec.sim.savings_day,
-        spec.sim.dividend_mode,
-        spec.sim.reinvest_share,
-        spec.sim.broker_profile,
-        spec.sim.church_tax_rate,
-        spec.sim.joint,
-        spec.sim.freistellungsauftrag_share,
-        strategy={"kind": "target_weights", "weights": {spec.benchmark: "1"}},
-    )
     results: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="foliosimlab-wf-") as tmp:
         for f, d in zip(folds, definitions, strict=True):
@@ -370,7 +383,12 @@ def run_walkforward(
     return {
         "report_version": REPORT_VERSION,
         "config_hash": chash,
-        "benchmark": spec.benchmark,
+        "benchmark": {
+            "id": reg.definition.id,
+            "version": reg.definition.version,
+            "hash": reg.content_hash,
+            "registered_at": reg.registered_at.isoformat(),
+        },
         "spec": spec.to_dict(),
         "disclaimer": "Descriptive statistics of a simulation; not investment advice.",
         "folds": results,
