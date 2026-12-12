@@ -12,7 +12,9 @@ def render(report: dict[str, Any]) -> str:
     assets = files("foliosimlab.research").joinpath("report_assets")
     if not assets.is_dir():
         assets = Path(__file__).resolve().parents[4] / "frontend" / "src"
-    labels = json.loads(assets.joinpath("locales", "de.json").read_text(encoding="utf-8"))["calibration"]
+    labels = json.loads(assets.joinpath("locales", "de.json").read_text(encoding="utf-8"))[
+        "calibration"
+    ]
     theme = assets.joinpath("theme", "light.css").read_text(encoding="utf-8")
 
     def esc(value: object) -> str:

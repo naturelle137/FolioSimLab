@@ -79,7 +79,9 @@ def test_cli_report(
     assert "Kalibrierungsbericht" in (tmp_path / html_path).read_text()
 
 
-def test_html_embeds_current_canonical_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_html_embeds_current_canonical_assets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from foliosimlab.research import report_html
 
     source = Path(__file__).resolve().parents[2] / "frontend" / "src"
