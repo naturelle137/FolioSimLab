@@ -84,7 +84,7 @@ def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> di
         for iid, day, close, adj, fetched_at, provider in records:
             if iid in instruments:
                 value = cast(Decimal, close) * cast(Decimal, adj) if adj is not None else None
-                bars[cast(str, iid)][cast(date, day)].append(
+                bars[iid][cast(date, day)].append(
                     (cast(datetime, fetched_at), cast(str, provider), value)
                 )
     calendar = sorted({d for series in bars.values() for d in series})
