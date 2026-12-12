@@ -98,7 +98,14 @@ class CrisisState:
 
 
 class Simulator:
-    def __init__(self, ledger: LedgerService, store: MarketStore, engine: Engine) -> None:
+    def __init__(
+        self,
+        ledger: LedgerService,
+        store: MarketStore,
+        engine: Engine,
+        skip_decisions: frozenset[str] = frozenset(),
+    ) -> None:
+        self.skip_decisions = skip_decisions  # counterfactual: orders rejected as skipped
         self.ledger = ledger
         self.store = store
         self.db = engine
@@ -754,6 +761,8 @@ class _Day:
 
         if blocked:
             return reject(blocked)
+        if did in self.sim.skip_decisions:
+            return reject("counterfactual_skipped")
         iid = p.instrument_id
         if iid not in self.cfg.instruments:
             return reject("instrument_not_in_universe")

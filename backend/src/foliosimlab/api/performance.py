@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from datetime import UTC, date, datetime, time
-from decimal import Decimal, DecimalException
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -13,31 +13,20 @@ from foliosimlab.api.portfolios import _sim
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.optimise_service import run_optimise
 from foliosimlab.core.events import (
-    Buy,
-    Deposit,
-    DividendPaid,
-    Fee,
     Sell,
     TaxPaid,
     TaxRefund,
-    Withdrawal,
 )
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.store import AsOfStatus, MarketStore
-from foliosimlab.perf.metrics import (
-    cagr,
-    daily_returns,
-    max_drawdown,
-    sharpe,
-    sortino,
-    turnover,
-    twr,
-    twr_index,
-    volatility,
-    xirr,
-)
+from foliosimlab.perf.compare import portfolio_metrics
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
 from foliosimlab.perf.projection import project
+from foliosimlab.sim.counterfactual import (
+    CounterfactualError,
+    alternative_from_dict,
+    run_counterfactual,
+)
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from foliosimlab.tax.fees import EXAMPLE_PROFILES
@@ -126,43 +115,7 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
     series = (
         [(date.fromisoformat(v["day"]), Decimal(v["value"])) for v in valuations] if valid else []
     )
-    flows = [
-        (e.event_time.date(), e.amount.amount * (1 if isinstance(e, Deposit) else -1))
-        for e in events
-        if isinstance(e, Deposit | Withdrawal)
-    ]
-    returns = [r for _, r in daily_returns(series, flows)]
-    index = twr_index(series, flows)
-    drawdown, underwater = max_drawdown(index)
-    try:
-        annual_growth = cagr(index)
-    except DecimalException:
-        annual_growth = None
-    metrics = {
-        "twr": twr(series, flows),
-        "xirr": xirr(series, flows),
-        "cagr": annual_growth,
-        "volatility": volatility(returns),
-        "max_drawdown": drawdown if index else None,
-        "time_under_water_days": underwater if index else None,
-        "sharpe": sharpe(returns, risk_free),
-        "sortino": sortino(returns, risk_free),
-        "turnover": turnover(
-            [round_cents(e.quantity * e.price) for e in events if isinstance(e, Buy | Sell)], series
-        ),
-        "fees": sum((e.amount.amount for e in events if isinstance(e, Fee)), Decimal(0)),
-        "taxes": sum(
-            (
-                e.amount.amount * (1 if isinstance(e, TaxPaid) else -1)
-                for e in events
-                if isinstance(e, TaxPaid | TaxRefund)
-            ),
-            Decimal(0),
-        ),
-        "dividends": sum(
-            (e.gross.amount for e in events if isinstance(e, DividendPaid)), Decimal(0)
-        ),
-    }
+    metrics, index = portfolio_metrics(series, events, risk_free)
     return {
         "portfolio_id": pid,
         "valuations": valuations,
@@ -286,3 +239,27 @@ def post_optimise(request: Request, pid: str, body: OptimiseIn) -> dict[str, Any
     except OptimiseError as exc:
         code = 404 if str(exc) == "sim.portfolio_unknown" else 422
         raise HTTPException(code, str(exc)) from None
+
+
+class CounterfactualIn(BaseModel):
+    alternative: dict[str, Any]  # {"kind": replay|hold|strategy|version|skip, ...}
+    fork_date: date | None = None  # default for ``skip``: the day of the skipped decision
+    risk_free: Decimal = Decimal(0)
+
+
+@router.post("/api/portfolios/{pid}/counterfactual")
+def post_counterfactual(request: Request, pid: str, body: CounterfactualIn) -> dict[str, Any]:
+    """Replay the portfolio from ``fork_date`` on an alternative path; the original is unchanged."""
+    try:
+        return run_counterfactual(
+            request.app.state.engine,
+            MarketStore(request.app.state.data_dir),
+            pid,
+            alternative_from_dict(body.alternative),
+            body.fork_date,
+            body.risk_free,
+        )
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    except CounterfactualError as exc:
+        raise HTTPException(422, str(exc)) from None

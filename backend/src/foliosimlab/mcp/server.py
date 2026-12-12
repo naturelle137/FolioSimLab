@@ -106,6 +106,24 @@ def make_mcp(app: FastAPI) -> FastMCP:
         )
 
     @server.tool()
+    def run_counterfactual(
+        portfolio_id: str,
+        alternative: dict[str, Any],
+        fork_date: date | None = None,
+        risk_free: Decimal = Decimal(0),
+    ) -> dict[str, Any]:
+        """Replay a portfolio from ``fork_date`` with an alternative decision path.
+
+        ``alternative`` is ``{"kind": "replay"|"hold"|"strategy"|"version"|"skip", ...}``
+        (``strategy``: a strategy spec, ``version``: a config version number, ``skip``:
+        a ``decision_id``). The real history is not modified.
+        """
+        body = performance.CounterfactualIn(
+            alternative=alternative, fork_date=fork_date, risk_free=risk_free
+        )
+        return result(performance.post_counterfactual(request, portfolio_id, body))
+
+    @server.tool()
     def get_job(job_id: str) -> dict[str, Any]:
         return result(portfolios.get_job(request, job_id))
 
