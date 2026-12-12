@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Knowledge layer (`knowledge/`, migration 0015): append-only SHA-256 document store, sections with FTS5, facts with source span and verbatim quote validated before acceptance; `foliosimlab knowledge import|search|facts`, `GET /api/knowledge/*` (#122).
+
 ## [0.7.0-alpha] - 2026-12-12
 Probabilistic forecasting. Pre-release; tagged `v0.7.0-alpha`.
 
