@@ -1,0 +1,15 @@
+# FRED/ALFRED series fetched by `foliosimlab data macro --source fred`.
+# Entity id: macro:fred:<series_id>. Add a series by appending an entry.
+series:
+  - id: CPIAUCSL
+    title: US consumer price index, all urban consumers (CPI-U), seasonally adjusted
+    unit: index 1982-1984=100
+  - id: FEDFUNDS
+    title: US effective federal funds rate
+    unit: percent
+  - id: DGS10
+    title: US 10-year Treasury constant maturity yield
+    unit: percent
+  - id: UNRATE
+    title: US unemployment rate, seasonally adjusted
+    unit: percent

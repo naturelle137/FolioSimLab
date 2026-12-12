@@ -106,6 +106,10 @@ DuckDB, sees only rows with `available_at <= decision_time`, picks the latest
 `observed_at` and its latest revision, and returns `ok`/`stale`/`missing`
 (stale: older than `max_age`); values are never interpolated.
 
+FRED/ALFRED macro series (`data/macro_fred.py`, key in `<data_dir>/secrets/fred_api_key`)
+land in the same store as `macro:fred:<series>`, one row per vintage; see
+`docs/data-sources.md`.
+
 ## Ledger (implemented)
 - `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
   types (`events.py`) and `LedgerState` (`ledger.py`), a deterministic fold
