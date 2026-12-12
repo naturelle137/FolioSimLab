@@ -7,6 +7,14 @@ import check_docs
 
 
 class DocumentationLinksTest(unittest.TestCase):
+    def test_guides_cover_same_numbered_sections(self):
+        import re
+
+        guides = [check_docs.ROOT / 'docs' / f'user-guide.{language}.md' for language in ('de', 'en')]
+        sections = [re.findall(r'^## (\d+)\.', guide.read_text(encoding='utf-8'), re.M) for guide in guides]
+        self.assertEqual(sections[0], sections[1])
+        self.assertTrue(sections[0])
+
     def test_links_and_anchors(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
