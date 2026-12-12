@@ -1,0 +1,7 @@
+# Register before producing model results; changing a definition requires a new version.
+version: 1
+min_folds: 5
+required_folds: 3
+ic_margin: "0.01"
+max_turnover: "1"
+max_drawdown_gap: "0.05"
