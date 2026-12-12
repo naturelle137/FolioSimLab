@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v0.2.0-alpha)
+# FolioSimLab – Benutzerhandbuch (v0.3.0-alpha)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -19,10 +19,11 @@ Server lauscht nur auf `127.0.0.1`.
 8. [MCP für KI-Assistenten](#8-mcp-für-ki-assistenten)
 9. [Grenzen](#9-grenzen)
 10. [FAQ](#10-faq)
+11. [Reproduzierbare Forschung](#11-reproduzierbare-forschung)
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.2.0-alpha ist eine
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.3.0-alpha ist eine
 Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -211,7 +212,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 0.2.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 0.3.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
@@ -255,3 +256,68 @@ steht in `instance.json` im Datenordner; im Browser öffnen.
 
 **Fehler melden:** [GitHub Issues](https://github.com/naturelle137/FolioSimLab/issues)
 (ohne persönliche Daten).
+
+
+## 11. Reproduzierbare Forschung
+Die folgenden Terminalbefehle arbeiten mit dem aktiven Datenordner. Auf installierten
+Systemen gegebenenfalls den vollständigen Pfad zum Programm statt `foliosimlab` angeben.
+Kursdaten müssen vorher geladen sein; fehlende Werte werden nicht erfunden.
+
+### Benchmarks und Feature-Snapshots
+Vor einem Lauf die mitgelieferten Benchmarks registrieren und prüfen:
+
+```sh
+foliosimlab research benchmarks register
+foliosimlab research benchmarks list
+```
+
+Die Registrierung hält Version und Inhalts-Hash unveränderlich fest. Eine geänderte
+Definition braucht eine neue Version. Der Benchmark muss vor dem Konfigurationszeitpunkt
+des Laufs registriert sein.
+
+Eine YAML-Datei `features.yaml` kann beispielsweise so aussehen:
+
+```yaml
+universe: [IE00B4L5Y983]
+dates: ['2024-03-31', '2024-06-30']
+features: [ret_1m, vol_60d]
+```
+
+`foliosimlab research features build --config features.yaml` erzeugt einen unveränderlichen
+Snapshot und gibt dessen ID und Pfad aus. Fehlende oder veraltete Eingaben sind im
+Snapshot gekennzeichnet. Das Manifest enthält Feature-Versionen und Fingerabdrücke der
+Eingaben; historische Beobachtungen werden nur ab ihrem bekannten Verfügbarkeitszeitpunkt
+verwendet.
+
+### Walk-Forward
+Die YAML- oder JSON-Konfiguration enthält `sim` (mindestens `instruments` und
+`start_capital`), `benchmark` mit `id` und `version`, `configured_at` mit Zeitzone und
+`splits` mit `mode` (`expanding` oder `rolling`), `train_size` und `test_size`.
+Optional begrenzen `calendar_start` und `calendar_end` den Zeitraum; `purge` und
+`embargo` trennen Trainings- und Testbereiche in Kalender-Stichproben. Mit
+`feature_snapshot` lässt sich die zuvor ausgegebene Snapshot-ID festhalten.
+
+```sh
+foliosimlab research walkforward --config walkforward.yaml --output report.json
+```
+
+Ohne `--output` erscheint der JSON-Bericht im Terminal. Ein fehlender oder veränderter
+Snapshot sowie ein nicht registrierter, veränderter oder zu spät registrierter Benchmark
+stoppen den Lauf. Der Bericht hält Konfigurations-Hash, Benchmark und gegebenenfalls
+Snapshot-ID und Feature-Versionen fest. Der Snapshot wird dabei geprüft und referenziert,
+aber nicht als Strategieeingabe verwendet. Die vorhandenen Strategien werden im
+Trainingsfenster nicht angepasst; simuliert wird jeweils im Testfenster. Ergebnisse sind
+Forschung, keine Anlageberatung.
+
+### Makrodaten und FRED-Schlüssel
+`foliosimlab data macro --source ecb` lädt die unterstützten EZB-Reihen. Für FRED/ALFRED
+ist ein eigener kostenloser [API-Schlüssel](https://fred.stlouisfed.org/docs/api/api_key.html)
+erforderlich. Die lokale API `PUT /api/settings/fred` nimmt JSON mit dem Feld `api_key`
+entgegen; ein leerer Wert entfernt den Schlüssel. Er liegt außerhalb der Datenbank unter
+`secrets/fred_api_key` im Datenordner und ist nicht in Sicherungen enthalten. Den Schlüssel
+nicht in Konfigurationsbeispiele oder Berichte kopieren. Danach lädt
+`foliosimlab data macro --source fred` alle konfigurierten Reihen; mit `--series UNRATE`
+nur eine. Ohne Schlüssel bricht der Abruf sichtbar ab. ALFRED-Versionen werden ab ihrem
+jeweiligen Veröffentlichungsstand berücksichtigt; bei älteren Daten muss die erste
+verfügbare Version nicht dem ursprünglichen Veröffentlichungstag entsprechen. Details
+und Nutzungsbedingungen: [Datenquellen](data-sources.md).
