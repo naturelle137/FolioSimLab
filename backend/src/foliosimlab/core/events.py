@@ -71,6 +71,38 @@ class Split(LedgerEvent):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SpinOff(LedgerEvent):
+    """Abspaltung: every lot of ``instrument_id`` receives ``ratio`` child shares per parent share.
+
+    ``cost_share`` (0..1) of each lot's cost basis moves to the child lot, which keeps the
+    parent lot's acquisition date; no cash flows. The child is priced in the lot currency.
+    """
+
+    instrument_id: str
+    child_instrument_id: str
+    ratio: Decimal
+    cost_share: Decimal
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Delisting(LedgerEvent):
+    """The whole position is closed at ``settlement_price`` per share (0: worthless)."""
+
+    instrument_id: str
+    settlement_price: Decimal
+    currency: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CashMerger(LedgerEvent):
+    """The whole position is bought out for ``cash_per_share``."""
+
+    instrument_id: str
+    cash_per_share: Decimal
+    currency: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TaxPaid(LedgerEvent):
     amount: Money
     kind: str = "tax"
@@ -97,6 +129,9 @@ EVENT_TYPES: dict[str, type[LedgerEvent]] = {
         Fee,
         DividendPaid,
         Split,
+        SpinOff,
+        Delisting,
+        CashMerger,
         TaxPaid,
         TaxRefund,
         InterestPaid,

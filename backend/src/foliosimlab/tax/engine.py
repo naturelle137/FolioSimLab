@@ -12,6 +12,14 @@ Vorabpauschale without a fund price source or Basiszins, withholding tax of unkn
 or inside funds, pre-2018 fund taxation,
 fees in acquisition cost, unknown fund type, tax rules beyond the table.
 
+Corporate actions: a cash merger (Barabfindung) and a delisting settled at a price are
+sales (§ 20 Abs. 2 Satz 1 Nr. 1, Abs. 4 EStG) and realise gains/losses like a ``Sell``
+(stocks: stock pot; funds: after Teilfreistellung). A worthless delisting realises the loss
+the same way but is flagged (``worthless_loss_limit_not_modelled``): § 20 Abs. 6 Satz 6 EStG
+caps such losses at 20,000 EUR per year, which is not modelled. A spin-off (Abspaltung) is
+tax neutral when the cost basis is split (§ 20 Abs. 4a Satz 7 EStG); fund or non-EUR cases
+are flagged (``spin_off_conditions_not_modelled``) because the conditions are not verified.
+
 Foreign withholding tax (§ 32d Abs. 5 EStG, § 43a Abs. 3 EStG): the withholding
 recorded on a stock dividend whose source country has a rule in
 ``tax.withholding`` is credited up to the treaty rate and up to the German
@@ -36,11 +44,14 @@ from decimal import Decimal
 
 from foliosimlab.core.events import (
     Buy,
+    CashMerger,
+    Delisting,
     DividendPaid,
     Fee,
     InterestPaid,
     LedgerEvent,
     Sell,
+    SpinOff,
     TaxPaid,
     TaxRefund,
 )
@@ -68,6 +79,8 @@ PRE_2018_FUND = "pre_2018_fund_taxation_not_modelled"
 FEES_IN_COST = "fees_in_acquisition_cost_not_modelled"
 FUND_TYPE_UNKNOWN = "fund_type_unknown_no_teilfreistellung"
 RULES_EXTRAPOLATED = "tax_rules_extrapolated"
+WORTHLESS_LIMIT = "worthless_loss_limit_not_modelled"
+SPIN_OFF_CONDITIONS = "spin_off_conditions_not_modelled"
 
 
 # (value at first trading day, value at last trading day) per unit of a fund in a
@@ -160,7 +173,11 @@ class TaxEngine:
             raise TaxNotModelled("input ledger must not already contain tax events")
         out = self._vorab_roll(e.event_time.year, e.event_time)
         self._last_seq = e.sequence
-        pre = {x.lot_id: x.quantity for x in self._state.lots} if isinstance(e, Sell) else {}
+        pre = (
+            {x.lot_id: x.quantity for x in self._state.lots}
+            if isinstance(e, Sell | Delisting | CashMerger)
+            else {}
+        )
         return out + self._process(e, n_real, pre)
 
     def _process(self, e: LedgerEvent, n_real: int, pre: dict[int, Decimal]) -> list[LedgerEvent]:
@@ -180,7 +197,20 @@ class TaxEngine:
                 self._fund_flags(e, e.instrument_id)
             case Fee(instrument_id=iid) if iid is not None:
                 self._flag(FEES_IN_COST, e, iid)
-            case Sell():
+            case SpinOff():
+                # § 20 Abs. 4a Satz 7 EStG: no income; the ledger already split the cost basis.
+                for iid in (e.instrument_id, e.child_instrument_id):
+                    if self._is_fund(iid):
+                        self._flag(SPIN_OFF_CONDITIONS, e, iid)
+                if any(
+                    x.currency != EUR
+                    for x in self._state.lots
+                    if x.instrument_id in (e.instrument_id, e.child_instrument_id)
+                ):
+                    self._flag(SPIN_OFF_CONDITIONS, e, e.instrument_id)
+            case Sell() | Delisting() | CashMerger():
+                if isinstance(e, Delisting) and e.settlement_price == 0:
+                    self._flag(WORTHLESS_LIMIT, e, e.instrument_id)
                 for r in self._state.realised[n_real:]:
                     self._need_eur(r.currency)
                     self._add(cur, r.instrument_id, r.pnl - self._untax(r, pre), e)

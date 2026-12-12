@@ -241,7 +241,7 @@ class LedgerService:
                          _money(r.cost_cents), _money(r.proceeds_cents), r.currency)
              for r in c.execute(
                 text("SELECT * FROM ledger_realised WHERE portfolio_id=:p "
-                     "ORDER BY sell_sequence, lot_id"), a)],
+                     "ORDER BY sell_sequence, rowid"), a)],  # FIFO order as written
         )  # fmt: skip
 
     @staticmethod

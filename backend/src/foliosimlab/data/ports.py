@@ -71,6 +71,9 @@ class Bar:
 class CorporateActionKind(StrEnum):
     DIVIDEND = "dividend"  # value = gross cash per share, instrument currency
     SPLIT = "split"  # value = new shares per old share (2 = 2-for-1)
+    SPIN_OFF = "spin_off"  # value = child shares per parent share; needs child + cost_share
+    DELISTING = "delisting"  # value = settlement price per share (0 = worthless)
+    CASH_MERGER = "cash_merger"  # value = cash per share, instrument currency
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,10 @@ class CorporateAction:
     value: Decimal
     provider: str
     source_ref: str
+    # spin-off only (never invented): child instrument and the share (0..1) of the parent's
+    # cost basis allocated to it; ``None`` when the source does not say.
+    child_instrument_id: str | None = None
+    cost_share: Decimal | None = None
 
 
 @dataclass(frozen=True)

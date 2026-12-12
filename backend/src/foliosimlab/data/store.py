@@ -46,6 +46,8 @@ ACTION_SCHEMA = pa.schema(
         ("provider", pa.string()),
         ("fetched_at", pa.timestamp("us", tz="UTC")),
         ("source_ref", pa.string()),
+        ("child_instrument_id", pa.string()),
+        ("cost_share", DEC),
     ]
 )
 
@@ -151,6 +153,8 @@ class MarketStore:
                     "provider": provider,
                     "fetched_at": fetched_at.astimezone(UTC),
                     "source_ref": a.source_ref,
+                    "child_instrument_id": a.child_instrument_id,
+                    "cost_share": None if a.cost_share is None else check_scale(a.cost_share),
                 }
             ordered = [merged[k] for k in sorted(merged, key=lambda k: (k[0], k[1]))]
             pq.write_table(pa.Table.from_pylist(ordered, schema=ACTION_SCHEMA), path)
@@ -221,13 +225,14 @@ class MarketStore:
         if not any(self.actions_dir.glob("*.parquet")):
             return []
         rows = self._read(
-            "select ex_date, kind, value, provider, source_ref from read_parquet(?) "
+            "select ex_date, kind, value, provider, source_ref, child_instrument_id, cost_share "
+            "from read_parquet(?, union_by_name = true) "
             "where instrument_id = ? and ex_date <= ? order by ex_date, kind",
             [self._glob(self.actions_dir), instrument_id, as_of],
         )
         return [
-            CorporateAction(instrument_id, d, CorporateActionKind(k), v, p, s)  # type: ignore[arg-type]
-            for d, k, v, p, s in rows
+            CorporateAction(instrument_id, d, CorporateActionKind(k), v, p, s, c, cs)  # type: ignore[arg-type]
+            for d, k, v, p, s, c, cs in rows
         ]
 
     def price_as_of(
