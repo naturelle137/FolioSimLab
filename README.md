@@ -23,6 +23,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Versionierte Strategie-Konfiguration mit Versionsverlauf
 - Konzentrations- und Währungsrisiko für Depotpositionen; optionale ETF-Durchschau anhand selbst importierter Bestände
 - Forschungswerkzeuge mit zeitpunktbezogenen Daten, Feature-Snapshots, Walk-forward-Tests und versionierten Vergleichs- und Freigaberegeln
+- Optionales lokales Sprachmodell (Ollama oder llama.cpp auf 127.0.0.1, nur Modelle mit Apache-2.0-/MIT-Gewichten): optional, lokal, keine Cloud, nie für Kernfunktionen nötig
 - Krisenregeln (beobachten / prüfen / handeln) als Teil der versionierten Strategie
 - Kontrafaktische Analyse: Portfolio ab einem Datum mit alternativem Entscheidungspfad nachrechnen (nichts tun, andere Strategie, Entscheidung auslassen); die echte Historie bleibt unverändert
 - Strategie-Varianten: Parameterraster, Übernahme nur über vorab festgelegte Out-of-sample-Freigaberegeln nach Kosten und Steuern

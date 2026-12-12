@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Optional local LLM port (`llm/`): Ollama and llama.cpp adapters, loopback endpoints only, Apache-2.0/MIT weight allowlist, `GET/PUT /api/settings/llm`, `GET /api/llm/status`, settings section (#123).
+
 ## [0.7.0-alpha] - 2026-12-12
 Probabilistic forecasting. Pre-release; tagged `v0.7.0-alpha`.
 

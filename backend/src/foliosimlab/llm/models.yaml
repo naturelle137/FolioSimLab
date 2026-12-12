@@ -1,0 +1,11 @@
+# Allowlist of local language models (weights licence Apache-2.0 or MIT only).
+# The app never downloads weights; pull them yourself, e.g. `ollama pull qwen3:4b`.
+# For llama.cpp start the server with `--alias <id>` so the id below is reported.
+models:
+  - {id: "qwen3:0.6b", license: "Apache-2.0", source_url: "https://huggingface.co/Qwen/Qwen3-0.6B"}
+  - {id: "qwen3:1.7b", license: "Apache-2.0", source_url: "https://huggingface.co/Qwen/Qwen3-1.7B"}
+  - {id: "qwen3:4b", license: "Apache-2.0", source_url: "https://huggingface.co/Qwen/Qwen3-4B"}
+  - {id: "qwen3:8b", license: "Apache-2.0", source_url: "https://huggingface.co/Qwen/Qwen3-8B"}
+  - {id: "qwen3:14b", license: "Apache-2.0", source_url: "https://huggingface.co/Qwen/Qwen3-14B"}
+  - {id: "qwen3:32b", license: "Apache-2.0", source_url: "https://huggingface.co/Qwen/Qwen3-32B"}
+  - {id: "phi4-mini:3.8b", license: "MIT", source_url: "https://huggingface.co/microsoft/Phi-4-mini-instruct"}

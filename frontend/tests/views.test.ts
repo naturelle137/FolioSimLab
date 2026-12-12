@@ -59,6 +59,8 @@ describe('settings view', () => {
       'GET /api/settings/fee-profiles': () => [fee],
       'GET /api/settings/storage': () => ({ data_dir: '/d', portable: false, portable_flag: 'portable.flag' }),
       'GET /api/notifications': () => ({ enabled: false, chat_id: '', events: [], token_set: false, last_result: null }),
+      'GET /api/settings/llm': () => ({ provider: 'none', endpoint: '', model: '' }),
+      'GET /api/llm/status': () => ({ status: 'not_configured', provider: 'none', model: '', reason: null, allowed_models: [] }),
       'PUT /api/settings/tax-profile': (i) => JSON.parse(i!.body as string),
     })
     const w = mountView(SettingsView)

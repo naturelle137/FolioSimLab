@@ -17,7 +17,17 @@ interface Notify {
 }
 const NOTIFY_EVENTS = ['daily_summary', 'new_decision', 'data_problem'] as const
 
+interface LlmSettings { provider: 'none' | 'ollama' | 'llamacpp'; endpoint: string; model: string }
+interface LlmModel { id: string; license: string; source_url: string; installed: boolean | null }
+interface LlmStatus {
+  status: 'not_configured' | 'unreachable' | 'model_missing' | 'ready'
+  reason: string | null; allowed_models: LlmModel[]
+}
+
 const { t, te } = useI18n()
+const llm = ref<LlmSettings>({ provider: 'none', endpoint: '', model: '' })
+const llmStatus = ref<LlmStatus | null>(null)
+const llmMsg = ref<{ ok: boolean; text: string } | null>(null)
 const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], token_set: false, last_result: null })
 const notifyToken = ref('')
 const notifyMsg = ref<{ ok: boolean; text: string } | null>(null)
@@ -34,11 +44,13 @@ const FEE_FIELDS = ['flat', 'percent', 'minimum', 'maximum', 'savings_plan_flat'
 
 onMounted(async () => {
   try {
-    ;[tax.value, fees.value, storage.value, notify.value] = await Promise.all([
+    ;[tax.value, fees.value, storage.value, notify.value, llm.value, llmStatus.value] = await Promise.all([
       apiGet<TaxProfile>('/settings/tax-profile'),
       apiGet<FeeProfile[]>('/settings/fee-profiles'),
       apiGet<Storage>('/settings/storage'),
       apiGet<Notify>('/notifications'),
+      apiGet<LlmSettings>('/settings/llm'),
+      apiGet<LlmStatus>('/llm/status'),
     ])
     loaded.value = true
   } catch {
@@ -85,6 +97,21 @@ async function testNotify() {
     notifyMsg.value = { ok: true, text: t('settings.notify.testSent') }
   } catch (e) {
     notifyMsg.value = { ok: false, text: notifyError(e) }
+  }
+}
+
+function llmError(key: string): string {
+  const full = `settings.llm.error.${key.replace('llm.', '')}`
+  return te(full) ? t(full) : t('settings.saveFailed')
+}
+async function saveLlm() {
+  llmMsg.value = null
+  try {
+    llm.value = await apiSend<LlmSettings>('PUT', '/settings/llm', llm.value)
+    llmStatus.value = await apiGet<LlmStatus>('/llm/status')
+    llmMsg.value = { ok: true, text: t('settings.saved') }
+  } catch (e) {
+    llmMsg.value = { ok: false, text: e instanceof ApiError && e.status === 422 ? llmError(e.message) : t('settings.saveFailed') }
   }
 }
 
@@ -415,6 +442,110 @@ async function saveFee() {
     </section>
 
     <section
+      class="card"
+      aria-labelledby="llm-h"
+    >
+      <h2 id="llm-h">
+        {{ $t('settings.llm.title') }}
+      </h2>
+      <p class="muted">
+        {{ $t('settings.llm.intro') }}
+      </p>
+      <form @submit.prevent="saveLlm">
+        <fieldset :disabled="!loaded">
+          <label class="field">
+            {{ $t('settings.llm.provider') }}
+            <select v-model="llm.provider">
+              <option value="none">{{ $t('settings.llm.providerNone') }}</option>
+              <option value="ollama">{{ $t('settings.llm.providerOllama') }}</option>
+              <option value="llamacpp">{{ $t('settings.llm.providerLlamacpp') }}</option>
+            </select>
+          </label>
+          <label class="field">
+            {{ $t('settings.llm.endpoint') }}
+            <input
+              v-model="llm.endpoint"
+              inputmode="url"
+              autocomplete="off"
+              spellcheck="false"
+              :placeholder="llm.provider === 'llamacpp' ? 'http://127.0.0.1:8080' : 'http://127.0.0.1:11434'"
+            >
+            <span class="muted">{{ $t('settings.llm.endpointHint') }}</span>
+          </label>
+          <label class="field">
+            {{ $t('settings.llm.model') }}
+            <select v-model="llm.model">
+              <option value="">{{ $t('settings.llm.modelNone') }}</option>
+              <option
+                v-for="m in llmStatus?.allowed_models ?? []"
+                :key="m.id"
+                :value="m.id"
+              >
+                {{ m.id }}
+              </option>
+            </select>
+          </label>
+          <button
+            type="submit"
+            class="primary"
+          >
+            {{ $t('settings.save') }}
+          </button>
+          <p
+            v-if="llmMsg"
+            :class="llmMsg.ok ? 'ok' : 'error'"
+            role="status"
+          >
+            {{ llmMsg.text }}
+          </p>
+        </fieldset>
+      </form>
+      <p
+        v-if="llmStatus"
+        data-testid="llm-status"
+      >
+        <strong :class="['llm-state', `llm-${llmStatus.status}`]">{{ $t('settings.llm.statusLine', { state: $t(`settings.llm.state.${llmStatus.status}`) }) }}</strong>
+        <span
+          v-if="llmStatus.reason"
+          class="muted"
+        >{{ $t('settings.llm.reasonLine', { reason: llmError(llmStatus.reason) }) }}</span>
+      </p>
+      <h3>{{ $t('settings.llm.allowedTitle') }}</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ $t('settings.llm.colModel') }}</th>
+              <th>{{ $t('settings.llm.colLicense') }}</th>
+              <th>{{ $t('settings.llm.colInstalled') }}</th>
+              <th>{{ $t('settings.llm.colSource') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="m in llmStatus?.allowed_models ?? []"
+              :key="m.id"
+            >
+              <td><code>{{ m.id }}</code></td>
+              <td>{{ m.license }}</td>
+              <td>{{ m.installed === null ? $t('settings.llm.installedUnknown') : m.installed ? $t('settings.llm.installedYes') : $t('settings.llm.installedNo') }}</td>
+              <td>
+                <a
+                  :href="m.source_url"
+                  rel="noreferrer noopener"
+                  target="_blank"
+                >{{ m.source_url.replace('https://', '') }}</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">
+        {{ $t('settings.llm.pullHint') }}
+      </p>
+    </section>
+
+    <section
       v-if="storage"
       class="card"
       aria-labelledby="storage-h"
@@ -441,6 +572,19 @@ async function saveFee() {
 }
 .events {
   margin: 0 0 var(--space-3);
+}
+.llm-state {
+  margin-right: var(--space-2);
+}
+.llm-ready {
+  color: var(--color-positive);
+}
+.llm-model_missing,
+.llm-not_configured {
+  color: var(--color-warning);
+}
+.llm-unreachable {
+  color: var(--color-negative);
 }
 dt {
   font-weight: var(--font-weight-bold);

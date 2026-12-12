@@ -440,6 +440,25 @@ results as JSON); `GET /api/scheduler/runs`, `POST /api/scheduler/run`
 (202, manual run, 409 while one is running). Runs that were interrupted by a
 crash are closed as `failed` at the next start.
 
+## Optional local LLM port (implemented, `llm/`)
+Never required by any core function; off by default (`provider = none`). Port
+`LlmProvider` (`available()`, `models()`, `generate(prompt, schema=None, seed=0,
+temperature=0.0)` → `LlmResult(text, data)`) with adapters for Ollama (`/api/tags`,
+`/api/chat` with `format`) and the llama.cpp server (`/health`, `/v1/models`,
+OpenAI-compatible `/v1/chat/completions` with a JSON schema). `httpx` only, no redirects,
+no proxy env; endpoints must be loopback (`localhost`, `127.0.0.0/8`, `::1`), anything
+else is refused (`llm.endpoint_not_local`). Allowlist `llm/models.yaml`: model id, weight
+licence (Apache-2.0 or MIT only; the loader rejects other licences) and source URL; a model
+not on it is refused (`llm.model_not_allowed`) before any request. The app never downloads
+weights (user runs `ollama pull`; for llama.cpp start the server with `--alias <id>`).
+A failure raises `LlmError` with a message key (`llm.timeout`, `llm.unreachable`,
+`llm.schema_mismatch`, …); JSON output is validated against the schema and never
+repaired or invented. Every call logs model id, SHA-256 of the prompt, seed and duration
+(no prompt text). Settings (`setting` key `llm`): `GET/PUT /api/settings/llm`
+(422 with the key on refusal); `GET /api/llm/status` →
+`not_configured|unreachable|model_missing|ready` plus the allowlisted models and whether
+they are installed. The settings view shows both.
+
 ## Telegram notifications (implemented, `app/notifications.py`)
 Opt-in, off by default, outbound only. `Notifier` port with a Telegram Bot API
 adapter (`sendMessage`, stdlib `urllib` behind an injectable `Transport`; tests
