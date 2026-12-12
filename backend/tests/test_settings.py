@@ -94,3 +94,13 @@ def test_storage_info(client: TestClient, tmp_path: Path) -> None:
     info = client.get("/api/settings/storage").json()
     assert info["data_dir"] == str(tmp_path / "d")
     assert info["portable"] is False and info["portable_flag"] == "portable.flag"
+
+
+def test_theme_setting_defaults_validates_and_persists(tmp_path: Path) -> None:
+    c = TestClient(create_app(tmp_path))
+    assert c.get("/api/settings/theme").json() == {"theme": "system"}
+    assert c.put("/api/settings/theme", json={"theme": "hc-dark"}).json() == {"theme": "hc-dark"}
+    assert c.put("/api/settings/theme", json={"theme": "neon"}).status_code == 422
+    assert TestClient(create_app(tmp_path)).get("/api/settings/theme").json() == {
+        "theme": "hc-dark"
+    }

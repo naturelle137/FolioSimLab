@@ -11,7 +11,7 @@ import json
 import re
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
@@ -30,6 +30,8 @@ from foliosimlab.tax.profile import TaxProfile
 router = APIRouter()
 
 _DISCLAIMER, _TAX, _FEES = "disclaimer", "tax_profile", "fee_profiles"
+_THEME = "theme"
+ThemeSetting = Literal["system", "light", "dark", "hc-light", "hc-dark"]
 _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=4)]
 Rate = Annotated[Decimal, Field(ge=0, le=1, max_digits=8, decimal_places=6)]
@@ -50,6 +52,29 @@ def _put(engine: Engine, key: str, value: Any) -> None:
             ),
             {"k": key, "v": json.dumps(value)},
         )
+
+
+class ThemeModel(BaseModel):
+    theme: ThemeSetting = "system"
+
+
+def stored_theme(engine: Engine) -> ThemeSetting:
+    """The persisted theme choice; unknown stored values fall back to ``system``."""
+    try:
+        return ThemeModel(theme=_get(engine, _THEME)).theme
+    except ValueError:
+        return "system"
+
+
+@router.get("/api/settings/theme")
+def get_theme(request: Request) -> ThemeModel:
+    return ThemeModel(theme=stored_theme(request.app.state.engine))
+
+
+@router.put("/api/settings/theme")
+def put_theme(body: ThemeModel, request: Request) -> ThemeModel:
+    _put(request.app.state.engine, _THEME, body.theme)
+    return body
 
 
 class DisclaimerOut(BaseModel):

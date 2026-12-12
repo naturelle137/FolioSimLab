@@ -67,7 +67,7 @@ describe('settings view', () => {
     await flushPromises()
     expect(w.text()).toContain('Neobroker')
     expect(w.text()).toContain('portable.flag')
-    await w.find('select').setValue('0.09')
+    await w.find('select:not([data-testid="theme-select"])').setValue('0.09')
     await w.find('input[type=checkbox]').setValue(true)
     await w.find('form').trigger('submit')
     await flushPromises()

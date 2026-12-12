@@ -148,8 +148,14 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - Data dir: OS user data dir, or `./data` next to the executable when a
   `portable.flag` file exists.
 - All UI strings via i18n keys; all colours via design tokens
-  (`frontend/src/theme/`). Themes: `light` (MVP), `dark`, `hc-light`,
-  `hc-dark` (v0.9.0).
+  (`frontend/src/theme/`). Themes: `light`, `dark`, `hc-light`,
+  `hc-dark`; the setting adds `system` (follows `prefers-color-scheme` and
+  `prefers-contrast: more`). The choice is stored in the `setting` table
+  (`/api/settings/theme`, mirrored to localStorage); the pywebview window
+  background is taken from it (`app/desktop.py`, kept equal to `--color-bg`
+  by a test). `frontend/tests/theme.test.ts` checks WCAG 2.2 contrast of
+  all token pairs (AA; AAA text in hc themes). ECharts reads tokens via
+  `chartBase()` and redraws on theme change.
 
 ## Data dir resolution (implemented)
 `FOLIOSIMLAB_DATA_DIR` overrides everything; else `portable.flag` next to the

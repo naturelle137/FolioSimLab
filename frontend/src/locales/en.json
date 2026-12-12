@@ -45,6 +45,16 @@
       "dataDir": "Data folder",
       "portableOn": "Portable mode is active: all data lives next to the program.",
       "portableOff": "Portable mode is off. To enable it, place the file {flag} next to the program."
+    },
+    "theme": {
+      "title": "Appearance",
+      "label": "Colour theme",
+      "hint": "“System” follows the operating system setting (light/dark, high contrast).",
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark",
+      "hc-light": "Light, high contrast",
+      "hc-dark": "Dark, high contrast"
     }
   },
   "data": {

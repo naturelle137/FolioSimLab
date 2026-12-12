@@ -1,4 +1,5 @@
 :root[data-theme='hc-light'] {
+  color-scheme: light;
   /* colour */
   --color-bg: #ffffff;
   --color-surface: #ffffff;
@@ -43,8 +44,8 @@
   /* chart palette */
   --chart-1: #0b5c3b;
   --chart-2: #000000;
-  --chart-3: #c47f17;
-  --chart-4: #3a6ea5;
-  --chart-5: #8a4fa0;
-  --chart-6: #7a8190;
+  --chart-3: #7a4a00;
+  --chart-4: #0b3d91;
+  --chart-5: #5a1f78;
+  --chart-6: #4a4a4a;
 }

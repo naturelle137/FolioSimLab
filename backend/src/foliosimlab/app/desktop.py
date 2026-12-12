@@ -84,7 +84,22 @@ def read_running_url(data_dir: Path) -> str | None:
         return None
 
 
-def _open_window(url: str, stop: threading.Event) -> None:
+# Window background per theme: must equal ``--color-bg`` in ``frontend/src/theme/<theme>.css``
+# (checked by ``tests/test_desktop.py``). ``system`` cannot be resolved before the page loads
+# and uses the light background; the page itself then follows the OS.
+THEME_BACKGROUND = {
+    "light": "#f5f7fa",
+    "dark": "#0b1020",
+    "hc-light": "#ffffff",
+    "hc-dark": "#000000",
+}
+
+
+def window_background(theme: str) -> str:
+    return THEME_BACKGROUND.get(theme, THEME_BACKGROUND["light"])
+
+
+def _open_window(url: str, stop: threading.Event, background: str = "#f5f7fa") -> None:
     """Block until the user closes the window (native) or the process is told to stop."""
     if sys.platform in ("win32", "darwin"):
         try:
@@ -92,7 +107,9 @@ def _open_window(url: str, stop: threading.Event) -> None:
         except ImportError:
             webview = None
         if webview is not None:
-            webview.create_window("FolioSimLab", url, width=1280, height=840)
+            webview.create_window(
+                "FolioSimLab", url, width=1280, height=840, background_color=background
+            )
             webview.start()
             return
     webbrowser.open(url)
@@ -107,6 +124,7 @@ def run_desktop(
 ) -> int:
     import uvicorn
 
+    from foliosimlab.api.settings import stored_theme
     from foliosimlab.app.cli import free_port
     from foliosimlab.app.server import create_app
 
@@ -147,7 +165,7 @@ def run_desktop(
                 while not stop.wait(0.2) and thread.is_alive():
                     pass
             else:
-                _open_window(url, stop)
+                _open_window(url, stop, window_background(stored_theme(app.state.engine)))
         finally:
             server.should_exit = True
             thread.join(timeout=10)

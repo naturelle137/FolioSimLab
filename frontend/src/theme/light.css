@@ -1,4 +1,5 @@
 :root[data-theme='light'] {
+  color-scheme: light;
   /* colour */
   --color-bg: #f5f7fa;
   --color-surface: #ffffff;
@@ -41,10 +42,10 @@
   --elevation-1: 0 1px 2px rgb(0 0 0 / 12%);
   --elevation-2: 0 4px 12px rgb(0 0 0 / 16%);
   /* chart palette */
-  --chart-1: #26b967;
+  --chart-1: #1b7a52;
   --chart-2: #10172e;
-  --chart-3: #c47f17;
-  --chart-4: #3a6ea5;
-  --chart-5: #8a4fa0;
-  --chart-6: #7a8190;
+  --chart-3: #a8680a;
+  --chart-4: #2f5f94;
+  --chart-5: #7d4491;
+  --chart-6: #6b7385;
 }
