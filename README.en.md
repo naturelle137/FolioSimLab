@@ -20,6 +20,7 @@ explained; "do nothing" is a first-class option.
 - German capital gains tax, saver's allowance, loss pots, partial exemption, broker fees, Vorabpauschale and foreign withholding tax
 - Metrics such as TWR, XIRR, CAGR, max drawdown, Sharpe
 - Automatic daily run (data update and continuation), backup and restore, optional Telegram notifications
+- Optional update check (off by default): at most one anonymous request per day to the GitHub Releases API (`api.github.com`), notice only, nothing is downloaded or installed automatically
 - Versioned strategy configuration with version history
 - Concentration and currency risk for portfolio positions; optional ETF look-through from holdings you import
 - Research tools with point-in-time data, feature snapshots, walk-forward tests, and versioned benchmarks and promotion gates
@@ -50,7 +51,7 @@ Packages for Windows x64 (installer, portable ZIP), macOS arm64 (DMG) and Linux 
 (AppImage, tar.gz) with `SHA256SUMS` are on
 [Releases](https://github.com/naturelle137/FolioSimLab/releases).
 First-launch notes (SmartScreen, Gatekeeper), usage, MCP setup, limitations and FAQ are in the
-[user guide](docs/user-guide.de.md) (German). Package details: [docs/packaging.md](docs/packaging.md).
+[user guide (English)](docs/user-guide.en.md) · [Benutzerhandbuch (Deutsch)](docs/user-guide.de.md). Package details: [docs/packaging.md](docs/packaging.md).
 
 ## Development
 See [AGENTS.md](AGENTS.md) and [development strategy](docs/strategy.md).

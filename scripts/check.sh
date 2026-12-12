@@ -7,6 +7,10 @@ for f in README.md README.en.md AGENTS.md LICENSE docs/vision.md docs/roadmap.md
   [[ -f $f ]] || { echo "missing $f" >&2; exit 1; }
 done
 
+echo "== documentation"
+python3 -m unittest discover -s scripts -p test_check_docs.py
+python3 scripts/check_docs.py
+
 if [[ -f backend/pyproject.toml ]]; then
   echo "== backend"
   (cd backend && uv sync --frozen --all-extras --no-extra chronos --dev \

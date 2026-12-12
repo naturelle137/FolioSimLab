@@ -498,6 +498,29 @@ repaired or invented. Every call logs model id, SHA-256 of the prompt, seed and 
 `not_configured|unreachable|model_missing|ready` plus the allowlisted models and whether
 they are installed. The settings view shows both.
 
+## Update check (implemented, `app/updatecheck.py`)
+Opt-in, off by default (never pre-ticked), notice only: nothing is downloaded or
+installed. Setting `update_check` (`GET/PUT /api/settings/update-check`,
+`{enabled}`); the scheduler loop calls `check_if_due` every tick, which returns
+without any request unless enabled and the last attempt is a day old. Then one
+`GET https://api.github.com/repos/naturelle137/FolioSimLab/releases` (5 s timeout,
+stdlib `urllib` behind an injectable transport) picks the newest non-draft release
+newer than the running version by SemVer 2.0.0 ordering (PEP 440 `0.7.0a0` and tag
+`v0.7.0-alpha` compare equal); pre-releases only count if the running version is one.
+Only release URLs under `github.com/naturelle137/FolioSimLab/` are accepted.
+Offline, HTTP, and parse errors log one line and keep the previous result; a failed
+attempt still counts as the day's attempt. `GET /api/update` returns the notice
+(version, release-notes excerpt, release page link) unless dismissed
+(`POST /api/update/dismiss`, per version); the shell shows it above the view.
+
+### Privacy: network calls
+The update check is the only call to a GitHub endpoint, made only after opt-in. The
+request has no body, cookies, account or install identifier; the only application
+detail is the generic `User-Agent: FolioSimLab/<version>` GitHub requires. GitHub
+sees the user's IP address like any web request. Disabling the setting stops all
+requests and forgets the cached notice. Other outbound calls are listed under their
+own sections (market data, FRED, Telegram, local LLM on loopback).
+
 ## Telegram notifications (implemented, `app/notifications.py`)
 Opt-in, off by default, outbound only. `Notifier` port with a Telegram Bot API
 adapter (`sendMessage`, stdlib `urllib` behind an injectable `Transport`; tests
