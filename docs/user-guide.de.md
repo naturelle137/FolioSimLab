@@ -20,6 +20,8 @@ Server lauscht nur auf `127.0.0.1`.
 9. [Grenzen](#9-grenzen)
 10. [FAQ](#10-faq)
 11. [Reproduzierbare Forschung](#11-reproduzierbare-forschung)
+12. [Vergleichsbericht](#12-vergleichsbericht)
+13. [Wissen und Erklärungen](#13-wissen-und-erklärungen)
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
@@ -387,7 +389,7 @@ jeweiligen Veröffentlichungsstand berücksichtigt; bei älteren Daten muss die 
 verfügbare Version nicht dem ursprünglichen Veröffentlichungstag entsprechen. Details
 und Nutzungsbedingungen: [Datenquellen](data-sources.md).
 
-## Vergleichsbericht
+## 12. Vergleichsbericht
 
 Unter „Vergleichsbericht“ werden mehrere Depots (virtuelle Anleger) und passive Benchmarks im selben
 Zeitraum nebeneinandergestellt: Kennzahlen nach Kosten und Steuern, Entscheidungen nach Art
@@ -397,3 +399,13 @@ Bericht im Datenverzeichnis unter `reports/comparison/` ab; auf der Kommandozeil
 `foliosimlab research compare --portfolio <ID> --portfolio <ID> --benchmark <ID>@<Version>`.
 Weichen Kapital, Sparplan, Steuer oder Broker der Depots ab, weist der Bericht darauf hin. Die
 Depots selbst bleiben unverändert. Simulation, keine Anlageberatung.
+
+
+## 13. Wissen und Erklärungen
+Die Ansicht **Wissen** importiert lokale HTML-, XHTML- und Textdokumente und durchsucht
+ihre Abschnitte. PDF-Import wird nicht unterstützt. Fakten verweisen auf ihre Belegstellen;
+die Extraktion benötigt ein bereites lokales Sprachmodell und prüft Vorschläge vor der
+Annahme. Ollama oder llama.cpp sind optional und für Kernfunktionen nicht erforderlich.
+Entscheidungserklärungen können ein lokales Modell nutzen; generierte Erklärungen werden
+geprüft und können auf eine Vorlage zurückfallen. Details und Grenzen stehen in der
+[Architektur](architecture.md). Die Erklärungen sind keine Anlageberatung.
