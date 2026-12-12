@@ -1,0 +1,216 @@
+"""Walk-forward cross-sectional ranking baselines; descriptive research, not advice."""
+
+from __future__ import annotations
+
+import json
+from collections import defaultdict
+from datetime import UTC, date, datetime, time
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, cast
+
+import numpy as np
+import yaml
+
+from foliosimlab.data.store import MarketStore
+from foliosimlab.research.features import read_snapshot
+from foliosimlab.research.models import ModelRegistry
+from foliosimlab.research.walkforward import Mode, SplitSpec, make_folds
+
+
+def _ranks(values: list[float]) -> np.ndarray:
+    a = np.asarray(values)
+    return np.array([1 + np.sum(a < v) + (np.sum(a == v) - 1) / 2 for v in a])
+
+
+def _metrics(scores: list[float], targets: list[float], quantile: float) -> dict[str, float] | None:
+    if len(scores) < 2:
+        return None
+    x, y = _ranks(scores), _ranks(targets)
+    x, y = x - x.mean(), y - y.mean()
+    denom = np.linalg.norm(x) * np.linalg.norm(y)
+    order = np.argsort(scores, kind="stable")
+    n = max(1, int(len(order) * quantile))
+    lo, hi = np.asarray(targets)[order[:n]], np.asarray(targets)[order[-n:]]
+    return {
+        "ic": float(x @ y / denom) if denom else 0.0,
+        "spread": float(hi.mean() - lo.mean()),
+        "hit_rate": float(np.mean(hi > 0)),
+    }
+
+
+def train(data_dir: Path, config: dict[str, Any], registry: ModelRegistry) -> dict[str, Any]:
+    """Evaluate each fold and register its fitted artifact and provenance."""
+    snapshot = str(config["snapshot_id"])
+    features = list(config["features"])
+    kind = config["kind"]
+    horizon = int(config["horizon"])
+    alpha = float(config.get("alpha", 1))
+    quantile = float(config.get("quantile", 0.2))
+    if kind not in {"naive", "linear"} or not features or len(set(features)) != len(features):
+        raise ValueError("invalid model kind or features")
+    if kind == "naive" and len(features) != 1:
+        raise ValueError("naive requires exactly one feature")
+    if horizon < 1 or not np.isfinite(alpha) or alpha <= 0 or not 0 < quantile <= 0.5:
+        raise ValueError("invalid horizon, alpha or quantile")
+    sp = config["splits"]
+    splits = SplitSpec(
+        Mode(sp["mode"]),
+        int(sp["train_size"]),
+        int(sp["test_size"]),
+        int(sp["step"]) if sp.get("step") is not None else None,
+        int(sp.get("purge", 0)),
+        int(sp.get("embargo", 0)),
+    )
+    rows = read_snapshot(data_dir, snapshot)
+    dates = sorted({r["decision_date"] for r in rows})
+    grouped: dict[tuple[date, str], dict[str, Any]] = defaultdict(dict)
+    for r in rows:
+        if r["feature"] in features:
+            grouped[(r["decision_date"], r["instrument_id"])][r["feature"]] = r
+    if not grouped:
+        raise ValueError("no requested features in snapshot")
+    store = MarketStore(data_dir)
+    instruments = sorted({i for _, i in grouped})
+    bars: dict[str, dict[date, list[tuple[datetime, str, Decimal | None]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    if any(store.bars_dir.glob("*.parquet")):
+        records = store._read(
+            "select instrument_id, day, close, adj_factor, fetched_at, provider "
+            "from read_parquet(?) order by fetched_at desc, provider",
+            [store._glob(store.bars_dir)],
+        )
+        for iid, day, close, adj, fetched_at, provider in records:
+            if iid in instruments:
+                value = cast(Decimal, close) * cast(Decimal, adj) if adj is not None else None
+                bars[iid][cast(date, day)].append(
+                    (cast(datetime, fetched_at), cast(str, provider), value)
+                )
+    calendar = sorted({d for series in bars.values() for d in series})
+    positions = {d: n for n, d in enumerate(calendar)}
+    samples: dict[date, list[tuple[str, list[float]]]] = defaultdict(list)
+    missing: dict[date, int] = defaultdict(int)
+    for (day, iid), values in sorted(grouped.items()):
+        if len(values) != len(features) or any(
+            values[f]["status"] != "ok" or values[f]["value"] is None for f in features
+        ):
+            missing[day] += 1
+            continue
+        samples[day].append((iid, [float(values[f]["value"]) for f in features]))
+
+    def label(day: date, iid: str, cutoff: datetime | None) -> tuple[float, date] | None:
+        pos = positions.get(day)
+        if pos is None or pos + horizon >= len(calendar):
+            return None
+        end = calendar[pos + horizon]
+        prices = []
+        for bar_day in (day, end):
+            candidates = bars[iid].get(bar_day, [])
+            price = next(
+                (v for fetched, _, v in candidates if cutoff is None or fetched < cutoff), None
+            )
+            if price is None or price <= 0:
+                return None
+            prices.append(price)
+        return float(prices[1] / prices[0] - 1), end
+
+    folds = make_folds(len(dates), splits)
+    if not folds:
+        raise ValueError("no walk-forward folds")
+    report: list[dict[str, Any]] = []
+    for fold in folds:
+        test_start = dates[fold.test[0]]
+        cutoff = datetime.combine(test_start, time.min, tzinfo=UTC)
+        training = []
+        excluded_train = sum(missing[dates[i]] for i in fold.train)
+        for idx in fold.train:
+            day = dates[idx]
+            for row in samples[day]:
+                target = label(day, row[0], cutoff)
+                if target is None or target[1] >= test_start:
+                    excluded_train += 1
+                else:
+                    training.append((day, row, target[0]))
+        if not training:
+            raise ValueError("fold has no training labels available before its test window")
+        x = np.asarray([row[1] for _, row, _ in training])
+        y = np.asarray([target for _, _, target in training])
+        mean, scale = x.mean(axis=0), x.std(axis=0)
+        scale[scale == 0] = 1
+        if kind == "linear":
+            z = (x - mean) / scale
+            weights = np.linalg.solve(z.T @ z + alpha * np.eye(len(features)), z.T @ (y - y.mean()))
+            intercept = float(y.mean())
+        else:
+            mean, scale, weights, intercept = np.zeros(1), np.ones(1), np.ones(1), 0.0
+        scores: list[dict[str, Any]] = []
+        daily: list[dict[str, float]] = []
+        excluded_test = sum(missing[dates[i]] for i in fold.test)
+        for idx in fold.test:
+            day = dates[idx]
+            day_rows = samples[day]
+            predictions = [
+                float((np.asarray(row[1]) - mean) / scale @ weights + intercept) for row in day_rows
+            ]
+            scores.extend(
+                {"date": day.isoformat(), "instrument": row[0], "score": score}
+                for row, score in zip(day_rows, predictions, strict=True)
+            )
+            evaluated = [
+                (score, label(day, row[0], None))
+                for row, score in zip(day_rows, predictions, strict=True)
+            ]
+            excluded_test += sum(target is None for _, target in evaluated)
+            metric = _metrics(
+                [score for score, target in evaluated if target is not None],
+                [target[0] for _, target in evaluated if target is not None],
+                quantile,
+            )
+            if metric is not None:
+                daily.append(metric)
+        if not daily:
+            raise ValueError("fold has no evaluable cross-sections")
+        metrics = {k: float(np.mean([m[k] for m in daily])) for k in daily[0]}
+        artifact = {
+            "kind": kind,
+            "features": features,
+            "mean": mean.tolist(),
+            "scale": scale.tolist(),
+            "weights": weights.tolist(),
+            "intercept": intercept,
+        }
+        record = registry.register(
+            str(config["model_id"]),
+            kind,
+            json.dumps(artifact, sort_keys=True, separators=(",", ":")).encode(),
+            hyperparameters={
+                "alpha": str(alpha),
+                "horizon": horizon,
+                "quantile": str(quantile),
+                "splits": splits.to_dict(),
+            },
+            training_start=min(d for d, _, _ in training),
+            training_end=max(d for d, _, _ in training),
+            feature_set_id=snapshot,
+            benchmark_id=str(config["benchmark_id"]),
+            metrics={k: Decimal(str(v)) for k, v in metrics.items()},
+        )
+        report.append(
+            {
+                "fold": fold.index,
+                "model_version": record.version,
+                "metrics": metrics,
+                "excluded_train": excluded_train,
+                "excluded_test": excluded_test,
+                "scores": scores,
+            }
+        )
+    return {"snapshot_id": snapshot, "folds": report}
+
+
+def parse_config(text: str) -> dict[str, Any]:
+    config = yaml.safe_load(text)
+    if not isinstance(config, dict):
+        raise ValueError("ranking config must be a mapping")
+    return config
