@@ -1,4 +1,4 @@
-# FolioSimLab – User guide (v0.7.0-alpha)
+# FolioSimLab – User guide (v0.8.0-alpha)
 
 > **Not investment advice.** FolioSimLab simulates virtual portfolios with historical market data. It never places real orders or connects to brokers. Past results do not predict future returns; tax and fee models are assumptions, not tax advice.
 
@@ -17,7 +17,7 @@ FolioSimLab runs locally, without an account, cloud or telemetry. Its server lis
 10. [FAQ](#10-faq)
 11. [Reproducible research](#11-reproducible-research)
 12. [Comparison report](#12-comparison-report)
-13. [Knowledge and explanations](#13-knowledge-and-explanations)
+13. [Text and knowledge](#13-text-and-knowledge)
 
 ## 1. Installation
 Download the self-contained packages and `SHA256SUMS` from [Releases](https://github.com/naturelle137/FolioSimLab/releases). Version 0.7.0-alpha is a pre-release. Verify the downloaded packages:
@@ -194,5 +194,25 @@ Without `--output`, JSON is printed to the terminal. Missing or changed snapshot
 ## 12. Comparison report
 **Vergleichsbericht** compares virtual portfolios and passive benchmarks over the same period: metrics after costs and tax, decisions by kind (including doing nothing), crisis triggers, adopted variants and the counterfactual delta to doing nothing from the start of the period. Export as Markdown and HTML stores the report under `reports/comparison/` in the data directory. CLI: `foliosimlab research compare --portfolio <ID> --portfolio <ID> --benchmark <ID>@<Version>`. Differences in capital, savings, tax or broker are reported; portfolios remain unchanged. Simulation, not advice.
 
-## 13. Knowledge and explanations
+## 13. Text and knowledge
 The **Wissen** view imports local HTML, XHTML or plain-text documents and searches their sections. PDF import is not supported. Evidence-linked facts include source passages; extraction requires a ready local language model and validates proposed facts before acceptance. The optional Ollama or llama.cpp provider runs locally and core functions do not require it. Decision explanations may use a local model; generated explanations are checked and can fall back to a template. See [architecture](architecture.md) for supported formats and limitations. These explanations are not investment advice.
+
+
+### ESEF import
+ESEF/iXBRL reports (Arelle) supply figures to the point-in-time store:
+
+```sh
+foliosimlab data esef import <report.zip> --entity <instrument-ID> --available-at 2026-03-31
+foliosimlab data esef fetch --lei <LEI> --entity <instrument-ID>
+```
+
+`import` reads a local `.zip` or `.xhtml` report; `fetch` retrieves it from filings.xbrl.org. The time when a figure became available comes from the source or is explicitly supplied, never inferred from the period end. Corrections appear as later revisions. Skipped entries are counted with reasons.
+
+### Knowledge view
+Under **Wissen** (`/wissen`), upload documents or use `foliosimlab knowledge import`, search full text and see sections with highlighted quotations. The facts table shows status and rejection reasons. **Extrahieren** starts extraction; a fact is accepted only when its verbatim quotation appears at the indicated source position and, where available, agrees with XBRL. Documents are immutable and append-only, identified by SHA-256.
+
+### Optional local language model
+Under **Einstellungen → Sprachmodell**, choose Ollama or llama.cpp. The endpoint must be on this computer (`127.0.0.1`/`localhost`). Only models with Apache-2.0 or MIT weights are allowed (see `llm/models.yaml`, for example `qwen3:4b` and `phi4-mini:3.8b`). FolioSimLab does not download weights; for Ollama use e.g. `ollama pull qwen3:4b`, or start the llama.cpp server with `--alias <model-ID>`. The entire application works without a model; the installer starts without an installed LLM.
+
+### Decision explanations
+Each decision has a source-labelled explanation in the journal. It starts as a fixed German template based on stored facts. A model-generated text is accepted only if every number, date and instrument appears in the cited facts; otherwise the template is used and the reason recorded. Explanations are cached immutably. They document the simulation and are not recommendations.
