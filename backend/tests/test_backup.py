@@ -126,6 +126,8 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
     _seed(d, "p1", "7.00")
     before = _replay(d, "p1")
     with engine.begin() as c:  # pretend the DB is one revision behind
+        c.execute(text("DROP TABLE variant_decision"))
+        c.execute(text("DROP TABLE variant_evaluation"))
         c.execute(text("DROP TABLE fund_holding"))
         c.execute(text("DROP TABLE fund_holdings_version"))
         c.execute(text("DROP TABLE model_calibration"))
