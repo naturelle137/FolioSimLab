@@ -122,6 +122,16 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   not supported (no permissively licensed dependency) and fails with `knowledge.pdf_not_supported`.
   CLI `foliosimlab knowledge import|search|facts`, API `GET /api/knowledge/documents`,
   `/documents/{sha}`, `/facts`.
+  `knowledge/facts.py` — evidence-linked LLM extraction (`extract_facts`): per section the
+  `LlmProvider` returns JSON `(field, value, unit, period, quote, scale)`; each proposal is
+  recorded via `propose_fact` and accepted only if `validate` passes and no non-LLM observation
+  (XBRL/EDGAR) for the same entity, field, period and unit differs by more than the rounding of
+  the stated figure (`knowledge.reject.xbrl_mismatch`; a match is reported). Accepted numbers
+  are appended to the `ObservationStore` (source `llm:<model>`, `available_at` of the document,
+  `source_ref` = `<sha>:<start>-<end>[|x<scale>]`); rejections keep their reason key. All LLM
+  calls precede the first write; model not ready → `knowledge.llm_not_ready`, nothing written.
+  Re-runs skip already recorded proposals. CLI `foliosimlab knowledge extract --document SHA
+  [--fields ...]`, API `POST /api/knowledge/documents/{sha}/extract` (job via `/api/jobs/{id}`).
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application

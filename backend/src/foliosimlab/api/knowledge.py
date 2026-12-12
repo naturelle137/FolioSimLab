@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import threading
+import uuid
 from dataclasses import asdict
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
-from foliosimlab.knowledge import KnowledgeStore
+from foliosimlab.api.llm import ready_provider
+from foliosimlab.api.portfolios import JobOut, Jobs, _Job
+from foliosimlab.data.observations import ObservationStore
+from foliosimlab.knowledge import KnowledgeError, KnowledgeStore, extract_facts
+from foliosimlab.llm import LlmError
 
 router = APIRouter()
 
@@ -70,3 +77,40 @@ def list_facts(
         entity, status=status, document_sha256=document, as_of=_as_of(as_of)
     )
     return [_json(f) for f in facts]
+
+
+class ExtractIn(BaseModel):
+    fields: list[str] | None = None
+
+
+@router.post("/api/knowledge/documents/{sha}/extract", status_code=202)
+def extract_document(request: Request, sha: str, body: ExtractIn | None = None) -> JobOut:
+    """Background job: LLM proposals, verified against source and XBRL (poll ``/api/jobs/{id}``)."""
+    store = _store(request)
+    if store.document(sha) is None:
+        raise HTTPException(404, "knowledge.document_unknown")
+    try:
+        provider, model = ready_provider(request.app.state.engine)
+    except LlmError as exc:  # nothing is written when the model is not ready
+        raise HTTPException(409, "knowledge.llm_not_ready") from exc
+    fields = body.fields if body else None
+    obs = ObservationStore(request.app.state.data_dir)
+    jobs: Jobs = request.app.state.jobs
+    with jobs.lock:
+        if any(j.portfolio_id == sha and j.state == "running" for j in jobs.by_id.values()):
+            raise HTTPException(409, "knowledge.extract_running")
+        job = _Job(uuid.uuid4().hex, sha, total=1)
+        jobs.by_id[job.id] = job
+
+    def run() -> None:
+        try:
+            rep = extract_facts(store, obs, provider, model, sha, fields)
+            job.result = {s: rep.count(s) for s in ("accepted", "rejected", "duplicate", "invalid")}
+            job.done, job.state = 1, "done"
+        except KnowledgeError as exc:
+            job.error_key, job.error, job.state = str(exc).split(":")[0], str(exc), "failed"
+        except Exception as exc:  # keep the job inspectable instead of a dead thread
+            job.error_key, job.error, job.state = "knowledge.internal_error", repr(exc), "failed"
+
+    threading.Thread(target=run, name=f"extract-{job.id}", daemon=True).start()
+    return job.out()

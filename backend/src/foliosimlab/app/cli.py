@@ -189,6 +189,9 @@ def build_parser() -> argparse.ArgumentParser:
     ks.add_argument("query")
     ks.add_argument("--entity", default=None)
     ks.add_argument("--as-of", type=_when, default=None, help="default: now")
+    kx = kn_sub.add_parser("extract", help="LLM fact extraction verified against source and XBRL")
+    kx.add_argument("--document", required=True, help="document SHA-256")
+    kx.add_argument("--fields", nargs="+", default=None, help="fields (default: all known)")
     kf = kn_sub.add_parser("facts", help="list facts with source spans")
     kf.add_argument("--entity", default=None)
     kf.add_argument("--status", choices=["proposed", "accepted", "rejected"], default=None)
@@ -492,6 +495,22 @@ def knowledge_command(args: argparse.Namespace) -> int:
         elif args.knowledge_command == "search":
             for h in store.search(args.query, args.entity, as_of=as_of):
                 print(f"{h.document_sha256}\t{h.section_ordinal}\t{h.title}\t{h.snippet}")
+        elif args.knowledge_command == "extract":
+            from foliosimlab.api.llm import ready_provider
+            from foliosimlab.data.observations import ObservationStore
+            from foliosimlab.knowledge import extract_facts
+            from foliosimlab.llm import LlmError
+
+            try:
+                provider, model = ready_provider(engine)
+            except LlmError as exc:
+                raise KnowledgeError("knowledge.llm_not_ready") from exc
+            rep = extract_facts(
+                store, ObservationStore(data_dir), provider, model, args.document, args.fields
+            )
+            for o in rep.outcomes:
+                print(f"{o.status}\t{o.field}\t{o.period}\t{o.reason_key or ''}")
+            print("Simulation, not investment advice.", file=sys.stderr)
         else:
             for f in store.facts(
                 args.entity, status=args.status, document_sha256=args.document, as_of=as_of

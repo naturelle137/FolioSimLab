@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import Engine
 
 from foliosimlab.api.settings import _get, _put
 from foliosimlab.llm import (
     LlmConfig,
     LlmError,
+    LlmProvider,
     allowed_models,
     check_status,
+    make_provider,
     require_allowed,
     require_loopback,
 )
@@ -44,6 +47,16 @@ class LlmStatusOut(BaseModel):
 def _load(request: Request) -> LlmConfig:
     stored = _get(request.app.state.engine, _KEY)
     return LlmConfig(**stored) if stored else LlmConfig()
+
+
+def ready_provider(engine: Engine) -> tuple[LlmProvider, str]:
+    """The configured provider and model if the model server is ready, else ``LlmError``."""
+    stored = _get(engine, _KEY)
+    cfg = LlmConfig(**stored) if stored else LlmConfig()
+    res = check_status(cfg)
+    if res.status != "ready":
+        raise LlmError(res.reason or "llm.not_configured", res.status)
+    return make_provider(cfg), cfg.model
 
 
 @router.get("/api/settings/llm")

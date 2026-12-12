@@ -95,6 +95,7 @@ class JobOut(BaseModel):
     last_day: date | None = None
     error_key: str | None = None
     error: str | None = None
+    result: dict[str, int] | None = None  # extraction jobs: outcome counts
 
 
 @dataclass
@@ -107,12 +108,13 @@ class _Job:
     last_day: date | None = None
     error_key: str | None = None
     error: str | None = None
+    result: dict[str, int] | None = None
 
     def out(self) -> JobOut:
         return JobOut(
             job_id=self.id, portfolio_id=self.portfolio_id, state=self.state,
             done_days=self.done, total_days=self.total, last_day=self.last_day,
-            error_key=self.error_key, error=self.error,
+            error_key=self.error_key, error=self.error, result=self.result,
         )  # fmt: skip
 
 
