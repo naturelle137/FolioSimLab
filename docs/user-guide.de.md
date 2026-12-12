@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v0.4.0-alpha)
+# FolioSimLab – Benutzerhandbuch (v0.5.0-alpha)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -23,7 +23,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.4.0-alpha ist eine
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.5.0-alpha ist eine
 Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -146,6 +146,21 @@ investierten Marktwert ohne Bargeld. Fonds werden nicht in ihre Bestandteile zer
 unbekannte Branchen werden nicht geschätzt. Fehlt ein verwendbarer Kurs, bleibt die
 Auswertung unvollständig.
 
+**ETF-Durchschau (optional):** Wer die Bestandsliste eines Fonds selbst importiert
+(`foliosimlab data holdings import <ISIN> <Datei.csv> --as-of JJJJ-MM-TT --source <Quelle>`,
+Format: [Datenimport](data-import.md)), kann im Risikobereich die Durchschau einschalten.
+Dann werden Positionen, Währung, Branche und Land über die Bestandteile aggregiert; was
+unbekannt ist, erscheint als „unbekannt", Fonds ohne importierte Bestände sind markiert.
+
+**Optimierungsvorschlag (optional, nur Forschung):** Für ein Depot berechnet
+`foliosimlab research optimise --portfolio <ID> --objective min_variance` (oder
+`mean_variance`) Zielgewichte ohne Leerverkäufe, mit Obergrenze je Position
+(`--max-weight`) und einer informativen Handelsliste. Grundlage sind nur Kurse bis zum
+gewählten Stichtag; sind sie veraltet oder lückenhaft, stoppt die Berechnung mit
+sichtbarem Status. Es werden keine Orders erzeugt und kein Depot verändert. Die Funktion
+braucht das Zusatzpaket `optimise` (`pip install "foliosimlab[optimise]"`), das nicht
+Teil der Desktop-App ist. Das Ergebnis ist ein Rechenbeispiel, keine Anlageberatung.
+
 Das Buchungsjournal ist unveränderlich: Der Depotzustand lässt sich jederzeit aus den
 Ereignissen neu berechnen.
 
@@ -221,7 +236,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 0.4.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 0.5.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
