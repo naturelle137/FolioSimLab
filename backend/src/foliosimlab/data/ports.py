@@ -74,6 +74,7 @@ class CorporateActionKind(StrEnum):
     SPIN_OFF = "spin_off"  # value = child shares per parent share; needs child + cost_share
     DELISTING = "delisting"  # value = settlement price per share (0 = worthless)
     CASH_MERGER = "cash_merger"  # value = cash per share, instrument currency
+    STOCK_MERGER = "stock_merger"  # value = new shares per old share; needs new instrument
 
 
 @dataclass(frozen=True)
@@ -86,8 +87,13 @@ class CorporateAction:
     source_ref: str
     # spin-off only (never invented): child instrument and the share (0..1) of the parent's
     # cost basis allocated to it; ``None`` when the source does not say.
+    # (stock merger: ``child_instrument_id`` is the new instrument)
     child_instrument_id: str | None = None
     cost_share: Decimal | None = None
+    # stock merger only: additional cash per old share and price per new share for fractional
+    # entitlements; ``None`` when the source does not say.
+    cash_per_share: Decimal | None = None
+    fraction_price: Decimal | None = None
 
 
 @dataclass(frozen=True)

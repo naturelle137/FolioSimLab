@@ -46,6 +46,7 @@ from foliosimlab.core.events import (
     Sell,
     SpinOff,
     Split,
+    StockMerger,
     TaxPaid,
     TaxRefund,
     Withdrawal,
@@ -185,10 +186,9 @@ class Simulator:
         instruments = {i: self.ledger.get_instrument(i) for i in cfg.instruments}
         history = self.ledger.events(portfolio_id)
         for e in history:  # spin-off children are held but not configured
-            if isinstance(e, SpinOff):
-                instruments.setdefault(
-                    e.child_instrument_id, self.ledger.get_instrument(e.child_instrument_id)
-                )
+            if isinstance(e, SpinOff | StockMerger):
+                new_id = e.child_instrument_id if isinstance(e, SpinOff) else e.new_instrument_id
+                instruments.setdefault(new_id, self.ledger.get_instrument(new_id))
         tax = TaxEngine(portfolio_id, instruments, cfg.tax_profile(), fund_prices(self.store))
         for e in history:  # rebuild the tax state by replay; its outputs are already booked
             if not isinstance(e, TaxPaid | TaxRefund):
@@ -278,6 +278,7 @@ _ACTION_ORDER = {
     CorporateActionKind.SPLIT: 0,
     CorporateActionKind.SPIN_OFF: 1,
     CorporateActionKind.DIVIDEND: 2,
+    CorporateActionKind.STOCK_MERGER: 3,
     CorporateActionKind.CASH_MERGER: 3,
     CorporateActionKind.DELISTING: 3,
 }
@@ -613,7 +614,7 @@ class _Day:
                     self._structural(iid, a, ref)
 
     def _structural(self, iid: str, a: CorporateAction, ref: str) -> None:
-        """Spin-off, delisting and cash merger; missing inputs stop the action visibly."""
+        """Spin-off, stock/cash merger, delisting; missing inputs stop the action visibly."""
         did = self._decision_id()
         kind = a.kind.value
         info: dict[str, object] = {"instrument_id": iid, "value": str(a.value), "data_ref": ref}
@@ -638,6 +639,38 @@ class _Day:
                     child_instrument_id=child,
                     ratio=a.value,
                     cost_share=a.cost_share,
+                    decision_id=did,
+                    data_ref=ref,
+                )  # fmt: skip
+            )
+        elif a.kind is CorporateActionKind.STOCK_MERGER:
+            new = a.child_instrument_id
+            info["new_instrument_id"] = new
+            if new is None or a.value <= 0:
+                return reject("stock_merger_data_incomplete")  # ratio / target never guessed
+            try:
+                self.instruments.setdefault(new, self.sim.ledger.get_instrument(new))
+            except LedgerError:
+                return reject("new_instrument_unknown")
+            cur = self.instruments[iid].currency
+            if self.instruments[new].currency != cur:
+                return reject("currency_not_modelled")
+            held = self.w.position(iid)
+            fractional = (held * a.value) % 1 != 0
+            if fractional and a.fraction_price is None:
+                return reject("stock_merger_data_incomplete")  # fractions need a price
+            if (fractional or (a.cash_per_share or 0) > 0) and cur != self.base:
+                return reject("currency_not_modelled")  # cash needs FX
+            self.emit(
+                StockMerger(
+                    portfolio_id=self.pid,
+                    event_time=self.at,
+                    instrument_id=iid,
+                    new_instrument_id=new,
+                    ratio=a.value,
+                    cash_per_share=a.cash_per_share or Decimal(0),
+                    fraction_price=a.fraction_price,
+                    currency=cur,
                     decision_id=did,
                     data_ref=ref,
                 )  # fmt: skip

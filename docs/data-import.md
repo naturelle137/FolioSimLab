@@ -14,19 +14,23 @@ Values need at most 8 decimals; more is rejected, not rounded.
 | `volume` | no | traded volume |
 
 **Corporate actions** (`backend/tests/fixtures/sample_actions.csv`):
-`date,kind,value[,child_instrument,cost_share]`; `kind` is
+`date,kind,value[,child_instrument,cost_share,cash_per_share,fraction_price]`; `kind` is
 
 | kind | `value` | extra columns |
 | --- | --- | --- |
 | `dividend` | gross cash per share | |
 | `split` | new shares per old share | |
 | `spin_off` | child shares per parent share | `child_instrument` (registered instrument id) and `cost_share` (0..1, share of the parent cost basis moved to the child) are required |
+| `stock_merger` | new shares per old share | `child_instrument` (the new instrument, registered) is required; optional `cash_per_share` (additional cash per old share) and `fraction_price` (price per new share for the fractional entitlement, required when the ratio yields fractions) |
 | `delisting` | settlement price per share, `0` = worthless | |
 | `cash_merger` | cash per share | |
 
 The cost-basis split of a spin-off is never guessed: a row without `cost_share` is rejected on
 import, and a stored spin-off the simulation cannot apply (no cost share, unregistered child) is
-recorded as a rejected decision. Provider adapters (Yahoo) map these kinds only where the
+recorded as a rejected decision. A stock merger is tax neutral for the share part (§ 20 Abs. 4a Satz 1 EStG: cost basis,
+acquisition date and FIFO order carry over); cash (also for fractions) is income under Satz 2.
+Missing ratio, target or fraction price stop the action as a rejected decision; fund or
+non-EUR cases are flagged `stock_merger_conditions_not_modelled`. Provider adapters (Yahoo) map these kinds only where the
 provider supplies them; today none does. Amounts are in the instrument currency; the
 simulation applies delisting/cash merger only for base-currency instruments.
 

@@ -316,8 +316,8 @@ restatements are later revisions.
   guardrail. `execution=next_open` raises `SimNotModelled` (bars have no opens).
 - Per day: start capital and savings deposits → splits, spin-offs, then dividends
   (gross = quantity × per-share value, tax via `TaxEngine`, mode applied to the
-  net), then position-ending delistings and cash mergers (`SpinOff`, `Delisting`,
-  `CashMerger` events; tax rules in the `tax/engine.py` docstring) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
+  net), then position-ending delistings and cash mergers and stock-for-stock mergers
+  (`SpinOff`, `StockMerger`, `Delisting`, `CashMerger` events; tax rules in the `tax/engine.py` docstring) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
   only, no shorting, cash, configurable limits, see below) → execution
   at the raw close of the day with fees (fractional quantities down to 1e-6) →
   tax settlement. Only a bar *on* the day is tradable: a stale or missing price
