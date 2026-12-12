@@ -347,6 +347,23 @@ Trained models are registered with provenance: id, per-id version, kind, hyperpa
 ## MCP
 The optional local MCP interface shares the REST simulation services. See [MCP setup](mcp.md).
 
+## Ranking calibration
+
+`foliosimlab research models calibration <id> <version> --input rows.csv` reads
+UTF-8 CSV with `date,instrument,score,return`. Dates are ISO dates; score and
+realised forward return are decimal numbers, or empty for missing data. Rows
+must be unique per date and instrument and should be out-of-sample; the tool
+cannot establish their provenance. It reports coverage, equal-count score
+quintiles per date (ties remain together), pooled mean scores and realised
+returns, and per-date Spearman rank IC (null for constant ranks or fewer than
+two observations). The reliability table compares score and realised return;
+scores are not assumed to be probabilities or returns. Deterministic JSON and
+a self-contained German HTML report are stored under `reports/`, with paths
+and SHA-256 hashes attached to the registered model version. Reports describe
+simulation research and are not investment advice. The report embeds the German
+locale and light theme from the canonical frontend sources at generation time;
+installed packages and desktop builds include those sources.
+
 ## Ranking baselines
 `research/ranking.py` trains naive single-feature and standardised ridge models on
 feature snapshots, evaluates cross-sectional rank IC, top-minus-bottom return

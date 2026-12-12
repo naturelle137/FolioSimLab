@@ -401,6 +401,24 @@
     "satellites": "Weitere Instrumente für Satelliten (Mehrfachauswahl)",
     "satellitesRequired": "Bitte mindestens ein weiteres Instrument auswählen."
   },
+  "calibration": {
+    "title": "Kalibrierungsbericht",
+    "coverage": "Datenabdeckung",
+    "total": "Zeilen insgesamt",
+    "complete": "Vollständige Zeilen",
+    "missingScore": "Fehlende Scores",
+    "missingReturn": "Fehlende Renditen",
+    "reliability": "Zuverlässigkeit nach Score-Quantil",
+    "quantile": "Quantil",
+    "count": "Anzahl",
+    "meanScore": "Mittlerer Score",
+    "meanReturn": "Mittlere Rendite",
+    "rankIc": "Rangkorrelation im Zeitverlauf",
+    "date": "Datum",
+    "ic": "Rang-IC",
+    "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
+    "unavailable": "Nicht verfügbar"
+  },
   "research": {
     "intro": "Nur lesende Ansicht: registrierte Modelle, festgelegte Benchmarks und gespeicherte Walk-forward-Berichte. Beschreibende Statistik von Simulationen, keine Anlageberatung.",
     "loadFailed": "Forschungsdaten konnten nicht geladen werden.",
