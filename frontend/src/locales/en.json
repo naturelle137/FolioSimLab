@@ -446,7 +446,7 @@
     "flags": {
       "vorabpauschale_not_modelled": "Vorabpauschale (advance lump sum) not modelled",
       "withholding_credit_not_modelled": "Credit for foreign withholding tax not modelled",
-      "fees_in_acquisition_cost_not_modelled": "Fees in acquisition cost not modelled",
+      "fees_in_acquisition_cost_not_modelled": "Fee without a matching order not included in acquisition cost",
       "fund_type_unknown_no_teilfreistellung": "Fund type unknown, no partial exemption",
       "tax_rules_extrapolated": "Tax rules extrapolated",
       "performance_price_stale": "Price stale",

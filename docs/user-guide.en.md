@@ -142,7 +142,7 @@ Version 0.9.0 is a minimum, not a complete tax program. Modelled: 25% German cap
 Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.
 - Withholding for countries outside the starter universe, withholding inside funds, and refunds above treaty rates.
-- Fees as part of acquisition cost; fund types outside the recorded types (assumed without partial exemption).
+- Fees that cannot be attributed to an order (order fees enter acquisition cost or reduce proceeds; custody fees are not deductible, § 20(9) EStG); fund types outside the recorded types (assumed without partial exemption).
 - Tax years without stored rules (carried forward and flagged); exchange rates other than EUR/foreign currency.
 - Corporate actions other than splits, spin-offs, delistings and cash settlements, such as stock mergers and subscription rights.
 

@@ -5,9 +5,17 @@ persistence layer must reproduce it bit-exactly, incrementally or by rebuild.
 
 Tax-relevant lot semantics (FIFO, partial sells, split adjustment) follow the
 German rule that identical securities in one custody account are sold in the
-order of acquisition (§ 20 Abs. 4 Satz 7 EStG). Fees are booked as cash only
-and are *not* added to lot cost basis (acquisition-cost treatment is not
-modelled yet; the tax module must flag it).
+order of acquisition (§ 20 Abs. 4 Satz 7 EStG).
+
+Order fees: a ``Fee`` carrying an ``instrument_id`` that follows an order (Buy, Sell,
+Delisting, CashMerger) of the same instrument and currency - only tax events may sit
+in between - belongs to that order. A buy fee is part of the lot's acquisition cost
+(§ 20 Abs. 4 Satz 1 EStG: "Anschaffungskosten" incl. Anschaffungsnebenkosten), a sell fee
+reduces the proceeds ("Aufwendungen, die im unmittelbaren sachlichen Zusammenhang mit dem
+Veräußerungsgeschäft stehen"); see BMF, "Einzelfragen zur Abgeltungsteuer" (Rz. 92 f. of the
+letter of 19.05.2022, as amended). Sell fees are spread over the consumed lots pro rata
+(cents, half-even, remainder on the last lot). Any other fee (no instrument, e.g. custody)
+only reduces cash: § 20 Abs. 9 EStG (Werbungskostenabzugsverbot).
 """
 
 from collections.abc import Iterable
@@ -78,6 +86,9 @@ class LedgerState:
     cash: dict[str, Decimal] = field(default_factory=dict)
     lots: list[Lot] = field(default_factory=list)  # FIFO order (by lot_id)
     realised: list[RealisedLot] = field(default_factory=list)
+    # (sequence, instrument_id, is_buy) of the order a following Fee belongs to; derived
+    open_order: tuple[int, str, bool] | None = None
+    fee_attributed: bool = False  # whether the last applied event was a Fee booked into the basis
 
     @classmethod
     def replay(
@@ -134,6 +145,7 @@ class LedgerState:
         if self.last_event_time is not None and e.event_time < self.last_event_time:
             raise LedgerError("event_time must not go backwards")
 
+        attributed = False
         cash = dict(self.cash)
         lots = list(self.lots)
         realised = list(self.realised)
@@ -151,7 +163,11 @@ class LedgerState:
             case Deposit(amount=a) | TaxRefund(amount=a) | InterestPaid(amount=a):
                 positive(a)
                 credit(a)
-            case Withdrawal(amount=a) | Fee(amount=a) | TaxPaid(amount=a):
+            case Fee(amount=a):
+                positive(a)
+                credit(Money(-a.amount, a.currency))
+                attributed = self._book_fee(e, lots, realised)
+            case Withdrawal(amount=a) | TaxPaid(amount=a):
                 positive(a)
                 credit(Money(-a.amount, a.currency))
             case DividendPaid(gross=g, withholding=w, net=n):
@@ -203,8 +219,37 @@ class LedgerState:
             raise LedgerError("cash would become negative")
 
         self.cash, self.lots, self.realised = cash, lots, realised
+        self.fee_attributed = attributed
+        if isinstance(e, Buy | Sell | Delisting | CashMerger):
+            self.open_order = (e.sequence, e.instrument_id, isinstance(e, Buy))
+        elif not isinstance(e, TaxPaid | TaxRefund):
+            self.open_order = None
         self.last_sequence = e.sequence
         self.last_event_time = e.event_time
+
+    def _book_fee(self, e: Fee, lots: list[Lot], realised: list[RealisedLot]) -> bool:
+        """Book an order fee into the basis of ``open_order``; False if it is not attributable."""
+        o = self.open_order
+        if e.instrument_id is None or o is None or o[1] != e.instrument_id:
+            return False
+        seq, iid, is_buy = o
+        fee = e.amount.amount
+        if is_buy:
+            for i, x in enumerate(lots):
+                if x.lot_id == seq and x.currency == e.amount.currency:
+                    lots[i] = replace(x, cost=x.cost + fee)
+                    return True
+            return False
+        idx = [i for i, r in enumerate(realised) if r.sell_sequence == seq]
+        if not idx or any(realised[i].currency != e.amount.currency for i in idx):
+            return False
+        total = sum((realised[i].quantity for i in idx), Decimal(0))
+        left = fee
+        for n, i in enumerate(idx):
+            part = left if n == len(idx) - 1 else round_cents(fee * realised[i].quantity / total)
+            left -= part
+            realised[i] = replace(realised[i], proceeds=realised[i].proceeds - part)
+        return True
 
     @staticmethod
     def _check_trade(quantity: Decimal, price: Decimal) -> None:

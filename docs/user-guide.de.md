@@ -296,7 +296,7 @@ stillen Näherung):
 - Vorabpauschale ohne Fondskurse oder ohne hinterlegten Basiszins
 - Quellensteuer für Länder außerhalb des Startuniversums, fondsintern einbehaltene
   Quellensteuer und die Erstattung des über dem DBA-Satz liegenden Anteils
-- Gebühren als Teil der Anschaffungskosten
+- Gebühren, die sich keiner Order zuordnen lassen (Order-Gebühren fließen in Anschaffungskosten bzw. mindern den Veräußerungserlös; Depotgebühren sind nicht abzugsfähig, § 20 Abs. 9 EStG)
 - Fondstypen außerhalb der erfassten Typen (ohne Teilfreistellung angesetzt)
 - Steuerregeln für Jahre, für die keine Regeln hinterlegt sind (fortgeschrieben, markiert)
 - Wechselkurse außer EUR/Fremdwährung

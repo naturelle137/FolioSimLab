@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- Tax: order fees now enter the tax basis (#152): buy fees raise the lot's acquisition cost, sell fees reduce the proceeds (§ 20 Abs. 4 Satz 1 EStG), also across partial FIFO sells and splits; funds deduct them before Teilfreistellung. Custody fees stay non-deductible (§ 20 Abs. 9 EStG). The flag `fees_in_acquisition_cost_not_modelled` now only marks a fee that cannot be attributed to an order. No schema change; existing ledgers are replayed.
+
 ## [0.9.0] - 2026-12-12
 First product release (not a pre-release); tagged `v0.9.0`. FolioSimLab is usable in German and English, offers four themes plus system, passes an automated WCAG 2.2 AA gate, guides a new user to a first simulated portfolio and upgrades existing data without loss.
 
