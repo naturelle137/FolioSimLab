@@ -128,7 +128,7 @@ def main() -> int:
     if not args.skip_frontend:
         run([*pnpm(), "install", "--frozen-lockfile"], ROOT / "frontend")
         run([*pnpm(), "build"], ROOT / "frontend")
-    uv = ["uv", "run", "--frozen", "--group", "packaging", "--all-extras"]
+    uv = ["uv", "run", "--frozen", "--group", "packaging", "--extra", "desktop"]
     run([*uv, "python", PKG / "icons.py"], BACKEND)
     run([*uv, "python", PKG / "licenses.py", BUILD / "THIRD_PARTY_LICENSES.txt"], BACKEND)
     dist = BUILD / "dist"

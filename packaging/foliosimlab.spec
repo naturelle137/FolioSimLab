@@ -26,6 +26,7 @@ a = Analysis(
     pathex=[str(backend / "src")],
     datas=datas,
     hiddenimports=hidden,
+    excludes=["lightgbm"],  # optional extra `gbm`, kept out of the desktop bundle (docs/packaging.md)
 )
 pyz = PYZ(a.pure)
 exe = EXE(
