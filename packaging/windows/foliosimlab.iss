@@ -1,5 +1,5 @@
 ; Inno Setup script. Per-user install, no admin rights.
-; Build: iscc /DAppVersion=0.4.0 /DSourceDir=<bundle folder> /DOutDir=<out dir> foliosimlab.iss
+; Build: iscc /DAppVersion=0.5.0 /DSourceDir=<bundle folder> /DOutDir=<out dir> foliosimlab.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
