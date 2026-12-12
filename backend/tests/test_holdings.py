@@ -42,11 +42,12 @@ def test_two_funds_sharing_a_constituent_aggregate(tmp_path: Path) -> None:
         "XS0000000004": "0.200000",
         "XS0000000002": "0.180000",
         "XS0000000003": "0.120000",
-        "unknown": "0.060000",
+        "unknown:A": "0.060000",
     }
     assert r["top_n"]["1"] == "0.440000"
-    # HHI = .44^2 + .2^2 + .18^2 + .12^2 + .06^2 = .1936+.04+.0324+.0144+.0036 = .284
-    assert r["herfindahl"] == "0.284000"
+    # HHI over known constituents only (unknown remainder excluded, so a lower bound):
+    # .44^2 + .2^2 + .18^2 + .12^2 = .1936+.04+.0324+.0144 = .2804
+    assert r["herfindahl"] == "0.280400"
     assert r["currency"] == {
         "GBP": "0.200000", "JPY": "0.120000", "USD": "0.440000", "EUR": "0.180000",
         "unknown": "0.060000",
@@ -163,3 +164,29 @@ def test_cli_import_and_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
     deep = client.get("/api/portfolios/p/risk?look_through=true").json()
     assert deep["not_looked_through"] == [] and deep["country"]["US"] == "0.400000"
     assert deep["holdings"][0]["source"] == "synthetic"
+
+
+def test_unknown_remainders_of_different_funds_are_not_one_position() -> None:
+    from foliosimlab.data.holdings import Constituent, HoldingsVersion
+
+    def fund(i: str) -> Position:
+        h = HoldingsVersion(1, i, date(2021, 1, 1), "s", (Constituent("X" + i, "x", D("0.5")),))
+        return Position(i, D("500"), "EUR", "fund", None, None, h)
+
+    r = compute_risk([fund("A"), fund("B")], look_through=True)
+    keys = sorted(p["instrument_id"] for p in r["positions"])
+    assert keys == ["XA", "XB", "unknown:A", "unknown:B"]
+    # Each constituent is 25 %; unknown remainders (50 % total) never count as positions.
+    assert r["top_n"]["1"] == "0.250000" and r["herfindahl"] == "0.125000"
+
+
+def test_reimport_with_corrected_mapping_creates_new_version(tmp_path: Path) -> None:
+    w = world(tmp_path, ())
+    w.ledger.add_instrument(Instrument("A", InstrumentType.ETF, "EUR", "IE0000000001"))
+    store = HoldingsStore(w.engine)
+    f = tmp_path / "h.csv"
+    f.write_text("a;b\nAlpha;10\nBeta;20\n", encoding="utf-8")
+    d = date(2021, 1, 1)
+    v1, _, _ = store.import_file("IE0000000001", f, d, "s", {"name": "a", "weight": "b"}, ";")
+    v2, _, created = store.import_file("IE0000000001", f, d, "s", {"name": "b", "weight": "b"}, ";")
+    assert created and v2 != v1 and store.as_of("A", d).id == v2  # type: ignore[union-attr]

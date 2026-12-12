@@ -64,11 +64,13 @@ The ISIN must belong to an ETF instrument used in a portfolio. UTF-8 (BOM allowe
 0..100), a duplicate constituent, or a file whose weights sum to more than 100.5 % rejects the
 whole file; nothing is stored then. Missing currency/sector/country stay `unknown`, never guessed.
 
-Each import is an immutable version per fund and `as_of` with its source label and file hash;
-re-importing an identical file is a no-op, a changed file for the same date becomes a new version
+Each import is an immutable version per fund and `as_of` with its source label and a hash of the parsed rows;
+re-importing identical content is a no-op; changed content (file or column mapping) for the same date becomes a new version
 (the newest one wins). Risk on a day `d` uses the latest version with `as_of <= d`; later files
 are never used. Without such a version the fund stays one opaque position and is listed as
 not looked through. Weights summing to 100 % +- 0.5 % are rescaled to 100 %; a smaller sum leaves
 the remainder as `unknown` (shown per fund in the response under `holdings`). Exposures are
 aggregated per constituent (ISIN, else name) across funds and directly held stocks with the same
-ISIN; concentration and the Herfindahl index use the aggregated exposures.
+ISIN; concentration and the Herfindahl index use the aggregated known exposures. Unknown
+remainders (one per fund, key `unknown:<fund>`) are listed but excluded from top-N and Herfindahl,
+which are then lower bounds.

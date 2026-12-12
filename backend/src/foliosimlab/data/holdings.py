@@ -128,7 +128,9 @@ class HoldingsStore:
     ) -> tuple[int, int, bool]:
         """Store a holdings version; returns ``(version_id, rows, created)``."""
         rows = parse_holdings(path, mapping, delimiter)
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        # Hash the parsed rows, not the file: a corrected column mapping of the same
+        # file yields different rows and must create a new version.
+        digest = hashlib.sha256(repr([(r, str(r.weight)) for r in rows]).encode()).hexdigest()
         with self.engine.begin() as c:
             fund = c.execute(text("SELECT id FROM instrument WHERE isin=:i"), {"i": isin}).scalar()
             if fund is None:

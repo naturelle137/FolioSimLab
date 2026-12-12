@@ -99,7 +99,13 @@ def _expose(
             if rest:
                 out.append(
                     _Exposure(
-                        UNKNOWN, value * rest, UNKNOWN, UNKNOWN, UNKNOWN, kind, p.instrument_id
+                        f"{UNKNOWN}:{p.instrument_id}",
+                        value * rest,
+                        UNKNOWN,
+                        UNKNOWN,
+                        UNKNOWN,
+                        kind,
+                        p.instrument_id,
                     )
                 )
             details.append(
@@ -144,6 +150,9 @@ def compute_risk(positions: Sequence[Position], look_through: bool = False) -> d
         merged.setdefault(e.key, []).append(e)
     totals = {k: sum((e.value for e in es), Decimal(0)) for k, es in merged.items()}
     weights = sorted(((v / total, k) for k, v in totals.items()), key=lambda t: (-t[0], t[1]))
+    # Unknown remainders are not positions: they may be many small holdings, so they stay
+    # out of top-N / HHI (which are therefore lower bounds) instead of inventing concentration.
+    known = [(w, k) for w, k in weights if not k.startswith(f"{UNKNOWN}:")]
     by_currency: dict[str, Decimal] = {}
     by_sector: dict[str, Decimal] = {}
     by_country: dict[str, Decimal] = {}
@@ -187,8 +196,8 @@ def compute_risk(positions: Sequence[Position], look_through: bool = False) -> d
         **result,
         "total": str(total),
         "positions": result_positions,
-        "top_n": {str(n): str(_q(sum((w for w, _ in weights[:n]), Decimal(0)))) for n in TOP_N},
-        "herfindahl": str(_q(sum((w * w for w, _ in weights), Decimal(0)))),
+        "top_n": {str(n): str(_q(sum((w for w, _ in known[:n]), Decimal(0)))) for n in TOP_N},
+        "herfindahl": str(_q(sum((w * w for w, _ in known), Decimal(0)))),
         "currency": _split(by_currency, total),
         "asset_type": _split(by_type, total),
         "sector": _split(by_sector, total),
