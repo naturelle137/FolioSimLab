@@ -115,6 +115,13 @@ def build_parser() -> argparse.ArgumentParser:
         dest="gates_command", required=True
     )
     gates.add_parser("register", help="register gate definition before results")
+    cmp_ = research.add_parser("compare", help="multi-agent comparison report (Markdown/HTML)")
+    cmp_.add_argument("--portfolio", action="append", required=True, help="portfolio id (repeat)")
+    cmp_.add_argument("--benchmark", action="append", default=[], metavar="ID@VERSION")
+    cmp_.add_argument("--start", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    cmp_.add_argument("--end", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    cmp_.add_argument("--risk-free", type=Decimal, default=Decimal(0))
+    cmp_.add_argument("--counterfactual-from", type=date.fromisoformat, default=None)
     bm = research.add_parser("benchmarks", help="benchmark registry").add_subparsers(
         dest="benchmarks_command", required=True
     )
@@ -337,6 +344,39 @@ def sim_counterfactual(args: argparse.Namespace) -> int:
         print(f"foliosimlab sim counterfactual: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2))
+    print("Simulation, not investment advice.", file=sys.stderr)
+    return 0
+
+
+def research_compare(args: argparse.Namespace) -> int:
+    import json
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.store import MarketStore
+    from foliosimlab.research.benchmarks import BenchmarkError, BenchmarkRef, BenchmarkRegistry
+    from foliosimlab.research.comparison import ComparisonError, build_comparison, write_report
+
+    data_dir = resolve_data_dir()
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+    try:
+        refs = []
+        for text_ in args.benchmark:
+            name, _, version = text_.partition("@")
+            refs.append(BenchmarkRef(name, int(version)))
+        report = build_comparison(
+            engine, MarketStore(data_dir), BenchmarkRegistry(engine), args.portfolio, refs,
+            args.start, args.end, args.risk_free, args.counterfactual_from,
+        )  # fmt: skip
+        files = write_report(report, data_dir)
+    except KeyError:
+        print("foliosimlab research compare: sim.portfolio_unknown", file=sys.stderr)
+        return 1
+    except (ComparisonError, BenchmarkError, ValueError, OSError) as exc:
+        print(f"foliosimlab research compare: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps({k: str(v) for k, v in files.items()}, indent=2))
     print("Simulation, not investment advice.", file=sys.stderr)
     return 0
 
@@ -587,6 +627,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return research_optimise(args)
         if args.research_command == "models":
             return research_models(args)
+        if args.research_command == "compare":
+            return research_compare(args)
         if args.research_command == "benchmarks":
             return research_benchmarks(args.benchmarks_command)
         return research_walkforward(args.config, args.output)

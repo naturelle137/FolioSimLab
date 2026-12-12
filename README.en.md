@@ -25,6 +25,7 @@ explained; "do nothing" is a first-class option.
 - Research tools with point-in-time data, feature snapshots, walk-forward tests, and versioned benchmarks and promotion gates
 - Crisis rules (observe / review / act) as part of the versioned strategy
 - Counterfactuals: replay a portfolio from a date with an alternative decision path (do nothing, another strategy, skip a decision); the real history stays unchanged
+- Comparison reports: all simulated portfolios and passive benchmarks over one period, after costs and taxes, exported as Markdown/HTML
 - Portfolio optimisation (minimum variance, mean-variance) as a suggestion only, no orders (optional extra `optimise`)
 - MCP server for AI assistants
 - German UI (English from v0.9.0), light theme (dark and high-contrast from v0.9.0)

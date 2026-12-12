@@ -25,6 +25,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Forschungswerkzeuge mit zeitpunktbezogenen Daten, Feature-Snapshots, Walk-forward-Tests und versionierten Vergleichs- und Freigaberegeln
 - Krisenregeln (beobachten / prüfen / handeln) als Teil der versionierten Strategie
 - Kontrafaktische Analyse: Portfolio ab einem Datum mit alternativem Entscheidungspfad nachrechnen (nichts tun, andere Strategie, Entscheidung auslassen); die echte Historie bleibt unverändert
+- Vergleichsberichte: alle simulierten Depots und passiven Benchmarks im selben Zeitraum nach Kosten und Steuern, Export als Markdown/HTML
 - Portfolio-Optimierung (minimale Varianz, Mittelwert-Varianz) als reiner Vorschlag, ohne Orders (optional: `optimise`)
 - MCP-Server für KI-Assistenten
 - Oberfläche auf Deutsch (Englisch ab v0.9.0), helles Design (dunkel und Hochkontrast ab v0.9.0)

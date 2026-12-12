@@ -143,7 +143,10 @@ def fork(
     ledger = LedgerService(branch_engine)
     ledger.rebuild(portfolio_id)  # derived state by replay of the copied events
     if alt.kind in ("hold", "strategy", "version"):
-        base = version_for([v for v in versions if v.effective_from < fork_date], fork_date)
+        # On the portfolio's first day no version precedes the fork: the initial one is the base.
+        base = version_for(
+            [v for v in versions if v.effective_from < fork_date] or versions[:1], fork_date
+        )
         if alt.kind == "version":
             target = next((v for v in versions if v.version == alt.version), None)
             if target is None:

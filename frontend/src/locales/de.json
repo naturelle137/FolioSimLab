@@ -9,6 +9,7 @@
     "portfolios": "Depots",
     "data": "Daten",
     "research": "Forschung",
+    "comparison": "Vergleichsbericht",
     "settings": "Einstellungen"
   },
   "views": {
@@ -26,6 +27,9 @@
     },
     "research": {
       "title": "Forschung"
+    },
+    "comparison": {
+      "title": "Vergleichsbericht"
     },
     "settings": {
       "title": "Einstellungen",
@@ -546,6 +550,90 @@
       "act": "Handeln: höchste Schwelle erreicht, die Regel der Strategie wird angewendet.",
       "resolved": "Alle Messwerte wieder unter den Schwellen.",
       "skipped": "Keine Messung möglich, weil Daten fehlen."
+    }
+  },
+  "comparison": {
+    "title": "Vergleichsbericht",
+    "intro": "Alle virtuellen Anleger und passiven Benchmarks im selben Zeitraum, nach Kosten und Steuern. Beschreibende Statistik von Simulationen; die Depots bleiben unverändert.",
+    "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
+    "unavailable": "Nicht verfügbar",
+    "notAvailable": "nicht verfügbar",
+    "loadFailed": "Depots und Benchmarks konnten nicht geladen werden.",
+    "runFailed": "Der Vergleichsbericht konnte nicht erstellt werden.",
+    "form": {
+      "portfolios": "Depots (virtuelle Anleger)",
+      "benchmarks": "Passive Benchmarks",
+      "start": "Beginn",
+      "end": "Ende",
+      "startHint": "leer: gemeinsamer Zeitraum",
+      "run": "Bericht erstellen",
+      "export": "Als Markdown und HTML exportieren",
+      "noPortfolios": "Noch keine Depots vorhanden.",
+      "noBenchmarks": "Keine Benchmarks registriert.",
+      "pickPortfolio": "Bitte mindestens ein Depot wählen."
+    },
+    "exported": "Exportiert nach {path}",
+    "period": "Zeitraum",
+    "metrics": "Kennzahlen nach Kosten und Steuern",
+    "decisions": "Entscheidungen, Krisenregeln und Varianten",
+    "decisionTypes": "Entscheidungen nach Art",
+    "conditions": "Vergleichsbedingungen",
+    "identical": "Die Depots haben identische Rahmenbedingungen (Kapital, Sparplan, Dividenden, Broker, Steuer).",
+    "differing": "Die Rahmenbedingungen weichen ab; die Kennzahlen sind nur eingeschränkt vergleichbar:",
+    "rank": "Rang",
+    "name": "Name",
+    "kind": "Art",
+    "strategy": "Strategie",
+    "status": "Status",
+    "twr": "TWR",
+    "xirr": "XIRR",
+    "maxDrawdown": "Max. Drawdown",
+    "fees": "Gebühren",
+    "taxes": "Steuern",
+    "finalValue": "Endwert",
+    "portfolio": "Depot",
+    "benchmark": "Benchmark",
+    "decisionsTotal": "Entscheidungen",
+    "doNothing": "Nichts tun",
+    "crisisTriggers": "Krisen-Auslöser",
+    "adoptedVariants": "Übernommene Varianten",
+    "doNothingDelta": "Delta „Nichts tun“ (Endwert)",
+    "decisionType": "Art",
+    "decisionOutcome": "Ergebnis",
+    "count": "Anzahl",
+    "statuses": {
+      "ok": "ok",
+      "unpriced_positions": "Kurs fehlt",
+      "too_few_days": "zu wenige Tage",
+      "data_missing": "Daten fehlen"
+    },
+    "kinds": {
+      "strategy": "Strategie",
+      "proposal": "Order",
+      "dividend_reinvest": "Dividenden-Wiederanlage",
+      "dividend": "Dividende",
+      "crisis": "Krisenregel"
+    },
+    "outcomes": {
+      "hold": "nichts getan",
+      "decided": "entschieden",
+      "executed": "ausgeführt",
+      "rejected": "abgelehnt",
+      "skipped": "übersprungen",
+      "observe": "beobachten",
+      "review": "prüfen",
+      "act": "handeln"
+    },
+    "errors": {
+      "comparison": {
+        "invalid_portfolios": "Ungültige Depotauswahl.",
+        "no_history": "Ein Depot hat noch keine simulierte Historie.",
+        "period_not_covered": "Der Zeitraum wird nicht von allen Depots abgedeckt.",
+        "benchmark_unavailable": "Der Benchmark ist nicht registriert oder wurde verändert."
+      },
+      "sim": {
+        "portfolio_unknown": "Depot unbekannt."
+      }
     }
   }
 }
