@@ -111,6 +111,32 @@ class ObservationStore:
             ).fetchall()
         return {o.astimezone(UTC): Decimal(v) if vt == "decimal" else v for o, v, vt in rows}
 
+    def reference_value(
+        self, entity_id: str, field: str, observed_at: datetime, available_by: datetime
+    ) -> Observation | None:
+        """Latest non-LLM observation for exactly ``observed_at`` known by ``available_by``."""
+        if not any(self.root.glob("*.parquet")):
+            return None
+        with duckdb.connect(":memory:") as con:
+            rows = con.execute(
+                "select entity_id, field, value, value_type, unit, observed_at, available_at,"
+                " source, source_ref, fetched_at from read_parquet(?)"
+                " where entity_id = ? and field = ? and observed_at = ? and available_at <= ?"
+                " and value_type = 'decimal' and source not like 'llm:%'"
+                " order by available_at desc, fetched_at desc limit 1",
+                [
+                    str(self.root / "*.parquet"), entity_id, field,
+                    _utc(observed_at, "observed_at"), _utc(available_by, "available_by"),
+                ],
+            ).fetchall()  # fmt: skip
+        if not rows:
+            return None
+        e, f, v, _, unit, obs_at, avail, src, ref, fetched = rows[0]
+        return Observation(
+            e, f, Decimal(v), unit, obs_at.astimezone(UTC), avail.astimezone(UTC), src, ref,
+            fetched.astimezone(UTC),
+        )  # fmt: skip
+
     def as_of(
         self,
         entity_id: str,
