@@ -6,6 +6,11 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Added
+- ETF look-through for the risk analysis from user-imported holdings
+  (`foliosimlab data holdings import`, `GET /api/portfolios/{id}/risk?look_through=true`,
+  toggle in the risk panel): immutable holdings versions per fund and `as_of`, aggregated
+  constituent, currency, sector and country exposure, `unknown` remainder, funds without
+  holdings flagged (#89).
 - Crisis rules `observe` / `review` / `act` (`crisis` block of the strategy config, versioned): portfolio and benchmark drawdown, benchmark volatility on point-in-time data; decision records with measured values, `pause_buys` / `rebalance` actions, `GET /api/portfolios/{id}/crisis`, level badge and history in the portfolio detail view (#91).
 
 ## [0.3.0-alpha] - 2026-12-12
