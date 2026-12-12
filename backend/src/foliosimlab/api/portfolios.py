@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import uuid
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -22,6 +22,7 @@ from foliosimlab.data.ports import FundTaxType
 from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
+from foliosimlab.perf.risk import Position, compute_risk
 from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.versions import ConfigVersion, add_version, diff, guardrails_of, list_versions
@@ -343,6 +344,31 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
             }
         )
     return result
+
+
+@router.get("/api/portfolios/{pid}/risk")
+def get_risk(request: Request, pid: str, as_of: date | None = None) -> dict[str, Any]:
+    """Concentration, currency and asset-type exposure as of ``as_of`` (default: last sim day)."""
+    sim = _sim(request)
+    try:
+        sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    day = as_of or sim.last_day(pid)
+    ledger = LedgerService(request.app.state.engine)
+    if day is None:
+        return {"as_of": None, **compute_risk([])}
+    state = ledger.state(pid, datetime.combine(day, time.max, UTC))
+    store = MarketStore(request.app.state.data_dir)
+    positions = []
+    for iid, quantity in sorted(state.positions().items()):
+        inst = ledger.get_instrument(iid)
+        price = store.price_as_of(iid, day, MAX_STALENESS_DAYS)
+        value = round_cents(quantity * price.close) if price.close is not None else None
+        kind = "equity" if inst.type is InstrumentType.STOCK else "fund"
+        # No sector: the instrument master carries none yet, so it is reported as "unknown".
+        positions.append(Position(iid, value, inst.currency, kind))
+    return {"as_of": day.isoformat(), **compute_risk(positions)}
 
 
 class DecisionOut(BaseModel):
