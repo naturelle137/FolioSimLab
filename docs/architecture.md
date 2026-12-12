@@ -321,8 +321,8 @@ restatements are later revisions.
   guardrail. `execution=next_open` raises `SimNotModelled` (bars have no opens).
 - Per day: start capital and savings deposits → splits, spin-offs, then dividends
   (gross = quantity × per-share value, tax via `TaxEngine`, mode applied to the
-  net), then position-ending delistings and cash mergers (`SpinOff`, `Delisting`,
-  `CashMerger` events; tax rules in the `tax/engine.py` docstring) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
+  net), then position-ending delistings and cash mergers and stock-for-stock mergers
+  (`SpinOff`, `StockMerger`, `Delisting`, `CashMerger` events; tax rules in the `tax/engine.py` docstring) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
   only, no shorting, cash, configurable limits, see below) → execution
   at the raw close of the day with fees (fractional quantities down to 1e-6) →
   tax settlement. Only a bar *on* the day is tradable: a stale or missing price
@@ -539,8 +539,9 @@ scheduler run one message with the selected events is sent; the outcome
 and shown in the settings section; a failure never changes the run status or
 blocks it. REST: `GET/PUT /api/notifications` (token `null` keeps, `""`
 removes), `POST /api/notifications/test` (works while disabled; 422 if
-token/chat id missing, 502 with the key on failure). The message text is German
-(v0.1.x) and ends with "Simulation, keine Anlageberatung". Opting in to put the
+token/chat id missing, 502 with the key on failure). The message text follows the
+selected language (German or English, since #135) and ends with the disclaimer
+"Simulation, keine Anlageberatung." / "Simulation, not investment advice." Opting in to put the
 token into backups is not implemented.
 
 The portfolio views use `GET /api/portfolios` for simulated portfolios,
