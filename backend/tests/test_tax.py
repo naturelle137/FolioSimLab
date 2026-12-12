@@ -399,3 +399,15 @@ def test_custody_fee_is_neither_basis_nor_flagged() -> None:
     f.sell("S", 1, 150, 2024, 3)
     assert f.summ().stock_pnl == D("50.00")
     assert not f.engine.flags
+
+
+def test_fee_on_cash_merger_reduces_proceeds() -> None:
+    from foliosimlab.core.events import CashMerger
+
+    f = Feed(TaxProfile(freistellungsauftrag_share=D(0)))
+    f.buy("S", 10, 100, 2024, 1)  # cost 1000
+    f.go(CashMerger, 2024, 3, instrument_id="S", cash_per_share=D("130"), currency="EUR")
+    assert f.summ().stock_pnl == D("300.00")  # proceeds 1300
+    fee(f, "S", "10", month=3)  # proceeds 1290 -> gain 290 (§ 20 Abs. 4 Satz 1 EStG)
+    assert f.summ().stock_pnl == D("290.00")
+    assert not f.engine.flags_with(E.FEES_IN_COST)
