@@ -280,6 +280,7 @@ def test_cli(
         ("v0.5.0-alpha", "0013"),
         ("v0.6.0-alpha", "0014"),
         ("v0.7.0-alpha", "0014"),
+        ("v0.8.0-alpha", "0016"),
     ],
 )
 def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: str) -> None:
@@ -296,6 +297,9 @@ def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: 
     _seed(d, "p1", "123.45")
     before = _replay(d, "p1")
     info = backup.migrate_with_backup(engine, d)
+    if revision == backup.head_revision():
+        assert info is None
+        info = backup.create_backup(d)
     assert info is not None and info.schema_revision == revision
     assert backup._db_revision(db_path(d)) == backup.head_revision()
     assert _replay(d, "p1") == before
