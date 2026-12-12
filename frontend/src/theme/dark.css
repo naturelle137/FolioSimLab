@@ -1,4 +1,5 @@
 :root[data-theme='dark'] {
+  color-scheme: dark;
   /* colour */
   --color-bg: #0b1020;
   --color-surface: #10172e;
@@ -42,9 +43,9 @@
   --elevation-2: 0 4px 12px rgb(0 0 0 / 16%);
   /* chart palette */
   --chart-1: #26b967;
-  --chart-2: #070b17;
-  --chart-3: #c47f17;
-  --chart-4: #3a6ea5;
-  --chart-5: #8a4fa0;
-  --chart-6: #7a8190;
+  --chart-2: #e6ebf5;
+  --chart-3: #e0a13a;
+  --chart-4: #6aa5e6;
+  --chart-5: #c08ad6;
+  --chart-6: #9aa3b5;
 }

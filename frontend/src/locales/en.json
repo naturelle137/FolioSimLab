@@ -97,6 +97,16 @@
       "portableOn": "Portable mode is active: all data lives next to the program.",
       "portableOff": "Portable mode is off. To enable it, place the file {flag} next to the program."
     },
+    "theme": {
+      "title": "Appearance",
+      "label": "Colour theme",
+      "hint": "“System” follows the operating system setting (light/dark, high contrast).",
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark",
+      "hc-light": "Light, high contrast",
+      "hc-dark": "Dark, high contrast"
+    },
     "notify": {
       "title": "Telegram notifications",
       "intro": "Optional and off by default. After each automatic run FolioSimLab sends a message about your simulated portfolios to your own Telegram bot. The bot token stays on this computer only (not in the database, not in backups).",

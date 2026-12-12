@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
+import { THEME_SETTINGS, isThemeSetting, setThemeSetting, themeSetting, type ThemeSetting } from '@/theme'
 import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
 import { onboarding, restartOnboarding } from '@/onboarding'
 
@@ -71,6 +72,17 @@ onMounted(async () => {
     /* optional feature; stays off */
   }
 })
+
+async function chooseTheme(e: Event) {
+  const value = (e.target as HTMLSelectElement).value
+  if (!isThemeSetting(value)) return
+  setThemeSetting(value) // applies at once; the backend copy lets the desktop window match at start
+  try {
+    await apiSend<{ theme: ThemeSetting }>('PUT', '/settings/theme', { theme: value })
+  } catch {
+    /* the local choice stays active */
+  }
+}
 
 async function changeLanguage(e: Event) {
   const lang = (e.target as HTMLSelectElement).value
@@ -201,6 +213,32 @@ async function saveFee() {
       </p>
       <p class="muted">
         {{ $t('settings.intro') }}
+      </p>
+    </section>
+
+    <section
+      class="card"
+      aria-labelledby="theme-h"
+    >
+      <h2 id="theme-h">
+        {{ $t('settings.theme.title') }}
+      </h2>
+      <label class="field">
+        {{ $t('settings.theme.label') }}
+        <select
+          data-testid="theme-select"
+          :value="themeSetting"
+          @change="chooseTheme"
+        >
+          <option
+            v-for="name in THEME_SETTINGS"
+            :key="name"
+            :value="name"
+          >{{ $t(`settings.theme.${name}`) }}</option>
+        </select>
+      </label>
+      <p class="muted">
+        {{ $t('settings.theme.hint') }}
       </p>
     </section>
 

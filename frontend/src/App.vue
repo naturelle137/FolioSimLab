@@ -101,6 +101,9 @@ a:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+.shell-nav a:focus-visible {
+  outline-color: var(--color-nav-text);
+}
 .shell-main {
   grid-area: main;
   padding: var(--space-6);

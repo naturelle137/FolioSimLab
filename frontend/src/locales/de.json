@@ -164,6 +164,16 @@
       },
       "statusLine": "Status: {state}",
       "reasonLine": "({reason})"
+    },
+    "theme": {
+      "title": "Darstellung",
+      "label": "Farbschema",
+      "hint": "„System“ folgt der Einstellung des Betriebssystems (hell/dunkel, hoher Kontrast).",
+      "system": "System",
+      "light": "Hell",
+      "dark": "Dunkel",
+      "hc-light": "Hell, hoher Kontrast",
+      "hc-dark": "Dunkel, hoher Kontrast"
     }
   },
   "data": {

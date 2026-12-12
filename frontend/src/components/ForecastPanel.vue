@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
+import { activeTheme, chartBase } from '@/theme'
 import { apiGet } from '@/api/client'
 import { useFormat } from '@/i18n/format'
 
@@ -61,6 +62,7 @@ function draw() {
   const h = hz.value
   if (!chart.value || !h) return
   plot = echarts.init(chart.value)
+  plot.setOption(chartBase())
   const css = getComputedStyle(document.documentElement)
   const color = (n: number) => css.getPropertyValue(`--chart-${n}`)
   const text = css.getPropertyValue('--color-text')
@@ -79,7 +81,7 @@ function draw() {
     })),
   })
 }
-watch([hz], async () => { await nextTick(); draw() })
+watch([hz, activeTheme], async () => { await nextTick(); draw() })
 const resize = () => plot?.resize()
 window.addEventListener('resize', resize)
 onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose() })

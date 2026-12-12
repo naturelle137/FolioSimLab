@@ -50,3 +50,16 @@ def test_headless_start_single_instance_and_clean_shutdown(tmp_path: Path) -> No
         if first.poll() is None:
             first.kill()
             time.sleep(0.1)
+
+
+def test_window_background_matches_frontend_theme_tokens() -> None:
+    import re
+
+    from foliosimlab.app.desktop import THEME_BACKGROUND, window_background
+
+    css_dir = Path(__file__).parents[2] / "frontend" / "src" / "theme"
+    for theme, colour in THEME_BACKGROUND.items():
+        m = re.search(r"--color-bg:\s*(#[0-9a-fA-F]{6});", (css_dir / f"{theme}.css").read_text())
+        assert m and m.group(1).lower() == colour, theme
+    assert window_background("system") == THEME_BACKGROUND["light"]
+    assert window_background("dark") == THEME_BACKGROUND["dark"]

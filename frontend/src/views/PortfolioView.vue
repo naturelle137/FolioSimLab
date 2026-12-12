@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
+import { activeTheme, chartBase } from '@/theme'
 import { apiGet, apiSend } from '@/api/client'
 import OnboardingHint from '@/components/OnboardingHint.vue'
 import CrisisPanel from '@/components/CrisisPanel.vue'
@@ -108,6 +109,7 @@ function draw() {
   plot?.dispose()
   if (!chart.value) return
   plot = echarts.init(chart.value)
+  plot.setOption(chartBase())
   const styles = getComputedStyle(document.documentElement)
   const series = id.value ? [{ name: selected.value?.name, data: performance.value[id.value]?.valuations.map(v => [v.day, v.value]) ?? [] }] : comparison.value.map(p => ({ name: `${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.name ?? ''}${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' ? ` (${t('portfolio.benchmark')})` : ''}`, data: p.series.map(x => [x.day, x.value]), benchmark: portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' }))
   const days = [...new Set(series.flatMap(s => s.data.map(point => point[0] as string)))].sort()
@@ -122,7 +124,7 @@ async function advance(to: string | null) {
 }
 const resize = () => plot?.resize()
 watch(id, () => { tab.value = 'overview'; void load() })
-watch([loading, chart], draw, { flush: 'post' })
+watch([loading, chart, activeTheme], draw, { flush: 'post' })
 onMounted(() => { window.addEventListener('resize', resize); void load() })
 onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(timer); plot?.dispose() })
 </script>

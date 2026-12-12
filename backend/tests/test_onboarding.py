@@ -59,13 +59,3 @@ def test_existing_portfolio_counts_as_done_without_writing(tmp_path: Path) -> No
     with app.state.engine.connect() as conn:  # reading stored nothing
         rows = conn.execute(text("SELECT 1 FROM setting WHERE key = 'onboarding'")).fetchall()
     assert rows == []
-
-
-def test_theme_defaults_to_light_and_persists(tmp_path: Path) -> None:
-    c = TestClient(create_app(tmp_path))
-    assert c.get("/api/settings/theme").json() == {"theme": "light"}
-    assert c.put("/api/settings/theme", json={"theme": "hc-dark"}).json() == {"theme": "hc-dark"}
-    assert TestClient(create_app(tmp_path)).get("/api/settings/theme").json() == {
-        "theme": "hc-dark"
-    }
-    assert c.put("/api/settings/theme", json={"theme": "neon"}).status_code == 422

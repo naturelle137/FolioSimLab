@@ -1,4 +1,4 @@
-"""``/api/settings/onboarding`` and ``/api/settings/theme``: first-run flow state and colour theme.
+"""``/api/settings/onboarding``: first-run flow state.
 
 The onboarding state lives in the ``setting`` table: ``status`` is ``pending`` (never
 started), ``in_progress`` (started, resumable at ``step``), ``skipped`` (dismissed, can be
@@ -19,21 +19,15 @@ from sqlalchemy import Engine, text
 router = APIRouter()
 
 STEPS = ("welcome", "tax", "data", "portfolio")
-THEMES = ("light", "dark", "hc-light", "hc-dark")
-_ONBOARDING, _THEME = "onboarding", "theme"
+_ONBOARDING = "onboarding"
 
 Status = Literal["pending", "in_progress", "skipped", "done"]
 Step = Literal["welcome", "tax", "data", "portfolio"]
-Theme = Literal["light", "dark", "hc-light", "hc-dark"]
 
 
 class OnboardingModel(BaseModel):
     status: Status = "pending"
     step: Step = "welcome"
-
-
-class ThemeModel(BaseModel):
-    theme: Theme
 
 
 def _get(engine: Engine, key: str) -> object:
@@ -73,16 +67,4 @@ def get_onboarding(request: Request) -> OnboardingModel:
 @router.put("/api/settings/onboarding")
 def put_onboarding(body: OnboardingModel, request: Request) -> OnboardingModel:
     _put(request.app.state.engine, _ONBOARDING, body.model_dump())
-    return body
-
-
-@router.get("/api/settings/theme")
-def get_theme(request: Request) -> ThemeModel:
-    stored = _get(request.app.state.engine, _THEME)
-    return ThemeModel(theme=stored if stored in THEMES else "light")  # type: ignore[arg-type]
-
-
-@router.put("/api/settings/theme")
-def put_theme(body: ThemeModel, request: Request) -> ThemeModel:
-    _put(request.app.state.engine, _THEME, body.theme)
     return body

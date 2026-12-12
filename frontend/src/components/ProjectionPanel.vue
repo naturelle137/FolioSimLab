@@ -2,6 +2,7 @@
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
+import { activeTheme, chartBase } from '@/theme'
 import { apiSend } from '@/api/client'
 import { useFormat } from '@/i18n/format'
 
@@ -42,6 +43,7 @@ function draw() {
   const r = result.value
   if (!chart.value || !r?.percentiles) return
   plot = echarts.init(chart.value)
+  plot.setOption(chartBase())
   const css = getComputedStyle(document.documentElement)
   const color = (n: number) => css.getPropertyValue(`--chart-${n}`)
   const p = r.percentiles
@@ -60,7 +62,7 @@ function draw() {
     ],
   })
 }
-watch(result, async () => { await nextTick(); draw() })
+watch([result, activeTheme], async () => { await nextTick(); draw() })
 watch(() => props.portfolioId, () => { result.value = null })
 const resize = () => plot?.resize()
 window.addEventListener('resize', resize)
