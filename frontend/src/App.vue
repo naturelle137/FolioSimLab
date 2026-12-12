@@ -4,10 +4,19 @@ import DisclaimerDialog from '@/components/DisclaimerDialog.vue'
 import OnboardingFlow from '@/components/OnboardingFlow.vue'
 import { loadOnboarding } from '@/onboarding'
 import { NAV_ITEMS } from '@/router'
+
+function focusMain() {
+  document.getElementById('main')?.focus()
+}
 </script>
 
 <template>
   <div class="shell">
+    <a
+      class="skip-link"
+      href="#main"
+      @click.prevent="focusMain"
+    >{{ $t('app.skipToContent') }}</a>
     <DisclaimerDialog @accepted="loadOnboarding" />
     <OnboardingFlow />
     <header class="shell-header">
@@ -32,7 +41,11 @@ import { NAV_ITEMS } from '@/router'
         {{ $t(`nav.${item.section}`) }}
       </RouterLink>
     </nav>
-    <main class="shell-main">
+    <main
+      id="main"
+      class="shell-main"
+      tabindex="-1"
+    >
       <UpdateNotice />
       <RouterView />
     </main>
@@ -85,6 +98,7 @@ body {
 }
 .shell-nav a {
   padding: var(--space-2) var(--space-3);
+  min-height: 1.5rem;
   border-radius: var(--radius-sm);
   color: var(--color-text);
   text-decoration: none;
@@ -96,6 +110,24 @@ body {
   background: var(--color-nav-bg);
   color: var(--color-nav-text);
   font-weight: var(--font-weight-bold);
+}
+/* Visible only on keyboard focus (WCAG 2.4.1 bypass blocks). */
+.skip-link {
+  position: absolute;
+  left: var(--space-2);
+  top: -4rem;
+  z-index: 20;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 2px solid var(--color-focus);
+  border-radius: var(--radius-sm);
+}
+.skip-link:focus {
+  top: var(--space-2);
+}
+.shell-main:focus {
+  outline: none;
 }
 a:focus-visible {
   outline: 2px solid var(--color-focus);

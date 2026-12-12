@@ -26,7 +26,10 @@ function reason(key: string | null): string {
 </script>
 
 <template>
-  <div class="table-wrap">
+  <div
+    class="table-wrap"
+    tabindex="0"
+  >
     <table data-testid="facts-table">
       <thead>
         <tr>

@@ -1,7 +1,8 @@
 {
   "app": {
     "name": "FolioSimLab",
-    "logoAlt": "FolioSimLab logo"
+    "logoAlt": "FolioSimLab logo",
+    "skipToContent": "Skip to content"
   },
   "nav": {
     "label": "Main navigation",
@@ -284,6 +285,8 @@
       "chart": "Percentile paths of the projected portfolio development",
       "percentile": "{p}th percentile",
       "yearsAxis": "Years",
+      "chartTable": "Percentile values as a table",
+      "yearColumn": "Year",
       "sourcePortfolio": "Data basis: historical daily returns of the portfolio.",
       "sourceBenchmark": "Data basis: history of the reference instrument {id} (portfolio history too short).",
       "priceOnly": "Price returns only, without dividends.",
@@ -333,6 +336,8 @@
     "progress": "Progress: {done} of {total} ({state})",
     "flag": "Not modelled or data note",
     "valueChart": "Portfolio value over time",
+    "chartData": "Chart data as a table",
+    "day": "Date",
     "compare": "Comparison (common start value = 1)",
     "positions": "Positions",
     "instrument": "Instrument",

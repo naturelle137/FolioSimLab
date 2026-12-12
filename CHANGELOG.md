@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Added
+- WCAG 2.2 AA audit (#137): axe gate (`@axe-core/playwright`) on all routes and dialogs in `light` and `hc-dark`; dialog focus trap, Escape and focus return, skip link, tab arrow-key navigation, keyboard-focusable scroll tables, 24 px targets, reduced-motion, data tables for the portfolio and projection charts. See [docs/accessibility.md](docs/accessibility.md).
 - First-run onboarding (#138): after the disclaimer, a skippable and resumable flow (language and theme, tax settings, market-data fetch, first portfolio with first deposit as starting capital); never shown again once finished, "Restart setup" in Settings, empty views point to the next step. New `GET/PUT /api/settings/onboarding` and `GET/PUT /api/settings/theme` (stored in the settings store; installs that already have a portfolio count as finished).
 
 ## [0.8.0-alpha] - 2026-12-12

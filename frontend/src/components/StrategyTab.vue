@@ -77,7 +77,10 @@ onMounted(load)
         <p class="muted">
           {{ $t('strategyConfig.versionInfo', { version: current()!.version, date: day(current()!.effective_from) }) }}
         </p>
-        <div class="table-wrap">
+        <div
+          class="table-wrap"
+          tabindex="0"
+        >
           <table>
             <tbody>
               <tr
@@ -115,6 +118,7 @@ onMounted(load)
           <div
             v-if="changes[v.version]?.length"
             class="table-wrap"
+            tabindex="0"
           >
             <table>
               <thead><tr><th>{{ $t('strategyConfig.parameter') }}</th><th>{{ $t('strategyConfig.before') }}</th><th>{{ $t('strategyConfig.after') }}</th></tr></thead>

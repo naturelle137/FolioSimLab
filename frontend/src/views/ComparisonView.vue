@@ -215,7 +215,10 @@ onMounted(async () => {
         >
           {{ $t('comparison.exported', { path: result.files.html }) }}
         </p>
-        <div class="table-wrap">
+        <div
+          class="table-wrap"
+          tabindex="0"
+        >
           <table>
             <thead>
               <tr>
@@ -291,7 +294,10 @@ onMounted(async () => {
         <h2 id="cmp-dec-h">
           {{ $t('comparison.decisions') }}
         </h2>
-        <div class="table-wrap">
+        <div
+          class="table-wrap"
+          tabindex="0"
+        >
           <table>
             <thead>
               <tr>
@@ -347,7 +353,10 @@ onMounted(async () => {
         <h2 id="cmp-types-h">
           {{ $t('comparison.decisionTypes') }}
         </h2>
-        <div class="table-wrap">
+        <div
+          class="table-wrap"
+          tabindex="0"
+        >
           <table>
             <thead>
               <tr>

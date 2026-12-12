@@ -100,6 +100,7 @@ onMounted(async () => {
         <div
           v-else
           class="table-wrap"
+          tabindex="0"
         >
           <table>
             <thead>
@@ -177,7 +178,10 @@ onMounted(async () => {
           </dd>
         </dl>
         <h3>{{ $t('research.detail.history') }}</h3>
-        <div class="table-wrap">
+        <div
+          class="table-wrap"
+          tabindex="0"
+        >
           <table>
             <thead>
               <tr>
@@ -225,6 +229,7 @@ onMounted(async () => {
         <div
           v-else
           class="table-wrap"
+          tabindex="0"
         >
           <table>
             <thead>
@@ -276,6 +281,7 @@ onMounted(async () => {
         <div
           v-else
           class="table-wrap"
+          tabindex="0"
         >
           <table>
             <thead>

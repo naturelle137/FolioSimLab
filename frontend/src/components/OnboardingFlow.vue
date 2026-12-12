@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
 import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
 import { THEMES, isTheme, saveTheme } from '@/theme'
+import { useDialog } from '@/a11y'
 import { ONBOARDING_STEPS, finishOnboarding, goToStep, onboarding, skipOnboarding } from '@/onboarding'
 
 interface Tax { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
@@ -14,6 +15,8 @@ interface Update { state: string; total: number; done: number; current: string |
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const heading = ref<HTMLElement | null>(null)
+const dialog = ref<HTMLElement | null>(null)
+useDialog(() => onboarding.open, dialog, () => void skipOnboarding())
 const index = computed(() => ONBOARDING_STEPS.indexOf(onboarding.step))
 const busy = ref(false)
 const taxLoaded = ref(false) // the form stays disabled until stored values arrived (no overwrite race)
@@ -163,6 +166,7 @@ async function back() {
     class="backdrop"
   >
     <div
+      ref="dialog"
       class="dialog"
       role="dialog"
       aria-modal="true"
