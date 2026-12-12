@@ -204,6 +204,25 @@
     }
   },
   "portfolio": {
+    "risk": {
+      "title": "Konzentration und Währungsrisiko",
+      "asOf": "Stand {date}",
+      "empty": "Keine Positionen vorhanden.",
+      "incomplete": "Für mindestens eine Position fehlt ein verwendbarer Kurs; die Kennzahlen werden nicht berechnet: {ids}",
+      "unavailable": "Die Risikokennzahlen konnten nicht geladen werden.",
+      "top": "Größte {n} Positionen",
+      "herfindahl": "Herfindahl-Index",
+      "currency": "Währungsexposure",
+      "assetType": "Anlageklassen",
+      "sector": "Branchen",
+      "sectorNote": "Branchen werden nur angezeigt, wenn das Instrument eine Branche hat; sonst „unbekannt“.",
+      "unknown": "unbekannt",
+      "equity": "Aktien",
+      "fund": "Fonds",
+      "lookThroughNote": "Fonds zählen als eine Position in der Fondswährung und sind nicht durchgeschaut: {ids}.",
+      "share": "Anteil",
+      "category": "Kategorie"
+    },
     "tabOverview": "Überblick",
     "tabStrategy": "Strategie",
     "tabs": "Ansichten des Depots",
