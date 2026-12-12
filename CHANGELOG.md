@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ### Added
 - Strategy variants with out-of-sample adoption gates (`foliosimlab strategy variants evaluate|adopt`): parameter grid evaluated by the walk-forward runner after fees and taxes, decided by the pre-registered gates; adoption creates a new strategy version with a decision record, rejections and the multiple-testing count are recorded (#93).
+- Counterfactual engine (`sim/counterfactual.py`): fork a simulated portfolio's event-sourced ledger at a date into an in-memory branch and replay it to the original last day on the same data, taxes, fees and cashflows with an alternative path (do nothing, another strategy or config version, or skipping one recorded decision). Reports TWR, XIRR, max drawdown, taxes, fees deltas and the diverging orders; the real history is never modified. `foliosimlab sim counterfactual`, `POST /api/portfolios/{id}/counterfactual`, MCP tool `run_counterfactual` (#92).
 
 ### Changed
 - Walk-forward report version 4: per-fold `turnover` (traded value / mean NAV) next to the metrics.

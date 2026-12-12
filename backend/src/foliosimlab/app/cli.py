@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from foliosimlab.core.instruments import Instrument
 
 HOST = "127.0.0.1"
+CF_KINDS = ("replay", "hold", "strategy", "version", "skip")
 
 
 def free_port() -> int:
@@ -133,6 +134,22 @@ def build_parser() -> argparse.ArgumentParser:
     va.add_argument("--portfolio", required=True, help="simulated portfolio id")
     va.add_argument("--evaluation", required=True, help="evaluation id from 'evaluate'")
     va.add_argument("--variant", required=True, help="variant id from the evaluation")
+    simulate = sub.add_parser("sim", help="simulation commands").add_subparsers(
+        dest="sim_command", required=True
+    )
+    cf = simulate.add_parser(
+        "counterfactual", help="replay a portfolio from a date with an alternative decision path"
+    )
+    cf.add_argument("--portfolio", required=True, help="simulated portfolio id")
+    cf.add_argument(
+        "--alternative", choices=list(CF_KINDS), required=True,
+        help="replay (original path), hold (do nothing), strategy, version or skip",
+    )  # fmt: skip
+    cf.add_argument("--fork-date", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    cf.add_argument("--strategy", type=Path, default=None, help="YAML strategy (for strategy)")
+    cf.add_argument("--version", type=int, default=None, help="config version (for version)")
+    cf.add_argument("--decision", default=None, help="decision id to skip (for skip)")
+    cf.add_argument("--risk-free", type=Decimal, default=Decimal(0))
     sub.add_parser("mcp", help="start the MCP server over stdio")
     sub.add_parser("version", help="print the version")
     return parser
@@ -286,6 +303,41 @@ def research_optimise(args: argparse.Namespace) -> int:
         print(f"foliosimlab research optimise: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2))
+    return 0
+
+
+def sim_counterfactual(args: argparse.Namespace) -> int:
+    import json
+
+    from foliosimlab.app.db import make_engine, run_migrations
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.store import MarketStore
+    from foliosimlab.sim.counterfactual import (
+        Alternative,
+        CounterfactualError,
+        run_counterfactual,
+    )
+    from foliosimlab.strategy.factory import parse_strategy_yaml
+
+    data_dir = resolve_data_dir()
+    engine = make_engine(data_dir)
+    run_migrations(engine)
+    try:
+        strategy = None
+        if args.strategy is not None:
+            strategy = parse_strategy_yaml(args.strategy.read_text(encoding="utf-8"))
+        alt = Alternative(args.alternative, strategy, args.version, args.decision)
+        result = run_counterfactual(
+            engine, MarketStore(data_dir), args.portfolio, alt, args.fork_date, args.risk_free
+        )
+    except KeyError:
+        print("foliosimlab sim counterfactual: sim.portfolio_unknown", file=sys.stderr)
+        return 1
+    except (CounterfactualError, ValueError, OSError) as exc:
+        print(f"foliosimlab sim counterfactual: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2))
+    print("Simulation, not investment advice.", file=sys.stderr)
     return 0
 
 
@@ -540,6 +592,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return research_walkforward(args.config, args.output)
     if args.command == "strategy":
         return strategy_variants(args)
+    if args.command == "sim":
+        return sim_counterfactual(args)
     if args.command == "backup":
         return backup_command(args)
     if args.command == "desktop":

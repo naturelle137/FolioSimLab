@@ -41,6 +41,7 @@ def test_stdio(tmp_path: Path) -> None:
                 "create_portfolio",
                 "advance_portfolio",
                 "run_backtest",
+                "run_counterfactual",
             } <= names
             instruments = await session.call_tool("list_instruments", {})
             assert (instruments.structuredContent or {})["disclaimer"] is True

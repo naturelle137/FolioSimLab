@@ -24,6 +24,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Konzentrations- und Währungsrisiko für Depotpositionen; optionale ETF-Durchschau anhand selbst importierter Bestände
 - Forschungswerkzeuge mit zeitpunktbezogenen Daten, Feature-Snapshots, Walk-forward-Tests und versionierten Vergleichs- und Freigaberegeln
 - Krisenregeln (beobachten / prüfen / handeln) als Teil der versionierten Strategie
+- Kontrafaktische Analyse: Portfolio ab einem Datum mit alternativem Entscheidungspfad nachrechnen (nichts tun, andere Strategie, Entscheidung auslassen); die echte Historie bleibt unverändert
 - Portfolio-Optimierung (minimale Varianz, Mittelwert-Varianz) als reiner Vorschlag, ohne Orders (optional: `optimise`)
 - MCP-Server für KI-Assistenten
 - Oberfläche auf Deutsch (Englisch ab v0.9.0), helles Design (dunkel und Hochkontrast ab v0.9.0)
