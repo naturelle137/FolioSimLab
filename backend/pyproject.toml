@@ -43,6 +43,9 @@ desktop = [
 gbm = [
     "lightgbm>=4.5",
 ]
+optimise = [
+    "cvxpy>=1.6",
+]
 
 [build-system]
 requires = ["hatchling"]

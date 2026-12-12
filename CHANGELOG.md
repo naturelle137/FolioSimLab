@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Added
+- Portfolio optimisation with CVXPY (`POST /api/portfolios/{id}/optimise`, `foliosimlab research optimise`): long-only minimum-variance and mean-variance with Ledoit-Wolf covariance, weight caps and asset-type bounds, informational trade list; optional extra `optimise` (+≈225 MB, not bundled); research only, no orders (#90).
 - Monte-Carlo goal projection (`POST /api/portfolios/{id}/projection`, panel in the portfolio
   detail view): block bootstrap of historical returns, savings plan, 5/25/50/75/95 percentile
   paths and probability of reaching a target; deterministic per seed; taxes, fees and inflation

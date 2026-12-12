@@ -11,6 +11,7 @@ from sqlalchemy import text
 
 from foliosimlab.api.portfolios import _sim
 from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.optimise_service import run_optimise
 from foliosimlab.core.events import (
     Buy,
     Deposit,
@@ -35,6 +36,7 @@ from foliosimlab.perf.metrics import (
     volatility,
     xirr,
 )
+from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
 from foliosimlab.perf.projection import project
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
@@ -252,3 +254,35 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
         "benchmark_price_return_only": price_only,
         "as_of": perf["valuations"][-1]["day"],
     }
+
+
+class OptimiseIn(BaseModel):
+    objective: str
+    as_of: date | None = None
+    risk_aversion: Decimal = Field(default=Decimal(1), gt=0)
+    max_weight: Decimal = Field(default=Decimal(1), gt=0, le=1)
+    # asset type ("equity" | "fund") -> [min, max] share of the portfolio
+    type_bounds: dict[str, tuple[Decimal, Decimal]] | None = None
+    lookback: int = Field(default=756, ge=60, le=5000)
+
+
+@router.post("/api/portfolios/{pid}/optimise")
+def post_optimise(request: Request, pid: str, body: OptimiseIn) -> dict[str, Any]:
+    """Target weights and an informational trade list; research only, no orders."""
+    if body.objective not in OBJECTIVES:
+        raise HTTPException(422, "optimise.unknown_objective")
+    try:
+        return run_optimise(
+            request.app.state.engine,
+            MarketStore(request.app.state.data_dir),
+            pid,
+            objective=body.objective,
+            as_of=body.as_of,
+            risk_aversion=body.risk_aversion,
+            max_weight=body.max_weight,
+            type_bounds=body.type_bounds,
+            lookback=body.lookback,
+        )
+    except OptimiseError as exc:
+        code = 404 if str(exc) == "sim.portfolio_unknown" else 422
+        raise HTTPException(code, str(exc)) from None
