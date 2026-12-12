@@ -146,6 +146,10 @@ snapshot is missing or altered. The id is part of the spec and so of
 `config_hash`; the report and every fold carry `snapshot_id` and the
 feature name/version list (`REPORT_VERSION` 3).
 
+FRED/ALFRED macro series (`data/macro_fred.py`, key in `<data_dir>/secrets/fred_api_key`)
+land in the same store as `macro:fred:<series>`, one row per vintage; see
+`docs/data-sources.md`.
+
 ## Ledger (implemented)
 - `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
   types (`events.py`) and `LedgerState` (`ledger.py`), a deterministic fold
