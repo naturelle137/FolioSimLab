@@ -13,7 +13,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 > **Keine Anlageberatung.** FolioSimLab ist ein Simulations- und Lernwerkzeug.
 > Es führt niemals echte Orders aus.
 
-## Eigenschaften (v0.2.0-alpha)
+## Eigenschaften (v0.3.0-alpha)
 - Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
@@ -34,7 +34,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 (Synthetische Beispieldaten.)
 
 ## Status
-Version 0.2.0-alpha (Vorabversion; v0.1.0 war der MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 0.3.0-alpha (Vorabversion; v0.1.0 war der MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architektur](docs/architecture.md) · [Änderungen](CHANGELOG.md).
 
 ## Download und Installation

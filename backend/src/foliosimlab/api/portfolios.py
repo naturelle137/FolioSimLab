@@ -26,6 +26,7 @@ from foliosimlab.perf.risk import Position, compute_risk
 from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.versions import ConfigVersion, add_version, diff, guardrails_of, list_versions
+from foliosimlab.strategy.crisis import CrisisRules
 from foliosimlab.strategy.factory import make_strategy, parse_strategy_yaml
 
 router = APIRouter()
@@ -388,6 +389,27 @@ def get_decisions(request: Request, pid: str, day: date | None = None) -> list[D
         DecisionOut.model_validate(d, from_attributes=True)
         for d in list_decisions(request.app.state.engine, pid, day)
     ]
+
+
+@router.get("/api/portfolios/{pid}/crisis")
+def get_crisis(request: Request, pid: str) -> dict[str, Any]:
+    """Current crisis level and the history of its changes (newest first)."""
+    sim = _known(request, pid)
+    cfg = sim.config(pid)
+    try:
+        enabled = CrisisRules.parse(cfg.strategy) is not None
+    except ValueError:
+        enabled = False
+    history = [d for d in list_decisions(request.app.state.engine, pid) if d.kind == "crisis"]
+    return {
+        "enabled": enabled,
+        "level": history[-1].payload["level"] if history else "none",
+        "history": [
+            {"id": d.id, "day": d.day.isoformat(), "outcome": d.outcome,
+             "reason_key": d.reason_key, "config_version": d.config_version, **d.payload}
+            for d in reversed(history)
+        ],
+    }  # fmt: skip
 
 
 class VersionOut(BaseModel):

@@ -23,6 +23,7 @@ import yaml
 
 from foliosimlab.strategy.agents import CoreSatelliteStrategy, HybridStrategy, PassiveStrategy
 from foliosimlab.strategy.base import HoldStrategy, Strategy, TargetWeightsStrategy
+from foliosimlab.strategy.crisis import CrisisRules
 
 SUPPORTED_VERSIONS = (1,)
 KINDS = ("hold", "target_weights", "passive", "core_satellite", "hybrid")
@@ -43,6 +44,12 @@ def parse_strategy_yaml(text: str) -> dict[str, Any]:
 
 
 def make_strategy(spec: dict[str, Any]) -> Strategy:
+    strategy = _build(spec)
+    CrisisRules.parse(spec, strategy)  # validates the optional crisis rules
+    return strategy
+
+
+def _build(spec: dict[str, Any]) -> Strategy:
     version = spec.get("version", 1)
     if version not in SUPPORTED_VERSIONS:
         raise ValueError(f"unsupported strategy config version {version!r}")

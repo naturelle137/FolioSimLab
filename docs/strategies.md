@@ -56,6 +56,46 @@ invested on the next decision day. The 26.375 % (KapESt 25 % + Soli) only
 raises the hurdle, actual tax comes from the tax engine. Output is a
 simulation, not investment advice.
 
+## Crisis rules (observe / review / act)
+Optional `crisis` block in any strategy config; part of the versioned strategy,
+so thresholds change only through a new config version (next step on).
+```yaml
+crisis:
+  benchmark: WORLD_ETF             # instrument for the benchmark metrics (store data)
+  volatility_window_days: 20       # N daily returns (>= 2)
+  annualisation_days: 252          # volatility * sqrt(this)
+  act: pause_buys                  # pause_buys | rebalance
+  rebalance_band: "0.05"           # rebalance only: trim above target + band
+  portfolio_drawdown:   {observe: "0.10", review: "0.20", act: "0.30"}
+  benchmark_drawdown:   {observe: "0.10", review: "0.20", act: "0.30"}
+  benchmark_volatility: {observe: "0.25", review: "0.40", act: "0.60"}
+```
+Metrics use only data up to the simulated day: portfolio drawdown from the peak
+of a time-weighted index (deposits and payouts removed, today's pre-trade
+valuation), benchmark drawdown from the highest split-adjusted close, benchmark
+volatility as the sample standard deviation of the last N daily returns. A
+level is reached when a metric is **at or above** its threshold; the day's level
+is the highest any metric reaches. Missing or stale data makes a metric
+unavailable (never approximated); if none is measurable a `skipped` record
+(`crisis_data_missing`) is written once and the level stays as it was.
+
+- `observe`: only the decision record (kind `crisis`) with all measured values.
+- `review`: the same with an explanation; neither changes the ledger.
+- `act`: the strategy-defined rule applies to that day's proposals.
+  `pause_buys` rejects the strategy's buy orders (reason `crisis_pause`, cash
+  stays cash; dividend reinvestment is not a strategy proposal and continues).
+  `rebalance` (only `target_weights`, `core_satellite`; other kinds are "not
+  modelled" and rejected at validation) replaces the proposals by trimming
+  positions above target + band and buying deficits from cash on hand; sale
+  proceeds are used on the following day while `act` persists.
+  Orders still pass the guardrails: never leverage, never short.
+
+A crisis record is written whenever the level changes (`observe`, `review`,
+`act`, `resolved` back below all thresholds, `skipped`); the latest one is the
+current level. REST: `GET /api/portfolios/{id}/crisis` (level, history); the
+portfolio detail view shows the badge and history. Simulation only, not
+investment advice.
+
 ## Config versions per portfolio
 The creation config is version 1. Changing the strategy or the hard guardrails
 (`max_position_weight`, `max_single_stock_weight`, `max_direct_stock_allocation`,
