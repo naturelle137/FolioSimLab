@@ -132,6 +132,9 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   calls precede the first write; model not ready → `knowledge.llm_not_ready`, nothing written.
   Re-runs skip already recorded proposals. CLI `foliosimlab knowledge extract --document SHA
   [--fields ...]`, API `POST /api/knowledge/documents/{sha}/extract` (job via `/api/jobs/{id}`).
+  UI view `/wissen` (`KnowledgeView.vue`) uses `POST /api/knowledge/documents` (raw body, metadata in
+  the query string, 20 MiB cap), `GET /api/knowledge/search`, the read endpoints above and
+  `/api/llm/status`; extraction is disabled with the LLM status unless the model is ready.
 - `decisions/` — immutable decision records: inputs, alternatives,
   rationale, strategy version, data snapshot.
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application

@@ -11,6 +11,8 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 - Knowledge layer (`knowledge/`, migration 0015): append-only SHA-256 document store, sections with FTS5, facts with source span and verbatim quote validated before acceptance; `foliosimlab knowledge import|search|facts`, `GET /api/knowledge/*` (#122).
 - Natural-language decision explanations (`decisions/explain.py`, migration 0016): fact sheet with stable ids, always-available German template, optional local-LLM text accepted only if every number, date and instrument is in the cited facts (else template fallback with recorded reason), immutable cache per decision + model + prompt version; `GET /api/portfolios/{id}/decisions/{seq}/explanation`, MCP `explain_decision`, journal UI with source badge (#125).
 
+- Knowledge view (`/wissen`, `KnowledgeView.vue`): document list and import, full-text search, sections with the fact quote highlighted at its span, facts table with status and reject reason, "Extrahieren" with job progress and LLM status. New `POST /api/knowledge/documents` (raw body upload) and `GET /api/knowledge/search` (#126).
+
 ## [0.7.0-alpha] - 2026-12-12
 Probabilistic forecasting. Pre-release; tagged `v0.7.0-alpha`.
 

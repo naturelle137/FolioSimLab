@@ -20,7 +20,7 @@ describe('app shell', () => {
     const w = await mountApp()
     expect(w.find('header').text()).toContain('FolioSimLab')
     const links = w.findAll('nav a').map((a) => a.text())
-    expect(links).toEqual([de.nav.overview, de.nav.portfolios, de.nav.data, de.nav.research, de.nav.comparison, de.nav.settings])
+    expect(links).toEqual([de.nav.overview, de.nav.portfolios, de.nav.data, de.nav.research, de.nav.knowledge, de.nav.comparison, de.nav.settings])
     expect(w.find('footer').text()).toBe('Keine Anlageberatung')
     expect(w.find('main h1').text()).toBe(de.views.overview.title)
   })
