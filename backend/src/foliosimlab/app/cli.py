@@ -54,6 +54,11 @@ def build_parser() -> argparse.ArgumentParser:
     wf = research.add_parser("walkforward", help="walk-forward run with purging and embargo")
     wf.add_argument("--config", type=Path, required=True, help="YAML or JSON walk-forward config")
     wf.add_argument("--output", type=Path, default=None, help="write the JSON report here")
+    feat = research.add_parser("features", help="feature snapshots").add_subparsers(
+        dest="features_command", required=True
+    )
+    fb = feat.add_parser("build", help="build an immutable feature snapshot")
+    fb.add_argument("--config", type=Path, required=True, help="YAML or JSON feature config")
     sub.add_parser("mcp", help="start the MCP server over stdio")
     sub.add_parser("version", help="print the version")
     return parser
@@ -180,6 +185,20 @@ def research_walkforward(config: Path, output: Path | None) -> int:
     return 0
 
 
+def research_features_build(config: Path) -> int:
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.research.features import build_snapshot, parse_config
+
+    try:
+        cfg = parse_config(config.read_text(encoding="utf-8"))
+        snap = build_snapshot(resolve_data_dir(), cfg.universe, cfg.dates, cfg.features)
+    except (OSError, ValueError) as exc:
+        print(f"foliosimlab research: {exc}", file=sys.stderr)
+        return 1
+    print(f"snapshot {snap.snapshot_id} -> {snap.path}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "version":
@@ -192,6 +211,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         make_mcp(create_app()).run(transport="stdio")
         return 0
     if args.command == "research":
+        if args.research_command == "features":
+            return research_features_build(args.config)
         return research_walkforward(args.config, args.output)
     if args.command == "backup":
         return backup_command(args)

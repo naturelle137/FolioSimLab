@@ -106,6 +106,32 @@ DuckDB, sees only rows with `available_at <= decision_time`, picks the latest
 `observed_at` and its latest revision, and returns `ok`/`stale`/`missing`
 (stale: older than `max_age`); values are never interpolated.
 
+## Feature snapshots (implemented, `research/features.py`)
+Features are `(name, inputs, function, version)` computed per instrument and
+decision date. Decision time is the end of the decision date (UTC): bars with
+`day <= date` and observations with `available_at <= decision time` are
+visible, nothing later (bars have no `available_at` yet). Initial features:
+trailing returns 1/3/6/12 months, 12-1 momentum, 60-day volatility (sample
+std of 60 daily simple returns, not annualised), 12-month max drawdown,
+trailing-12-month dividend yield (raw dividends / latest raw close; `missing`
+with no dividend data or a split in the window) and `ocf_margin` (operating
+cash flow / revenue of the same period, observations only). Price features use
+`close * adj_factor`; reference prices may be at most 5 calendar days old.
+Anything that cannot be computed is a row with `status = missing` and a
+`reason`, never filled. Values are `Decimal`, rounded half-even to 12 places
+(`decimal128(38,12)`).
+
+`build_snapshot(data_dir, universe, dates, feature_set)` writes
+`<data_dir>/features/<snapshot_id>.parquet` plus `<snapshot_id>.manifest.json`
+(feature versions, per-instrument SHA-256 input fingerprints of bars, corporate
+actions and the observations read, code version). `snapshot_id` is the SHA-256
+of the canonical rows and feature name/version pairs, so identical inputs give
+the identical id; an existing snapshot is never rewritten. `read_snapshot`
+reads through DuckDB. CLI: `foliosimlab research features build --config
+<yaml|json>` with `universe`, `dates` (list or `{start, end, step_days}`) and
+optional `features`. Wiring the snapshot id into the walk-forward fold report
+is a follow-up.
+
 ## Ledger (implemented)
 - `core/` is pure: `Money`, `Instrument`, `Portfolio`, the ten immutable event
   types (`events.py`) and `LedgerState` (`ledger.py`), a deterministic fold
