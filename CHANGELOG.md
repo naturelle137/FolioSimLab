@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [0.4.0-alpha] - 2026-12-12
+ML baselines and crisis rules. Pre-release; tagged `v0.4.0-alpha`. The ML-baseline items (#60, #72–#76) shipped in 0.3.0-alpha and are not repeated here.
+
 ### Added
 - Crisis rules `observe` / `review` / `act` (`crisis` block of the strategy config, versioned): portfolio and benchmark drawdown, benchmark volatility on point-in-time data; decision records with measured values, `pause_buys` / `rebalance` actions, `GET /api/portfolios/{id}/crisis`, level badge and history in the portfolio detail view (#91).
 
