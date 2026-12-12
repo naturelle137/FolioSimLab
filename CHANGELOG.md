@@ -9,6 +9,10 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 - Concentration and currency risk per portfolio and date (`GET /api/portfolios/{id}/risk`,
   panel in the portfolio detail view): weights, top-N, Herfindahl index, currency and asset
   type split; sector only where known, otherwise `unknown`; funds not looked through (#77).
+- Monte-Carlo goal projection (`POST /api/portfolios/{id}/projection`, panel in the portfolio
+  detail view): block bootstrap of historical returns, savings plan, 5/25/50/75/95 percentile
+  paths and probability of reaching a target; deterministic per seed; taxes, fees and inflation
+  not modelled (#78).
 
 ## [0.2.0-alpha] - 2026-12-12
 Continuous paper trading. Pre-release; tagged `v0.2.0-alpha`.

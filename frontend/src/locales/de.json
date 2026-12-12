@@ -200,6 +200,28 @@
     }
   },
   "portfolio": {
+    "projection": {
+      "title": "Zielprojektion (Monte-Carlo)",
+      "disclaimer": "Projektion, keine Prognose: Sie überträgt die Verteilung vergangener Renditen auf die Zukunft und ist keine Anlageberatung.",
+      "target": "Zielwert",
+      "targetInput": "Zielwert (€)",
+      "years": "Horizont (Jahre)",
+      "monthly": "Monatliche Sparrate (€)",
+      "benchmark": "Vergleichsinstrument (optional, falls die Historie kurz ist)",
+      "run": "Projektion berechnen",
+      "failed": "Die Projektion konnte nicht berechnet werden.",
+      "noValuation": "Es gibt noch keine vollständige Bewertung des Depots.",
+      "insufficient": "Die Historie ist zu kurz ({have} Tagesrenditen, benötigt {need}). Ein Vergleichsinstrument kann angegeben werden.",
+      "probability": "Wahrscheinlichkeit, {target} zu erreichen: {probability}",
+      "chart": "Perzentilpfade der projizierten Depotentwicklung",
+      "percentile": "{p}. Perzentil",
+      "yearsAxis": "Jahre",
+      "sourcePortfolio": "Datenbasis: historische Tagesrenditen des Depots.",
+      "sourceBenchmark": "Datenbasis: Historie des Vergleichsinstruments {id} (Depothistorie zu kurz).",
+      "priceOnly": "Nur Kursrenditen, ohne Dividenden.",
+      "method": "Block-Bootstrap mit {paths} Pfaden, Startwert (Seed) {seed}.",
+      "notModelled": "Steuern, Gebühren und Inflation sind nicht modelliert."
+    },
     "risk": {
       "title": "Konzentration und Währungsrisiko",
       "asOf": "Stand {date}",
