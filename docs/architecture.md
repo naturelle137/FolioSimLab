@@ -353,3 +353,17 @@ scores are not assumed to be probabilities or returns. Deterministic JSON and
 a self-contained German HTML report are stored under `reports/`, with paths
 and SHA-256 hashes attached to the registered model version. Reports describe
 simulation research and are not investment advice.
+## Promotion gates
+
+Register `research/gates.yaml` with `foliosimlab research gates register` before
+registering candidate results. Definitions are immutable by version and SHA-256;
+changed thresholds require a new version. Candidate metrics contain aligned
+`rank_ic` fold lists, `turnover`, and negative `max_drawdown` as decimal strings.
+`foliosimlab research models promote ID VERSION` evaluates all gates against the
+current champion of that model id. The first promotion additionally requires
+`--benchmark-metrics FILE`: JSON containing the registered benchmark's
+`benchmark_id`, `version`, and `metrics` (`rank_ic` fold list and `max_drawdown`).
+The caller must supply comparable out-of-sample results; the registry does not
+calculate or verify their provenance. The benchmark must be registered before the
+candidate. Refusals leave status unchanged; successful history records the gate
+version, hash, and individual results. This is research, not investment advice.

@@ -60,7 +60,7 @@ class ModelRecord:
     feature_set_id: str
     benchmark_id: str
     code_version: str
-    metrics: dict[str, str]
+    metrics: dict[str, Any]
     artifact_path: str  # relative to the data dir, POSIX separators
     artifact_sha256: str
     created_at: str
@@ -85,7 +85,9 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _metric(v: Decimal | str | int) -> str:
+def _metric(v: Any) -> Any:
+    if isinstance(v, list):
+        return [_metric(x) for x in v]
     if isinstance(v, float):
         raise RegistryError("metrics must be Decimal, never float")
     return str(Decimal(v))
@@ -99,7 +101,7 @@ class ModelRegistry:
     def register(
         self, model_id: str, kind: str, artifact: bytes, *,
         hyperparameters: Mapping[str, Any], training_start: date, training_end: date,
-        feature_set_id: str, benchmark_id: str, metrics: Mapping[str, Decimal | str | int],
+        feature_set_id: str, benchmark_id: str, metrics: Mapping[str, Any],
         code_ver: str | None = None,
     ) -> ModelRecord:  # fmt: skip
         """Store a new candidate version; never touches an existing artifact."""
@@ -134,12 +136,13 @@ class ModelRegistry:
 
     @staticmethod
     def _event(c: Any, mid: str, ver: int, st: ModelStatus, gates: Mapping[str, bool],
-               reason: str, now: str) -> None:  # fmt: skip
+               reason: str, now: str, gate_version: int | None = None,
+               gate_hash: str | None = None) -> None:  # fmt: skip
         c.execute(
             text("INSERT INTO model_status_event (model_id,version,status,gate_results,reason,"
-                 "created_at) VALUES (:m,:v,:s,:g,:r,:c)"),
+                 "created_at,gate_version,gate_hash) VALUES (:m,:v,:s,:g,:r,:c,:gv,:gh)"),
             {"m": mid, "v": ver, "s": st.value, "g": json.dumps(dict(gates), sort_keys=True),
-             "r": reason, "c": now},
+             "r": reason, "c": now, "gv": gate_version, "gh": gate_hash},
         )  # fmt: skip
 
     _SELECT = (
@@ -173,12 +176,14 @@ class ModelRegistry:
         self.get(model_id, version)
         with self._engine.connect() as c:
             rows = c.execute(
-                text("SELECT status,gate_results,reason,created_at FROM model_status_event "
+                text("SELECT status,gate_results,reason,created_at,gate_version,gate_hash "
+                     "FROM model_status_event "
                      "WHERE model_id=:m AND version=:v ORDER BY seq"),
                 {"m": model_id, "v": version},
             ).all()  # fmt: skip
         return [{"status": r.status, "gate_results": json.loads(r.gate_results),
-                 "reason": r.reason, "created_at": r.created_at} for r in rows]  # fmt: skip
+                 "reason": r.reason, "created_at": r.created_at, "gate_version": r.gate_version,
+                 "gate_hash": r.gate_hash} for r in rows]  # fmt: skip
 
     def load_artifact(self, model: ModelRecord) -> bytes:
         """Artifact bytes, verified against the registered sha256."""
@@ -191,10 +196,24 @@ class ModelRegistry:
         return data
 
     def promote(self, model: ModelRecord, gate_results: Mapping[str, bool],
-                reason: str = "promoted") -> ModelRecord:  # fmt: skip
+                reason: str = "promoted", *, gate_version: int | None = None,
+                gate_hash: str | None = None) -> ModelRecord:  # fmt: skip
         """Make ``model`` champion (retiring the current one) iff every gate passed."""
-        if not gate_results:
-            raise PromotionRefused("no gate results given")
+        from foliosimlab.research.gates import GateError, verify_gates
+        from foliosimlab.research.gates import gate_hash as hash_gates
+
+        try:
+            definition = verify_gates(
+                self._engine, self.get(model.model_id, model.version).created_at
+            )
+        except GateError as exc:
+            raise PromotionRefused(str(exc)) from exc
+        if (
+            gate_version != definition["version"]
+            or gate_hash != hash_gates(definition)
+            or set(gate_results) != {"min_folds", "rank_ic", "turnover", "drawdown"}
+        ):
+            raise PromotionRefused("gate version, hash or results do not match registered gates")
         failed = sorted(g for g, ok in gate_results.items() if ok is not True)
         if failed:
             raise PromotionRefused(f"gates not passed: {', '.join(failed)}")
@@ -207,7 +226,7 @@ class ModelRegistry:
                     self._event(c, r.model_id, r.version, ModelStatus.RETIRED, {},
                                 f"superseded by v{model.version}", now)  # fmt: skip
             self._event(c, model.model_id, model.version, ModelStatus.CHAMPION,
-                        gate_results, reason, now)  # fmt: skip
+                        gate_results, reason, now, gate_version, gate_hash)  # fmt: skip
         return self.get(model.model_id, model.version)
 
     def retire(self, model: ModelRecord, reason: str) -> ModelRecord:
