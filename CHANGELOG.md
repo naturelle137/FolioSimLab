@@ -9,10 +9,10 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 First product release (not a pre-release); tagged `v0.9.0`. FolioSimLab is usable in German and English, offers four themes plus system, passes an automated WCAG 2.2 AA gate, guides a new user to a first simulated portfolio and upgrades existing data without loss.
 
 ### Added
-- English UI (#135): complete `en` catalogue with a de/en key-parity test, language setting in Settings (`GET/PUT /api/settings/language`), `Intl` formatting and language-following backend texts.
-- Theme switch (#136): `system | light | dark | hc-light | hc-dark` with WCAG 2.2 contrast tests over all token pairs, themed charts and matching window background (`GET/PUT /api/settings/theme`).
+- English UI (#135): complete `en` catalogue with a de/en key-parity test, language setting in Settings (`GET/PUT /api/settings/language`, persisted; OS locale on first start, `de` for existing installs), `Intl` formatting of numbers, percentages and dates per language, and backend texts (decision explanations incl. LLM prompt/validation, notifications, comparison/calibration/forecast reports) following the language.
+- Theme switch (#136): `system | light | dark | hc-light | hc-dark` in Settings, persisted (`GET/PUT /api/settings/theme` plus localStorage); `system` follows `prefers-color-scheme` and `prefers-contrast: more` live; WCAG 2.2 contrast tests over all token pairs (AA, AAA text for hc themes) with corrected chart tokens; ECharts axes, tooltip and legend read tokens and redraw on change; pywebview window background matches the stored theme.
 - First-run onboarding (#138): skippable, resumable flow from language and theme to a first simulated portfolio; "Restart setup" in Settings (`GET/PUT /api/settings/onboarding`).
-- Opt-in update check (#139), off by default: at most one anonymous GitHub Releases request per day, notice only, nothing is downloaded.
+- Opt-in update check (#139), off by default: at most one anonymous GitHub Releases request per day with SemVer comparison incl. `-alpha`, dismissible notice with release-notes excerpt and link, nothing is downloaded; `GET/PUT /api/settings/update-check`, `GET /api/update`, `POST /api/update/dismiss`; network call documented in README and architecture.
 - WCAG 2.2 AA audit (#137): axe gate on all routes and dialogs in `light` and `hc-dark`, dialog focus handling, tab keys, skip link, 24 px targets, reduced motion, data tables for charts. See [docs/accessibility.md](docs/accessibility.md).
 - Data compatibility guarantees (#148): consistent backup before every schema upgrade, migration on a copy, unknown revisions refused, upgrade matrix over all released schemas. See [docs/data-compatibility.md](docs/data-compatibility.md).
 - English user guide and README parity (#127, #140).
@@ -25,14 +25,11 @@ First product release (not a pre-release); tagged `v0.9.0`. FolioSimLab is usabl
 Text and knowledge layer. Pre-release; tagged `v0.8.0-alpha`. Everything works without a local LLM; the model is optional and never decides.
 
 ### Added
-- English UI (#135): complete `en` catalogue with a de/en key-parity test, language setting in Settings (`GET/PUT /api/settings/language`, persisted; OS locale on first start, `de` for existing installs), `Intl` formatting of numbers, percentages and dates per language, and backend texts (decision explanations incl. LLM prompt/validation, notifications, comparison/calibration/forecast reports) following the language.
-- Opt-in update check (off by default): daily GitHub Releases query with SemVer comparison incl. `-alpha`, dismissible notice with release-notes excerpt and link, no download; `GET/PUT /api/settings/update-check`, `GET /api/update`, `POST /api/update/dismiss`; network call documented in README and architecture (#139).
 - Optional local LLM port (`llm/`): Ollama and llama.cpp adapters, loopback endpoints only, Apache-2.0/MIT weight allowlist, `GET/PUT /api/settings/llm`, `GET /api/llm/status`, settings section (#123).
 - ESEF/iXBRL fundamentals via Arelle into the point-in-time store (`data/esef.py`): local report import and filings.xbrl.org fetch by LEI, `available_at` from the source or explicit (never the period end), restatements as later revisions, counted skip reasons. `foliosimlab data esef import|fetch`; PyInstaller bundle collects Arelle (#121).
 - Knowledge layer (`knowledge/`, migration 0015): append-only SHA-256 document store, sections with FTS5, facts with source span and verbatim quote validated before acceptance; `foliosimlab knowledge import|search|facts`, `GET /api/knowledge/*` (#122).
 - Natural-language decision explanations (`decisions/explain.py`, migration 0016): fact sheet with stable ids, always-available German template, optional local-LLM text accepted only if every number, date and instrument is in the cited facts (else template fallback with recorded reason), immutable cache per decision + model + prompt version; `GET /api/portfolios/{id}/decisions/{seq}/explanation`, MCP `explain_decision`, journal UI with source badge (#125).
 - Knowledge view (`/wissen`, `KnowledgeView.vue`): document list and import, full-text search, sections with the fact quote highlighted at its span, facts table with status and reject reason, "Extrahieren" with job progress and LLM status. New `POST /api/knowledge/documents` (raw body upload) and `GET /api/knowledge/search` (#126).
-- Theme switch (#136): setting `system | light | dark | hc-light | hc-dark` in Settings, persisted (`GET/PUT /api/settings/theme` plus localStorage), `system` follows `prefers-color-scheme` and `prefers-contrast: more` live; WCAG 2.2 contrast test over all token pairs (AA, AAA text for hc themes) with corrected dark/hc chart and light chart tokens; ECharts axes, tooltip and legend read tokens and redraw on change; pywebview window background matches the stored theme.
 - User guide chapter "Texte und Wissen" (ESEF import, knowledge view, optional local LLM, decision explanations) (#127).
 
 ### Changed
@@ -152,6 +149,13 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v0.2.0-alpha...HEAD
-[0.2.0-alpha]: https://github.com/naturelle137/FolioSimLab/releases/tag/v0.2.0-alpha
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/naturelle137/FolioSimLab/compare/v0.8.0-alpha...v0.9.0
+[0.8.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.7.0-alpha...v0.8.0-alpha
+[0.7.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.6.0-alpha...v0.7.0-alpha
+[0.6.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.5.0-alpha...v0.6.0-alpha
+[0.5.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.4.0-alpha...v0.5.0-alpha
+[0.4.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.3.0-alpha...v0.4.0-alpha
+[0.3.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.2.0-alpha...v0.3.0-alpha
+[0.2.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.1.0...v0.2.0-alpha
 [0.1.0]: https://github.com/naturelle137/FolioSimLab/releases/tag/v0.1.0

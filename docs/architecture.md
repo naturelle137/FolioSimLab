@@ -534,8 +534,9 @@ scheduler run one message with the selected events is sent; the outcome
 and shown in the settings section; a failure never changes the run status or
 blocks it. REST: `GET/PUT /api/notifications` (token `null` keeps, `""`
 removes), `POST /api/notifications/test` (works while disabled; 422 if
-token/chat id missing, 502 with the key on failure). The message text is German
-(v0.1.x) and ends with "Simulation, keine Anlageberatung". Opting in to put the
+token/chat id missing, 502 with the key on failure). The message text follows the
+selected language (German or English, since #135) and ends with the disclaimer
+"Simulation, keine Anlageberatung." / "Simulation, not investment advice." Opting in to put the
 token into backups is not implemented.
 
 The portfolio views use `GET /api/portfolios` for simulated portfolios,
