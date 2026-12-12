@@ -1,0 +1,6 @@
+{"data": {"type": "entity", "id": "1", "attributes": {"identifier": "529900SYNTH00000TEST", "name": "Synthetic AG"}},
+ "included": [
+  {"type": "filing", "id": "2", "attributes": {"period_end": "2024-12-31", "date_added": "2025-04-02 08:30:00.123456", "package_url": "/529900SYNTH00000TEST/2024-12-31/ESEF/DE/0/synth-2024.zip"}},
+  {"type": "filing", "id": "1", "attributes": {"period_end": "2023-12-31", "date_added": "2024-04-02 08:30:00", "package_url": "/529900SYNTH00000TEST/2023-12-31/ESEF/DE/0/synth-2023.zip"}},
+  {"type": "filing", "id": "3", "attributes": {"period_end": "2022-12-31", "date_added": null, "package_url": "/x/old.zip"}}
+ ]}

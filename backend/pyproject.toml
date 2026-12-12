@@ -17,6 +17,7 @@ dependencies = [
   "pyyaml>=6.0.4",
   "mcp>=1.26,<2",
   "jsonschema>=4.26",
+  "arelle-release==2.48.1",
 ]
 
 [dependency-groups]
@@ -79,7 +80,7 @@ warn_unused_ignores = true
 check_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["torch", "torch.*", "chronos", "chronos.*", "huggingface_hub", "jsonschema", "jsonschema.*", "pyarrow", "pyarrow.*", "pandas", "pandas.*", "yfinance", "yfinance.*"]
+module = ["torch", "torch.*", "chronos", "chronos.*", "huggingface_hub", "jsonschema", "jsonschema.*", "pyarrow", "pyarrow.*", "pandas", "pandas.*", "yfinance", "yfinance.*", "arelle", "arelle.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

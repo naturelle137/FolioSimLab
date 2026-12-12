@@ -56,6 +56,20 @@ def build_parser() -> argparse.ArgumentParser:
     fund = data.add_parser("fundamentals", help="fetch SEC EDGAR fundamentals (US equities)")
     fund.add_argument("--instrument", default=None, help="only this instrument id")
     fund.add_argument("--user-agent", default=None, help="SEC User-Agent (saved), e.g. 'App a@b.c'")
+    esef = data.add_parser("esef", help="ESEF/iXBRL fundamentals via Arelle").add_subparsers(
+        dest="esef_command", required=True
+    )
+    ei = esef.add_parser("import", help="import a local ESEF package (.zip) or iXBRL (.xhtml)")
+    ei.add_argument("path", type=Path)
+    ei.add_argument("--entity", required=True, help="entity id (instrument id) for the facts")
+    ei.add_argument(
+        "--available-at",
+        required=True,
+        help="publication time: ISO datetime with offset, or a date (= end of that day UTC)",
+    )
+    ef = esef.add_parser("fetch", help="fetch a company's ESEF filings from filings.xbrl.org")
+    ef.add_argument("--lei", required=True, help="20-character LEI of the issuer")
+    ef.add_argument("--entity", required=True, help="entity id (instrument id) for the facts")
     hold = data.add_parser("holdings", help="ETF holdings for look-through").add_subparsers(
         dest="holdings_command", required=True
     )
@@ -297,6 +311,27 @@ def data_fundamentals(instrument: str | None, user_agent: str | None) -> int:
         return 1
     for line in report.skipped:
         print(f"  skipped {line}", file=sys.stderr)
+    print(f"appended {n} observations", flush=True)
+    return 0
+
+
+def data_esef(args: argparse.Namespace) -> int:
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data import esef
+
+    data_dir = resolve_data_dir()
+    try:
+        if args.esef_command == "import":
+            n, report = esef.import_report(
+                data_dir, args.path, args.entity, esef.parse_available_at(args.available_at)
+            )
+        else:
+            n, report = esef.fetch_reports(data_dir, args.lei, args.entity)
+    except ProviderError as exc:
+        print(f"foliosimlab data esef: {exc}", file=sys.stderr)
+        return 1
+    for reason, count in sorted(report.skipped.items()):
+        print(f"  skipped {count} facts: {reason}", file=sys.stderr)
     print(f"appended {n} observations", flush=True)
     return 0
 
@@ -797,6 +832,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return data_macro_fred(args.series) if args.source == "fred" else data_macro_ecb()
         if args.data_command == "holdings":
             return data_holdings_import(args)
+        if args.data_command == "esef":
+            return data_esef(args)
         if args.data_command == "fundamentals":
             return data_fundamentals(args.instrument, args.user_agent)
         return data_update()

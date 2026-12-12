@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ### Added
 - Optional local LLM port (`llm/`): Ollama and llama.cpp adapters, loopback endpoints only, Apache-2.0/MIT weight allowlist, `GET/PUT /api/settings/llm`, `GET /api/llm/status`, settings section (#123).
+- ESEF/iXBRL fundamentals via Arelle into the point-in-time store (`data/esef.py`): local report import and filings.xbrl.org fetch by LEI, `available_at` from the source or explicit (never the period end), restatements as later revisions, counted skip reasons. `foliosimlab data esef import|fetch`; PyInstaller bundle collects Arelle (#121).
 - Knowledge layer (`knowledge/`, migration 0015): append-only SHA-256 document store, sections with FTS5, facts with source span and verbatim quote validated before acceptance; `foliosimlab knowledge import|search|facts`, `GET /api/knowledge/*` (#122).
 
 ## [0.7.0-alpha] - 2026-12-12
