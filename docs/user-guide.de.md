@@ -20,7 +20,8 @@ Server lauscht nur auf `127.0.0.1`.
 9. [Grenzen](#9-grenzen)
 10. [FAQ](#10-faq)
 11. [Reproduzierbare Forschung](#11-reproduzierbare-forschung)
-12. [Texte und Wissen](#12-texte-und-wissen)
+12. [Vergleichsbericht](#12-vergleichsbericht)
+13. [Texte und Wissen](#13-texte-und-wissen)
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
@@ -388,7 +389,7 @@ jeweiligen Veröffentlichungsstand berücksichtigt; bei älteren Daten muss die 
 verfügbare Version nicht dem ursprünglichen Veröffentlichungstag entsprechen. Details
 und Nutzungsbedingungen: [Datenquellen](data-sources.md).
 
-## Vergleichsbericht
+## 12. Vergleichsbericht
 
 Unter „Vergleichsbericht“ werden mehrere Depots (virtuelle Anleger) und passive Benchmarks im selben
 Zeitraum nebeneinandergestellt: Kennzahlen nach Kosten und Steuern, Entscheidungen nach Art
@@ -399,7 +400,7 @@ Bericht im Datenverzeichnis unter `reports/comparison/` ab; auf der Kommandozeil
 Weichen Kapital, Sparplan, Steuer oder Broker der Depots ab, weist der Bericht darauf hin. Die
 Depots selbst bleiben unverändert. Simulation, keine Anlageberatung.
 
-## 12. Texte und Wissen
+## 13. Texte und Wissen
 Seit 0.8.0-alpha kann FolioSimLab Geschäftsberichte und andere Dokumente als zeitpunktbezogene
 Belege speichern und Entscheidungen in Worten erklären. Alles bleibt auf deinem Rechner;
 ein Sprachmodell ist optional und entscheidet nie. Keine Anlageberatung.
@@ -440,3 +441,11 @@ Ein Modelltext wird nur übernommen, wenn jede Zahl, jedes Datum und jedes Instr
 den zitierten Fakten vorkommt; sonst gilt der Textbaustein und der Grund wird vermerkt.
 Erklärungen werden unveränderlich zwischengespeichert. Sie sind Dokumentation der
 Simulation, keine Empfehlung.
+
+Die Ansicht **Wissen** importiert lokale HTML-, XHTML- und Textdokumente und durchsucht
+ihre Abschnitte. PDF-Import wird nicht unterstützt. Fakten verweisen auf ihre Belegstellen;
+die Extraktion benötigt ein bereites lokales Sprachmodell und prüft Vorschläge vor der
+Annahme. Ollama oder llama.cpp sind optional und für Kernfunktionen nicht erforderlich.
+Entscheidungserklärungen können ein lokales Modell nutzen; generierte Erklärungen werden
+geprüft und können auf eine Vorlage zurückfallen. Details und Grenzen stehen in der
+[Architektur](architecture.md). Die Erklärungen sind keine Anlageberatung.

@@ -1,0 +1,218 @@
+# FolioSimLab – User guide (v0.8.0-alpha)
+
+> **Not investment advice.** FolioSimLab simulates virtual portfolios with historical market data. It never places real orders or connects to brokers. Past results do not predict future returns; tax and fee models are assumptions, not tax advice.
+
+FolioSimLab runs locally, without an account, cloud or telemetry. Its server listens only on `127.0.0.1`. The interface and screenshots are currently German; English UI screenshots will follow when the English interface is available.
+
+## Contents
+1. [Installation](#1-installation)
+2. [Portable mode](#2-portable-mode)
+3. [First launch](#3-first-launch)
+4. [Updating data](#4-updating-data)
+5. [Creating portfolios](#5-creating-portfolios)
+6. [Reading decisions](#6-reading-decisions)
+7. [Settings](#7-settings)
+8. [MCP for AI assistants](#8-mcp-for-ai-assistants)
+9. [Limitations](#9-limitations)
+10. [FAQ](#10-faq)
+11. [Reproducible research](#11-reproducible-research)
+12. [Comparison report](#12-comparison-report)
+13. [Text and knowledge](#13-text-and-knowledge)
+
+## 1. Installation
+Download the self-contained packages and `SHA256SUMS` from [Releases](https://github.com/naturelle137/FolioSimLab/releases). Version 0.7.0-alpha is a pre-release. Verify the downloaded packages:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing      # Linux
+shasum -a 256 -c SHA256SUMS --ignore-missing  # macOS
+```
+
+| System | Package |
+|---|---|
+| Windows 11 (x64) | `FolioSimLab-<Version>-windows-x64-setup.exe` (per-user installer) or `…-windows-x64-portable.zip` |
+| macOS (Apple Silicon) | `FolioSimLab-<Version>-macos-arm64.dmg` |
+| Linux (x64) | `FolioSimLab-<Version>-linux-x64.AppImage` or `…-linux-x64.tar.gz` |
+
+The applications are not signed by a certification authority, so Windows and macOS warn on first launch.
+
+### Windows (SmartScreen)
+Run the installer. If Windows protects the computer, choose **More info**, then **Run anyway**. Launch from the Start menu. For the portable version, extract the ZIP and run `FolioSimLab.exe`; see [portable mode](#2-portable-mode). Windows 11 normally includes the required WebView2.
+
+### macOS (Gatekeeper)
+Open the DMG and drag `FolioSimLab.app` to Applications. On first launch, right-click and choose **Open**, then **Open**. Alternatively choose **Open Anyway** in System Settings → Privacy & Security. If necessary remove the quarantine attribute in Terminal: `xattr -dr com.apple.quarantine /Applications/FolioSimLab.app`.
+
+### Linux
+Make the AppImage executable with `chmod +x FolioSimLab-*.AppImage` and launch it. Some distributions require FUSE 2 (for example `libfuse2`); alternatively run `./FolioSimLab-*.AppImage --appimage-extract-and-run`. For the tar.gz, extract it and run `./FolioSimLab`. Linux opens the default browser; Windows and macOS use a separate window. The server runs until the program exits (Ctrl+C in the terminal).
+
+## 2. Portable mode
+A `portable.flag` file beside the program stores all data in the adjacent `data` directory. ZIP and tar.gz packages include it; installers do not. Without it, data lives in the system's user data directory. **Einstellungen → Datenspeicher** displays the active directory and mode. `FOLIOSIMLAB_DATA_DIR` takes precedence over both. Only one instance runs at a time; a second launch opens the running instance.
+
+## 3. First launch
+Read the first-launch disclaimer and select **Verstanden und akzeptiert** to enter the app. It states that there is no investment advice or real ordering and that market data comes from third parties.
+
+![Overview, German interface](screenshots/overview.png)
+
+The navigation includes **Übersicht** (overview and comparison), **Depots** (portfolios), **Daten** (data), and **Einstellungen** (settings). First check the tax profile in settings, load prices under data, and create a portfolio.
+
+## 4. Updating data
+Under **Daten → Daten aktualisieren**, download the starter universe (about 30 large companies and 10 UCITS ETFs): daily prices, dividends and splits from Yahoo Finance and exchange rates from the ECB. This requires internet and may take minutes; later updates fetch only new data. The equivalent terminal command is `foliosimlab data update`.
+
+![Data status, German interface](screenshots/data.png)
+
+The table shows current, stale or missing status, first and last prices, gaps and errors per instrument. Other instruments can still load when one fails. Missing prices are never invented: the affected step stops with a visible message.
+
+**Data licences:** data is fetched and cached on your computer, is not part of the project, and is not redistributed. Provider terms apply (Yahoo Finance: personal use; ECB: credit “European Central Bank, euro foreign exchange reference rates”). Redistribution of data or analyses containing it is not intended. See [data sources](data-sources.md).
+
+## 5. Creating portfolios
+Choose **Depots → Neues Depot** and enter:
+
+| Field | Meaning |
+|---|---|
+| Depotname | Portfolio name |
+| Instrument | Core instrument from the loaded data |
+| Startdatum | Simulation start, including a historical date |
+| Startkapital / Monatlicher Sparbetrag | Initial deposit and monthly savings plan, including day of month |
+| Dividenden | Reinvest, pay out or split proportionally |
+| Broker-Beispielprofil | Example fee model (neobroker, direct bank, branch bank); fictional values, not real prices |
+| Strategie | Hold, passive, target weights, core and satellites, or hybrid |
+
+**Vergleichsgruppe** creates passive and hybrid portfolios under the same conditions. A new portfolio has not yet been simulated. On its page choose **Simulation fortsetzen** to advance to a date or **Bis zu den neuesten Daten fortsetzen** for the latest data. The same process supports historical backtesting and continuation to today.
+
+![Portfolio, German interface](screenshots/portfolio.png)
+
+The portfolio page shows value, TWR, XIRR, maximum drawdown, value history, positions and tax lots, a filterable transaction journal and decisions. The **Strategie** tab shows configuration; changes create a version effective at the next simulation step without changing earlier versions or decisions. The ledger is immutable and state can be rebuilt from its events.
+
+**Concentration and currency risk:** position weights exclude cash. Currency and asset type are shown; funds are not automatically decomposed and unknown sectors are not estimated. Missing usable prices leave the analysis incomplete.
+
+**Optional ETF look-through:** import holdings with `foliosimlab data holdings import <ISIN> <file.csv> --as-of YYYY-MM-DD --source <source>` ([format](data-import.md)), then enable look-through in the risk section. Holdings are aggregated by position, currency, sector and country; unknowns and funds without imported holdings are marked.
+
+**Optional research optimisation:** `foliosimlab research optimise --portfolio <ID> --objective min_variance` (or `mean_variance`) computes long-only target weights with a position limit (`--max-weight`) and an informational trade list. It uses prices only up to the selected date and stops visibly for stale or missing data. It creates no orders and changes no portfolio. The `optimise` extra (`pip install "foliosimlab[optimise]"`) is not included in the desktop app. Results are examples, not investment advice.
+
+**Counterfactuals:** `foliosimlab sim counterfactual --portfolio <ID> --alternative hold --fork-date YYYY-MM-DD` replays from a date. Alternatives include `strategy` with `--strategy file.yaml`, `version` with `--version N`, and `skip` with `--decision <ID>`. Prices, tax, fees and deposits remain as in the original; differences in TWR, XIRR, drawdown, taxes, fees and orders are reported. The real history is unchanged.
+
+**Strategy variants:** `foliosimlab strategy variants evaluate --portfolio <ID> --config variants.yaml` tests a bounded parameter grid with walk-forward results after fees and taxes. Only preregistered out-of-sample gates decide; in-sample metrics are informational. `foliosimlab strategy variants adopt --portfolio <ID> --evaluation <evaluation> --variant <variant>` adopts a passing variant from the next simulation step. Earlier versions and the ledger remain unchanged; rejections and the number of trials are recorded. These are research examples, not investment advice.
+
+## 6. Reading decisions
+**Entscheidungen** shows each proposal's date, outcome (hold, decided, executed or rejected), rationale and considered alternatives (buy, sell, exchange, hold), with their reasons. **Doing nothing is a first-class decision.** A missing price means holding the position and recording this visibly. Flags such as an unmodelled advance lump sum or stale price identify known gaps; see [limitations](#9-limitations).
+
+### Crisis rules
+Optional `crisis` rules in the strategy configuration measure portfolio and benchmark drawdown and benchmark volatility using only data up to the simulated day. Observe, review and act levels appear as badges with history. Only act changes proposals, by pausing buys or returning to target weights. Missing data skips the measurement with a visible note. See [strategies](strategies.md). This is simulation, not investment advice.
+
+## 7. Settings
+- **Tax profile:** church tax (none/8%/9%), joint assessment and allocated tax exemption. The saver's allowance is €1,000 or €2,000 (§ 20(9) EStG). The profile applies to new simulations.
+- **Broker fee profiles:** fixed and percentage fees, minimum and maximum fees, and savings-plan terms.
+- **Data storage:** active data directory and portable mode.
+- **Telegram notifications:** optional and off by default. After automatic runs the app can message your own bot. Its token remains on this computer.
+
+![Settings, German interface](screenshots/settings.png)
+
+### Automatic daily run
+At the configured time (default 18:00 local time), the app updates prices and advances portfolios to the latest price. A missed run is caught up on the next start while the app runs. Failed downloads leave cached prices unchanged and the run is marked failed; no prices are invented.
+
+### Strategy configuration and versions
+Every strategy configuration change creates a version effective at the next simulation step. **Versionsverlauf** on the portfolio page lists all versions; previous versions and decisions stay unchanged.
+
+### Backup
+`foliosimlab backup create` creates a ZIP in the data directory, `foliosimlab backup list` lists backups, and `foliosimlab backup restore <path-to-zip>` restores one after backing up the previous state.
+
+## 8. MCP for AI assistants
+The MCP server lets AI assistants such as Claude Desktop and Claude Code read and compare portfolios and create simulations. It has no real-order or delete tool. Every result carries `disclaimer: true`.
+
+Example Claude Desktop `claude_desktop_config.json` (adjust the path):
+
+```json
+{"mcpServers": {"foliosimlab": {"command": "/Applications/FolioSimLab.app/Contents/MacOS/FolioSimLab", "args": ["mcp"]}}}
+```
+
+On Windows check the installation path, e.g. `C:\\Users\\<Name>\\AppData\\Local\\Programs\\FolioSimLab\\FolioSimLab.exe`, and double backslashes in JSON. On Linux use the AppImage or extracted `FolioSimLab` path. For Claude Code: `claude mcp add --transport stdio foliosimlab -- <path> mcp`. See [MCP details](mcp.md), including HTTP. Your assistant can read portfolio data; enable HTTP only for trusted local programs.
+
+## 9. Limitations
+Version 0.7.0-alpha is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries), and configurable broker fees.
+
+Not modelled cases are visibly flagged instead of silently approximated:
+- Advance lump sum without fund prices or a stored base rate.
+- Withholding for countries outside the starter universe, withholding inside funds, and refunds above treaty rates.
+- Fees as part of acquisition cost; fund types outside the recorded types (assumed without partial exemption).
+- Tax years without stored rules (carried forward and flagged); exchange rates other than EUR/foreign currency.
+- Corporate actions other than splits, spin-offs, delistings and cash settlements, such as stock mergers and subscription rights.
+
+Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data. macOS packages are not notarised and Windows packages are unsigned. The interface is German and light only until v0.9.0.
+
+## 10. FAQ
+**Account or internet?** No account. Internet is needed to fetch market data; simulations run offline.
+
+**Why is market data incomplete or stale?** At least one instrument has old prices or gaps. Update under **Daten**.
+
+**Can I place real orders?** No, never.
+
+**Where is my data?** See **Einstellungen → Datenspeicher**.
+
+**How do I uninstall?** Use Apps on Windows, delete the app on macOS, or delete the file on Linux. The data directory remains and can be deleted manually.
+
+**The interface does not open on Linux.** Open the address (`http://127.0.0.1:<port>`) from `instance.json` in the data directory in your browser.
+
+**Report a problem:** [GitHub Issues](https://github.com/naturelle137/FolioSimLab/issues), without personal data.
+
+## 11. Reproducible research
+These terminal commands use the active data directory. On an installed system use the full program path if needed. Load prices first; missing values are never invented.
+
+### Benchmarks and feature snapshots
+Register and inspect the supplied benchmarks before a run:
+
+```sh
+foliosimlab research benchmarks register
+foliosimlab research benchmarks list
+```
+
+Registration fixes version and content hash immutably; a changed definition needs a new version. Register the benchmark before the run's configuration time. For example, `features.yaml`:
+
+```yaml
+universe: [IE00B4L5Y983]
+dates: ['2024-03-31', '2024-06-30']
+features: [ret_1m, vol_60d]
+```
+
+`foliosimlab research features build --config features.yaml` creates an immutable snapshot and prints its ID and path. Missing or stale inputs are flagged. The manifest contains feature versions and input fingerprints; historical observations are used only from their known availability time.
+
+### Walk-forward
+The YAML or JSON config includes `sim` (at least `instruments` and `start_capital`), `benchmark` with `id` and `version`, timezone-aware `configured_at`, and `splits` with `mode` (`expanding` or `rolling`), `train_size` and `test_size`. Optional `calendar_start` and `calendar_end` limit the period; `purge` and `embargo` separate training and test samples. `feature_snapshot` records the snapshot ID.
+
+```sh
+foliosimlab research walkforward --config walkforward.yaml --output report.json
+```
+
+Without `--output`, JSON is printed to the terminal. Missing or changed snapshots and unregistered, changed or late benchmarks stop the run. The report records configuration hash, benchmark and, if supplied, snapshot ID and feature versions. The snapshot is checked and referenced, but not used as strategy input. Existing strategies are not fitted in the training window; simulation occurs in each test window. Results are research, not investment advice.
+
+### Probabilistic forecasts
+`foliosimlab research forecast train --config forecast.yaml` computes walk-forward quantile forecasts (naive empirical quantiles, linear quantile regression, optional LightGBM via `gbm`) for configured horizons and levels. The report includes pinball loss, coverage and interval width per window. `--conformal` or `conformal: {fraction: …}` calibrates intervals on a separate earlier calibration window; the report compares raw and calibrated coverage to target and tolerance and shows the coverage gate. Missing data yields “not evaluated”, never a silent pass. `foliosimlab research forecast report <report.json> [--conformal] [--benchmark]` produces HTML; the **Forschung** view shows intervals, coverage and gate status.
+
+**Chronos-2 (comparison only):** `foliosimlab research forecast benchmark --model chronos-2` compares the pretrained model on the same windows. It is labelled contemporary pretrained, not point-in-time clean, because training data extends beyond forecast dates; it is never registered and passes no gate. The `chronos` extra (with PyTorch) is not in the installer. Weights are downloaded to `models/chronos-2` in the data directory only with explicit `--download`. Results are examples, not advice.
+
+### Macro data and FRED key
+`foliosimlab data macro --source ecb` loads supported ECB series. FRED/ALFRED requires your own free [API key](https://fred.stlouisfed.org/docs/api/api_key.html). Local API `PUT /api/settings/fred` accepts JSON field `api_key`; an empty value removes it. The key is outside the database at `secrets/fred_api_key` in the data directory and excluded from backups. Do not copy it into configuration examples or reports. `foliosimlab data macro --source fred` loads configured series; `--series UNRATE` selects one. Without a key the fetch fails visibly. ALFRED vintages are used from their respective availability; for older data the first available vintage need not match the original publication date. See [data sources](data-sources.md) for terms.
+
+## 12. Comparison report
+**Vergleichsbericht** compares virtual portfolios and passive benchmarks over the same period: metrics after costs and tax, decisions by kind (including doing nothing), crisis triggers, adopted variants and the counterfactual delta to doing nothing from the start of the period. Export as Markdown and HTML stores the report under `reports/comparison/` in the data directory. CLI: `foliosimlab research compare --portfolio <ID> --portfolio <ID> --benchmark <ID>@<Version>`. Differences in capital, savings, tax or broker are reported; portfolios remain unchanged. Simulation, not advice.
+
+## 13. Text and knowledge
+The **Wissen** view imports local HTML, XHTML or plain-text documents and searches their sections. PDF import is not supported. Evidence-linked facts include source passages; extraction requires a ready local language model and validates proposed facts before acceptance. The optional Ollama or llama.cpp provider runs locally and core functions do not require it. Decision explanations may use a local model; generated explanations are checked and can fall back to a template. See [architecture](architecture.md) for supported formats and limitations. These explanations are not investment advice.
+
+
+### ESEF import
+ESEF/iXBRL reports (Arelle) supply figures to the point-in-time store:
+
+```sh
+foliosimlab data esef import <report.zip> --entity <instrument-ID> --available-at 2026-03-31
+foliosimlab data esef fetch --lei <LEI> --entity <instrument-ID>
+```
+
+`import` reads a local `.zip` or `.xhtml` report; `fetch` retrieves it from filings.xbrl.org. The time when a figure became available comes from the source or is explicitly supplied, never inferred from the period end. Corrections appear as later revisions. Skipped entries are counted with reasons.
+
+### Knowledge view
+Under **Wissen** (`/wissen`), upload documents or use `foliosimlab knowledge import`, search full text and see sections with highlighted quotations. The facts table shows status and rejection reasons. **Extrahieren** starts extraction; a fact is accepted only when its verbatim quotation appears at the indicated source position and, where available, agrees with XBRL. Documents are immutable and append-only, identified by SHA-256.
+
+### Optional local language model
+Under **Einstellungen → Sprachmodell**, choose Ollama or llama.cpp. The endpoint must be on this computer (`127.0.0.1`/`localhost`). Only models with Apache-2.0 or MIT weights are allowed (see `llm/models.yaml`, for example `qwen3:4b` and `phi4-mini:3.8b`). FolioSimLab does not download weights; for Ollama use e.g. `ollama pull qwen3:4b`, or start the llama.cpp server with `--alias <model-ID>`. The entire application works without a model; the installer starts without an installed LLM.
+
+### Decision explanations
+Each decision has a source-labelled explanation in the journal. It starts as a fixed German template based on stored facts. A model-generated text is accepted only if every number, date and instrument appears in the cited facts; otherwise the template is used and the reason recorded. Explanations are cached immutably. They document the simulation and are not recommendations.
