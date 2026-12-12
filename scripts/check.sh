@@ -9,7 +9,7 @@ done
 
 if [[ -f backend/pyproject.toml ]]; then
   echo "== backend"
-  (cd backend && uv sync --frozen --all-extras --dev \
+  (cd backend && uv sync --frozen --all-extras --no-extra chronos --dev \
     && uv run ruff check . && uv run ruff format --check . \
     && uv run mypy && uv run pytest -q)
 fi

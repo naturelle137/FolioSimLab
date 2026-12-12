@@ -101,6 +101,16 @@ def verify_gates(engine: Engine, created_at: str, path: Path = DEFINITIONS_FILE)
     return gates
 
 
+def refuse_not_pit_clean(report: dict[str, Any]) -> None:
+    """Fail closed: results of models that are not point-in-time clean never enter a gate.
+
+    A report must say ``pit_clean: true`` or omit the key (all in-repo models are clean);
+    ``false`` or anything else (e.g. the Chronos-2 benchmark) is refused.
+    """
+    if report.get("pit_clean", True) is not True:
+        raise GateError(f"not point-in-time clean ({report.get('label')}); gates refuse it")
+
+
 def evaluate(
     challenger_metrics: dict[str, Any], champion_metrics: dict[str, Any], gates: dict[str, Any]
 ) -> dict[str, bool]:
@@ -117,6 +127,8 @@ def evaluate(
         except (InvalidOperation, ValueError, TypeError) as exc:
             raise GateError("invalid metric") from exc
 
+    refuse_not_pit_clean(challenger_metrics)
+    refuse_not_pit_clean(champion_metrics)
     try:
         challenger = challenger_metrics["rank_ic"]
         champion = champion_metrics["rank_ic"]
@@ -153,6 +165,7 @@ def evaluate_coverage(report: dict[str, Any], gates: dict[str, Any]) -> dict[str
     ``coverage_tolerance`` of nominal. Returns one entry per horizon plus ``"all"``; a report
     without any pooled row at that level is a ``GateError``.
     """
+    refuse_not_pit_clean(report)
     level = float(gates["coverage_level"])
     tol = float(gates["coverage_tolerance"])
     try:

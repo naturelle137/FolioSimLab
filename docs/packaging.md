@@ -55,6 +55,21 @@ and the PyInstaller spec excludes `lightgbm`. The packaged app reports
 Its licence is therefore not part of `THIRD_PARTY_LICENSES.txt`; it must be added
 there if the extra is ever bundled. CatBoost (Apache-2.0) is not integrated.
 
+## Optional Chronos-2 benchmark (`chronos` extra)
+`foliosimlab research forecast benchmark --model chronos-2` compares the forecast models
+with a pretrained time-series model. Third-party licences (checked 2026-12-12):
+`chronos-forecasting` (PyPI, © Amazon) **Apache-2.0**; the `amazon/chronos-2` weights
+(Hugging Face model card) **Apache-2.0**; both EUPL-1.2 compatible. The extra pulls in
+`torch` (BSD-3-Clause) and is **not** part of the desktop bundles: `packaging/build.py`
+uses only the `desktop` extra and the spec excludes `chronos` and `torch`. Weights are never
+bundled or fetched implicitly: they are downloaded only with `--download` into
+`<data dir>/models/chronos-2`; without the extra or the weights the command exits with a
+message naming the fix. Its pretraining data may contain the evaluation period, so every
+result carries `pit_clean: false` and the label "contemporary pretrained, not PIT-clean";
+`research/gates.py` refuses such reports and reports show them only as a labelled benchmark
+row (`research forecast report --benchmark <chronos-2.json>`). Add the licences to
+`THIRD_PARTY_LICENSES.txt` if the extra is ever bundled.
+
 ## Known limits
 - macOS is ad-hoc signed, not notarised (no Developer ID).
 - Windows smoke test stops the app with a hard terminate; clean shutdown is covered on

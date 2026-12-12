@@ -43,6 +43,9 @@ desktop = [
 gbm = [
     "lightgbm>=4.5",
 ]
+chronos = [
+    "chronos-forecasting>=2.1",
+]
 optimise = [
     "cvxpy>=1.6",
 ]
@@ -75,7 +78,7 @@ warn_unused_ignores = true
 check_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = ["pyarrow", "pyarrow.*", "pandas", "pandas.*", "yfinance", "yfinance.*"]
+module = ["torch", "torch.*", "chronos", "chronos.*", "huggingface_hub", "pyarrow", "pyarrow.*", "pandas", "pandas.*", "yfinance", "yfinance.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

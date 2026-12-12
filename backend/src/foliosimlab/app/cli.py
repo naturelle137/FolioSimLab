@@ -120,6 +120,14 @@ def build_parser() -> argparse.ArgumentParser:
     fcr = fc.add_parser("report", help="render a forecast report JSON as HTML")
     fcr.add_argument("input", type=Path, help="forecast report JSON")
     fcr.add_argument("--output", type=Path, default=None, help="default: next to the JSON")
+    fcr.add_argument("--benchmark", type=Path, default=None, help="chronos-2 benchmark report JSON")
+    fcb = fc.add_parser("benchmark", help="benchmark a pretrained model (not PIT-clean)")
+    fcb.add_argument("--model", choices=["chronos-2"], required=True)
+    fcb.add_argument("--config", type=Path, required=True, help="forecast config (folds, features)")
+    fcb.add_argument("--output", type=Path, default=None, help="default: data dir forecasts/")
+    fcb.add_argument(
+        "--download", action="store_true", help="fetch the Apache-2.0 weights from Hugging Face"
+    )
     gates = research.add_parser("gates", help="promotion gate registry").add_subparsers(
         dest="gates_command", required=True
     )
@@ -530,8 +538,21 @@ def research_forecast(args: argparse.Namespace) -> int:
         if args.forecast_command == "report":
             report = json.loads(args.input.read_text(encoding="utf-8"))
             out = args.output or args.input.with_suffix(".html")
-            out.write_text(render_forecast(report), encoding="utf-8")
+            bench = args.benchmark and json.loads(args.benchmark.read_text(encoding="utf-8"))
+            out.write_text(render_forecast(report, bench), encoding="utf-8")
             print(out)
+            return 0
+        if args.forecast_command == "benchmark":
+            from foliosimlab.research import chronos_bench
+
+            data_dir = resolve_data_dir()
+            config = forecast.parse_config(args.config.read_text(encoding="utf-8"))
+            predictor = chronos_bench.load_predictor(data_dir, download=args.download)
+            bench = chronos_bench.benchmark(data_dir, config, predictor)
+            out = args.output or data_dir / forecast.FORECASTS_DIR / f"{bench['model_id']}.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(forecast.report_json(bench), encoding="utf-8")
+            print(f"{out}\t{chronos_bench.LABEL}")
             return 0
         data_dir = resolve_data_dir()
         engine = make_engine(data_dir)
