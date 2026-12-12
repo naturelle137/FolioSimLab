@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v0.3.0-alpha)
+# FolioSimLab – Benutzerhandbuch (v0.4.0-alpha)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -23,7 +23,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.3.0-alpha ist eine
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 0.4.0-alpha ist eine
 Vorabversion („Pre-release"). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -160,6 +160,15 @@ halten und das sichtbar festhalten.
 Hinweise wie „Vorabpauschale nicht modelliert" oder „Kurs veraltet" an einem Depotwert
 besagen, dass dieser Wert eine bekannte Lücke enthält (siehe [Grenzen](#9-grenzen)).
 
+### Krisenregeln
+Optional lassen sich in der Strategie-Konfiguration Krisenregeln (`crisis`) festlegen:
+Drawdown des Depots und des Vergleichsindex sowie dessen Schwankung werden nur mit Daten
+bis zum simulierten Tag gemessen. Die Stufen *beobachten*, *prüfen* und *handeln* werden
+im Depot als Abzeichen mit Verlauf angezeigt; erst *handeln* verändert Vorschläge
+(Käufe pausieren oder Rückführung auf Zielgewichte). Fehlen Daten, wird die Messung
+übersprungen und sichtbar vermerkt. Details: [Strategien](strategies.md). Das ist eine
+Simulation, keine Anlageberatung.
+
 ## 7. Einstellungen
 - **Steuerprofil:** Kirchensteuer (keine/8 %/9 %), Zusammenveranlagung, Anteil des
   Freistellungsauftrags. Sparer-Pauschbetrag 1.000 € bzw. 2.000 € (§ 20 Abs. 9 EStG).
@@ -212,7 +221,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 0.3.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 0.4.0-alpha ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,

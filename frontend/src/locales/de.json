@@ -243,7 +243,12 @@
       "fund": "Fonds",
       "lookThroughNote": "Fonds zählen als eine Position in der Fondswährung und sind nicht durchgeschaut: {ids}.",
       "share": "Anteil",
-      "category": "Kategorie"
+      "category": "Kategorie",
+      "lookThroughToggle": "Fonds durchschauen (importierte Bestände)",
+      "country": "Länder",
+      "holdingsInfo": "Bestände {id}: Stand {date}, Quelle {source}, nicht zugeordnet {unknown}.",
+      "holdingsMissing": "Keine passenden Bestandsdaten (Stand bis zum Auswertungstag) für: {ids}; diese Fonds bleiben eine Position.",
+      "holdingsInconsistent": "Bestandsgewichte summieren sich auf mehr als 100,5 % und werden nicht verwendet: {ids}."
     },
     "tabOverview": "Überblick",
     "tabStrategy": "Strategie",

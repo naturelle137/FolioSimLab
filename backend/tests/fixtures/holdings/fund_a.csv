@@ -1,0 +1,4 @@
+ISIN,Name,Weight %,Currency,Sector,Country
+XS0000000001,Synthetic Alpha,40.0,USD,tech,US
+XS0000000002,Synthetic Beta,30.0,EUR,industrials,DE
+XS0000000003,Synthetic Gamma,20.0,JPY,,JP
