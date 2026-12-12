@@ -139,6 +139,12 @@ Entscheidungen. Der Reiter **Strategie** zeigt die aktuelle Konfiguration; eine 
 erzeugt eine neue Version, die ab dem nächsten Simulationsschritt gilt – frühere
 Versionen und Entscheidungen bleiben unverändert.
 
+Der Bereich **Konzentration und Währungsrisiko** zeigt die Gewichtung der Positionen
+und ihre Verteilung nach Währung und Anlageart. Die Gewichte beziehen sich auf den
+investierten Marktwert ohne Bargeld. Fonds werden nicht in ihre Bestandteile zerlegt;
+unbekannte Branchen werden nicht geschätzt. Fehlt ein verwendbarer Kurs, bleibt die
+Auswertung unvollständig.
+
 Das Buchungsjournal ist unveränderlich: Der Depotzustand lässt sich jederzeit aus den
 Ereignissen neu berechnen.
 
