@@ -16,6 +16,7 @@ from foliosimlab.core.events import (
     Delisting,
     Deposit,
     LedgerEvent,
+    Sell,
     SpinOff,
     TaxPaid,
 )
@@ -95,9 +96,7 @@ def test_chained_spin_offs_keep_lot_ids_unique() -> None:
 
 
 def test_spin_off_child_sells_fifo_by_acquisition_date() -> None:
-    from foliosimlab.core.events import Sell
-
-    sell = (Sell, 5, {"instrument_id": "C", "quantity": D("6"), "price": D("60"),
+    sell: Any = (Sell, 5, {"instrument_id": "C", "quantity": D("6"), "price": D("60"),
                       "currency": "EUR"})  # fmt: skip
     _, s = ledger(*base_events(), spin(), sell)
     # 5 from lot1 (cost 250), 1 from lot2 (cost 300/5 = 60); proceeds 360 split 300 / 60
@@ -180,13 +179,52 @@ def test_spin_off_of_fund_or_foreign_lots_is_flagged() -> None:
     assert [f.code for f in eng.flags] == [E.SPIN_OFF_CONDITIONS]
 
 
-def test_delisting_loss_fills_the_stock_loss_pot_and_worthless_is_flagged() -> None:
+def test_delisting_loss_fills_the_stock_loss_pot_without_flag() -> None:
     ev = (Delisting, 4, {"instrument_id": "S", "settlement_price": D("0"), "currency": "EUR"})
     eng = run_tax(*base_events(), ev)
     s = eng.summary()
     # loss 2200 in the stock pot (§ 20 Abs. 6 Satz 4 EStG): no tax, carried forward
     assert s is not None and s.stock_pnl == D("-2200.00") and s.kapest == D(0)
-    assert [f.code for f in eng.flags] == [E.WORTHLESS_LIMIT]
+    assert eng.flags == []
+
+
+@pytest.mark.parametrize(("year", "allowance"), [(2021, D("801")), (2025, D("1000"))])
+def test_worthless_loss_above_20000_offsets_fully_without_flag(year: int, allowance: D) -> None:
+    """§ 20 Abs. 6 Satz 6 EStG cap repealed (JStG 2024, BGBl. 2024 I Nr. 387; § 52 Abs. 28 EStG).
+
+    Hand-computed: loss S 300 x 100 = 30,000 (> 20,000 cap); gain C 100 x (600 - 100) = 50,000;
+    net stock pot 20,000; taxable 20,000 - allowance; KapESt 25 %.
+    """
+    spec: list[Any] = [
+        (Deposit, 1, {"amount": Money(D("100000"), "EUR")}),
+        (
+            Buy,
+            2,
+            {"instrument_id": "S", "quantity": D("300"), "price": D("100"), "currency": "EUR"},
+        ),
+        (
+            Buy,
+            2,
+            {"instrument_id": "C", "quantity": D("100"), "price": D("100"), "currency": "EUR"},
+        ),
+    ]
+    sell: Any = (Sell, 5, {"instrument_id": "C", "quantity": D("100"), "price": D("600"),
+                      "currency": "EUR"})  # fmt: skip
+    worthless: Any = (Delisting, 6, {"instrument_id": "S", "settlement_price": D("0"),
+                                "currency": "EUR"})  # fmt: skip
+    events = [
+        cls(portfolio_id=P, sequence=i, event_time=at(m, 1, year), **kw)
+        for i, (cls, m, kw) in enumerate([*spec, sell, worthless], 1)
+    ]
+    eng = TaxEngine(P, INST)
+    eng.run(events)
+    s = eng.summary()
+    assert s is not None and s.stock_pnl == D("20000.00")
+    assert s.kapest == (D("20000") - allowance) * D("0.25")
+    assert eng.flags == []
+    replay = TaxEngine(P, INST)
+    replay.run(events)
+    assert replay.summary() == s
 
 
 def test_cash_merger_gain_is_taxed_like_a_sale() -> None:
