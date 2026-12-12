@@ -137,4 +137,4 @@ def test_cli_list_show(reg: ModelRegistry, tmp_path: Path, monkeypatch: pytest.M
 def test_migration_creates_tables(reg: ModelRegistry) -> None:
     eng: Engine = reg._engine
     with eng.connect() as c:
-        assert c.execute(text("select version_num from alembic_version")).scalar_one() == "0015"
+        assert c.execute(text("select version_num from alembic_version")).scalar_one() == "0016"

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { apiGet, apiSend } from '@/api/client'
 import CrisisPanel from '@/components/CrisisPanel.vue'
+import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 
@@ -376,7 +377,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       </section>
       <section class="card">
         <h2>{{ $t('portfolio.decisions') }}</h2><article
-          v-for="d in decisions"
+          v-for="(d, n) in decisions"
           :key="d.id"
         >
           <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p>{{ rationale(d) }}</p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
@@ -396,6 +397,10 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
               </dl>
             </li>
           </ul>
+          <ExplanationPanel
+            :portfolio-id="id"
+            :seq="n + 1"
+          />
         </article>
       </section>
     </template>
