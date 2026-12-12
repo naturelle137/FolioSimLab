@@ -10,6 +10,12 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
   panel in the portfolio detail view): weights, top-N, Herfindahl index, currency and asset
   type split; sector only where known, otherwise `unknown`; funds not looked through (#77).
 
+## 0.3.0-alpha (planned)
+
+### Added
+- Research guide covering benchmark registration, immutable feature snapshots,
+  walk-forward reports and ECB/FRED macro data (#79).
+
 ## [0.2.0-alpha] - 2026-12-12
 Continuous paper trading. Pre-release; tagged `v0.2.0-alpha`.
 
