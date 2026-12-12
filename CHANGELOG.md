@@ -6,6 +6,10 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Added
+- Monte-Carlo goal projection (`POST /api/portfolios/{id}/projection`, panel in the portfolio
+  detail view): block bootstrap of historical returns, savings plan, 5/25/50/75/95 percentile
+  paths and probability of reaching a target; deterministic per seed; taxes, fees and inflation
+  not modelled (#78).
 - Research view "Forschung" (`/forschung`, read-only): registered models with promotion history, benchmark registry, walk-forward reports from `<data_dir>/research/reports/*.json`; API `/api/research/{models,benchmarks,reports}` (#76).
 - Ranking kind `lgbm`: LightGBM gradient-boosted ranker in the walk-forward harness, optional extra `gbm` (not bundled in the desktop app; +≈92 MB measured) (#73).
 

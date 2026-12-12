@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { apiGet, apiSend } from '@/api/client'
+import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 
 interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string } }; last_day: string | null; total_value: string | null; unpriced_positions: number }
@@ -315,6 +316,10 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           <p>{{ $t('portfolio.risk.sectorNote') }}</p>
         </template>
       </section>
+      <ProjectionPanel
+        v-if="id"
+        :portfolio-id="id"
+      />
       <section class="card">
         <h2>{{ $t('portfolio.journal') }}</h2><label>{{ $t('portfolio.filter') }} <select v-model="filter"><option value="">{{ $t('portfolio.all') }}</option><option
           v-for="type in types"
