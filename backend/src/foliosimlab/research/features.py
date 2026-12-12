@@ -385,6 +385,31 @@ def read_snapshot(
         return [dict(zip(cols, r, strict=True)) for r in cur.fetchall()]
 
 
+def verify_snapshot(data_dir: Path, snapshot_id: str) -> dict[str, Any]:
+    """Manifest of a stored snapshot, after checking it against the Parquet content.
+
+    Raises ``ValueError`` if the snapshot or its manifest is missing, the manifest names
+    another id, its feature versions or row count differ from the stored rows, or the rows
+    no longer hash to ``snapshot_id``.
+    """
+    rows = read_snapshot(data_dir, snapshot_id)  # raises if the Parquet file is missing
+    try:
+        manifest = read_manifest(data_dir, snapshot_id)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"snapshot {snapshot_id}: manifest unreadable ({exc})") from exc
+    versions = {r["feature"]: r["version"] for r in rows}
+    # the id hashes rows in build order (instrument, date, feature), not read order
+    built = sorted(rows, key=lambda r: (r["instrument_id"], r["decision_date"], r["feature"]))
+    if (
+        manifest.get("snapshot_id") != snapshot_id
+        or manifest.get("feature_versions") != versions
+        or manifest.get("rows") != len(rows)
+        or _sha({"rows": _canonical_rows(built), "features": versions}) != snapshot_id
+    ):
+        raise ValueError(f"snapshot {snapshot_id}: manifest or data altered")
+    return manifest
+
+
 @dataclass(frozen=True)
 class FeatureConfig:
     universe: tuple[str, ...]
