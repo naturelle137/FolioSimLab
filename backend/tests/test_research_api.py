@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from foliosimlab.app.server import create_app
 from foliosimlab.research.benchmarks import BenchmarkRegistry
+from foliosimlab.research.gates import gate_hash, load_gates, register_gates
 from foliosimlab.research.models import ModelRegistry
 
 REPORT = {
@@ -30,15 +31,19 @@ def test_empty(tmp_path: Path) -> None:
     assert c.get("/api/research/models/nope/1").json()["detail"] == "research.model_not_found"
 
 
+GATES = {"min_folds": True, "rank_ic": True, "turnover": True, "drawdown": True}
+
+
 def test_models_with_promotion_history(tmp_path: Path) -> None:
     app = create_app(tmp_path)
     reg = ModelRegistry(app.state.engine, tmp_path)
+    register_gates(app.state.engine)
     m = reg.register(
         "ridge", "ridge", b"w", hyperparameters={"alpha": "0.5"}, training_start=date(2015, 1, 1),
         training_end=date(2019, 12, 31), feature_set_id="fs-1", benchmark_id="bm-1",
         metrics={"ic": D("0.0312")}, code_ver="v0-test",
     )  # fmt: skip
-    reg.promote(m, {"ic_gate": True}, "gates passed")
+    reg.promote(m, GATES, "gates passed", gate_version=1, gate_hash=gate_hash(load_gates()))
     c = TestClient(app)
     [row] = c.get("/api/research/models").json()
     assert (row["model_id"], row["version"], row["status"]) == ("ridge", 1, "champion")
@@ -47,7 +52,7 @@ def test_models_with_promotion_history(tmp_path: Path) -> None:
     d = c.get("/api/research/models/ridge/1").json()
     assert d["hyperparameters"] == {"alpha": "0.5"}
     assert [e["status"] for e in d["history"]] == ["candidate", "champion"]
-    assert d["history"][1]["gate_results"] == {"ic_gate": True}
+    assert d["history"][1]["gate_results"] == GATES
     assert d["history"][1]["reason"] == "gates passed"
     assert c.get("/api/research/models/ridge/2").status_code == 404
 
