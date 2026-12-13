@@ -4,6 +4,10 @@ Each milestone is a GitHub milestone; each item one issue. Releases are
 GitHub releases with installers/binaries for Windows 11 x64, macOS arm64 and
 Linux x64.
 
+Rolling milestones: only the next unreleased milestone is detailed (goal,
+scope, acceptance). Later milestones stay outline-only until the previous
+one is released.
+
 ## v0.1.0 — MVP (German, light theme, i18n-ready)
 Closed loop on real data, usable on all three platforms.
 - **Foundation:** backend/frontend scaffold, gate, CI matrix, i18n and theme
