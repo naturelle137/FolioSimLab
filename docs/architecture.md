@@ -402,6 +402,15 @@ than 252 daily returns the optional `benchmark` instrument's history is used and
 status is `insufficient_history` and nothing is invented. Taxes, fees and inflation are
 reported as `not_modelled`. The UI labels it a projection, not a forecast.
 
+Withdrawals (#171): optional `monthly_withdrawal` (>= 0), `withdrawal_start_month` (0..horizon
+months, else 422) and `indexation` (% p.a., user input, default 0, applied after every 12
+withdrawal months). Per path and month `V <- V * g + c - w`; contributions stop when the
+withdrawals start. A path with `V * g - w <= 0` is depleted (value 0, month recorded). The
+response adds `success_probability` (paths never depleted) and `depletion_month` (5/25/50th
+percentile by nearest rank, `null` = not depleted within the horizon; the median is the
+Reichweite). Without a withdrawal results are unchanged. The MCP tool `project_portfolio` exposes
+the same projection.
+
 ## Portfolio optimisation (`perf/optimise.py`, `app/optimise_service.py`)
 `POST /api/portfolios/{id}/optimise` (body: `objective` `min_variance` | `mean_variance`,
 optional `as_of`, `risk_aversion` > 0, `max_weight`, `type_bounds` {`equity`|`fund`: [min, max]},

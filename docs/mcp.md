@@ -37,6 +37,14 @@ command and argument in their stdio server configuration.
 `{"kind": "replay"}` and returns metric deltas and the diverging orders. The portfolio's
 real history is not changed.
 
+## Projection
+
+`project_portfolio(portfolio_id, projection)` runs the Monte-Carlo projection (a projection, not
+a forecast) with the REST body fields `target`, `years`, `monthly_contribution` and optionally
+`monthly_withdrawal`, `withdrawal_start_month`, `indexation` (% p.a.). It returns percentile paths,
+`success_probability` and `depletion_month` (5/25/50; `null` = not depleted within the horizon).
+Taxes, fees and inflation are not modelled.
+
 ## Decision explanations
 
 `explain_decision(portfolio_id, seq)` (`seq` = 1-based position in the decision journal) returns

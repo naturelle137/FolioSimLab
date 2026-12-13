@@ -196,6 +196,15 @@ Ergebnis ist ein Rechenbeispiel, keine Anlageberatung.
 Das Buchungsjournal ist unveränderlich: Der Depotzustand lässt sich jederzeit aus den
 Ereignissen neu berechnen.
 
+### Zielprojektion und Entnahmen
+Die Zielprojektion (Monte-Carlo, Block-Bootstrap über historische Renditen) ist eine
+**Projektion, keine Prognose** und keine Anlageberatung. Mit *Monatliche Entnahme*,
+*Entnahmebeginn (Monat)* und *Anpassung der Entnahme (% p. a.)* zeigt sie die
+Erfolgswahrscheinlichkeit (Anteil der simulierten Pfade, die im Horizont nie erschöpft sind)
+und die Reichweite (Median sowie 25-%- und 5-%-Perzentil des Erschöpfungsmonats; „nicht
+erschöpft im Horizont“, wenn der Pfad bis zum Ende reicht). Die Sparrate läuft bis zum
+Entnahmebeginn. Steuern, Gebühren und Inflation sind nicht modelliert.
+
 ## 6. Entscheidungen lesen
 Unter **Entscheidungen** erscheint jeder Strategie-Vorschlag mit Datum, Ergebnis
 (*Halten*, *Entschieden*, *Ausgeführt*, *Abgelehnt*), Begründung und den **geprüften

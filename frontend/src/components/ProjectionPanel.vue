@@ -9,7 +9,7 @@ import { useFormat } from '@/i18n/format'
 interface Projection {
   status: 'ok' | 'insufficient_history' | 'no_valuation'
   months?: number; paths?: number; seed?: number; probability?: string; target?: string
-  percentiles?: Record<string, string[]>; return_source?: string; benchmark?: string | null
+  percentiles?: Record<string, string[]>; success_probability?: string; depletion_month?: Record<string, number | null>; monthly_withdrawal?: string; return_source?: string; benchmark?: string | null
   benchmark_price_return_only?: boolean; returns?: number; required?: number; as_of?: string
 }
 const props = defineProps<{ portfolioId: string }>()
@@ -17,6 +17,9 @@ const { t } = useI18n()
 const target = ref('100000')
 const years = ref(20)
 const monthly = ref('200')
+const withdrawal = ref('0')
+const withdrawalStart = ref(0)
+const indexation = ref('0')
 const benchmark = ref('')
 const result = ref<Projection | null>(null)
 const failed = ref(false)
@@ -29,14 +32,19 @@ const percent = (v: string | undefined) => number(v, { style: 'percent', maximum
 const PERCENTILES = ['5', '25', '50', '75', '95']
 /** Text alternative of the chart (WCAG 1.1.1): percentile values at each full year. */
 const rows = computed(() => (result.value?.percentiles ? Array.from({ length: Math.floor((result.value.months ?? 0) / 12) + 1 }, (_, y) => ({ year: y, values: PERCENTILES.map(k => result.value?.percentiles?.[k]?.[y * 12]) })) : []))
+const withdrawing = computed(() => Number(result.value?.monthly_withdrawal ?? 0) > 0)
+/** Reichweite as "x years y months" from a depletion month. */
+const span = (m: number) => t('portfolio.projection.span', { years: Math.floor(m / 12), months: m % 12 })
+const reach = (k: string) => { const m = result.value?.depletion_month?.[k]; return m == null ? t('portfolio.projection.notDepleted') : span(m) }
 const label = (p: string) => t('portfolio.projection.percentile', { p })
 
 async function run() {
   busy.value = true
   failed.value = false
   try {
+    const withdrawals = Number(withdrawal.value) > 0 ? { monthly_withdrawal: String(withdrawal.value), withdrawal_start_month: withdrawalStart.value, indexation: String(indexation.value) } : {}
     result.value = await apiSend<Projection>('POST', `/portfolios/${props.portfolioId}/projection`, {
-      target: String(target.value), years: years.value, monthly_contribution: String(monthly.value), benchmark: benchmark.value || null,
+      target: String(target.value), years: years.value, monthly_contribution: String(monthly.value), benchmark: benchmark.value || null, ...withdrawals,
     })
   } catch { failed.value = true; result.value = null } finally { busy.value = false }
 }
@@ -62,6 +70,7 @@ function draw() {
     series: [
       line('5', color(6), 1), line('25', color(4), 1), line('50', color(1), 3), line('75', color(4), 1), line('95', color(6), 1),
       { name: t('portfolio.projection.target'), type: 'line', data: [], markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: color(3), type: 'dashed' }, data: [{ yAxis: Number(r.target) }] }, lineStyle: { color: color(3), type: 'dashed' }, itemStyle: { color: color(3) } },
+      ...(r.depletion_month?.['50'] != null ? [{ name: t('portfolio.projection.depletionMarker'), type: 'line' as const, data: [], markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: color(2), type: 'dotted' as const, width: 2 }, data: [{ xAxis: r.depletion_month['50'] }] }, lineStyle: { color: color(2), type: 'dotted' as const }, itemStyle: { color: color(2) } }] : []),
     ],
   })
 }
@@ -105,6 +114,29 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
         step="any"
         required
       ></label>
+      <label>{{ $t('portfolio.projection.withdrawal') }} <input
+        v-model="withdrawal"
+        type="number"
+        min="0"
+        step="any"
+        required
+      ></label>
+      <label>{{ $t('portfolio.projection.withdrawalStart') }} <input
+        v-model.number="withdrawalStart"
+        type="number"
+        min="0"
+        :max="years * 12"
+        step="1"
+        required
+      ></label>
+      <label>{{ $t('portfolio.projection.indexation') }} <input
+        v-model="indexation"
+        type="number"
+        min="0"
+        max="100"
+        step="any"
+        required
+      ></label>
       <label>{{ $t('portfolio.projection.benchmark') }} <input
         v-model="benchmark"
         type="text"
@@ -137,6 +169,14 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
         <p data-testid="projection-probability">
           {{ $t('portfolio.projection.probability', { target: money(result.target), probability: percent(result.probability) }) }}
         </p>
+        <template v-if="withdrawing">
+          <p data-testid="projection-success">
+            {{ $t('portfolio.projection.success', { probability: percent(result.success_probability) }) }}
+          </p>
+          <p data-testid="projection-reach">
+            {{ $t('portfolio.projection.reach', { median: reach('50'), p25: reach('25'), p5: reach('5') }) }}
+          </p>
+        </template>
         <div
           ref="chart"
           class="chart"

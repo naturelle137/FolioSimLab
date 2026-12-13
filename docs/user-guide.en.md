@@ -94,6 +94,15 @@ The portfolio page shows value, TWR, XIRR, maximum drawdown, value history, posi
 
 **Strategy variants:** `foliosimlab strategy variants evaluate --portfolio <ID> --config variants.yaml` tests a bounded parameter grid with walk-forward results after fees and taxes. Only preregistered out-of-sample gates decide; in-sample metrics are informational. `foliosimlab strategy variants adopt --portfolio <ID> --evaluation <evaluation> --variant <variant>` adopts a passing variant from the next simulation step. Earlier versions and the ledger remain unchanged; rejections and the number of trials are recorded. These are research examples, not investment advice.
 
+### Target projection and withdrawals
+The target projection (Monte Carlo, block bootstrap over historical returns) is a
+**projection, not a forecast** and not investment advice. With *Monthly withdrawal*,
+*Withdrawal start (month)* and *Withdrawal indexation (% p.a.)* it shows the success
+probability (share of simulated paths never depleted within the horizon) and the Reichweite
+(median, 25th and 5th percentile of the depletion month; "not depleted within the horizon" if
+the path lasts to the end). Savings continue until the withdrawal start. Taxes, fees and
+inflation are not modelled.
+
 ## 6. Reading decisions
 **Entscheidungen** shows each proposal's date, outcome (hold, decided, executed or rejected), rationale and considered alternatives (buy, sell, exchange, hold), with their reasons. **Doing nothing is a first-class decision.** A missing price means holding the position and recording this visibly. Flags such as an unmodelled advance lump sum or stale price identify known gaps; see [limitations](#9-limitations).
 
