@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+Withdrawal planning release (not a pre-release); tagged `v1.1.0`. Schema stays at revision 0016, so v1.0.0 (and older) data directories open unchanged; the upgrade matrix includes v1.0.0.
+
 ### Added
 - Withdrawal plan UI (#169): optional "Entnahmeplan" section in the portfolio form (mode fixed / percent / indexed, amount or rate, day, start and optional end month, indexation) with client validation mirroring the API and field errors; the plan is passed to every portfolio of a comparison group. The portfolio detail shows the plan summary and its status (not started / active / ended / shortfall with month); withdrawals, sales, fees and taxes appear in the journal. German and English strings, Playwright checks at 1440/390 px, light and dark, axe green.
 - Withdrawal plan (Entnahmeplan, #167): `SimConfig.withdrawal` / `ConfigIn.withdrawal` (fixed monthly EUR amount, day, start, optional end). Cash pays first; otherwise holdings are sold pro rata, grossed up on a dry run so that fees and the tax on the sales (FIFO, Teilfreistellung, Sparer-Pauschbetrag, loss pots) are covered. Books `Withdrawal` `withdrawal:YYYY-MM`, decision records `withdrawal` / `withdrawal_sale`, visible shortfall status in `GET /api/portfolios/{id}`. No schema change; portfolios without a plan simulate unchanged.
@@ -13,6 +16,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 - Projection with withdrawals (#171): `monthly_withdrawal`, `withdrawal_start_month`, `indexation` in `POST /api/portfolios/{id}/projection`; success probability and depletion-month percentiles (Reichweite); depletion marker in the projection panel; MCP tool `project_portfolio`. Taxes stay `not_modelled`.
 - Projection: German tax on withdrawals (#172). Optional `tax_model: "gain_share"` tracks the cost basis per path (start: FIFO basis), taxes the gain share of each sale after Teilfreistellung (§ 20 InvStG) and the remaining Sparer-Pauschbetrag (§ 20 Abs. 9 EStG) with KapESt, Soli and KiSt (§ 32d EStG) and grosses sales up so the net withdrawal is paid. The response lists the assumptions (`tax_flags`: `vorabpauschale_not_modelled`, `loss_pots_simplified`, `rules_extrapolated`, `fund_type_unknown`); `taxes` leaves `not_modelled` only when the model is on. UI toggle "Steuer auf Entnahmen berücksichtigen".
 - `scripts/audit-deps.sh` audits runtime dependencies (`pip-audit` on the exported `uv.lock`, `pnpm audit --prod`); accepted unfixed advisories go in `scripts/audit-exceptions.txt` (#165). The v1.0.0 audit found no advisories, so no dependency changed and no v1.0.1 release is needed.
+
+### Changed
+- Version 1.1.0 (backend, packaging specs, installer script, guides, READMEs); user guides de/en cover withdrawal planning with a screenshot of the annual report.
 
 ## [1.0.0] - 2026-12-12
 Stabilisation release (not a pre-release); tagged `v1.0.0`. Tax correctness fixes on top of v0.9.0; schema stays at revision 0016, so v0.9.0 data directories open unchanged (upgrade matrix includes v0.9.0).
@@ -169,7 +175,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/naturelle137/FolioSimLab/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/naturelle137/FolioSimLab/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/naturelle137/FolioSimLab/compare/v0.8.0-alpha...v0.9.0
 [0.8.0-alpha]: https://github.com/naturelle137/FolioSimLab/compare/v0.7.0-alpha...v0.8.0-alpha

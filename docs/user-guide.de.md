@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v1.0.0)
+# FolioSimLab – Benutzerhandbuch (v1.1.0)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -25,7 +25,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 1.0.0 ist die Stabilisierung der ersten
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 1.1.0 ergänzt die Entnahmeplanung zur Stabilisierung (v1.0.0) der ersten
 Produktversion. Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -207,6 +207,8 @@ Wert zum Jahresende. Der Bericht wird aus Ereignissen und Bewertungen berechnet 
 `GET /api/portfolios/{id}/withdrawals`, MCP `get_withdrawal_report`). Simulation, keine
 Anlageberatung.
 
+![Entnahmen je Jahr (synthetische Beispieldaten)](screenshots/withdrawals.png)
+
 ### Zielprojektion und Entnahmen
 Die Zielprojektion (Monte-Carlo, Block-Bootstrap über historische Renditen) ist eine
 **Projektion, keine Prognose** und keine Anlageberatung. Mit *Monatliche Entnahme*,
@@ -285,7 +287,7 @@ nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle V
 frühere Versionen und Entscheidungen bleiben unverändert.
 
 ### Datenkompatibilität
-Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.0.0) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Siehe [data-compatibility.md](data-compatibility.md).
+Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.1.0) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Siehe [data-compatibility.md](data-compatibility.md).
 
 ### Datensicherung
 `foliosimlab backup create` legt ein ZIP im Datenordner an,
@@ -314,7 +316,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 1.0.0 ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 1.1.0 ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,

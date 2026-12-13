@@ -13,7 +13,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 > **Keine Anlageberatung.** FolioSimLab ist ein Simulations- und Lernwerkzeug.
 > Es führt niemals echte Orders aus.
 
-## Eigenschaften (v1.0.0)
+## Eigenschaften (v1.1.0)
 - Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
@@ -32,6 +32,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Vergleichsberichte: alle simulierten Depots und passiven Benchmarks im selben Zeitraum nach Kosten und Steuern, Export als Markdown/HTML
 - Portfolio-Optimierung (minimale Varianz, Mittelwert-Varianz) als reiner Vorschlag, ohne Orders (optional: `optimise`)
 - ESEF/iXBRL-Import (Arelle) und Wissensansicht: Dokumente, Volltextsuche, Fakten mit Quellenzitat; Entscheidungserklärungen mit festem Textbaustein als Rückfall
+- Entnahmeplanung (Simulation): fester Betrag, Prozent des Depotwerts oder indexierter Betrag, finanziert durch anteilige Verkäufe nach Gebühren und deutscher Steuer; Jahresbericht der Entnahmen; Monte-Carlo-Projektion mit Reichweite, Erfolgswahrscheinlichkeit und optionaler Steuer auf Entnahmen
 - MCP-Server für KI-Assistenten
 - Oberfläche auf Deutsch und Englisch (Sprachumschaltung); Designs hell, dunkel, Hochkontrast (hell und dunkel) und System; WCAG 2.2 AA (axe-Prüfung); Einrichtung beim ersten Start; Daten bleiben bei Updates erhalten (automatische Sicherung vor der Migration)
 
@@ -43,7 +44,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 (Synthetische Beispieldaten.)
 
 ## Status
-Version 1.0.0 (Stabilisierung nach der ersten Produktversion v0.9.0; v0.1.0 war der MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 1.1.0 (Entnahmeplanung nach der Stabilisierung v1.0.0 und der ersten Produktversion v0.9.0; v0.1.0 war der MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architektur](docs/architecture.md) · [Änderungen](CHANGELOG.md).
 
 ## Download und Installation
