@@ -75,6 +75,13 @@ English UI and docs, themes `dark`, `hc-light`, `hc-dark` (plus `light`),
 WCAG 2.2 AA audit, onboarding, opt-in update check, stability and data
 migration guarantees.
 
-## Later (post-0.9)
-v1.0 stabilisation; experiments only with proven value: offline RL, graph
-and multimodal models, retirement/withdrawal planning.
+## v1.0.0 — Stabilisation
+Released 2026-12-12 (schema unchanged at revision 0016; v0.9.0 data opens
+unchanged). Tax correctness fixes: order fees in the tax basis
+(§ 20 Abs. 4 EStG), stock-for-stock merger (Aktientausch) as tax-neutral
+corporate action (§ 20 Abs. 4a EStG), repealed 20,000 EUR delisting loss cap
+(§ 20 Abs. 6 Satz 6 EStG, JStG 2024) no longer flagged. See `CHANGELOG.md`.
+
+## Later
+Experiments only with proven value: offline RL, graph and multimodal models,
+retirement/withdrawal planning.
