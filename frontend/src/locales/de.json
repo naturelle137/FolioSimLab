@@ -299,7 +299,17 @@
       "sourceBenchmark": "Datenbasis: Historie des Vergleichsinstruments {id} (Depothistorie zu kurz).",
       "priceOnly": "Nur Kursrenditen, ohne Dividenden.",
       "method": "Block-Bootstrap mit {paths} Pfaden, Startwert (Seed) {seed}.",
-      "notModelled": "Steuern, Gebühren und Inflation sind nicht modelliert."
+      "notModelled": "Steuern, Gebühren und Inflation sind nicht modelliert.",
+      "tax": "Steuer auf Entnahmen berücksichtigen",
+      "taxNotModelled": "Die Steuer auf Entnahmen ist für dieses Depot nicht modellierbar (Fremdwährung oder fehlender Kurs).",
+      "taxModel": "Steuermodell „Gewinnanteil“ (Simulation): Verkäufe werden so hochgerechnet, dass die Netto-Entnahme gezahlt wird. Gezahlte Steuer im Median: {paid}.",
+      "notModelledTax": "Gebühren und Inflation sind nicht modelliert.",
+      "taxFlags": {
+        "vorabpauschale_not_modelled": "Die Vorabpauschale wird nicht berücksichtigt.",
+        "loss_pots_simplified": "Verlusttöpfe sind vereinfacht: Verluste werden nicht vorgetragen.",
+        "rules_extrapolated": "Für Jahre nach der letzten Regeltabelle gelten die Regeln des letzten Jahres.",
+        "fund_type_unknown": "Fondstyp unbekannt: keine Teilfreistellung angesetzt."
+      }
     },
     "risk": {
       "title": "Konzentration und Währungsrisiko",

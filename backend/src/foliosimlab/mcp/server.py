@@ -122,7 +122,8 @@ def make_mcp(app: FastAPI) -> FastMCP:
         """Monte-Carlo projection (a projection, not a forecast), optionally with withdrawals.
 
         Returns percentile paths, success probability and depletion-month percentiles
-        (``null`` = not depleted within the horizon). Taxes, fees and inflation are not modelled.
+        (``null`` = not depleted within the horizon). Fees and inflation are not modelled; taxes
+        only with ``tax_model: "gain_share"`` (assumptions listed in ``tax_flags``).
         """
         return result(performance.post_projection(request, portfolio_id, projection))
 

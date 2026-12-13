@@ -203,7 +203,18 @@ Die Zielprojektion (Monte-Carlo, Block-Bootstrap über historische Renditen) ist
 Erfolgswahrscheinlichkeit (Anteil der simulierten Pfade, die im Horizont nie erschöpft sind)
 und die Reichweite (Median sowie 25-%- und 5-%-Perzentil des Erschöpfungsmonats; „nicht
 erschöpft im Horizont“, wenn der Pfad bis zum Ende reicht). Die Sparrate läuft bis zum
-Entnahmebeginn. Steuern, Gebühren und Inflation sind nicht modelliert.
+Entnahmebeginn. Gebühren und Inflation sind nicht modelliert.
+
+Mit **Steuer auf Entnahmen berücksichtigen** wird die Abgeltungsteuer auf Entnahmen
+simuliert (Modell „Gewinnanteil“): Jeder Verkauf realisiert den Gewinnanteil der Position
+(Wert gegenüber Anschaffungskosten), abzüglich Teilfreistellung (nach den aktuellen
+Fondstypen) und des verbleibenden Sparer-Pauschbetrags des Kalenderjahres, besteuert mit
+Kapitalertragsteuer, Solidaritätszuschlag und ggf. Kirchensteuer nach dem Steuerprofil des
+Depots. Verkäufe werden so hochgerechnet, dass die Netto-Entnahme ausgezahlt wird; die
+Reichweite bezieht sich damit auf Geld nach Steuern. Annahmen, die im Panel aufgelistet
+werden: Die Vorabpauschale fehlt, Verluste werden nicht vorgetragen, für Jahre nach der
+letzten Regeltabelle gelten die Regeln des letzten Jahres, der Pauschbetrag steht zu
+Jahresbeginn vollständig zur Verfügung. Ohne das Häkchen ist das Ergebnis unverändert.
 
 ## 6. Entscheidungen lesen
 Unter **Entscheidungen** erscheint jeder Strategie-Vorschlag mit Datum, Ergebnis

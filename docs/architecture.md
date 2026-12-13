@@ -411,6 +411,20 @@ percentile by nearest rank, `null` = not depleted within the horizon; the median
 Reichweite). Without a withdrawal results are unchanged. The MCP tool `project_portfolio` exposes
 the same projection.
 
+Tax on withdrawals (#172): `tax_model: "gain_share"` (optional, default off = identical results).
+Per path the cost basis `B` starts at the portfolio's FIFO lot costs plus cash and grows with
+contributions. A gross sale `s` at grown value `V` realises `s * max(V - B, 0) / V` and reduces
+`B` proportionally. The taxable share after Teilfreistellung (§ 20 InvStG, weighted by the market
+value of the current fund types; stocks and unknown fund types 0) minus the remaining
+Sparer-Pauschbetrag of the projected calendar year (§ 20 Abs. 9 EStG; profile of the portfolio
+config; full allowance at the start of every year, year-to-date usage is not read) is taxed with
+`KapESt/(1 + KapESt*k) * (1 + Soli + k)` (§ 32d EStG, same formula as `tax/engine.py`; rules
+via `tax/rules.py`, years after the table reuse the latest). Sales are grossed up in closed form so
+the net withdrawal is paid: `s = w` if `h*w <= A`, else `s = (w - tau*A) / (1 - tau*h)`. The
+response carries `tax_model`, `tax_flags` (`vorabpauschale_not_modelled`, `loss_pots_simplified`,
+`rules_extrapolated`, `fund_type_unknown`), `tax_paid_median` and `not_modelled` without `taxes`.
+Foreign-currency lots or a missing price give `status: tax_not_modelled` (nothing approximated).
+
 ## Portfolio optimisation (`perf/optimise.py`, `app/optimise_service.py`)
 `POST /api/portfolios/{id}/optimise` (body: `objective` `min_variance` | `mean_variance`,
 optional `as_of`, `risk_aversion` > 0, `max_weight`, `type_bounds` {`equity`|`fund`: [min, max]},

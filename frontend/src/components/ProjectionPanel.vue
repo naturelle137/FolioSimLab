@@ -7,10 +7,10 @@ import { apiSend } from '@/api/client'
 import { useFormat } from '@/i18n/format'
 
 interface Projection {
-  status: 'ok' | 'insufficient_history' | 'no_valuation'
+  status: 'ok' | 'insufficient_history' | 'no_valuation' | 'tax_not_modelled'
   months?: number; paths?: number; seed?: number; probability?: string; target?: string
   percentiles?: Record<string, string[]>; success_probability?: string; depletion_month?: Record<string, number | null>; monthly_withdrawal?: string; return_source?: string; benchmark?: string | null
-  benchmark_price_return_only?: boolean; returns?: number; required?: number; as_of?: string
+  benchmark_price_return_only?: boolean; tax_model?: string | null; tax_flags?: string[]; tax_paid_median?: string; not_modelled?: string[]; returns?: number; required?: number; as_of?: string
 }
 const props = defineProps<{ portfolioId: string }>()
 const { t } = useI18n()
@@ -20,6 +20,7 @@ const monthly = ref('200')
 const withdrawal = ref('0')
 const withdrawalStart = ref(0)
 const indexation = ref('0')
+const withTax = ref(false)
 const benchmark = ref('')
 const result = ref<Projection | null>(null)
 const failed = ref(false)
@@ -42,7 +43,7 @@ async function run() {
   busy.value = true
   failed.value = false
   try {
-    const withdrawals = Number(withdrawal.value) > 0 ? { monthly_withdrawal: String(withdrawal.value), withdrawal_start_month: withdrawalStart.value, indexation: String(indexation.value) } : {}
+    const withdrawals = Number(withdrawal.value) > 0 ? { monthly_withdrawal: String(withdrawal.value), withdrawal_start_month: withdrawalStart.value, indexation: String(indexation.value), ...(withTax.value ? { tax_model: 'gain_share' } : {}) } : {}
     result.value = await apiSend<Projection>('POST', `/portfolios/${props.portfolioId}/projection`, {
       target: String(target.value), years: years.value, monthly_contribution: String(monthly.value), benchmark: benchmark.value || null, ...withdrawals,
     })
@@ -141,6 +142,10 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
         v-model="benchmark"
         type="text"
       ></label>
+      <label class="check"><input
+        v-model="withTax"
+        type="checkbox"
+      > {{ $t('portfolio.projection.tax') }}</label>
       <button :disabled="busy">
         {{ $t('portfolio.projection.run') }}
       </button>
@@ -164,6 +169,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
         class="error"
       >
         {{ $t('portfolio.projection.insufficient', { have: result.returns, need: result.required }) }}
+      </p>
+      <p
+        v-else-if="result.status === 'tax_not_modelled'"
+        class="error"
+        data-testid="projection-tax-not-modelled"
+      >
+        {{ $t('portfolio.projection.taxNotModelled') }}
       </p>
       <template v-else>
         <p data-testid="projection-probability">
@@ -236,7 +248,21 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
           {{ $t('portfolio.projection.sourcePortfolio') }}
         </p>
         <p>{{ $t('portfolio.projection.method', { paths: result.paths, seed: result.seed }) }}</p>
-        <p>{{ $t('portfolio.projection.notModelled') }}</p>
+        <div
+          v-if="result.tax_model"
+          data-testid="projection-tax"
+        >
+          <p>{{ $t('portfolio.projection.taxModel', { paid: money(result.tax_paid_median) }) }}</p>
+          <ul>
+            <li
+              v-for="f in result.tax_flags"
+              :key="f"
+            >
+              {{ $t(`portfolio.projection.taxFlags.${f}`) }}
+            </li>
+          </ul>
+        </div>
+        <p>{{ $t(result.tax_model ? 'portfolio.projection.notModelledTax' : 'portfolio.projection.notModelled') }}</p>
       </template>
     </template>
   </section>
@@ -246,5 +272,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
 .projection-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); align-items: end; }
 .projection-form label { display: grid; gap: var(--space-1, 0.25rem); min-width: 0; }
 .projection-form input { min-width: 0; width: 100%; box-sizing: border-box; }
+.projection-form .check { grid-template-columns: auto 1fr; align-items: center; }
+.projection-form .check input { width: 1.5rem; height: 1.5rem; }
 .chart { width: 100%; height: 20rem; }
 </style>

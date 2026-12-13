@@ -23,8 +23,25 @@ months use the nearest-rank method, "beyond the horizon" is ``None``. For a cons
 result is the annuity form ``V0 * g**m - w * (g**m - 1) / (g - 1)``; for zero return the
 depletion month is exactly ``V0 / w``.
 
-This is a projection of the past return distribution, not a forecast. Taxes, fees,
-inflation and currency effects are not modelled; the result says so (``not_modelled``).
+Tax on withdrawals (``tax=WithdrawalTax(...)``, model ``gain_share``): per path the cost basis
+``B`` is tracked (start: the portfolio's FIFO basis, contributions add to it). With the grown
+value ``V`` a gross sale ``s`` realises the gain ``s * max(V - B, 0) / V`` and reduces ``B``
+proportionally (``B <- B * (1 - s / V)``). The taxable fraction of a sale is
+``h = max(V - B, 0) / V * (1 - tf)`` with the Teilfreistellung ``tf`` (§ 20 InvStG, weighted by
+the current fund types). Of ``h * s`` the remaining Sparer-Pauschbetrag ``A`` of the calendar
+year (§ 20 Abs. 9 EStG; full allowance at the start of every year, no year-to-date usage) is
+free; the rest is taxed with ``tau = KapESt/(1 + KapESt*k) * (1 + Soli + k)`` (§ 32d Abs. 1
+EStG, §§ 3-4 SolZG, KiSt rate ``k``; the same formula as ``tax/engine.py``). The sale is grossed
+up so that the net withdrawal ``w`` is paid: ``s = w`` if ``h * w <= A``, else
+``s = (w - tau * A) / (1 - tau * h)``. A path with ``s >= V`` is depleted. Losses (``V < B``) are
+not carried over (``loss_pots_simplified``), the Vorabpauschale is ignored
+(``vorabpauschale_not_modelled``) and years after the last rule table reuse the latest rules
+(``rules_extrapolated``). Month ``m`` falls into the calendar year ``m`` months after the
+start month. Without ``tax`` the results are unchanged.
+
+This is a projection of the past return distribution, not a forecast. Taxes (unless the tax
+model is on), fees, inflation and currency effects are not modelled; the result says so
+(``not_modelled``).
 Too little history stops the run (``insufficient_history``): no returns are invented.
 """
 
@@ -33,8 +50,12 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
+
+from foliosimlab.tax.profile import TaxProfile
+from foliosimlab.tax.rules import LAST_TABLE_YEAR, rules_for
 
 BLOCK_DAYS = 21
 MIN_RETURNS = 252
@@ -42,6 +63,35 @@ PERCENTILES = (5, 25, 50, 75, 95)
 DEPLETION_PERCENTILES = (5, 25, 50)
 NOT_MODELLED = ["taxes", "fees", "inflation"]
 CENTS = Decimal("0.01")
+TAX_FLAGS = ["vorabpauschale_not_modelled", "loss_pots_simplified"]
+
+
+@dataclass(frozen=True, slots=True)
+class WithdrawalTax:
+    """Inputs of the ``gain_share`` tax model (see module docstring)."""
+
+    start_basis: Decimal  # FIFO cost basis of the portfolio today (cash counts at face value)
+    teilfreistellung: Decimal  # value-weighted § 20 InvStG share of the current positions
+    profile: TaxProfile
+    start_year: int  # calendar year / month (1..12) of month 0
+    start_month: int
+
+
+def _year_of(tax: WithdrawalTax, m: int) -> int:
+    return tax.start_year + (tax.start_month - 1 + m) // 12
+
+
+def _tau(year: int, profile: TaxProfile) -> Decimal:
+    """Rate on the taxable base: KapESt + Soli + KiSt (§ 32d EStG, SolZG; as tax/engine.py)."""
+    r, k = rules_for(year), profile.church_tax_rate
+    return r.kapest_rate / (1 + r.kapest_rate * k) * (1 + r.soli_rate + k)
+
+
+def _allowance(year: int, profile: TaxProfile) -> Decimal:
+    r = rules_for(year)  # § 20 Abs. 9 EStG
+    return (r.pauschbetrag_joint if profile.joint else r.pauschbetrag_single) * (
+        profile.freistellungsauftrag_share
+    )
 
 
 def block_factors(returns: Sequence[Decimal], block: int = BLOCK_DAYS) -> list[Decimal]:
@@ -80,6 +130,7 @@ def project(
     seed: int = 0,
     paths: int = 1000,
     min_returns: int = MIN_RETURNS,
+    tax: WithdrawalTax | None = None,
 ) -> dict[str, Any]:
     """Percentile paths (monthly, month 0 = today) and the probability of reaching ``target``."""
     if len(returns) < max(min_returns, BLOCK_DAYS):
@@ -90,21 +141,40 @@ def project(
     values = [start_value] * paths
     columns = [list(values)]
     depleted: list[int | None] = [None] * paths
+    basis = [tax.start_basis if tax else Decimal(0)] * paths
+    paid = [Decimal(0)] * paths
+    used = [Decimal(0)] * paths  # allowance used in the current calendar year
     step = Decimal(1) + indexation / 100
     for m in range(1, months + 1):
         draws = [rng.choice(factors) for _ in range(paths)]
         if monthly_withdrawal > 0 and m > withdrawal_start_month:
             w = monthly_withdrawal * step ** ((m - withdrawal_start_month - 1) // 12)
-            values = [
-                v * g - w if depleted[i] is None else v
-                for i, (v, g) in enumerate(zip(values, draws, strict=True))
-            ]
-            for i, v in enumerate(values):
-                if depleted[i] is None and v <= 0:
-                    depleted[i], values[i] = m, Decimal(0)
+            if tax:
+                year = _year_of(tax, m)
+                if m == 1 or year != _year_of(tax, m - 1):
+                    used = [Decimal(0)] * paths
+                tau, allowance = _tau(year, tax.profile), _allowance(year, tax.profile)
+            for i, g in enumerate(draws):
+                if depleted[i] is not None:
+                    continue
+                v = values[i] * g
+                if tax and v > 0:
+                    h = max(v - basis[i], Decimal(0)) / v * (1 - tax.teilfreistellung)
+                    free = allowance - used[i]
+                    s = w if h * w <= free else (w - tau * free) / (1 - tau * h)
+                    used[i] += min(h * s, free)
+                    paid[i] += tau * max(h * s - free, Decimal(0))
+                    basis[i] *= max(1 - s / v, Decimal(0))
+                    v -= s
+                else:
+                    v -= w
+                if v <= 0:
+                    depleted[i], v = m, Decimal(0)
+                values[i] = v
         else:
             values = [v * g + monthly_contribution for v, g in zip(values, draws, strict=True)]
-        columns.append(values)
+            basis = [b + monthly_contribution for b in basis]
+        columns.append(list(values))
     ordered = [sorted(col) for col in columns]
     months_left = sorted(d if d is not None else months + 1 for d in depleted)
     ranks = {str(p): _rank_int(months_left, p) for p in DEPLETION_PERCENTILES}
@@ -124,5 +194,18 @@ def project(
         "monthly_withdrawal": _cents(monthly_withdrawal),
         "withdrawal_start_month": withdrawal_start_month,
         "indexation": str(indexation),
-        "not_modelled": NOT_MODELLED,
+        "tax_model": "gain_share" if tax else None,
+        "not_modelled": [x for x in NOT_MODELLED if not (tax and x == "taxes")],
+        **_tax_report(tax, years, withdrawal_start_month, paid),
     }
+
+
+def _tax_report(
+    tax: WithdrawalTax | None, years: int, start: int, paid: Sequence[Decimal]
+) -> dict[str, Any]:
+    if tax is None:
+        return {}
+    flags = list(TAX_FLAGS)
+    if any(_year_of(tax, m) > LAST_TABLE_YEAR for m in range(start + 1, years * 12 + 1)):
+        flags.append("rules_extrapolated")
+    return {"tax_flags": flags, "tax_paid_median": _cents(_rank(sorted(paid), 50))}
