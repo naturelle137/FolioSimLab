@@ -83,7 +83,8 @@ corporate action (§ 20 Abs. 4a EStG), repealed 20,000 EUR delisting loss cap
 (§ 20 Abs. 6 Satz 6 EStG, JStG 2024) no longer flagged. See `CHANGELOG.md`.
 
 ## v1.1.0 — Withdrawal planning
-Withdrawal plans in the simulation (fixed amount, percent of value, indexed
+Released 2026-12-13 (schema unchanged at revision 0016; v1.0.0 data opens
+unchanged). Withdrawal plans in the simulation (fixed amount, percent of value, indexed
 by a user-entered rate) funded by pro-rata sales with fees and German tax on
 the realised gains; annual withdrawal report; Monte-Carlo projection with
 withdrawals, range (Reichweite), success probability and optional tax on
