@@ -1,0 +1,3 @@
+# Accepted advisories without an available fix. One per line:
+#   <advisory id (GHSA-/PYSEC-/CVE-)>  <reason>
+# Empty after the v1.0.0 audit (no open advisories).

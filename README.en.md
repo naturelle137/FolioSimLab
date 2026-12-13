@@ -55,7 +55,7 @@ First-launch notes (SmartScreen, Gatekeeper), usage, MCP setup, limitations and 
 
 ## Development
 See [AGENTS.md](AGENTS.md) and [development strategy](docs/strategy.md).
-Local checks: `scripts/check.sh`.
+Local checks: `scripts/check.sh`; vulnerability audit of runtime dependencies (needs network): `scripts/audit-deps.sh`.
 
 ## Licence
 [EUPL-1.2](LICENSE). Market data is fetched at runtime from data providers
