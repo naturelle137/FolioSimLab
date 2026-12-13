@@ -29,6 +29,7 @@ from foliosimlab.sim.config import (
     Execution,
     SimConfig,
     SimNotModelled,
+    WithdrawalMode,
     WithdrawalPlan,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
@@ -50,7 +51,10 @@ _FUNDS = {
 
 
 class WithdrawalIn(BaseModel):
-    amount: Decimal
+    mode: WithdrawalMode = WithdrawalMode.FIXED
+    amount: Decimal = Decimal(0)  # fixed / indexed: EUR per month; percent: leave 0
+    rate: Decimal | None = None  # percent: annual rate in % of the portfolio value
+    indexation: Decimal | None = None  # indexed: annual raise in % (user input)
     day: int = 1
     start: str  # YYYY-MM
     end: str | None = None
@@ -76,7 +80,7 @@ class ConfigIn(BaseModel):
     max_direct_stock_allocation: Decimal | None = None
     min_cash_weight: Decimal | None = None
     max_monthly_turnover: Decimal | None = None
-    withdrawal: WithdrawalIn | None = None  # monthly fixed-amount withdrawal plan
+    withdrawal: WithdrawalIn | None = None  # monthly withdrawal plan (fixed, percent, indexed)
 
     def to_config(self) -> SimConfig:
         d = self.model_dump()

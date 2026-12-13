@@ -456,7 +456,8 @@
       "dividend_reinvest": "Reinvestment",
       "crisis": "Crisis rule",
       "withdrawal": "Withdrawal",
-      "withdrawal_sale": "Sale to fund a withdrawal"
+      "withdrawal_sale": "Sale to fund a withdrawal",
+      "withdrawal_base": "Withdrawal base value"
     },
     "outcomes": {
       "hold": "Hold",
@@ -757,7 +758,8 @@
       "dividend": "Dividend",
       "crisis": "Crisis rule",
       "withdrawal": "Withdrawal",
-      "withdrawal_sale": "Sale to fund a withdrawal"
+      "withdrawal_sale": "Sale to fund a withdrawal",
+      "withdrawal_base": "Withdrawal base value"
     },
     "outcomes": {
       "hold": "did nothing",
