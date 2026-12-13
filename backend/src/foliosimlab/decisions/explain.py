@@ -51,6 +51,7 @@ KINDS = {
     "strategy": "Strategieentscheidung", "proposal": "Vorschlag", "dividend": "Dividende",
     "dividend_reinvest": "Wiederanlage", "crisis": "Krisenregel", "spin_off": "Abspaltung",
     "delisting": "Delisting", "cash_merger": "Barabfindung", "stock_merger": "Aktientausch",
+    "withdrawal": "Entnahme", "withdrawal_sale": "Verkauf zur Entnahme",
 }  # fmt: skip
 OUTCOMES = {
     "hold": "Halten", "decided": "Entschieden", "executed": "Ausgeführt", "rejected": "Abgelehnt",
@@ -79,6 +80,11 @@ RATIONALES = {
     "wird angewendet.",
     "crisis.rationale.resolved": "Alle Messwerte wieder unter den Schwellen.",
     "crisis.rationale.skipped": "Keine Messung möglich, weil Daten fehlen.",
+    "withdrawal.rationale.withdrawal_from_cash": "Die Entnahme wurde aus vorhandenem Cash bezahlt.",
+    "withdrawal.rationale.withdrawal_sold_to_fund": "Anteile wurden anteilig zum Marktwert "
+    "verkauft, sodass nach Gebühren und Steuern die Entnahme gedeckt ist.",
+    "withdrawal.rationale.withdrawal_shortfall": "Das Depot deckt die Entnahme nicht; alles "
+    "wurde verkauft und der Rest entnommen.",
 }  # fmt: skip
 REASONS = {
     "no_price_today": "Heute kein Kurs verfügbar",
@@ -101,6 +107,10 @@ REASONS = {
     "child_instrument_unknown": "Abgespaltenes Instrument unbekannt",
     "stock_merger_data_incomplete": "Daten zum Aktientausch unvollständig",
     "new_instrument_unknown": "Neues Instrument unbekannt",
+    "withdrawal_from_cash": "Entnahme aus vorhandenem Cash",
+    "withdrawal_sold_to_fund": "Entnahme durch Verkäufe finanziert (nach Gebühren und Steuern)",
+    "withdrawal_shortfall": "Depot reicht nicht: Rest entnommen, weitere Entnahmen entfallen",
+    "withdrawal_gross_up_failed": "Verkaufsbetrag für die Entnahme nicht bestimmbar",
 }  # fmt: skip
 # Upper-case tokens that are not instruments.
 SAFE_TOKENS = {"EUR", "USD", "ETF", "TWR", "XIRR", "ISIN", "KI", "FIFO", "GBP", "CHF"}
@@ -165,6 +175,7 @@ _EN = {
     "KINDS": {
         "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
         "dividend_reinvest": "Reinvestment", "crisis": "Crisis rule", "spin_off": "Spin-off",
+        "withdrawal": "Withdrawal", "withdrawal_sale": "Sale to fund a withdrawal",
         "delisting": "Delisting", "cash_merger": "Cash merger", "stock_merger": "Stock merger",
     },
     "OUTCOMES": {
@@ -192,6 +203,11 @@ _EN = {
         "crisis.rationale.review": "Review: higher threshold reached, no trade.",
         "crisis.rationale.act": "Act: highest threshold reached, the strategy's rule is applied.",
         "crisis.rationale.resolved": "All measures are below the thresholds again.",
+        "withdrawal.rationale.withdrawal_from_cash": "The withdrawal was paid from existing cash.",
+        "withdrawal.rationale.withdrawal_sold_to_fund": "Holdings were sold pro rata to market "
+        "value so that the withdrawal is covered after fees and tax.",
+        "withdrawal.rationale.withdrawal_shortfall": "The portfolio cannot cover the withdrawal; "
+        "everything was sold and the remainder withdrawn.",
         "crisis.rationale.skipped": "No measurement possible because data is missing.",
     },
     "REASONS": {
@@ -215,6 +231,10 @@ _EN = {
         "child_instrument_unknown": "Spun-off instrument unknown",
         "stock_merger_data_incomplete": "Stock merger data incomplete",
         "new_instrument_unknown": "New instrument unknown",
+        "withdrawal_from_cash": "Withdrawal paid from existing cash",
+        "withdrawal_sold_to_fund": "Withdrawal funded by sales (after fees and tax)",
+        "withdrawal_shortfall": "Portfolio too small: remainder withdrawn, later ones skipped",
+        "withdrawal_gross_up_failed": "Sale amount for the withdrawal could not be determined",
     },
 }  # fmt: skip
 _TABLES = {"de": {"LABELS": LABELS, "KINDS": KINDS, "OUTCOMES": OUTCOMES, "EVENTS": EVENTS,

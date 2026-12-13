@@ -25,11 +25,12 @@ Rules and assumptions (documented in ``docs/architecture.md``):
 
 from __future__ import annotations
 
+import copy
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_UP, Decimal
 from typing import Any
 
 from sqlalchemy import Connection, Engine, text
@@ -58,7 +59,7 @@ from foliosimlab.data.ports import CorporateAction, CorporateActionKind
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions
 from foliosimlab.sim.clock import savings_due_date, savings_key, trading_days
-from foliosimlab.sim.config import DividendMode, SimConfig
+from foliosimlab.sim.config import DividendMode, SimConfig, parse_month
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
 from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
 from foliosimlab.strategy.crisis import (
@@ -76,6 +77,8 @@ from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
 from foliosimlab.tax.withholding import rule_for as withholding_rule
 
 QTY = Decimal("0.000001")
+WITHDRAWAL_STOPPED = "withdrawal:shortfall"  # marker in ``done``: the plan ended in a shortfall
+MAX_GROSS_UP_ROUNDS = 25
 START_CAPITAL = "start_capital"
 MAX_STALENESS_DAYS = 5
 
@@ -157,6 +160,15 @@ class Simulator:
             raise KeyError(portfolio_id)
         return SimConfig.from_dict(json.loads(r[0]))
 
+    def withdrawal_shortfall(self, portfolio_id: str) -> bool:
+        """Whether a withdrawal ended in a shortfall (later withdrawals are skipped)."""
+        with self.db.connect() as c:
+            return c.execute(
+                text("SELECT 1 FROM decision WHERE portfolio_id=:p AND kind='withdrawal' "
+                     "AND outcome='shortfall' LIMIT 1"),
+                {"p": portfolio_id},
+            ).first() is not None  # fmt: skip
+
     def last_day(self, portfolio_id: str) -> date | None:
         with self.db.connect() as c:
             r = c.execute(
@@ -196,8 +208,12 @@ class Simulator:
         if last is not None:
             tax.start_day(last)  # the Vorabpauschale due by ``last`` is already booked
         done = {
-            e.causation_id for e in history if isinstance(e, Deposit) and e.causation_id is not None
+            e.causation_id
+            for e in history
+            if isinstance(e, Deposit | Withdrawal) and e.causation_id is not None
         }
+        if self.withdrawal_shortfall(portfolio_id):
+            done.add(WITHDRAWAL_STOPPED)
         working = self.ledger.state(portfolio_id)
         in_force: dict[int, tuple[SimConfig, Strategy, CrisisRules | None]] = {}  # per version
         flows: dict[date, Decimal] = {}  # net deposits per day, to keep the portfolio index clean
@@ -379,6 +395,7 @@ class _Day:
         self._book(self.tax.start_day(self.day))  # Vorabpauschale of the previous year
         savings_today = self._cashflows()
         self._corporate_actions()
+        self._withdrawals()
         flow = self._net_flow()
         values, unpriced_now = self.values()
         ctx = StepContext(
@@ -577,6 +594,153 @@ class _Day:
                     savings_today += cfg.savings_amount
                 y, m = (y + 1, 1) if m == 12 else (y, m + 1)
         return savings_today
+
+    # -- withdrawal plan -------------------------------------------------------
+    def _withdrawals(self) -> None:
+        """Pay every due, unpaid monthly withdrawal (oldest first, catching up like savings)."""
+        plan = self.cfg.withdrawal
+        if plan is None:
+            return
+        y, m = parse_month(plan.start)
+        last = (self.day.year, self.day.month)
+        if plan.end is not None:
+            last = min(last, parse_month(plan.end))
+        while (y, m) <= last and WITHDRAWAL_STOPPED not in self.done:
+            due = savings_due_date(y, m, plan.day)
+            key = f"withdrawal:{y:04d}-{m:02d}"
+            if self.cfg.start_date <= due <= self.day and key not in self.done:
+                if not self._withdraw(key, plan.amount):
+                    return  # blocked by missing data: retried on the next clock day
+                self.done.add(key)
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+    def _withdraw(self, key: str, amount: Decimal) -> bool:
+        """Book one withdrawal; False if a missing price stopped the step (nothing booked)."""
+        cash0 = self.cash()
+        sales: list[tuple[str, Decimal]] = []
+        reason = "withdrawal_from_cash"
+        shortfall = False
+        if cash0 < amount:
+            held = {i: q for i, q in sorted(self.w.positions().items()) if q > 0}
+            for iid in held:
+                r = self.price(iid)
+                bad = (
+                    "currency_not_modelled" if self.instruments[iid].currency != self.base
+                    else None if r.status is AsOfStatus.OK and r.close is not None
+                    else "price_stale" if r.status is AsOfStatus.STALE else "price_missing"
+                )  # fmt: skip
+                if bad:
+                    self._record(self._decision_id(), "withdrawal", "rejected", bad,
+                                 {"key": key, "amount": str(amount), "instrument_id": iid,
+                                  "as_of": self.day.isoformat()})  # fmt: skip
+                    return False
+            everything = list(held.items())
+            if self._dry_cash(everything) < amount:
+                sales, shortfall, reason = everything, True, "withdrawal_shortfall"
+            else:
+                funded = self._gross_up(amount, held)
+                if funded is None:
+                    info: dict[str, object] = {
+                        "key": key,
+                        "amount": str(amount),
+                        "as_of": self.day.isoformat(),
+                    }
+                    self._record(
+                        self._decision_id(),
+                        "withdrawal",
+                        "rejected",
+                        "withdrawal_gross_up_failed",
+                        info,
+                    )
+                    return False
+                sales, reason = funded, "withdrawal_sold_to_fund"
+        done_sales: list[dict[str, str]] = []
+        fees = tax = Decimal(0)
+        for iid, qty in sales:
+            did = self._decision_id()
+            value, fee, t, ref, price = self._sell(iid, qty, did)
+            fees += fee
+            tax += t
+            rec: dict[str, object] = {"instrument_id": iid, "side": "sell", "quantity": str(qty),
+                   "price": str(price), "fee": str(fee), "value": str(value),
+                   "data_ref": ref, "withdrawal": key}  # fmt: skip
+            self._record(did, "withdrawal_sale", "executed", None, rec)
+            keys = ("instrument_id", "quantity", "price", "value", "fee", "data_ref")
+            done_sales.append({k: str(rec[k]) for k in keys})
+        paid = min(amount, self.cash())
+        did = self._decision_id()
+        if paid > 0:
+            self.emit(Withdrawal(portfolio_id=self.pid, event_time=self.at,
+                                 amount=Money(paid, self.base), causation_id=key,
+                                 decision_id=did))  # fmt: skip
+        if shortfall:
+            self.done.add(WITHDRAWAL_STOPPED)
+        rationale = {"key": f"withdrawal.rationale.{reason}", "params": {}}
+        self._record(did, "withdrawal", "shortfall" if shortfall else "executed", reason,
+                     {"key": key, "as_of": self.day.isoformat(), "amount": str(amount),
+                      "paid": str(paid), "cash_before": str(cash0), "sales": done_sales,
+                      "fees": str(fees), "tax": str(tax), "rationale": rationale})  # fmt: skip
+        return True
+
+    def _sell(
+        self, iid: str, qty: Decimal, did: str
+    ) -> tuple[Decimal, Decimal, Decimal, str, Decimal]:
+        """Sell at the raw close with fee; returns value, fee, net tax booked, data ref, price."""
+        r = self.price(iid)
+        assert r.close is not None
+        price = r.close
+        ref = f"bar:{r.provider}:{iid}:{r.bar_date}"
+        value = round_cents(qty * price)
+        fee = self.fees.fee(value)
+        taxes = self.emit(Sell(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
+                               quantity=qty, price=price, currency=self.base, decision_id=did,
+                               data_ref=ref))  # fmt: skip
+        if fee > 0:
+            taxes += self.emit(Fee(portfolio_id=self.pid, event_time=self.at,
+                                   amount=Money(fee, self.base), instrument_id=iid,
+                                   decision_id=did, data_ref=ref))  # fmt: skip
+        net = Decimal(0)
+        for t in taxes:
+            if isinstance(t, TaxPaid):
+                net += t.amount.amount
+            elif isinstance(t, TaxRefund):
+                net -= t.amount.amount
+        return value, fee, net, ref, price
+
+    def _dry_cash(self, sales: list[tuple[str, Decimal]]) -> Decimal:
+        """Cash after ``sales`` incl. fees and tax settlement, on copies of the state."""
+        w, tax, events, decisions = self.w, self.tax, self.events, self.decisions
+        self.w, self.tax, self.events, self.decisions = copy.deepcopy(w), copy.deepcopy(tax), [], []
+        try:
+            for iid, qty in sales:
+                self._sell(iid, qty, "dry-run")
+            return self.cash()
+        finally:
+            self.w, self.tax, self.events, self.decisions = w, tax, events, decisions
+
+    def _gross_up(
+        self, amount: Decimal, held: dict[str, Decimal]
+    ) -> list[tuple[str, Decimal]] | None:
+        """Pro-rata sales whose proceeds, after fees and tax, lift cash to ``amount``.
+
+        The gross sale value is raised by the remaining deficit until the dry run covers
+        the withdrawal (bounded; ``None`` if it does not converge).
+        """
+        values = {i: round_cents(q * (self.price(i).close or Decimal(0))) for i, q in held.items()}
+        total = sum(values.values(), Decimal(0))
+        target = amount - self.cash()
+        for _ in range(MAX_GROSS_UP_ROUNDS):
+            frac = min(target / total, Decimal(1))
+            sales = [
+                (i, q if frac >= 1 else min(q, (q * frac).quantize(QTY, rounding=ROUND_UP)))
+                for i, q in held.items()
+            ]
+            sales = [(i, q) for i, q in sales if q > 0]
+            deficit = amount - self._dry_cash(sales)
+            if deficit <= 0:
+                return sales
+            target += deficit
+        return None
 
     def _actions(self, iid: str) -> list[CorporateAction]:
         seen: dict[tuple[date, CorporateActionKind], CorporateAction] = {}

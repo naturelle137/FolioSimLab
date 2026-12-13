@@ -24,7 +24,13 @@ from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.perf.risk import Position, compute_risk
-from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
+from foliosimlab.sim.config import (
+    DividendMode,
+    Execution,
+    SimConfig,
+    SimNotModelled,
+    WithdrawalPlan,
+)
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.versions import ConfigVersion, add_version, diff, guardrails_of, list_versions
 from foliosimlab.strategy.crisis import CrisisRules
@@ -41,6 +47,13 @@ _FUNDS = {
     FundTaxType.FOREIGN_REAL_ESTATE_FUND: FundType.REAL_ESTATE_FOREIGN,
     FundTaxType.OTHER_FUND: FundType.OTHER,
 }
+
+
+class WithdrawalIn(BaseModel):
+    amount: Decimal
+    day: int = 1
+    start: str  # YYYY-MM
+    end: str | None = None
 
 
 class ConfigIn(BaseModel):
@@ -63,6 +76,7 @@ class ConfigIn(BaseModel):
     max_direct_stock_allocation: Decimal | None = None
     min_cash_weight: Decimal | None = None
     max_monthly_turnover: Decimal | None = None
+    withdrawal: WithdrawalIn | None = None  # monthly fixed-amount withdrawal plan
 
     def to_config(self) -> SimConfig:
         d = self.model_dump()
@@ -70,6 +84,8 @@ class ConfigIn(BaseModel):
         if yaml_text is not None:
             d["strategy"] = parse_strategy_yaml(yaml_text)
         d["instruments"] = tuple(d["instruments"])
+        if d["withdrawal"] is not None:
+            d["withdrawal"] = WithdrawalPlan(**d["withdrawal"])
         return SimConfig(**d)
 
 
@@ -239,6 +255,7 @@ class PortfolioOut(BaseModel):
     positions: list[PositionOut]
     total_value: str | None  # latest snapshot, base currency
     unpriced_positions: int
+    withdrawal_status: str | None = None  # None: no plan | active | shortfall
 
 
 @router.get("/api/portfolios")
@@ -281,6 +298,13 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         ],  # fmt: skip
         total_value=None if snap is None else str(Decimal(snap[0]).scaleb(-2)),
         unpriced_positions=0 if snap is None else snap[1],
+        withdrawal_status=(
+            None
+            if cfg.withdrawal is None
+            else "shortfall"
+            if sim.withdrawal_shortfall(pid)
+            else "active"
+        ),  # fmt: skip
     )
 
 

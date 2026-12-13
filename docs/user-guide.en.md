@@ -75,6 +75,7 @@ Choose **Depots → Neues Depot** and enter:
 | Startdatum | Simulation start, including a historical date |
 | Startkapital / Monatlicher Sparbetrag | Initial deposit and monthly savings plan, including day of month |
 | Dividenden | Reinvest, pay out or split proportionally |
+| Entnahmeplan (API/MCP: `withdrawal`) | Optional monthly withdrawal of a fixed EUR amount (day, first and optional last month). Free cash pays first; otherwise holdings are sold pro rata so that the amount is covered after fees and German tax on the gains. If the portfolio is exhausted, everything is sold, the rest is withdrawn and later withdrawals stop (status `shortfall`). Simulation, not advice |
 | Broker-Beispielprofil | Example fee model (neobroker, direct bank, branch bank); fictional values, not real prices |
 | Strategie | Hold, passive, target weights, core and satellites, or hybrid |
 
