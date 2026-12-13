@@ -31,6 +31,8 @@
 - **Releases:** tag `vX.Y.Z` → release workflow builds and attaches
   installers, portable archives, checksums and third-party notices.
   Pre-0.9 releases are marked pre-release.
+  Release notes: grouped change lines only, no author credits or
+  "by @user in #N" and no auto-generated contributor sections.
 - **Review:** one independent review per PR; blocking only for broken
   function, red CI, wrong money/tax math, data loss, PIT leakage or
   directive violations.
