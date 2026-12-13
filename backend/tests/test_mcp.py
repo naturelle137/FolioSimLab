@@ -33,6 +33,7 @@ def test_stdio(tmp_path: Path) -> None:
                 "get_positions",
                 "get_transactions",
                 "get_performance",
+                "get_withdrawal_report",
                 "compare_portfolios",
                 "get_decisions",
                 "explain_decision",

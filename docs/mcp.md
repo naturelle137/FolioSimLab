@@ -45,6 +45,14 @@ a forecast) with the REST body fields `target`, `years`, `monthly_contribution` 
 `success_probability` and `depletion_month` (5/25/50; `null` = not depleted within the horizon).
 Taxes, fees and inflation are not modelled.
 
+## Withdrawal report
+
+`get_withdrawal_report(portfolio_id)` returns the annual withdrawal report of a simulated
+portfolio (same as `GET /api/portfolios/{id}/withdrawals`): per calendar year and in total gross
+and net withdrawals, sales proceeds, realised gains, taxes (KapESt/Soli/KiSt, net of refunds),
+fees, withdrawal rate (net / value at year start) and year-end value. `has_plan` is false and
+`years` empty without a withdrawal plan. Money is a string; simulation, not investment advice.
+
 ## Decision explanations
 
 `explain_decision(portfolio_id, seq)` (`seq` = 1-based position in the decision journal) returns

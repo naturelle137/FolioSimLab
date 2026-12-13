@@ -350,6 +350,17 @@ restatements are later revisions.
   `shortfall` and later withdrawals are skipped (`GET /api/portfolios/{id}` →
   `withdrawal_status` `active` | `shortfall`, `null` without a plan). `ConfigIn.withdrawal`
   (also MCP `create_portfolio`) accepts the plan.
+- Annual withdrawal report (#170, `perf/withdrawals.py`, `GET /api/portfolios/{id}/withdrawals`,
+  MCP `get_withdrawal_report`): a pure function of the ledger events and `valuation_snapshot`,
+  nothing stored. The engine stamps the sales of a plan withdrawal (`Sell`, `Fee`) with the
+  withdrawal key as `causation_id`; the tax engine's `TaxPaid`/`TaxRefund` carry
+  `<pid>:<sequence>` of the triggering event, which attributes taxes (net of refunds, per
+  KapESt/Soli/KiSt) to the withdrawal. Per calendar year and in total: `net` (sum of
+  `Withdrawal`), `gross = net + fees + taxes`, sales `proceeds`, `realised_gain` (FIFO lots after
+  the sell fee, before Teilfreistellung/allowance), `rate = net / value at year start` (last
+  snapshot of the previous year, else the first snapshot) and `end_value`. An unpriced snapshot
+  gives no value and the flag `withdrawal.value_missing`. Sales booked before #170 carry no
+  key and are not attributed. Portfolio detail shows it as "Entnahmen je Jahr".
 - Savings/start-capital deposits carry `causation_id` (`savings:YYYY-MM`,
   `start_capital`), so the engine rebuilds its progress and the tax state from
   the ledger by replay (`TaxEngine` now numbers its mirror state itself, so

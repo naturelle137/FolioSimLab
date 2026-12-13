@@ -95,6 +95,14 @@ The portfolio page shows value, TWR, XIRR, maximum drawdown, value history, posi
 
 **Strategy variants:** `foliosimlab strategy variants evaluate --portfolio <ID> --config variants.yaml` tests a bounded parameter grid with walk-forward results after fees and taxes. Only preregistered out-of-sample gates decide; in-sample metrics are informational. `foliosimlab strategy variants adopt --portfolio <ID> --evaluation <evaluation> --variant <variant>` adopts a passing variant from the next simulation step. Earlier versions and the ledger remain unchanged; rejections and the number of trials are recorded. These are research examples, not investment advice.
 
+### Withdrawals per year
+If a portfolio has a withdrawal plan, the portfolio view shows the table *Withdrawals per year*:
+per calendar year and in total gross and net withdrawal (net = paid out), sales proceeds,
+realised gains, capital gains tax, solidarity surcharge, church tax and fees of the sales made
+for the withdrawal, the withdrawal rate (net withdrawal / value at year start) and the value at
+year end. It is computed from events and valuations (API `GET /api/portfolios/{id}/withdrawals`,
+MCP `get_withdrawal_report`). Simulation, not investment advice.
+
 ### Target projection and withdrawals
 The target projection (Monte Carlo, block bootstrap over historical returns) is a
 **projection, not a forecast** and not investment advice. With *Monthly withdrawal*,

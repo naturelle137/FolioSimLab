@@ -658,7 +658,7 @@ class _Day:
         fees = tax = Decimal(0)
         for iid, qty in sales:
             did = self._decision_id()
-            value, fee, t, ref, price = self._sell(iid, qty, did)
+            value, fee, t, ref, price = self._sell(iid, qty, did, key)
             fees += fee
             tax += t
             rec: dict[str, object] = {"instrument_id": iid, "side": "sell", "quantity": str(qty),
@@ -683,9 +683,13 @@ class _Day:
         return True
 
     def _sell(
-        self, iid: str, qty: Decimal, did: str
+        self, iid: str, qty: Decimal, did: str, cause: str | None = None
     ) -> tuple[Decimal, Decimal, Decimal, str, Decimal]:
-        """Sell at the raw close with fee; returns value, fee, net tax booked, data ref, price."""
+        """Sell at the raw close with fee; returns value, fee, net tax booked, data ref, price.
+
+        ``cause`` (a withdrawal key) is stored as ``causation_id`` of the Sell and Fee, so the
+        taxes they trigger (``causation_id`` = ``<pid>:<sequence>``) can be attributed.
+        """
         r = self.price(iid)
         assert r.close is not None
         price = r.close
@@ -694,11 +698,11 @@ class _Day:
         fee = self.fees.fee(value)
         taxes = self.emit(Sell(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
                                quantity=qty, price=price, currency=self.base, decision_id=did,
-                               data_ref=ref))  # fmt: skip
+                               data_ref=ref, causation_id=cause))  # fmt: skip
         if fee > 0:
             taxes += self.emit(Fee(portfolio_id=self.pid, event_time=self.at,
                                    amount=Money(fee, self.base), instrument_id=iid,
-                                   decision_id=did, data_ref=ref))  # fmt: skip
+                                   decision_id=did, data_ref=ref, causation_id=cause))  # fmt: skip
         net = Decimal(0)
         for t in taxes:
             if isinstance(t, TaxPaid):

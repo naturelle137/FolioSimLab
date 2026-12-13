@@ -269,6 +269,31 @@
     }
   },
   "portfolio": {
+    "withdrawals": {
+      "title": "Withdrawals per year",
+      "disclaimer": "Simulation, not investment advice: taxes follow the simulation's model, without guarantee.",
+      "noPlan": "This portfolio has no withdrawal plan. The report appears once a withdrawal plan has been simulated.",
+      "none": "Nothing has been withdrawn in the simulated period yet.",
+      "failed": "The withdrawal report could not be loaded.",
+      "year": "Year",
+      "total": "Total",
+      "cols": {
+        "gross": "Gross withdrawal",
+        "net": "Net withdrawal",
+        "proceeds": "Sales proceeds",
+        "gain": "Realised gain",
+        "kapest": "Capital gains tax",
+        "soli": "Solidarity surcharge",
+        "kist": "Church tax",
+        "fees": "Fees",
+        "rate": "Withdrawal rate",
+        "start": "Value at year start",
+        "end": "Value at year end"
+      },
+      "flags": {
+        "value_missing": "Prices are missing for at least one reference day: the value or withdrawal rate is then not shown."
+      }
+    },
     "projection": {
       "title": "Target projection (Monte Carlo)",
       "disclaimer": "A projection, not a forecast: it carries the distribution of past returns into the future and is not investment advice.",
