@@ -13,7 +13,8 @@ import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 import { useFormat } from '@/i18n/format'
 
-interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string } }; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
+interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string }; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
@@ -78,6 +79,25 @@ const flags = computed(() => [...new Set(performance.value[id.value]?.valuations
 const types = computed(() => [...new Set(journal.value.map(e => e.type))])
 const filtered = computed(() => journal.value.filter(e => !filter.value || e.type === filter.value))
 const { number, day: formatDay } = useFormat()
+const monthText = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
+const plan = computed(() => selected.value?.config.withdrawal ?? null)
+const planSummary = computed(() => {
+  const w = plan.value
+  if (!w) return ''
+  const text = t(`portfolio.withdrawalPlan.${w.mode}`, { amount: money(w.amount), rate: number(w.rate), indexation: number(w.indexation), day: w.day })
+  const period = w.end ? t('portfolio.withdrawalPlan.period', { start: monthText(w.start), end: monthText(w.end) }) : t('portfolio.withdrawalPlan.periodOpen', { start: monthText(w.start) })
+  return `${text}; ${period}`
+})
+/** Status of the plan at the simulation's last day; a shortfall comes from the decision log. */
+const planStatus = computed(() => {
+  const w = plan.value
+  if (!w) return ''
+  const shortfall = decisions.value.find(d => d.kind === 'withdrawal' && d.outcome === 'shortfall')
+  if (selected.value?.withdrawal_status === 'shortfall' || shortfall) return t('portfolio.withdrawalPlan.shortfall', { month: shortfall ? monthText(shortfall.day) : '–' })
+  const last = selected.value?.last_day?.slice(0, 7)
+  if (!last || last < w.start) return t('portfolio.withdrawalPlan.notStarted')
+  return t(w.end && last > w.end ? 'portfolio.withdrawalPlan.ended' : 'portfolio.withdrawalPlan.active')
+})
 const money = (v: string | number | null | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | number | null | undefined) => number(v, { style: 'percent' })
 const day = (v: string | null) => v ? formatDay(v) : '–'
@@ -203,6 +223,15 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         >
           {{ $t('portfolio.progress', { done: job.done_days, total: job.total_days, state: label(`portfolio.states.${job.state}`) }) }} <span v-if="job.state === 'failed'">{{ $t('portfolio.failed') }}</span>
         </p>
+        <div
+          v-if="plan"
+          data-testid="withdrawal-plan"
+        >
+          <h2>{{ $t('portfolio.withdrawalPlan.title') }}</h2>
+          <p>{{ planSummary }}</p>
+          <p>{{ $t('portfolio.withdrawalPlan.status') }}{{ punctuation.colon }} <strong data-testid="withdrawal-status">{{ planStatus }}</strong></p>
+          <p>{{ $t('portfolio.withdrawalPlan.hint') }}</p>
+        </div>
         <p
           v-for="flag in flags"
           :key="flag"

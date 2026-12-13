@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiGet, apiSend } from '@/api/client'
 import OnboardingHint from '@/components/OnboardingHint.vue'
@@ -15,6 +15,30 @@ const instruments = ref<Instrument[]>([])
 const tax = ref<Tax>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
 const form = ref({ name: '', start_date: '', start_capital: '10000', savings_amount: '0', savings_day: 1,
   dividend_mode: 'reinvest', reinvest_share: '0.5', broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
+const wd = ref({ enabled: false, mode: 'fixed', amount: '', rate: '', indexation: '', day: 1, start: '', end: '' })
+const MONEY = /^[0-9]+([.][0-9]{1,2})?$/
+const DECIMAL = /^[0-9]+([.][0-9]{1,4})?$/
+/** Field errors of the withdrawal plan; mirrors `WithdrawalPlan.__post_init__` (sim/config.py). */
+const wdErrors = computed<Record<string, string>>(() => {
+  const w = wd.value
+  const e: Record<string, string> = {}
+  if (!w.enabled) return e
+  if (w.mode === 'percent') {
+    if (!DECIMAL.test(w.rate) || !(Number(w.rate) > 0 && Number(w.rate) <= 100)) e.rate = 'withdrawalRateInvalid'
+  } else if (!MONEY.test(w.amount) || !(Number(w.amount) > 0)) e.amount = 'withdrawalAmountInvalid'
+  if (w.mode === 'indexed' && (!DECIMAL.test(w.indexation) || Number(w.indexation) > 100)) e.indexation = 'withdrawalIndexationInvalid'
+  if (!Number.isInteger(w.day) || w.day < 1 || w.day > 31) e.day = 'withdrawalDayInvalid'
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(w.start)) e.start = 'withdrawalStartInvalid'
+  if (w.end && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(w.end) || (e.start === undefined && w.end < w.start))) e.end = 'withdrawalEndInvalid'
+  return e
+})
+const withdrawalConfig = () => {
+  const w = wd.value
+  if (!w.enabled) return {}
+  return { withdrawal: { mode: w.mode, amount: w.mode === 'percent' ? '0' : w.amount, rate: w.mode === 'percent' ? w.rate : null,
+    indexation: w.mode === 'indexed' ? w.indexation : null, day: w.day, start: w.start, end: w.end || null } }
+}
+const showErrors = ref(false)
 const error = ref('')
 const saving = ref(false)
 const created = ref<string[]>([])
@@ -28,6 +52,8 @@ async function load() {
 }
 onMounted(load)
 async function submit() {
+  showErrors.value = true
+  if (Object.keys(wdErrors.value).length) return
   saving.value = true
   error.value = ''
   const f = form.value
@@ -45,7 +71,7 @@ async function submit() {
       await apiSend('POST', '/portfolios', { name, config: {
         instruments: [f.instrument, ...satellites], start_date: f.start_date, start_capital: f.start_capital,
         savings_amount: f.savings_amount, savings_day: f.savings_day, dividend_mode: f.dividend_mode,
-        reinvest_share: f.reinvest_share, broker_profile: f.broker_profile, ...tax.value,
+        reinvest_share: f.reinvest_share, broker_profile: f.broker_profile, ...tax.value, ...withdrawalConfig(),
         strategy: strategy === 'hold' ? { kind: 'hold' } : strategy === 'target_weights'
           ? { kind: 'target_weights', weights: { [f.instrument]: '1' } } : strategy === 'passive'
             ? { kind: 'passive', instrument: f.instrument } : strategy === 'hybrid'
@@ -141,6 +167,93 @@ async function submit() {
           max="31"
           required
         ></label>
+        <label class="field check"><input
+          v-model="wd.enabled"
+          type="checkbox"
+          data-testid="wd-enabled"
+        >{{ $t('wizard.withdrawal') }}</label>
+        <p>{{ $t('wizard.withdrawalNote') }}</p>
+        <template v-if="wd.enabled">
+          <label class="field">{{ $t('wizard.withdrawalMode') }}<select v-model="wd.mode"><option value="fixed">{{ $t('wizard.withdrawalFixed') }}</option><option value="percent">{{ $t('wizard.withdrawalPercent') }}</option><option value="indexed">{{ $t('wizard.withdrawalIndexed') }}</option></select></label>
+          <label
+            v-if="wd.mode !== 'percent'"
+            class="field"
+          >{{ $t('wizard.withdrawalAmount') }}<input
+            v-model="wd.amount"
+            type="text"
+            inputmode="decimal"
+            :aria-invalid="showErrors && !!wdErrors.amount"
+            :aria-describedby="showErrors && wdErrors.amount ? 'wd-amount-error' : undefined"
+          ><span
+            v-if="showErrors && wdErrors.amount"
+            id="wd-amount-error"
+            class="error"
+            role="alert"
+          >{{ $t(`wizard.${wdErrors.amount}`) }}</span></label>
+          <label
+            v-if="wd.mode === 'percent'"
+            class="field"
+          >{{ $t('wizard.withdrawalRate') }}<input
+            v-model="wd.rate"
+            type="text"
+            inputmode="decimal"
+            :aria-invalid="showErrors && !!wdErrors.rate"
+            :aria-describedby="showErrors && wdErrors.rate ? 'wd-rate-error' : undefined"
+          ><span
+            v-if="showErrors && wdErrors.rate"
+            id="wd-rate-error"
+            class="error"
+            role="alert"
+          >{{ $t(`wizard.${wdErrors.rate}`) }}</span></label>
+          <label
+            v-if="wd.mode === 'indexed'"
+            class="field"
+          >{{ $t('wizard.withdrawalIndexation') }}<input
+            v-model="wd.indexation"
+            type="text"
+            inputmode="decimal"
+            :aria-invalid="showErrors && !!wdErrors.indexation"
+            :aria-describedby="showErrors && wdErrors.indexation ? 'wd-indexation-error' : undefined"
+          ><span
+            v-if="showErrors && wdErrors.indexation"
+            id="wd-indexation-error"
+            class="error"
+            role="alert"
+          >{{ $t(`wizard.${wdErrors.indexation}`) }}</span></label>
+          <label class="field">{{ $t('wizard.withdrawalDay') }}<input
+            v-model.number="wd.day"
+            type="number"
+            :aria-invalid="showErrors && !!wdErrors.day"
+            :aria-describedby="showErrors && wdErrors.day ? 'wd-day-error' : undefined"
+          ><span
+            v-if="showErrors && wdErrors.day"
+            id="wd-day-error"
+            class="error"
+            role="alert"
+          >{{ $t(`wizard.${wdErrors.day}`) }}</span></label>
+          <label class="field">{{ $t('wizard.withdrawalStart') }}<input
+            v-model="wd.start"
+            type="month"
+            :aria-invalid="showErrors && !!wdErrors.start"
+            :aria-describedby="showErrors && wdErrors.start ? 'wd-start-error' : undefined"
+          ><span
+            v-if="showErrors && wdErrors.start"
+            id="wd-start-error"
+            class="error"
+            role="alert"
+          >{{ $t(`wizard.${wdErrors.start}`) }}</span></label>
+          <label class="field">{{ $t('wizard.withdrawalEnd') }}<input
+            v-model="wd.end"
+            type="month"
+            :aria-invalid="showErrors && !!wdErrors.end"
+            :aria-describedby="showErrors && wdErrors.end ? 'wd-end-error' : undefined"
+          ><span
+            v-if="showErrors && wdErrors.end"
+            id="wd-end-error"
+            class="error"
+            role="alert"
+          >{{ $t(`wizard.${wdErrors.end}`) }}</span></label>
+        </template>
         <label class="field">{{ $t('wizard.dividend') }}<select v-model="form.dividend_mode"><option value="reinvest">{{ $t('wizard.reinvest') }}</option><option value="payout">{{ $t('wizard.payout') }}</option><option value="split">{{ $t('wizard.split') }}</option></select></label>
         <label
           v-if="form.dividend_mode === 'split'"

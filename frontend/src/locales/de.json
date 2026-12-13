@@ -511,6 +511,20 @@
         "benchmark_drawdown": "Vergleichsmaßstab-Verlust vom Höchststand",
         "benchmark_volatility": "Schwankung des Vergleichsmaßstabs (annualisiert)"
       }
+    },
+    "withdrawalPlan": {
+      "title": "Entnahmeplan (Simulation)",
+      "fixed": "{amount} pro Monat, jeweils am {day}. Tag",
+      "percent": "{rate} % p. a. des Depotwerts in zwölf Monatsraten, am {day}. Tag",
+      "indexed": "{amount} pro Monat, jeweils im Januar um {indexation} % erhöht, am {day}. Tag",
+      "period": "von {start} bis {end}",
+      "periodOpen": "ab {start}, ohne Enddatum",
+      "status": "Status",
+      "notStarted": "Noch nicht begonnen",
+      "active": "Läuft",
+      "ended": "Beendet",
+      "shortfall": "Depot reicht nicht (seit {month}): Rest entnommen, weitere Entnahmen entfallen",
+      "hint": "Die Entnahmen stehen im Transaktionsjournal als Auszahlung, mit den zugehörigen Verkäufen, Gebühren und Steuern."
     }
   },
   "strategy": {
@@ -568,7 +582,25 @@
     "core_satellite": "Kern und Satelliten",
     "hybrid": "Hybrid",
     "satellites": "Weitere Instrumente für Satelliten (Mehrfachauswahl)",
-    "satellitesRequired": "Bitte mindestens ein weiteres Instrument auswählen."
+    "satellitesRequired": "Bitte mindestens ein weiteres Instrument auswählen.",
+    "withdrawal": "Entnahmeplan (optional)",
+    "withdrawalNote": "Der Entnahmeplan zahlt monatlich einen Betrag aus dem Depot aus (Simulation, keine Anlageberatung). Zuerst wird Cash verwendet, sonst werden Positionen verkauft; Gebühren und Steuern auf die Verkäufe fallen an. Der Plan gilt für alle Depots einer Vergleichsgruppe.",
+    "withdrawalMode": "Entnahmeart",
+    "withdrawalFixed": "Fester Betrag",
+    "withdrawalPercent": "Prozent des Depotwerts pro Jahr",
+    "withdrawalIndexed": "Betrag mit jährlicher Steigerung",
+    "withdrawalAmount": "Monatliche Entnahme (€)",
+    "withdrawalRate": "Entnahmerate (% p. a.)",
+    "withdrawalIndexation": "Jährliche Steigerung im Januar (%)",
+    "withdrawalDay": "Entnahme: Tag im Monat",
+    "withdrawalStart": "Erster Entnahmemonat",
+    "withdrawalEnd": "Letzter Entnahmemonat (optional)",
+    "withdrawalAmountInvalid": "Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben.",
+    "withdrawalRateInvalid": "Bitte eine Rate größer 0 und höchstens 100 eingeben.",
+    "withdrawalIndexationInvalid": "Bitte eine Steigerung zwischen 0 und 100 eingeben.",
+    "withdrawalDayInvalid": "Bitte einen Tag von 1 bis 31 eingeben.",
+    "withdrawalStartInvalid": "Bitte den ersten Monat angeben.",
+    "withdrawalEndInvalid": "Der letzte Monat darf nicht vor dem ersten liegen."
   },
   "calibration": {
     "title": "Kalibrierungsbericht",
