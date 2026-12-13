@@ -299,7 +299,17 @@
       "sourceBenchmark": "Data basis: history of the reference instrument {id} (portfolio history too short).",
       "priceOnly": "Price returns only, without dividends.",
       "method": "Block bootstrap with {paths} paths, seed {seed}.",
-      "notModelled": "Taxes, fees and inflation are not modelled."
+      "notModelled": "Taxes, fees and inflation are not modelled.",
+      "tax": "Include tax on withdrawals",
+      "taxNotModelled": "Tax on withdrawals cannot be modelled for this portfolio (foreign currency or missing price).",
+      "taxModel": "Tax model \"gain share\" (simulation): sales are grossed up so the net withdrawal is paid. Median tax paid: {paid}.",
+      "notModelledTax": "Fees and inflation are not modelled.",
+      "taxFlags": {
+        "vorabpauschale_not_modelled": "The Vorabpauschale is not modelled.",
+        "loss_pots_simplified": "Loss pots are simplified: losses are not carried forward.",
+        "rules_extrapolated": "Years after the last rule table use the rules of the latest year.",
+        "fund_type_unknown": "Fund type unknown: no partial exemption applied."
+      }
     },
     "risk": {
       "title": "Concentration and currency risk",

@@ -3,7 +3,7 @@
 from copy import deepcopy
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -17,11 +17,12 @@ from foliosimlab.core.events import (
     TaxPaid,
     TaxRefund,
 )
+from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.compare import portfolio_metrics
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
-from foliosimlab.perf.projection import project
+from foliosimlab.perf.projection import NOT_MODELLED, WithdrawalTax, project
 from foliosimlab.sim.counterfactual import (
     CounterfactualError,
     alternative_from_dict,
@@ -30,6 +31,7 @@ from foliosimlab.sim.counterfactual import (
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from foliosimlab.tax.fees import EXAMPLE_PROFILES
+from foliosimlab.tax.rules import TEILFREISTELLUNG
 
 router = APIRouter()
 
@@ -168,6 +170,7 @@ class ProjectionIn(BaseModel):
     seed: int = 42
     paths: int = Field(default=1000, ge=100, le=5000)
     benchmark: str | None = None  # instrument id used when the portfolio history is too short
+    tax_model: Literal["gain_share"] | None = None  # German tax on withdrawals (#172)
 
 
 def _benchmark_returns(store: MarketStore, instrument_id: str) -> tuple[list[Decimal], bool]:
@@ -177,6 +180,41 @@ def _benchmark_returns(store: MarketStore, instrument_id: str) -> tuple[list[Dec
     adjusted = bool(ordered) and all(b.adj_factor is not None for b in ordered)
     closes = [b.close * b.adj_factor if adjusted and b.adj_factor else b.close for b in ordered]
     return [b / a - 1 for a, b in zip(closes, closes[1:], strict=False) if a > 0], adjusted
+
+
+def _withdrawal_tax(
+    request: Request, pid: str, day: date
+) -> tuple[WithdrawalTax | None, list[str]]:
+    """Start basis, Teilfreistellung weights and profile of the portfolio; ``None`` if not modelled.
+
+    Basis: FIFO lot costs plus cash at face value. Teilfreistellung (§ 20 InvStG): market value
+    weighted over the positions on ``day``; stocks and funds of unknown type count as 0.
+    """
+    cfg = _sim(request).config(pid)
+    ledger = LedgerService(request.app.state.engine)
+    state = ledger.state(pid)
+    if any(lot.currency != "EUR" for lot in state.lots) or any(c != "EUR" for c in state.cash):
+        return None, ["tax_foreign_currency"]
+    store = MarketStore(request.app.state.data_dir)
+    flags: list[str] = []
+    weighted = total = Decimal(0)
+    for iid, qty in state.positions().items():
+        inst = ledger.get_instrument(iid)
+        price = store.price_as_of(iid, day, MAX_STALENESS_DAYS).close
+        if price is None:
+            return None, ["performance.price_missing"]
+        rate = Decimal(0)
+        if inst.type is InstrumentType.ETF:
+            if inst.fund_type is None:
+                flags.append("fund_type_unknown")
+            else:
+                rate = TEILFREISTELLUNG[inst.fund_type]
+        weighted += qty * price * rate
+        total += qty * price
+    basis = sum((lot.cost for lot in state.lots), Decimal(0)) + sum(state.cash.values(), Decimal(0))
+    return WithdrawalTax(
+        basis, weighted / total if total else Decimal(0), cfg.tax_profile(), day.year, day.month
+    ), flags
 
 
 @router.post("/api/portfolios/{pid}/projection")
@@ -196,6 +234,14 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
             MarketStore(request.app.state.data_dir), body.benchmark
         )
         source, price_only = "benchmark", not adjusted
+    tax: WithdrawalTax | None = None
+    tax_flags: list[str] = []
+    if body.tax_model:
+        tax, tax_flags = _withdrawal_tax(
+            request, pid, date.fromisoformat(perf["valuations"][-1]["day"])
+        )
+        if tax is None:
+            return {"status": "tax_not_modelled", "flags": tax_flags, "not_modelled": NOT_MODELLED}
     result = project(
         returns,
         start_value=Decimal(values[-1]),
@@ -207,7 +253,10 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
         indexation=body.indexation,
         seed=body.seed,
         paths=body.paths,
+        tax=tax,
     )
+    if tax and result["status"] == "ok":
+        result["tax_flags"] = sorted({*result["tax_flags"], *tax_flags})
     return {
         **result,
         "return_source": source,

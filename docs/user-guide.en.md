@@ -100,8 +100,17 @@ The target projection (Monte Carlo, block bootstrap over historical returns) is 
 *Withdrawal start (month)* and *Withdrawal indexation (% p.a.)* it shows the success
 probability (share of simulated paths never depleted within the horizon) and the Reichweite
 (median, 25th and 5th percentile of the depletion month; "not depleted within the horizon" if
-the path lasts to the end). Savings continue until the withdrawal start. Taxes, fees and
-inflation are not modelled.
+the path lasts to the end). Savings continue until the withdrawal start. Fees and inflation are not modelled.
+
+**Include tax on withdrawals** simulates German flat-rate tax on withdrawals (the "gain
+share" model): each sale realises the position's gain share (value against cost basis), less
+the partial exemption (Teilfreistellung, by the current fund types) and the remaining
+Sparer-Pauschbetrag of the calendar year, taxed with capital gains tax, solidarity surcharge and
+church tax if any, per the portfolio's tax profile. Sales are grossed up so the net withdrawal
+is paid out; the Reichweite therefore refers to money after tax. The panel lists the
+assumptions: no Vorabpauschale, losses are not carried forward, years after the last rule table
+use the latest year's rules, and the allowance is fully available at the start of every year.
+Without the tick the result is unchanged.
 
 ## 6. Reading decisions
 **Entscheidungen** shows each proposal's date, outcome (hold, decided, executed or rejected), rationale and considered alternatives (buy, sell, exchange, hold), with their reasons. **Doing nothing is a first-class decision.** A missing price means holding the position and recording this visibly. Flags such as an unmodelled advance lump sum or stale price identify known gaps; see [limitations](#9-limitations).

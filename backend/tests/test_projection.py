@@ -9,8 +9,9 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from foliosimlab.app.server import create_app
-from foliosimlab.perf.projection import BLOCK_DAYS, project
+from foliosimlab.perf.projection import BLOCK_DAYS, WithdrawalTax, project
 from foliosimlab.sim.config import SimConfig
+from foliosimlab.tax.profile import TaxProfile
 from test_sim import NOW, bars, world
 
 KW: dict[str, Any] = {
@@ -131,3 +132,123 @@ def test_withdrawal_endpoint_validates_start(tmp_path: Path) -> None:
     client = TestClient(create_app(tmp_path))
     body = {"target": "5000", "years": 1, "monthly_withdrawal": "10", "withdrawal_start_month": 13}
     assert client.post("/api/portfolios/p/projection", json=body).status_code == 422
+
+
+# --- tax on withdrawals (gain_share, #172) -----------------------------------------------
+
+TAX_KW: dict[str, Any] = {
+    "start_value": D("10000"),
+    "monthly_contribution": D(0),
+    "years": 1,
+    "target": D("1"),
+    "monthly_withdrawal": D("500"),
+    "paths": 20,
+}
+
+
+def _tax(basis: str, tf: str = "0", **profile: Any) -> WithdrawalTax:
+    return WithdrawalTax(D(basis), D(tf), TaxProfile(**profile), 2026, 1)
+
+
+def test_tax_model_off_equals_untaxed() -> None:
+    plain = project([D(0)] * 300, **TAX_KW)
+    assert plain["tax_model"] is None and "taxes" in plain["not_modelled"]
+    assert "tax_flags" not in plain
+    zero = project([D(0)] * 300, **TAX_KW, tax=_tax("10000"))  # basis = value: no gain, no tax
+    assert zero["percentiles"] == plain["percentiles"]
+    assert zero["tax_model"] == "gain_share" and "taxes" not in zero["not_modelled"]
+    assert zero["tax_paid_median"] == "0.00"
+
+
+def test_gain_share_golden_zero_return_one_year() -> None:
+    # g = 1, V0 = 10000, B0 = 5000, w = 500 net, no church tax, single, 2026 (allowance 1000).
+    # tau = 0.25 * 1.055 = 0.26375. Month 1: h = 5000/10000 = 0.5; h*w = 250 <= 1000 -> s = 500,
+    #   used = 250; V = 9500, B = 5000 * (1 - 500/10000) = 4750.
+    # Month 2: h = 4750/9500 = 0.5 again (proportional basis keeps the gain share at g = 1);
+    #   s = 500, used = 500; V = 9000. Month 3: s = 500, used = 750; V = 8500.
+    # Month 4: h*w = 250 > free 250? no, equal -> s = 500, used = 1000; V = 8000, B = 4000.
+    # Month 5: free = 0, h = 0.5: s = (500 - 0) / (1 - 0.26375 * 0.5) = 500 / 0.868125 = 575.9539...
+    #   tax = 0.26375 * (0.5 * s) = 75.9539... - check: s - tax = 500.
+    # From month 5 on every sale is grossed up; the allowance renews in January 2027 (outside).
+    out = project([D(0)] * 300, **TAX_KW, tax=_tax("5000"))
+    path = [D(x) for x in out["percentiles"]["50"]]
+    assert path[:5] == [D("10000"), D("9500"), D("9000"), D("8500"), D("8000")]
+    s5 = D(500) / (1 - D("0.26375") * D("0.5"))
+    assert path[5] == (D(8000) - s5).quantize(D("0.01"))
+    assert s5.quantize(D("0.01")) == D("575.95")
+    # Net check: gross sale minus tax equals the withdrawal in a month after the allowance.
+    assert (s5 - D("0.26375") * D("0.5") * s5).quantize(D("0.01")) == D("500.00")
+
+
+def test_allowance_renews_each_calendar_year() -> None:
+    # Month 0 = November 2026, so month 1 = December 2026, months 2.. = 2027 onwards (rules
+    # extrapolated from 2026). Zero return, B = 0 -> h = 1, w = 500, allowance 1000.
+    # Month 1: s = 500, used 500 (2026). Month 2 (Jan 2027): allowance renewed, s = 500, used 500.
+    # Month 3: s = 500, used 1000. Month 4: free = 0, s = 500 / (1 - 0.26375) = 679.0...
+    t = WithdrawalTax(D(0), D(0), TaxProfile(), 2026, 11)
+    out = project([D(0)] * 300, **TAX_KW, tax=t)
+    path = [D(x) for x in out["percentiles"]["50"]]
+    assert path[:4] == [D(10000), D(9500), D(9000), D(8500)]
+    assert path[4] == (D(8500) - D(500) / (1 - D("0.26375"))).quantize(D("0.01"))
+    assert out["tax_paid_median"] != "0.00" and "rules_extrapolated" in out["tax_flags"]
+
+
+def test_teilfreistellung_equity_fund_golden() -> None:
+    # Basis 0 (full gain), equity fund tf = 0.30: h = 0.7. w = 1000, g = 1, V0 = 100000.
+    # Allowance 1000: h*w = 700 <= 1000 -> s = 1000, used 700. Month 2: free = 300, h*w = 700 > 300
+    # -> s = (1000 - 0.26375 * 300) / (1 - 0.26375 * 0.7) = 920.875 / 0.815375 = 1129.39
+    kw = {**TAX_KW, "start_value": D("100000"), "monthly_withdrawal": D("1000")}
+    out = project([D(0)] * 300, **kw, tax=_tax("0", "0.30"))
+    path = [D(x) for x in out["percentiles"]["50"]]
+    assert path[1] == D("99000.00")
+    # The basis stays 0, the gain share stays 1 at g = 1, h = 0.7 throughout.
+    s2 = (D(1000) - D("0.26375") * D(300)) / (1 - D("0.26375") * D("0.7"))
+    assert s2.quantize(D("0.01")) == D("1129.39")
+    assert path[2] == (D(99000) - s2).quantize(D("0.01"))
+    # Without Teilfreistellung the same sale costs more.
+    no_tf = project([D(0)] * 300, **kw, tax=_tax("0", "0"))
+    assert D(no_tf["percentiles"]["50"][2]) < path[2]
+
+
+def test_church_tax_rate_in_gross_up() -> None:
+    # k = 0.09: tau = 0.25 / 1.0225 * (1 + 0.055 + 0.09) = 0.279951...
+    kw = {**TAX_KW, "start_value": D("100000"), "monthly_withdrawal": D("5000")}
+    out = project([D(0)] * 300, **kw, tax=_tax("0", church_tax_rate=D("0.09")))
+    tau = D("0.25") / D("1.0225") * D("1.145")
+    # Month 1: h = 1, free = 1000: s = (5000 - tau * 1000) / (1 - tau).
+    s1 = (D(5000) - tau * 1000) / (1 - tau)
+    assert D(out["percentiles"]["50"][1]) == (D(100000) - s1).quantize(D("0.01"))
+
+
+def test_loss_position_pays_no_tax() -> None:
+    out = project([D(0)] * 300, **TAX_KW, tax=_tax("20000"))
+    assert D(out["percentiles"]["50"][-1]) == D(10000) - 12 * D(500)
+    assert out["tax_paid_median"] == "0.00" and "loss_pots_simplified" in out["tax_flags"]
+
+
+def test_tax_endpoint(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    d1 = date(2021, 1, 4)
+    bars(w, "S", {d1: "10", d1 + timedelta(1): "10"})
+    bars(w, "BM", {d1 + timedelta(i): str(100 + i) for i in range(300)})
+    cfg = SimConfig(
+        ("S",), d1, D("1000"), strategy={"kind": "target_weights", "weights": {"S": "1"}}
+    )
+    w.sim.create("p", "p", cfg, NOW)
+    w.sim.advance("p")
+    client = TestClient(create_app(tmp_path))
+    body = {
+        "target": "100", "years": 2, "paths": 100, "benchmark": "BM",
+        "monthly_withdrawal": "20", "tax_model": "gain_share",
+    }  # fmt: skip
+    r = client.post("/api/portfolios/p/projection", json=body).json()
+    assert r["status"] == "ok" and r["tax_model"] == "gain_share"
+    assert "taxes" not in r["not_modelled"]
+    assert {"vorabpauschale_not_modelled", "loss_pots_simplified"} <= set(r["tax_flags"])
+    assert "fund_type_unknown" not in r["tax_flags"]  # a stock
+    off = client.post("/api/portfolios/p/projection", json={**body, "tax_model": None}).json()
+    assert off["tax_model"] is None and "taxes" in off["not_modelled"]
+    assert (
+        client.post("/api/portfolios/p/projection", json={**body, "tax_model": "x"}).status_code
+        == 422
+    )

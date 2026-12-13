@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ### Added
 - Projection with withdrawals (#171): `monthly_withdrawal`, `withdrawal_start_month`, `indexation` in `POST /api/portfolios/{id}/projection`; success probability and depletion-month percentiles (Reichweite); depletion marker in the projection panel; MCP tool `project_portfolio`. Taxes stay `not_modelled`.
+- Projection: German tax on withdrawals (#172). Optional `tax_model: "gain_share"` tracks the cost basis per path (start: FIFO basis), taxes the gain share of each sale after Teilfreistellung (§ 20 InvStG) and the remaining Sparer-Pauschbetrag (§ 20 Abs. 9 EStG) with KapESt, Soli and KiSt (§ 32d EStG) and grosses sales up so the net withdrawal is paid. The response lists the assumptions (`tax_flags`: `vorabpauschale_not_modelled`, `loss_pots_simplified`, `rules_extrapolated`, `fund_type_unknown`); `taxes` leaves `not_modelled` only when the model is on. UI toggle "Steuer auf Entnahmen berücksichtigen".
 - `scripts/audit-deps.sh` audits runtime dependencies (`pip-audit` on the exported `uv.lock`, `pnpm audit --prod`); accepted unfixed advisories go in `scripts/audit-exceptions.txt` (#165). The v1.0.0 audit found no advisories, so no dependency changed and no v1.0.1 release is needed.
 
 ## [1.0.0] - 2026-12-12

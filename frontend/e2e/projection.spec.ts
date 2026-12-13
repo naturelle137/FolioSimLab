@@ -102,3 +102,32 @@ for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light']] 
     await panel.screenshot({ path: `${shots}-withdrawal/projection-withdrawal-${width}-${scheme}.png` })
   })
 }
+
+const taxResult = { ...withdrawalResult, tax_model: 'gain_share', tax_paid_median: '4321.00', tax_flags: ['vorabpauschale_not_modelled', 'loss_pots_simplified', 'rules_extrapolated'], not_modelled: ['fees', 'inflation'] }
+
+for (const width of [1440, 390]) {
+  test(`projection tax on withdrawals lists assumptions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const sent: unknown[] = []
+    await mock(page, { status: 200, body: taxResult }, sent)
+    await page.goto('/depots/p')
+    const panel = page.getByTestId('projection')
+    await panel.getByLabel('Monatliche Entnahme (€)').fill('1500')
+    await panel.getByLabel('Steuer auf Entnahmen berücksichtigen').check()
+    await panel.getByRole('button', { name: 'Projektion berechnen' }).click()
+    const tax = page.getByTestId('projection-tax')
+    await expect(tax).toContainText('Vorabpauschale wird nicht berücksichtigt')
+    await expect(tax).toContainText('Verlusttöpfe sind vereinfacht')
+    await expect(tax).toContainText('letzten Regeltabelle')
+    await expect(tax).toContainText('4.321')
+    await expect(panel).toContainText('Gebühren und Inflation sind nicht modelliert')
+    await expect(panel).not.toContainText('Steuern, Gebühren')
+    expect(sent).toEqual([{ target: '100000', years: 20, monthly_contribution: '200', benchmark: null, monthly_withdrawal: '1500', withdrawal_start_month: 0, indexation: '0', tax_model: 'gain_share' }])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const inputs = await panel.locator('input').evaluateAll(nodes => nodes.map(n => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }))
+    for (const [i, a] of inputs.entries()) for (const b of inputs.slice(i + 1)) expect(a.right <= b.left + 1 || a.bottom <= b.top + 1 || b.right <= a.left + 1 || b.bottom <= a.top + 1).toBe(true)
+    const axe = await new AxeBuilder({ page }).include('[data-testid="projection"]').analyze()
+    expect(axe.violations).toEqual([])
+    await panel.screenshot({ path: `${shots}-tax/projection-tax-${width}.png` })
+  })
+}
