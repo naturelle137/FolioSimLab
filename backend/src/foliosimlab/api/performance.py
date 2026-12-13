@@ -162,6 +162,9 @@ class ProjectionIn(BaseModel):
     target: Decimal = Field(gt=0)
     years: int = Field(ge=1, le=40)
     monthly_contribution: Decimal = Field(default=Decimal(0), ge=0)
+    monthly_withdrawal: Decimal = Field(default=Decimal(0), ge=0)
+    withdrawal_start_month: int = Field(default=0, ge=0, le=480)
+    indexation: Decimal = Field(default=Decimal(0), ge=0, le=100)  # % p.a., user input
     seed: int = 42
     paths: int = Field(default=1000, ge=100, le=5000)
     benchmark: str | None = None  # instrument id used when the portfolio history is too short
@@ -179,6 +182,8 @@ def _benchmark_returns(store: MarketStore, instrument_id: str) -> tuple[list[Dec
 @router.post("/api/portfolios/{pid}/projection")
 def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str, Any]:
     """Monte-Carlo projection of the portfolio value towards a target (not a forecast)."""
+    if body.withdrawal_start_month > body.years * 12:
+        raise HTTPException(422, "withdrawal_start_month beyond horizon")
     perf = performance(request, pid, Decimal(0))
     values = [v["value"] for v in perf["valuations"]]
     if not values or values[-1] is None:
@@ -197,6 +202,9 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
         monthly_contribution=body.monthly_contribution,
         years=body.years,
         target=body.target,
+        monthly_withdrawal=body.monthly_withdrawal,
+        withdrawal_start_month=body.withdrawal_start_month,
+        indexation=body.indexation,
         seed=body.seed,
         paths=body.paths,
     )

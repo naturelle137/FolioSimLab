@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ### Added
 - Withdrawal plan (Entnahmeplan, #167): `SimConfig.withdrawal` / `ConfigIn.withdrawal` (fixed monthly EUR amount, day, start, optional end). Cash pays first; otherwise holdings are sold pro rata, grossed up on a dry run so that fees and the tax on the sales (FIFO, Teilfreistellung, Sparer-Pauschbetrag, loss pots) are covered. Books `Withdrawal` `withdrawal:YYYY-MM`, decision records `withdrawal` / `withdrawal_sale`, visible shortfall status in `GET /api/portfolios/{id}`. No schema change; portfolios without a plan simulate unchanged.
+- Projection with withdrawals (#171): `monthly_withdrawal`, `withdrawal_start_month`, `indexation` in `POST /api/portfolios/{id}/projection`; success probability and depletion-month percentiles (Reichweite); depletion marker in the projection panel; MCP tool `project_portfolio`. Taxes stay `not_modelled`.
 - `scripts/audit-deps.sh` audits runtime dependencies (`pip-audit` on the exported `uv.lock`, `pnpm audit --prod`); accepted unfixed advisories go in `scripts/audit-exceptions.txt` (#165). The v1.0.0 audit found no advisories, so no dependency changed and no v1.0.1 release is needed.
 
 ## [1.0.0] - 2026-12-12
