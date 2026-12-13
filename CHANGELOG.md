@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- `scripts/audit-deps.sh` audits runtime dependencies (`pip-audit` on the exported `uv.lock`, `pnpm audit --prod`); accepted unfixed advisories go in `scripts/audit-exceptions.txt` (#165). The v1.0.0 audit found no advisories, so no dependency changed and no v1.0.1 release is needed.
+
 ## [1.0.0] - 2026-12-12
 Stabilisation release (not a pre-release); tagged `v1.0.0`. Tax correctness fixes on top of v0.9.0; schema stays at revision 0016, so v0.9.0 data directories open unchanged (upgrade matrix includes v0.9.0).
 

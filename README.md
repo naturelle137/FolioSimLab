@@ -55,7 +55,7 @@ Erststart-Hinweise (SmartScreen, Gatekeeper), Bedienung, MCP-Einrichtung, Grenze
 
 ## Entwicklung
 Siehe [AGENTS.md](AGENTS.md) und [Entwicklungsstrategie](docs/strategy.md).
-Prüfungen lokal: `scripts/check.sh`.
+Prüfungen lokal: `scripts/check.sh`; Schwachstellenprüfung der Laufzeit-Abhängigkeiten (Netzwerk nötig): `scripts/audit-deps.sh`.
 
 ## Lizenz
 [EUPL-1.2](LICENSE). Marktdaten werden zur Laufzeit von Datenanbietern
