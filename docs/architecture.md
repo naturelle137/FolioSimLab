@@ -350,6 +350,17 @@ restatements are later revisions.
   `shortfall` and later withdrawals are skipped (`GET /api/portfolios/{id}` →
   `withdrawal_status` `active` | `shortfall`, `null` without a plan). `ConfigIn.withdrawal`
   (also MCP `create_portfolio`) accepts the plan.
+  Modes (`withdrawal.mode`, default `fixed`, old configs load as `fixed`): `percent`
+  (`rate` in (0, 100] % p.a., `amount` 0) pays `base * rate / 100 / 12`, cents half-even, per
+  month. The base is the gross portfolio value (cash plus positions at the as-of close) on the
+  first clock day of each year, in the plan's first year on the first clock day on or after
+  the plan start day; it is stored as decision `withdrawal_base` (`year`, `base`, `as_of`) and
+  reloaded on resume, so replay and continuation are deterministic. A stale/missing price or
+  non-EUR position rejects the base (`withdrawal_base` `rejected`) and retries next day.
+  `indexed` (`amount` > 0, `indexation` in [0, 100] % p.a., a user input, no inflation data is
+  fetched) raises the amount each January after the start year by the rate, rounding to cents
+  half-even at every step. Withdrawal records carry `mode`, `base`/`rate` or `indexation`
+  and the resulting `amount`.
 - Savings/start-capital deposits carry `causation_id` (`savings:YYYY-MM`,
   `start_capital`), so the engine rebuilds its progress and the tax state from
   the ledger by replay (`TaxEngine` now numbers its mirror state itself, so
