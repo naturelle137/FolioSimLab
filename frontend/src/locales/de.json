@@ -394,7 +394,13 @@
       "advantage_below_hurdle": "Vorteil unterhalb der Hürde",
       "crisis_pause": "Kauf pausiert (Krisenregel)",
       "crisis_data_missing": "Daten für die Krisenregeln fehlen",
-      "crisis_disabled": "Krisenregeln deaktiviert"
+      "crisis_disabled": "Krisenregeln deaktiviert",
+      "withdrawal_from_cash": "Entnahme aus vorhandenem Cash",
+      "withdrawal_sold_to_fund": "Entnahme durch Verkäufe finanziert (nach Gebühren und Steuern)",
+      "withdrawal_shortfall": "Depot reicht nicht: Rest entnommen, weitere Entnahmen entfallen",
+      "withdrawal_gross_up_failed": "Verkaufsbetrag für die Entnahme nicht bestimmbar",
+      "price_missing": "Kurs fehlt",
+      "price_stale": "Kurs veraltet"
     },
     "fields": {
       "amount": "Betrag",
@@ -430,7 +436,9 @@
       "proposal": "Vorschlag",
       "dividend": "Dividende",
       "dividend_reinvest": "Wiederanlage",
-      "crisis": "Krisenregel"
+      "crisis": "Krisenregel",
+      "withdrawal": "Entnahme",
+      "withdrawal_sale": "Verkauf zur Entnahme"
     },
     "outcomes": {
       "hold": "Halten",
@@ -729,7 +737,9 @@
       "proposal": "Order",
       "dividend_reinvest": "Dividenden-Wiederanlage",
       "dividend": "Dividende",
-      "crisis": "Krisenregel"
+      "crisis": "Krisenregel",
+      "withdrawal": "Entnahme",
+      "withdrawal_sale": "Verkauf zur Entnahme"
     },
     "outcomes": {
       "hold": "nichts getan",

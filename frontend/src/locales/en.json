@@ -394,7 +394,13 @@
       "advantage_below_hurdle": "Advantage below the hurdle",
       "crisis_pause": "Buying paused (crisis rule)",
       "crisis_data_missing": "Data for the crisis rules is missing",
-      "crisis_disabled": "Crisis rules disabled"
+      "crisis_disabled": "Crisis rules disabled",
+      "withdrawal_from_cash": "Withdrawal paid from existing cash",
+      "withdrawal_sold_to_fund": "Withdrawal funded by sales (after fees and tax)",
+      "withdrawal_shortfall": "Portfolio too small: remainder withdrawn, later withdrawals skipped",
+      "withdrawal_gross_up_failed": "Sale amount for the withdrawal could not be determined",
+      "price_missing": "Price missing",
+      "price_stale": "Price stale"
     },
     "fields": {
       "amount": "Amount",
@@ -430,7 +436,9 @@
       "proposal": "Proposal",
       "dividend": "Dividend",
       "dividend_reinvest": "Reinvestment",
-      "crisis": "Crisis rule"
+      "crisis": "Crisis rule",
+      "withdrawal": "Withdrawal",
+      "withdrawal_sale": "Sale to fund a withdrawal"
     },
     "outcomes": {
       "hold": "Hold",
@@ -729,7 +737,9 @@
       "proposal": "Order",
       "dividend_reinvest": "Dividend reinvestment",
       "dividend": "Dividend",
-      "crisis": "Crisis rule"
+      "crisis": "Crisis rule",
+      "withdrawal": "Withdrawal",
+      "withdrawal_sale": "Sale to fund a withdrawal"
     },
     "outcomes": {
       "hold": "did nothing",

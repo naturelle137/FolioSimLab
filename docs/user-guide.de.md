@@ -134,6 +134,7 @@ Unter **Depots → Neues Depot**:
 | Instrument | Kerninstrument, aus den geladenen Daten |
 | Startdatum | Beginn der Simulation, auch in der Vergangenheit |
 | Startkapital / Monatlicher Sparbetrag | Einmalzahlung und Sparplan (Tag im Monat) |
+| Entnahmeplan (API/MCP: `withdrawal`) | Optional: monatliche Entnahme eines festen Euro-Betrags (Tag, erster und optional letzter Monat). Zuerst wird freies Cash verwendet; sonst werden Positionen anteilig verkauft, sodass der Betrag nach Gebühren und deutscher Steuer auf die Gewinne gedeckt ist. Ist das Depot aufgebraucht, wird alles verkauft, der Rest entnommen und weitere Entnahmen entfallen (Status `shortfall`). Simulation, keine Anlageberatung |
 | Dividenden | wieder anlegen, auszahlen oder anteilig aufteilen |
 | Broker-Beispielprofil | Gebührenmodell (Neobroker, Direktbank, Filialbank) – erfundene Beispielwerte, keine echten Preise |
 | Strategie | *Halten*, *Passiv*, *Zielgewicht*, *Kern und Satelliten* oder *Hybrid* |

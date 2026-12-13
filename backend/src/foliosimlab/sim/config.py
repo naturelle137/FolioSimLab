@@ -35,6 +35,43 @@ class Execution(StrEnum):
     NEXT_OPEN = "next_open"  # needs open prices; bars carry only closes (not modelled)
 
 
+def parse_month(value: str) -> tuple[int, int]:
+    """``YYYY-MM`` -> (year, month)."""
+    try:
+        d = date.fromisoformat(f"{value}-01")
+    except (ValueError, TypeError):
+        raise ValueError(f"month must be YYYY-MM, got {value!r}") from None
+    if len(value) != 7:
+        raise ValueError(f"month must be YYYY-MM, got {value!r}")
+    return d.year, d.month
+
+
+@dataclass(frozen=True, slots=True)
+class WithdrawalPlan:
+    """A monthly withdrawal (Entnahmeplan) of a fixed EUR amount, funded by selling holdings."""
+
+    amount: Decimal  # per month, base currency, > 0
+    day: int = 1  # day of month; clamped to the month end, next trading day if closed
+    start: str = ""  # first month, YYYY-MM
+    end: str | None = None  # last month, YYYY-MM (inclusive); None: open-ended
+
+    def __post_init__(self) -> None:
+        if not self.amount > 0:
+            raise ValueError("withdrawal amount must be greater than 0")
+        if not 1 <= self.day <= 31:
+            raise ValueError("withdrawal day must be within 1..31")
+        first = parse_month(self.start)
+        if self.end is not None and parse_month(self.end) < first:
+            raise ValueError("withdrawal end must not be before start")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"amount": str(self.amount), "day": self.day, "start": self.start, "end": self.end}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> WithdrawalPlan:
+        return cls(Decimal(d["amount"]), int(d["day"]), d["start"], d.get("end"))
+
+
 @dataclass(frozen=True, slots=True)
 class SimConfig:
     instruments: tuple[str, ...]  # price universe; the clock is the union of their bar days
@@ -57,6 +94,7 @@ class SimConfig:
     max_direct_stock_allocation: Decimal | None = None  # all stocks together
     min_cash_weight: Decimal | None = None  # cash left after a buy
     max_monthly_turnover: Decimal | None = None  # sold value per calendar month
+    withdrawal: WithdrawalPlan | None = None
 
     def __post_init__(self) -> None:
         if not self.instruments:
@@ -97,6 +135,7 @@ class SimConfig:
             "freistellungsauftrag_share": str(self.freistellungsauftrag_share),
             "execution": self.execution.value,
             "strategy": self.strategy,
+            "withdrawal": None if self.withdrawal is None else self.withdrawal.to_dict(),
             **{n: None if (v := getattr(self, n)) is None else str(v) for n in GUARDRAIL_FIELDS},
         }
 
@@ -117,5 +156,8 @@ class SimConfig:
             freistellungsauftrag_share=Decimal(d["freistellungsauftrag_share"]),
             execution=Execution(d["execution"]),
             strategy=dict(d["strategy"]),
+            withdrawal=None
+            if d.get("withdrawal") is None
+            else WithdrawalPlan.from_dict(d["withdrawal"]),
             **guards,
         )

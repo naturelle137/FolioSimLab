@@ -330,6 +330,26 @@ restatements are later revisions.
   interpolated. Events, decision records (`decision`, append-only, reason keys
   `sim.reason.<key>`) and a `valuation_snapshot` are stored in one transaction
   per day (`LedgerService.record(..., within=...)`).
+- Withdrawal plan (`SimConfig.withdrawal`: `amount` EUR/month > 0, `day` 1..31 clamped
+  like savings, `start`/optional `end` as `YYYY-MM`; JSON in `sim_portfolio`, old configs
+  without the key load unchanged, no schema change). On the due clock day, after
+  corporate actions and before the strategy, free cash pays first. If short, holdings are
+  sold pro rata to market value (instrument-id order, quantities rounded up to 1e-6) so
+  that after sell fees **and** the tax settlement of these sales (`TaxEngine`: FIFO gains,
+  Teilfreistellung, allowance, loss pots; § 20 Abs. 2 und 4, § 32d EStG, § 20 InvStG) cash
+  covers the amount: the gross sale value is raised by the remaining deficit and the
+  sales are replayed on a deep copy of ledger state and tax engine (dry run) until covered
+  (at most 25 rounds, else the step stops with `withdrawal_gross_up_failed`). A `Withdrawal`
+  with `causation_id` `withdrawal:YYYY-MM` is booked; missed months catch up. Decision
+  records: `withdrawal_sale` per sale and one `withdrawal` (amount, paid, sales, fees,
+  tax; reason `withdrawal_from_cash` / `withdrawal_sold_to_fund` / `withdrawal_shortfall`).
+  A needed price that is stale or missing (or a non-EUR position) rejects the withdrawal
+  for that day (`price_stale`, `price_missing`, `currency_not_modelled`; nothing
+  interpolated) and it is retried on the next clock day. If the portfolio cannot fund the
+  amount, everything is sold, the remaining cash is withdrawn, the record outcome is
+  `shortfall` and later withdrawals are skipped (`GET /api/portfolios/{id}` →
+  `withdrawal_status` `active` | `shortfall`, `null` without a plan). `ConfigIn.withdrawal`
+  (also MCP `create_portfolio`) accepts the plan.
 - Savings/start-capital deposits carry `causation_id` (`savings:YYYY-MM`,
   `start_capital`), so the engine rebuilds its progress and the tax state from
   the ledger by replay (`TaxEngine` now numbers its mirror state itself, so
