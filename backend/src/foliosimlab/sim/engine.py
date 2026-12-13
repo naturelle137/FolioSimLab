@@ -57,9 +57,9 @@ from foliosimlab.core.ledger import LedgerError, LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
-from foliosimlab.decisions.records import DecisionRecord, insert_decisions
+from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
 from foliosimlab.sim.clock import savings_due_date, savings_key, trading_days
-from foliosimlab.sim.config import DividendMode, SimConfig, parse_month
+from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, parse_month
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
 from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
 from foliosimlab.strategy.crisis import (
@@ -214,6 +214,11 @@ class Simulator:
         }
         if self.withdrawal_shortfall(portfolio_id):
             done.add(WITHDRAWAL_STOPPED)
+        bases = {  # percent mode: portfolio value fixed for a year (rebuilt from the records)
+            int(d.payload["year"]): Decimal(str(d.payload["base"]))
+            for d in list_decisions(self.db, portfolio_id)
+            if d.kind == "withdrawal_base"
+        }
         working = self.ledger.state(portfolio_id)
         in_force: dict[int, tuple[SimConfig, Strategy, CrisisRules | None]] = {}  # per version
         flows: dict[date, Decimal] = {}  # net deposits per day, to keep the portfolio index clean
@@ -237,7 +242,7 @@ class Simulator:
                 in_force[v.version] = (vcfg, strategy, CrisisRules.parse(vcfg.strategy, strategy))
             vcfg, strategy, rules = in_force[v.version]
             step = _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
-                        v.version, crisis, rules)  # fmt: skip
+                        v.version, crisis, rules, bases)  # fmt: skip
             n_events += len(step.run())
             prev = day
             if progress is not None:
@@ -318,7 +323,9 @@ class _Day:
         config_version: int = 1,
         crisis: CrisisState | None = None,
         rules: CrisisRules | None = None,
+        bases: dict[int, Decimal] | None = None,
     ) -> None:
+        self.bases = {} if bases is None else bases
         self.sim, self.cfg, self.strategy = sim, cfg, strategy
         self.crisis = crisis or CrisisState(PortfolioIndex(), None, False)
         self.rules = rules
@@ -605,16 +612,64 @@ class _Day:
         last = (self.day.year, self.day.month)
         if plan.end is not None:
             last = min(last, parse_month(plan.end))
+        y0 = y
+        if (
+            plan.mode is WithdrawalMode.PERCENT
+            and (self.day.year, 1) <= last  # plan not yet over this year
+            and self.day.year not in self.bases
+            and self.day >= savings_due_date(y0, m, plan.day)
+            and WITHDRAWAL_STOPPED not in self.done
+            and not self._take_base(self.day.year)
+        ):
+            return  # blocked by missing data: retried on the next clock day
+        amount = plan.amount
         while (y, m) <= last and WITHDRAWAL_STOPPED not in self.done:
             due = savings_due_date(y, m, plan.day)
             key = f"withdrawal:{y:04d}-{m:02d}"
+            if m == 1 and y > y0 and plan.mode is WithdrawalMode.INDEXED:
+                assert plan.indexation is not None
+                amount = round_cents(amount * (1 + plan.indexation / 100))
             if self.cfg.start_date <= due <= self.day and key not in self.done:
-                if not self._withdraw(key, plan.amount):
+                extra: dict[str, object] = {"mode": plan.mode.value}
+                if plan.mode is WithdrawalMode.PERCENT:
+                    assert plan.rate is not None
+                    if y not in self.bases and not self._take_base(y):
+                        return
+                    amount = round_cents(self.bases[y] * plan.rate / 100 / 12)
+                    extra |= {"base": str(self.bases[y]), "rate": str(plan.rate)}
+                elif plan.mode is WithdrawalMode.INDEXED:
+                    extra["indexation"] = str(plan.indexation)
+                if not self._withdraw(key, amount, extra):
                     return  # blocked by missing data: retried on the next clock day
                 self.done.add(key)
             y, m = (y + 1, 1) if m == 12 else (y, m + 1)
 
-    def _withdraw(self, key: str, amount: Decimal) -> bool:
+    def _unusable(self, iid: str) -> str | None:
+        """Why the position cannot be valued or sold today (``None``: it can)."""
+        r = self.price(iid)
+        return (
+            "currency_not_modelled" if self.instruments[iid].currency != self.base
+            else None if r.status is AsOfStatus.OK and r.close is not None
+            else "price_stale" if r.status is AsOfStatus.STALE else "price_missing"
+        )  # fmt: skip
+
+    def _take_base(self, year: int) -> bool:
+        """Fix the gross portfolio value (cash and positions) the percent plan uses for ``year``."""
+        held = {i: q for i, q in sorted(self.w.positions().items()) if q > 0}
+        for iid in held:
+            if bad := self._unusable(iid):
+                self._record(self._decision_id(), "withdrawal_base", "rejected", bad,
+                             {"year": year, "instrument_id": iid,
+                              "as_of": self.day.isoformat()})  # fmt: skip
+                return False
+        priced = (round_cents(q * (self.price(i).close or Decimal(0))) for i, q in held.items())
+        base = round_cents(self.cash() + sum(priced, Decimal(0)))
+        self.bases[year] = base
+        self._record(self._decision_id(), "withdrawal_base", "executed", None,
+                     {"year": year, "base": str(base), "as_of": self.day.isoformat()})  # fmt: skip
+        return True
+
+    def _withdraw(self, key: str, amount: Decimal, extra: dict[str, object]) -> bool:
         """Book one withdrawal; False if a missing price stopped the step (nothing booked)."""
         cash0 = self.cash()
         sales: list[tuple[str, Decimal]] = []
@@ -623,13 +678,7 @@ class _Day:
         if cash0 < amount:
             held = {i: q for i, q in sorted(self.w.positions().items()) if q > 0}
             for iid in held:
-                r = self.price(iid)
-                bad = (
-                    "currency_not_modelled" if self.instruments[iid].currency != self.base
-                    else None if r.status is AsOfStatus.OK and r.close is not None
-                    else "price_stale" if r.status is AsOfStatus.STALE else "price_missing"
-                )  # fmt: skip
-                if bad:
+                if bad := self._unusable(iid):
                     self._record(self._decision_id(), "withdrawal", "rejected", bad,
                                  {"key": key, "amount": str(amount), "instrument_id": iid,
                                   "as_of": self.day.isoformat()})  # fmt: skip
@@ -679,7 +728,8 @@ class _Day:
         self._record(did, "withdrawal", "shortfall" if shortfall else "executed", reason,
                      {"key": key, "as_of": self.day.isoformat(), "amount": str(amount),
                       "paid": str(paid), "cash_before": str(cash0), "sales": done_sales,
-                      "fees": str(fees), "tax": str(tax), "rationale": rationale})  # fmt: skip
+                      "fees": str(fees), "tax": str(tax), "rationale": rationale,
+                      **extra})  # fmt: skip
         return True
 
     def _sell(

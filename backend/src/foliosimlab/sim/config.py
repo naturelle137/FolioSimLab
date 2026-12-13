@@ -35,6 +35,12 @@ class Execution(StrEnum):
     NEXT_OPEN = "next_open"  # needs open prices; bars carry only closes (not modelled)
 
 
+class WithdrawalMode(StrEnum):
+    FIXED = "fixed"  # the same amount every month
+    PERCENT = "percent"  # annual rate of the gross portfolio value, paid in 12 monthly parts
+    INDEXED = "indexed"  # fixed amount raised each January by a user-entered rate
+
+
 def parse_month(value: str) -> tuple[int, int]:
     """``YYYY-MM`` -> (year, month)."""
     try:
@@ -48,16 +54,41 @@ def parse_month(value: str) -> tuple[int, int]:
 
 @dataclass(frozen=True, slots=True)
 class WithdrawalPlan:
-    """A monthly withdrawal (Entnahmeplan) of a fixed EUR amount, funded by selling holdings."""
+    """A monthly withdrawal (Entnahmeplan) in EUR, funded by selling holdings.
 
-    amount: Decimal  # per month, base currency, > 0
+    ``fixed``: ``amount`` per month. ``indexed``: ``amount`` in the start year, raised each
+    January by ``indexation`` % p.a. (compounded, cents half-even each step); the rate is a user
+    input, no inflation data is used. ``percent``: ``rate`` % p.a. of the gross portfolio value
+    on the first clock day of each year (first partial year: on the plan start day), paid in 12
+    monthly parts of ``base * rate / 100 / 12`` (cents half-even); ``amount`` is 0.
+    """
+
+    amount: Decimal  # per month, base currency, > 0 (0 for ``percent``)
     day: int = 1  # day of month; clamped to the month end, next trading day if closed
     start: str = ""  # first month, YYYY-MM
     end: str | None = None  # last month, YYYY-MM (inclusive); None: open-ended
+    mode: WithdrawalMode = WithdrawalMode.FIXED
+    rate: Decimal | None = None  # percent: annual rate in %, within (0, 100]
+    indexation: Decimal | None = None  # indexed: annual raise in %, within [0, 100]
 
     def __post_init__(self) -> None:
-        if not self.amount > 0:
-            raise ValueError("withdrawal amount must be greater than 0")
+        mode = WithdrawalMode(self.mode)
+        object.__setattr__(self, "mode", mode)
+        if mode is WithdrawalMode.PERCENT:
+            if self.amount != 0 or self.indexation is not None:
+                raise ValueError("percent withdrawal takes only a rate (amount 0, no indexation)")
+            if self.rate is None or not Decimal(0) < self.rate <= Decimal(100):
+                raise ValueError("withdrawal rate must be within (0, 100] percent")
+        else:
+            if not self.amount > 0:
+                raise ValueError("withdrawal amount must be greater than 0")
+            if self.rate is not None:
+                raise ValueError("withdrawal rate is only used by the percent mode")
+            if mode is WithdrawalMode.INDEXED:
+                if self.indexation is None or not Decimal(0) <= self.indexation <= Decimal(100):
+                    raise ValueError("withdrawal indexation must be within [0, 100] percent")
+            elif self.indexation is not None:
+                raise ValueError("withdrawal indexation is only used by the indexed mode")
         if not 1 <= self.day <= 31:
             raise ValueError("withdrawal day must be within 1..31")
         first = parse_month(self.start)
@@ -65,11 +96,21 @@ class WithdrawalPlan:
             raise ValueError("withdrawal end must not be before start")
 
     def to_dict(self) -> dict[str, Any]:
-        return {"amount": str(self.amount), "day": self.day, "start": self.start, "end": self.end}
+        return {
+            "amount": str(self.amount), "day": self.day, "start": self.start, "end": self.end,
+            "mode": self.mode.value,
+            "rate": None if self.rate is None else str(self.rate),
+            "indexation": None if self.indexation is None else str(self.indexation),
+        }  # fmt: skip
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> WithdrawalPlan:
-        return cls(Decimal(d["amount"]), int(d["day"]), d["start"], d.get("end"))
+        return cls(
+            Decimal(d["amount"]), int(d["day"]), d["start"], d.get("end"),
+            WithdrawalMode(d.get("mode", "fixed")),
+            None if d.get("rate") is None else Decimal(d["rate"]),
+            None if d.get("indexation") is None else Decimal(d["indexation"]),
+        )  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)

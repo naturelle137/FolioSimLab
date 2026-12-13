@@ -481,7 +481,8 @@
       "dividend_reinvest": "Wiederanlage",
       "crisis": "Krisenregel",
       "withdrawal": "Entnahme",
-      "withdrawal_sale": "Verkauf zur Entnahme"
+      "withdrawal_sale": "Verkauf zur Entnahme",
+      "withdrawal_base": "Bezugswert der Entnahme"
     },
     "outcomes": {
       "hold": "Halten",
@@ -782,7 +783,8 @@
       "dividend": "Dividende",
       "crisis": "Krisenregel",
       "withdrawal": "Entnahme",
-      "withdrawal_sale": "Verkauf zur Entnahme"
+      "withdrawal_sale": "Verkauf zur Entnahme",
+      "withdrawal_base": "Bezugswert der Entnahme"
     },
     "outcomes": {
       "hold": "nichts getan",

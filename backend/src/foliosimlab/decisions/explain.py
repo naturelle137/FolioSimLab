@@ -52,6 +52,7 @@ KINDS = {
     "dividend_reinvest": "Wiederanlage", "crisis": "Krisenregel", "spin_off": "Abspaltung",
     "delisting": "Delisting", "cash_merger": "Barabfindung", "stock_merger": "Aktientausch",
     "withdrawal": "Entnahme", "withdrawal_sale": "Verkauf zur Entnahme",
+    "withdrawal_base": "Bezugswert der Entnahme",
 }  # fmt: skip
 OUTCOMES = {
     "hold": "Halten", "decided": "Entschieden", "executed": "Ausgeführt", "rejected": "Abgelehnt",
@@ -176,6 +177,7 @@ _EN = {
         "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
         "dividend_reinvest": "Reinvestment", "crisis": "Crisis rule", "spin_off": "Spin-off",
         "withdrawal": "Withdrawal", "withdrawal_sale": "Sale to fund a withdrawal",
+        "withdrawal_base": "Withdrawal base value",
         "delisting": "Delisting", "cash_merger": "Cash merger", "stock_merger": "Stock merger",
     },
     "OUTCOMES": {
