@@ -511,6 +511,20 @@
         "benchmark_drawdown": "Benchmark loss from peak",
         "benchmark_volatility": "Benchmark volatility (annualised)"
       }
+    },
+    "withdrawalPlan": {
+      "title": "Withdrawal plan (simulation)",
+      "fixed": "{amount} per month, on day {day}",
+      "percent": "{rate} % p.a. of the portfolio value in twelve monthly parts, on day {day}",
+      "indexed": "{amount} per month, raised by {indexation} % each January, on day {day}",
+      "period": "from {start} to {end}",
+      "periodOpen": "from {start}, no end date",
+      "status": "Status",
+      "notStarted": "Not started yet",
+      "active": "Active",
+      "ended": "Ended",
+      "shortfall": "Portfolio ran out (since {month}): remainder withdrawn, further withdrawals dropped",
+      "hint": "Withdrawals appear in the transaction journal as payouts, with the related sales, fees and taxes."
     }
   },
   "strategy": {
@@ -568,7 +582,25 @@
     "core_satellite": "Core and satellites",
     "hybrid": "Hybrid",
     "satellites": "More instruments for satellites (multiple selection)",
-    "satellitesRequired": "Please select at least one more instrument."
+    "satellitesRequired": "Please select at least one more instrument.",
+    "withdrawal": "Withdrawal plan (optional)",
+    "withdrawalNote": "The withdrawal plan pays out an amount from the portfolio every month (simulation, not investment advice). Cash is used first, otherwise positions are sold; fees and taxes on the sales apply. The plan applies to every portfolio of a comparison group.",
+    "withdrawalMode": "Withdrawal type",
+    "withdrawalFixed": "Fixed amount",
+    "withdrawalPercent": "Percent of portfolio value per year",
+    "withdrawalIndexed": "Amount with yearly increase",
+    "withdrawalAmount": "Monthly withdrawal (€)",
+    "withdrawalRate": "Withdrawal rate (% p.a.)",
+    "withdrawalIndexation": "Yearly increase in January (%)",
+    "withdrawalDay": "Withdrawal: day of the month",
+    "withdrawalStart": "First withdrawal month",
+    "withdrawalEnd": "Last withdrawal month (optional)",
+    "withdrawalAmountInvalid": "Enter an amount above 0 with at most two decimals.",
+    "withdrawalRateInvalid": "Enter a rate above 0 and at most 100.",
+    "withdrawalIndexationInvalid": "Enter an increase between 0 and 100.",
+    "withdrawalDayInvalid": "Enter a day from 1 to 31.",
+    "withdrawalStartInvalid": "Enter the first month.",
+    "withdrawalEndInvalid": "The last month must not be before the first."
   },
   "calibration": {
     "title": "Calibration report",

@@ -603,6 +603,8 @@ The portfolio views use `GET /api/portfolios` for simulated portfolios,
 and `GET /api/portfolios/{id}/journal` for immutable events. Missing prices
 remain unavailable; the journal does not modify the ledger.
 
+The withdrawal plan UI (#169) sends `config.withdrawal` from the portfolio form (client validation mirrors `WithdrawalPlan`) and shows it on the detail view from `config.withdrawal`, `last_day` and the `withdrawal` shortfall decision; no new endpoint.
+
 ## Strategy config versions (implemented, `sim/versions.py`)
 See [Strategies](strategies.md#config-versions-per-portfolio): immutable versions (migration 0008) with effective date and reason, decisions reference `config_version`, REST and the portfolio "Strategie" tab.
 
