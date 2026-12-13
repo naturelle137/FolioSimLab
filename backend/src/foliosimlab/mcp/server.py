@@ -64,6 +64,16 @@ def make_mcp(app: FastAPI) -> FastMCP:
         return result(performance.get_performance(request, portfolio_id, risk_free))
 
     @server.tool()
+    def get_withdrawal_report(portfolio_id: str) -> dict[str, Any]:
+        """Annual withdrawal report of a simulated portfolio (not investment advice).
+
+        Per calendar year and in total: gross and net withdrawals, sales proceeds, realised
+        gains, taxes (KapESt/Soli/KiSt, net of refunds) and fees of the sales that funded the
+        plan, withdrawal rate (net / value at year start) and year-end value. Money is a string.
+        """
+        return result(performance.get_withdrawals(request, portfolio_id))
+
+    @server.tool()
     def compare_portfolios(
         portfolio_ids: list[str], risk_free: Decimal = Decimal(0)
     ) -> dict[str, Any]:

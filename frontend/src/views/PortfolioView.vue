@@ -10,6 +10,7 @@ import OnboardingHint from '@/components/OnboardingHint.vue'
 import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
+import WithdrawalReport from '@/components/WithdrawalReport.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 import { useFormat } from '@/i18n/format'
 
@@ -439,6 +440,10 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       <CrisisPanel
         :key="`${id}-${selected.last_day}`"
         :portfolio-id="id"
+      />
+      <WithdrawalReport
+        :portfolio-id="id"
+        :refresh="selected.last_day"
       />
       <ProjectionPanel
         v-if="id"

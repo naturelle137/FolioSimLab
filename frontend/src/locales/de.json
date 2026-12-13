@@ -269,6 +269,31 @@
     }
   },
   "portfolio": {
+    "withdrawals": {
+      "title": "Entnahmen je Jahr",
+      "disclaimer": "Simulation, keine Anlageberatung: Steuern nach dem Modell der Simulation, ohne Gewähr.",
+      "noPlan": "Dieses Depot hat keinen Entnahmeplan. Der Bericht erscheint, sobald ein Entnahmeplan simuliert wurde.",
+      "none": "Im simulierten Zeitraum wurde noch nichts entnommen.",
+      "failed": "Der Entnahmebericht konnte nicht geladen werden.",
+      "year": "Jahr",
+      "total": "Gesamt",
+      "cols": {
+        "gross": "Brutto-Entnahme",
+        "net": "Netto-Entnahme",
+        "proceeds": "Verkaufserlöse",
+        "gain": "Realisierter Gewinn",
+        "kapest": "Kapitalertragsteuer",
+        "soli": "Solidaritätszuschlag",
+        "kist": "Kirchensteuer",
+        "fees": "Gebühren",
+        "rate": "Entnahmerate",
+        "start": "Wert Jahresbeginn",
+        "end": "Wert Jahresende"
+      },
+      "flags": {
+        "value_missing": "Für mindestens einen Stichtag fehlen Kurse: Wert oder Entnahmerate sind dann nicht angegeben."
+      }
+    },
     "projection": {
       "title": "Zielprojektion (Monte-Carlo)",
       "disclaimer": "Projektion, keine Prognose: Sie überträgt die Verteilung vergangener Renditen auf die Zukunft und ist keine Anlageberatung.",

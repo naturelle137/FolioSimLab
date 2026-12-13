@@ -23,6 +23,7 @@ from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.compare import portfolio_metrics
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
 from foliosimlab.perf.projection import NOT_MODELLED, WithdrawalTax, project
+from foliosimlab.perf.withdrawals import Snapshot, withdrawal_report
 from foliosimlab.sim.counterfactual import (
     CounterfactualError,
     alternative_from_dict,
@@ -131,6 +132,33 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
 @router.get("/api/portfolios/{pid}/performance")
 def get_performance(request: Request, pid: str, risk_free: Decimal = Decimal(0)) -> dict[str, Any]:
     return performance(request, pid, risk_free)
+
+
+@router.get("/api/portfolios/{pid}/withdrawals")
+def get_withdrawals(request: Request, pid: str) -> dict[str, Any]:
+    """Annual withdrawal report (simulation) from ledger events and valuation snapshots."""
+    sim = _sim(request)
+    try:
+        cfg = sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    with request.app.state.engine.connect() as c:
+        rows = c.execute(
+            text(
+                "SELECT day, total_cents, unpriced FROM valuation_snapshot "
+                "WHERE portfolio_id=:p ORDER BY day"
+            ),
+            {"p": pid},
+        ).all()
+    snaps = [
+        Snapshot(r.day, None if r.unpriced else Decimal(r.total_cents).scaleb(-2)) for r in rows
+    ]
+    events = LedgerService(request.app.state.engine).events(pid)
+    return {
+        "portfolio_id": pid,
+        "has_plan": cfg.withdrawal is not None,
+        **withdrawal_report(pid, events, snaps),
+    }
 
 
 @router.get("/api/compare")

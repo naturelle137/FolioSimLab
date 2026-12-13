@@ -198,6 +198,15 @@ Ergebnis ist ein Rechenbeispiel, keine Anlageberatung.
 Das Buchungsjournal ist unveränderlich: Der Depotzustand lässt sich jederzeit aus den
 Ereignissen neu berechnen.
 
+### Entnahmen je Jahr
+Hat ein Depot einen Entnahmeplan, zeigt die Depotansicht die Tabelle *Entnahmen je Jahr*:
+je Kalenderjahr und gesamt Brutto- und Netto-Entnahme (Netto = ausgezahlt), Verkaufserlöse,
+realisierte Gewinne, Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer und Gebühren der
+Verkäufe für die Entnahme, die Entnahmerate (Netto-Entnahme / Wert zu Jahresbeginn) und den
+Wert zum Jahresende. Der Bericht wird aus Ereignissen und Bewertungen berechnet (API
+`GET /api/portfolios/{id}/withdrawals`, MCP `get_withdrawal_report`). Simulation, keine
+Anlageberatung.
+
 ### Zielprojektion und Entnahmen
 Die Zielprojektion (Monte-Carlo, Block-Bootstrap über historische Renditen) ist eine
 **Projektion, keine Prognose** und keine Anlageberatung. Mit *Monatliche Entnahme*,
