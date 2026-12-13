@@ -116,6 +116,17 @@ def make_mcp(app: FastAPI) -> FastMCP:
         )
 
     @server.tool()
+    def project_portfolio(
+        portfolio_id: str, projection: performance.ProjectionIn
+    ) -> dict[str, Any]:
+        """Monte-Carlo projection (a projection, not a forecast), optionally with withdrawals.
+
+        Returns percentile paths, success probability and depletion-month percentiles
+        (``null`` = not depleted within the horizon). Taxes, fees and inflation are not modelled.
+        """
+        return result(performance.post_projection(request, portfolio_id, projection))
+
+    @server.tool()
     def run_counterfactual(
         portfolio_id: str,
         alternative: dict[str, Any],

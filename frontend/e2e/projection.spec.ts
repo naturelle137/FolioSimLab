@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 const shots = '../docs/pr-artifacts/agent-8739-78-monte-carlo-goal-projection'
@@ -73,3 +74,31 @@ test('projection failure is announced', async ({ page }) => {
   await page.getByRole('button', { name: 'Projektion berechnen' }).click()
   await expect(page.getByRole('alert')).toContainText('konnte nicht berechnet werden')
 })
+
+const withdrawalResult = { ...projection, success_probability: '0.8', depletion_month: { '5': 150, '25': 190, '50': null }, monthly_withdrawal: '1500.00', withdrawal_start_month: 60, indexation: '2' }
+
+for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light']] as const) {
+  test(`projection withdrawals: Reichweite and success at ${width}px (${scheme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.emulateMedia({ colorScheme: scheme })
+    const sent: unknown[] = []
+    await mock(page, { status: 200, body: withdrawalResult }, sent)
+    await page.goto('/depots/p')
+    const panel = page.getByTestId('projection')
+    await panel.getByLabel('Monatliche Entnahme (€)').fill('1500')
+    await panel.getByLabel('Entnahmebeginn (Monat)').fill('60')
+    await panel.getByLabel('Anpassung der Entnahme (% p. a.)').fill('2')
+    await panel.getByRole('button', { name: 'Projektion berechnen' }).click()
+    await expect(page.getByTestId('projection-success')).toContainText('80')
+    await expect(page.getByTestId('projection-reach')).toContainText('nicht erschöpft im Horizont')
+    await expect(page.getByTestId('projection-reach')).toContainText('15 Jahre 10 Monate')
+    expect(sent).toEqual([{ target: '100000', years: 20, monthly_contribution: '200', benchmark: null, monthly_withdrawal: '1500', withdrawal_start_month: 60, indexation: '2' }])
+    await expect(panel.locator('.chart canvas').first()).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const inputs = await panel.locator('input').evaluateAll(nodes => nodes.map(n => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }))
+    for (const [i, a] of inputs.entries()) for (const b of inputs.slice(i + 1)) expect(a.right <= b.left + 1 || a.bottom <= b.top + 1 || b.right <= a.left + 1 || b.bottom <= a.top + 1).toBe(true)
+    const axe = await new AxeBuilder({ page }).include('[data-testid="projection"]').analyze()
+    expect(axe.violations).toEqual([])
+    await panel.screenshot({ path: `${shots}-withdrawal/projection-withdrawal-${width}-${scheme}.png` })
+  })
+}

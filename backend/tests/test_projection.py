@@ -81,3 +81,53 @@ def test_projection_endpoint(tmp_path: Path) -> None:
     assert r == client.post("/api/portfolios/p/projection", json={**body, "benchmark": "BM"}).json()
     assert client.post("/api/portfolios/p/projection", json={**body, "years": 0}).status_code == 422
     assert client.post("/api/portfolios/zzz/projection", json=body).status_code == 404
+
+
+def test_withdrawal_constant_return_matches_annuity() -> None:
+    r = D("0.001")
+    g = (1 + r) ** BLOCK_DAYS
+    kw = {**KW, "years": 2, "monthly_withdrawal": D("50"), "withdrawal_start_month": 6}
+    out = project([r] * 300, **kw, paths=50)
+    v = D("1000")
+    for m in range(1, 25):
+        v = v * g + 100 if m <= 6 else v * g - 50
+    assert {p[-1] for p in out["percentiles"].values()} == {str(v.quantize(D("0.01")))}
+    assert out["success_probability"] == "1" and out["depletion_month"] == {
+        "5": None,
+        "25": None,
+        "50": None,
+    }
+
+
+def test_zero_return_depletion_month_is_v0_over_w() -> None:
+    kw = {**KW, "monthly_contribution": D(0), "years": 2, "monthly_withdrawal": D("100")}
+    out = project([D(0)] * 300, **kw, paths=50)
+    assert out["depletion_month"] == {"5": 10, "25": 10, "50": 10}
+    assert out["success_probability"] == "0"
+    assert out["percentiles"]["50"][10:] == ["0.00"] * 15  # stays 0
+
+
+def test_indexation_and_no_withdrawal_unchanged() -> None:
+    kw = {**KW, "monthly_contribution": D(0), "years": 3, "monthly_withdrawal": D("100")}
+    # w = 100 in months 1..12, 110 in 13..24: 1000 lasts 10 months; with start 12: 12 free months.
+    out = project(
+        [D(0)] * 300, **{**kw, "indexation": D(10), "withdrawal_start_month": 12}, paths=20
+    )
+    assert out["depletion_month"]["50"] == 22
+    base = project(_noisy(), **KW, seed=7, paths=200)
+    same = project(_noisy(), **KW, seed=7, paths=200, monthly_withdrawal=D(0))
+    assert base == same and base["success_probability"] == "1"
+
+
+def test_withdrawal_endpoint_validates_start(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    d1 = date(2021, 1, 4)
+    bars(w, "S", {d1: "10"})
+    cfg = SimConfig(
+        ("S",), d1, D("1000"), strategy={"kind": "target_weights", "weights": {"S": "1"}}
+    )
+    w.sim.create("p", "p", cfg, NOW)
+    w.sim.advance("p")
+    client = TestClient(create_app(tmp_path))
+    body = {"target": "5000", "years": 1, "monthly_withdrawal": "10", "withdrawal_start_month": 13}
+    assert client.post("/api/portfolios/p/projection", json=body).status_code == 422
