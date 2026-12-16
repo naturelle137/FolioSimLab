@@ -120,7 +120,7 @@ the partial exemption (Teilfreistellung, by the current fund types) and the rema
 Sparer-Pauschbetrag of the calendar year, taxed with capital gains tax, solidarity surcharge and
 church tax if any, per the portfolio's tax profile. Sales are grossed up so the net withdrawal
 is paid out; the Reichweite therefore refers to money after tax. The panel lists the
-assumptions: no Vorabpauschale, losses are not carried forward, years after the last rule table
+assumptions: no Vorabpauschale, losses are not carried forward, years after the last rule table (2027)
 use the latest year's rules, and the allowance is fully available at the start of every year.
 Without the tick the result is unchanged.
 
@@ -173,7 +173,7 @@ Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.
 - Withholding for countries outside the starter universe, withholding inside funds, and refunds above treaty rates.
 - Fees that cannot be attributed to an order (order fees enter acquisition cost or reduce proceeds; custody fees are not deductible, § 20(9) EStG); fund types outside the recorded types (assumed without partial exemption).
-- Tax years without stored rules (carried forward and flagged); exchange rates other than EUR/foreign currency.
+- Tax years without stored rules (rules are stored through 2027; later years are carried forward and flagged); exchange rates other than EUR/foreign currency.
 - Corporate actions other than splits, spin-offs, stock-for-stock mergers (tax neutral under § 20 para. 4a EStG; funds and foreign currency are flagged), delistings and cash settlements, such as subscription rights.
 
 Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data. macOS packages are not notarised and Windows packages are unsigned. The interface is available in German and English.
