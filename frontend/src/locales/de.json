@@ -16,16 +16,13 @@
   },
   "views": {
     "overview": {
-      "title": "Übersicht",
-      "placeholder": "Hier erscheint bald die Übersicht deiner Simulationen."
+      "title": "Übersicht"
     },
     "portfolios": {
-      "title": "Depots",
-      "placeholder": "Hier erscheinen bald deine simulierten Depots."
+      "title": "Depots"
     },
     "data": {
-      "title": "Daten",
-      "placeholder": "Hier erscheint bald die Verwaltung der Marktdaten."
+      "title": "Daten"
     },
     "research": {
       "title": "Forschung"
@@ -37,8 +34,7 @@
       "title": "Vergleichsbericht"
     },
     "settings": {
-      "title": "Einstellungen",
-      "placeholder": "Hier erscheinen bald die Einstellungen."
+      "title": "Einstellungen"
     }
   },
   "footer": {
