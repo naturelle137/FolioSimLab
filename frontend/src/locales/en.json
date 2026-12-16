@@ -16,16 +16,13 @@
   },
   "views": {
     "overview": {
-      "title": "Overview",
-      "placeholder": "The overview of your simulations will appear here soon."
+      "title": "Overview"
     },
     "portfolios": {
-      "title": "Portfolios",
-      "placeholder": "Your simulated portfolios will appear here soon."
+      "title": "Portfolios"
     },
     "data": {
-      "title": "Data",
-      "placeholder": "Market data management will appear here soon."
+      "title": "Data"
     },
     "research": {
       "title": "Research"
@@ -37,8 +34,7 @@
       "title": "Comparison report"
     },
     "settings": {
-      "title": "Settings",
-      "placeholder": "The settings will appear here soon."
+      "title": "Settings"
     }
   },
   "footer": {

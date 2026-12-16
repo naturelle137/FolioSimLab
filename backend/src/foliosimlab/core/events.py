@@ -57,7 +57,7 @@ class Fee(LedgerEvent):
 class DividendPaid(LedgerEvent):
     instrument_id: str
     gross: Money
-    withholding: Money  # placeholder: foreign withholding tax, credit is not modelled
+    withholding: Money  # foreign withholding tax; credit: tax/withholding.py
     net: Money
 
 

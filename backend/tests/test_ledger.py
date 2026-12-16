@@ -101,7 +101,7 @@ def test_golden_fifo_partial_sell_split_dividend(svc: LedgerService) -> None:
     assert [(x.quantity, x.cost) for x in s.lots] == [(D("20"), D("600.00"))]
     assert s.position("A") == D("20")
 
-    # dividend 10.00 gross, 1.50 withholding placeholder, 8.50 net
+    # dividend 10.00 gross, 1.50 foreign withholding tax, 8.50 net
     svc.record(
         [
             DividendPaid(portfolio_id=P, event_time=t(5), instrument_id="A", gross=eur("10.00"),
