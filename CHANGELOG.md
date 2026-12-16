@@ -5,12 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
-### Added
-- Custom broker fee profiles in simulations (#187): a portfolio can use any stored fee profile (example or custom from Settings). The profile's values are snapshotted into the stored portfolio config (`config.fee_profile`) when the portfolio is created, so later edits in Settings never change re-runs or continuations. Engine fees (buys, savings plans, withdrawal sales) and the liquidation costs in `/performance` use the snapshot. Unknown profile id: 422 `sim.fee_profile_unknown:<id>`. Portfolios created before this change have no snapshot and keep using the shipped example profile (no schema change; stored configs unchanged). The wizard lists stored profiles (custom ones marked) and the portfolio detail shows the fee values; MCP `create_portfolio`/`run_backtest` accept the same ids. The Monte-Carlo projection still lists fees as not modelled (it starts from the simulated value, which already contains the fees paid).
+## [1.1.1] - 2026-12-16
+Patch release (not a pre-release); tagged `v1.1.1`. Schema stays at revision 0016, so v1.1.0 (and older) data directories open unchanged; the upgrade matrix includes v1.1.0. No new features.
 
 ### Fixed
+- Custom broker fee profiles in simulations (#187): profiles created in Settings had no effect on simulations in v1.1.0; a portfolio can now use any stored fee profile (example or custom from Settings). The profile's values are snapshotted into the stored portfolio config (`config.fee_profile`) when the portfolio is created, so later edits in Settings never change re-runs or continuations. Engine fees (buys, savings plans, withdrawal sales) and the liquidation costs in `/performance` use the snapshot. Unknown profile id: 422 `sim.fee_profile_unknown:<id>`. Portfolios created before this change have no snapshot and keep using the shipped example profile (no schema change; stored configs unchanged). The wizard lists stored profiles (custom ones marked) and the portfolio detail shows the fee values; MCP `create_portfolio`/`run_backtest` accept the same ids. The Monte-Carlo projection still lists fees as not modelled (it starts from the simulated value, which already contains the fees paid).
 - Tax year 2027 (#189): the rule table now runs through 2027 (`LAST_TABLE_YEAR = 2027`), so portfolios and projections reaching 2027 no longer raise `RULES_EXTRAPOLATED`; the flag starts at 2028. Values for 2027 are unchanged against 2026 (KapESt 25 %, Soli 5.5 %, Sparer-Pauschbetrag 1000/2000 EUR, Teilfreistellung 30/15/60/80 %; no enacted amendment found, sources cited in `tax/rules.py`). Basiszins 2027 is not yet published by the BMF and stays missing (the Vorabpauschale due in January 2027 uses Basiszins 2026; the 2028 one stays flagged until the value is added).
 - Ledger journal rows with money payloads (e.g. `Fee`) show the amount instead of raw JSON.
+
+### Changed
+- Version 1.1.1 (backend, packaging specs, installer script, guides, READMEs).
 
 ## [1.1.0] - 2026-12-13
 Withdrawal planning release (not a pre-release); tagged `v1.1.0`. Schema stays at revision 0016, so v1.0.0 (and older) data directories open unchanged; the upgrade matrix includes v1.0.0.
@@ -182,7 +186,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/naturelle137/FolioSimLab/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/naturelle137/FolioSimLab/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/naturelle137/FolioSimLab/compare/v0.8.0-alpha...v0.9.0
