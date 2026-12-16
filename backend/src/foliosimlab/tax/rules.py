@@ -11,7 +11,14 @@ from decimal import Decimal
 from foliosimlab.core.instruments import FundType
 
 FIRST_YEAR = 2009
-LAST_TABLE_YEAR = 2026
+# Table runs through 2027. Review of tax year 2027 (checked 16 Dec 2026): § 32d Abs. 1 EStG
+# (25 %), SolZG (5.5 %), § 20 Abs. 9 EStG (1000/2000 EUR, no sunset) and § 20 InvStG
+# (30/15/60/80 %) are unchanged for 2027 in the current law text on gesetze-im-internet.de;
+# no amendment affecting them was promulgated in the BGBl at that date (the government draft
+# of the Einkommensteuerreformgesetz 2027 leaves them untouched and is not enacted law).
+# Re-check when adding 2028. Basiszins 2027 is not yet published by the BMF (expected
+# January 2027) and is deliberately absent from BASISZINS below.
+LAST_TABLE_YEAR = 2027
 FUND_REGIME_FROM = 2018  # InvStG 2018: Teilfreistellung (§ 20) replaces the pre-2018 regime
 
 KAPEST_RATE = Decimal("0.25")  # § 32d Abs. 1 Satz 1 EStG
@@ -73,7 +80,8 @@ def rules_for(year: int) -> TaxYearRules:
     if year < FIRST_YEAR:
         raise TaxYearNotModelled(f"tax year {year} predates the Abgeltungsteuer (2009)")
     y = min(year, LAST_TABLE_YEAR)
-    # Sparer-Pauschbetrag: 801/1602 EUR until 2022, 1000/2000 EUR from 2023 (JStG 2022).
+    # Sparer-Pauschbetrag: 801/1602 EUR until 2022, 1000/2000 EUR from 2023 (JStG 2022;
+    # § 20 Abs. 9 EStG, unchanged for 2024-2027).
     if y <= 2022:
         return TaxYearRules(y, Decimal("801"), Decimal("1602"))
     return TaxYearRules(y, Decimal("1000"), Decimal("2000"))

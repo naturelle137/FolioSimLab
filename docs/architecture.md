@@ -268,7 +268,7 @@ restatements are later revisions.
   from derived tables, historical by replay), `events()`, `rebuild()`.
 
 ## Tax and fee engine v1 (`tax/`)
-- `rules.py`: `rules_for(year)` — rules versioned per tax year (2009–2026;
+- `rules.py`: `rules_for(year)` — rules versioned per tax year (2009–2027;
   later years reuse the latest rules and are flagged). 25 % KapESt, 5.5 %
   Soli, KiSt 0/8/9 % via the § 32d(1) EStG formula `e / (4 + k)`,
   Sparer-Pauschbetrag 801/1602 € (≤ 2022) and 1000/2000 € (≥ 2023),

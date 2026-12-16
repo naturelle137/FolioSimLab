@@ -181,8 +181,9 @@ def test_gain_share_golden_zero_return_one_year() -> None:
 
 
 def test_allowance_renews_each_calendar_year() -> None:
-    # Month 0 = November 2026, so month 1 = December 2026, months 2.. = 2027 onwards (rules
-    # extrapolated from 2026). Zero return, B = 0 -> h = 1, w = 500, allowance 1000.
+    # Month 0 = November 2026, so month 1 = December 2026, months 2.. = 2027 onwards (2027 is in
+    # the table; extrapolation starts with 2028 = month 14). Zero return, B = 0 -> h = 1,
+    # w = 500, allowance 1000.
     # Month 1: s = 500, used 500 (2026). Month 2 (Jan 2027): allowance renewed, s = 500, used 500.
     # Month 3: s = 500, used 1000. Month 4: free = 0, s = 500 / (1 - 0.26375) = 679.0...
     t = WithdrawalTax(D(0), D(0), TaxProfile(), 2026, 11)
@@ -190,7 +191,19 @@ def test_allowance_renews_each_calendar_year() -> None:
     path = [D(x) for x in out["percentiles"]["50"]]
     assert path[:4] == [D(10000), D(9500), D(9000), D(8500)]
     assert path[4] == (D(8500) - D(500) / (1 - D("0.26375"))).quantize(D("0.01"))
-    assert out["tax_paid_median"] != "0.00" and "rules_extrapolated" in out["tax_flags"]
+    assert out["tax_paid_median"] != "0.00"
+    assert "rules_extrapolated" not in out["tax_flags"]  # horizon ends Nov 2027
+    longer = project([D(0)] * 300, **{**TAX_KW, "years": 2}, tax=t)
+    assert "rules_extrapolated" in longer["tax_flags"]  # month 14 = Jan 2028
+
+
+def test_projection_flag_starts_in_2028() -> None:
+    t = WithdrawalTax(D(0), D(0), TaxProfile(), 2026, 1)
+    # Month m is in year 2026 + m // 12: months 1..12 reach 2027, month 24 is Jan 2028.
+    at_2027_end = project([D(0)] * 300, **TAX_KW, tax=t)
+    assert "rules_extrapolated" not in at_2027_end["tax_flags"]
+    into_2028 = project([D(0)] * 300, **{**TAX_KW, "years": 2}, tax=t)
+    assert "rules_extrapolated" in into_2028["tax_flags"]
 
 
 def test_teilfreistellung_equity_fund_golden() -> None:

@@ -226,7 +226,7 @@ Kapitalertragsteuer, Solidaritätszuschlag und ggf. Kirchensteuer nach dem Steue
 Depots. Verkäufe werden so hochgerechnet, dass die Netto-Entnahme ausgezahlt wird; die
 Reichweite bezieht sich damit auf Geld nach Steuern. Annahmen, die im Panel aufgelistet
 werden: Die Vorabpauschale fehlt, Verluste werden nicht vorgetragen, für Jahre nach der
-letzten Regeltabelle gelten die Regeln des letzten Jahres, der Pauschbetrag steht zu
+letzten Regeltabelle (2027) gelten die Regeln des letzten Jahres, der Pauschbetrag steht zu
 Jahresbeginn vollständig zur Verfügung. Ohne das Häkchen ist das Ergebnis unverändert.
 
 ## 6. Entscheidungen lesen
@@ -326,6 +326,7 @@ bis zum DBA-Satz, für Länder des Startuniversums), konfigurierbare Brokergebü
 
 **Nicht modelliert** (die App zeigt dann ein sichtbares Kennzeichen statt einer
 stillen Näherung):
+- Steuerjahre nach 2027 (Regeln sind bis 2027 hinterlegt; spätere Jahre werden fortgeschrieben und gekennzeichnet)
 - Vorabpauschale ohne Fondskurse oder ohne hinterlegten Basiszins
 - Quellensteuer für Länder außerhalb des Startuniversums, fondsintern einbehaltene
   Quellensteuer und die Erstattung des über dem DBA-Satz liegenden Anteils

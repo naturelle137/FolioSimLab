@@ -78,6 +78,11 @@ def test_rules_table() -> None:
     assert rules_for(2022).pauschbetrag_joint == D(1602)
     assert rules_for(2023).pauschbetrag_single == D(1000)
     assert rules_for(2024).pauschbetrag_joint == D(2000)
+    r27 = rules_for(2027)
+    assert r27.year == 2027
+    assert (r27.pauschbetrag_single, r27.pauschbetrag_joint) == (D(1000), D(2000))
+    assert (r27.kapest_rate, r27.soli_rate) == (D("0.25"), D("0.055"))
+    assert rules_for(2028).year == 2027  # beyond the table: extrapolated, engine flags it
     assert rules_for(2035).year != 2035  # extrapolated, engine flags it
     with pytest.raises(TaxYearNotModelled):
         rules_for(2008)
@@ -222,6 +227,19 @@ def test_extrapolated_year_flagged() -> None:
     f.buy("S", 1, 100, 2040)
     f.sell("S", 1, 110, 2040)
     assert f.engine.flags_with(E.RULES_EXTRAPOLATED)
+
+
+def test_year_2027_not_flagged_2028_flagged() -> None:
+    # Golden: 2027 sale, gain 100, allowance 1000 -> no tax; 2027 rules are table rules.
+    f = Feed()
+    f.buy("S", 1, 100, 2027)
+    f.sell("S", 1, 200, 2027)
+    assert not f.engine.flags_with(E.RULES_EXTRAPOLATED)
+    assert f.summ().stock_pnl == D(100)
+    g = Feed()
+    g.buy("S", 1, 100, 2028)
+    g.sell("S", 1, 110, 2028)
+    assert g.engine.flags_with(E.RULES_EXTRAPOLATED)
 
 
 def test_non_eur_stops_step() -> None:
