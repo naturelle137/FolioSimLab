@@ -546,6 +546,15 @@
       "ended": "Beendet",
       "shortfall": "Depot reicht nicht (seit {month}): Rest entnommen, weitere Entnahmen entfallen",
       "hint": "Die Entnahmen stehen im Transaktionsjournal als Auszahlung, mit den zugehörigen Verkäufen, Gebühren und Steuern."
+    },
+    "fees": {
+      "title": "Gebühren",
+      "legacy": "Beispielprofil „{id}“ (vor Einführung der Profil-Übernahme angelegt)",
+      "order": "{flat} je Order + {percent} des Ordervolumens, mindestens {minimum}",
+      "maximum": ", höchstens {maximum}",
+      "savings": "Sparplan: {flat} + {percent}",
+      "savingsFree": "Sparpläne gebührenfrei",
+      "summary": "{name}: {order}{max}; {plan}"
     }
   },
   "strategy": {
@@ -584,7 +593,7 @@
     "split": "Aufteilen",
     "share": "Anteil wieder angelegt (0 bis 1)",
     "broker": "Broker-Beispielprofil",
-    "feeNote": "Die Gebühren sind Beispielwerte. Änderungen in den Einstellungen werden für Simulationen noch nicht verwendet.",
+    "feeSnapshot": "Die Gebühren des Profils werden beim Anlegen in das Depot übernommen. Spätere Änderungen in den Einstellungen wirken nicht auf bestehende Depots. Alle Werte sind Annahmen.",
     "strategy": "Strategie",
     "hold": "Halten",
     "target": "Zielgewicht",
@@ -621,7 +630,8 @@
     "withdrawalIndexationInvalid": "Bitte eine Steigerung zwischen 0 und 100 eingeben.",
     "withdrawalDayInvalid": "Bitte einen Tag von 1 bis 31 eingeben.",
     "withdrawalStartInvalid": "Bitte den ersten Monat angeben.",
-    "withdrawalEndInvalid": "Der letzte Monat darf nicht vor dem ersten liegen."
+    "withdrawalEndInvalid": "Der letzte Monat darf nicht vor dem ersten liegen.",
+    "feeCustom": "{name} (eigenes Profil)"
   },
   "calibration": {
     "title": "Kalibrierungsbericht",

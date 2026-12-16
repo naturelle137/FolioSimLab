@@ -31,7 +31,6 @@ from foliosimlab.sim.counterfactual import (
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
-from foliosimlab.tax.fees import EXAMPLE_PROFILES
 from foliosimlab.tax.rules import TEILFREISTELLUNG
 
 router = APIRouter()
@@ -85,9 +84,7 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
                         price=price.close,
                         currency=instruments[iid].currency,
                     )
-                    costs += EXAMPLE_PROFILES[cfg.broker_profile].fee(
-                        round_cents(qty * price.close)
-                    )
+                    costs += cfg.fees().fee(round_cents(qty * price.close))
                     for event in tax.process(sale):
                         if isinstance(event, TaxPaid):
                             costs += event.amount.amount

@@ -15,7 +15,8 @@ import StrategyTab from '@/components/StrategyTab.vue'
 import { useFormat } from '@/i18n/format'
 
 interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
-interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string }; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean }
+interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
@@ -38,6 +39,8 @@ const fieldValue = (key: string, v: unknown): string => {
   if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v)) return number(v)
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return day(v)
   if (typeof v === 'number') return number(v)
+  // Ledger money (`{ amount, currency }`) is shown as an amount, not as JSON.
+  if (typeof v === 'object' && v !== null && 'amount' in v && typeof (v as { amount: unknown }).amount === 'string') return money((v as { amount: string }).amount)
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
 const fields = (o: Record<string, unknown>) => Object.entries(o).map(([k, v]) => ({ key: k, name: fieldLabel(k), text: fieldValue(k, v) }))
@@ -81,6 +84,16 @@ const types = computed(() => [...new Set(journal.value.map(e => e.type))])
 const filtered = computed(() => journal.value.filter(e => !filter.value || e.type === filter.value))
 const { number, day: formatDay } = useFormat()
 const monthText = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
+const feePercent = (v: string) => number(v, { style: 'percent', maximumFractionDigits: 4 })
+/** Fee values the simulation used; portfolios created before snapshots existed use the example profile. */
+const feeSummary = computed(() => {
+  const f = selected.value?.config.fee_profile
+  if (!f) return t('portfolio.fees.legacy', { id: selected.value?.config.broker_profile ?? '' })
+  const order = t('portfolio.fees.order', { flat: money(f.flat), percent: feePercent(f.percent), minimum: money(f.minimum) })
+  const max = f.maximum == null ? '' : t('portfolio.fees.maximum', { maximum: money(f.maximum) })
+  const plan = f.free_savings_plans ? t('portfolio.fees.savingsFree') : t('portfolio.fees.savings', { flat: money(f.savings_plan_flat), percent: feePercent(f.savings_plan_percent) })
+  return t('portfolio.fees.summary', { name: f.name, order, max, plan })
+})
 const plan = computed(() => selected.value?.config.withdrawal ?? null)
 const planSummary = computed(() => {
   const w = plan.value
@@ -223,6 +236,9 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           role="status"
         >
           {{ $t('portfolio.progress', { done: job.done_days, total: job.total_days, state: label(`portfolio.states.${job.state}`) }) }} <span v-if="job.state === 'failed'">{{ $t('portfolio.failed') }}</span>
+        </p>
+        <p data-testid="fee-profile">
+          <strong>{{ $t('portfolio.fees.title') }}</strong>{{ punctuation.colon }} {{ feeSummary }}
         </p>
         <div
           v-if="plan"

@@ -73,7 +73,7 @@ from foliosimlab.strategy.crisis import (
 )
 from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.tax.engine import FundPrices, TaxEngine
-from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
+from foliosimlab.tax.fees import FeeProfile
 from foliosimlab.tax.withholding import rule_for as withholding_rule
 
 QTY = Decimal("0.000001")
@@ -334,7 +334,7 @@ class _Day:
         self.instruments, self.w, self.tax, self.done = instruments, working, tax, done
         self.day, self.prev = day, prev
         self.at = datetime.combine(day, time(0), tzinfo=UTC)
-        self.fees: FeeProfile = EXAMPLE_PROFILES[cfg.broker_profile]
+        self.fees: FeeProfile = cfg.fees()
         self.events: list[LedgerEvent] = []
         self.decisions: list[DecisionRecord] = []
         self._px: dict[str, AsOfResult] = {}

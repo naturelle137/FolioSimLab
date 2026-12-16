@@ -8,7 +8,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
-from foliosimlab.tax.fees import EXAMPLE_PROFILES
+from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
 from foliosimlab.tax.profile import TaxProfile
 
 GUARDRAIL_FIELDS = (
@@ -122,7 +122,7 @@ class SimConfig:
     savings_day: int = 1  # day of month; clamped to the month end, next trading day if closed
     dividend_mode: DividendMode = DividendMode.REINVEST
     reinvest_share: Decimal = Decimal("1")  # only used by DividendMode.SPLIT
-    broker_profile: str = "neobroker"
+    broker_profile: str = "neobroker"  # id of the profile; the values are in ``fee_profile``
     church_tax_rate: Decimal = Decimal("0")
     joint: bool = False
     freistellungsauftrag_share: Decimal = Decimal("1")
@@ -136,6 +136,10 @@ class SimConfig:
     min_cash_weight: Decimal | None = None  # cash left after a buy
     max_monthly_turnover: Decimal | None = None  # sold value per calendar month
     withdrawal: WithdrawalPlan | None = None
+    # Snapshot of the fee profile values taken when the portfolio was created, so later edits in
+    # Settings never change a re-run. ``None`` (portfolios created before snapshots existed):
+    # the shipped example profile ``broker_profile``.
+    fee_profile: FeeProfile | None = None
 
     def __post_init__(self) -> None:
         if not self.instruments:
@@ -146,7 +150,7 @@ class SimConfig:
             raise ValueError("savings_day must be within 1..31")
         if not Decimal(0) <= self.reinvest_share <= Decimal(1):
             raise ValueError("reinvest_share must be within 0..1")
-        if self.broker_profile not in EXAMPLE_PROFILES:
+        if self.fee_profile is None and self.broker_profile not in EXAMPLE_PROFILES:
             raise ValueError(f"unknown broker profile {self.broker_profile!r}")
         for name in GUARDRAIL_FIELDS:
             v = getattr(self, name)
@@ -157,6 +161,10 @@ class SimConfig:
         if self.execution is not Execution.CLOSE:
             raise SimNotModelled("execution at the next open needs open prices (not modelled)")
         self.tax_profile()  # validates the tax fields
+
+    def fees(self) -> FeeProfile:
+        """The fee profile in force: the snapshot, else the shipped example profile."""
+        return self.fee_profile or EXAMPLE_PROFILES[self.broker_profile]
 
     def tax_profile(self) -> TaxProfile:
         return TaxProfile(self.church_tax_rate, self.joint, self.freistellungsauftrag_share)
@@ -177,6 +185,8 @@ class SimConfig:
             "execution": self.execution.value,
             "strategy": self.strategy,
             "withdrawal": None if self.withdrawal is None else self.withdrawal.to_dict(),
+            # Omitted without a snapshot: configs of older portfolios stay byte-identical.
+            **({} if self.fee_profile is None else {"fee_profile": self.fee_profile.to_dict()}),
             **{n: None if (v := getattr(self, n)) is None else str(v) for n in GUARDRAIL_FIELDS},
         }
 
@@ -200,5 +210,8 @@ class SimConfig:
             withdrawal=None
             if d.get("withdrawal") is None
             else WithdrawalPlan.from_dict(d["withdrawal"]),
+            fee_profile=None
+            if d.get("fee_profile") is None
+            else FeeProfile.from_dict(d["fee_profile"]),
             **guards,
         )

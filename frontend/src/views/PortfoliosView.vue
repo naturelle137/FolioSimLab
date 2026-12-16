@@ -7,11 +7,16 @@ import OnboardingHint from '@/components/OnboardingHint.vue'
 interface Portfolio { portfolio_id: string; name: string }
 interface Instrument { instrument_id: string; name: string; bar_count: number }
 interface Status { instruments: Instrument[] }
+interface FeeProfile { id: string; name: string; is_example: boolean }
 interface Tax { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
 const { t } = useI18n()
 const props = defineProps<{ section: 'overview' | 'portfolios' }>()
 const portfolios = ref<Portfolio[]>([])
 const instruments = ref<Instrument[]>([])
+const EXAMPLE_IDS = ['neobroker', 'direktbank', 'filialbank']
+// Fallback until the stored profiles arrived (or when they cannot be loaded): the shipped examples.
+const feeProfiles = ref<FeeProfile[]>(EXAMPLE_IDS.map((id) => ({ id, name: id, is_example: true })))
+const feeLabel = (p: FeeProfile) => (p.is_example && EXAMPLE_IDS.includes(p.id) ? t(`wizard.${p.id}`) : t('wizard.feeCustom', { name: p.name }))
 const tax = ref<Tax>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
 const form = ref({ name: '', start_date: '', start_capital: '10000', savings_amount: '0', savings_day: 1,
   dividend_mode: 'reinvest', reinvest_share: '0.5', broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
@@ -49,6 +54,10 @@ async function load() {
     instruments.value = status.instruments.filter((i) => i.bar_count > 0)
     tax.value = profile
   } catch { error.value = 'loadFailed' }
+  try {
+    const stored = await apiGet<FeeProfile[]>('/settings/fee-profiles')
+    if (Array.isArray(stored) && stored.length) feeProfiles.value = stored
+  } catch { /* keep the shipped examples */ }
 }
 onMounted(load)
 async function submit() {
@@ -265,8 +274,12 @@ async function submit() {
           pattern="(0([.][0-9]{1,2})?|1([.]0{1,2})?)"
           required
         ></label>
-        <label class="field">{{ $t('wizard.broker') }}<select v-model="form.broker_profile"><option value="neobroker">{{ $t('wizard.neobroker') }}</option><option value="direktbank">{{ $t('wizard.direktbank') }}</option><option value="filialbank">{{ $t('wizard.filialbank') }}</option></select></label>
-        <p>{{ $t('wizard.feeNote') }}</p>
+        <label class="field">{{ $t('wizard.broker') }}<select v-model="form.broker_profile"><option
+          v-for="fp in feeProfiles"
+          :key="fp.id"
+          :value="fp.id"
+        >{{ feeLabel(fp) }}</option></select></label>
+        <p>{{ $t('wizard.feeSnapshot') }}</p>
         <label class="field">{{ $t('wizard.strategy') }}<select
           v-model="form.strategy"
           :disabled="form.comparison"

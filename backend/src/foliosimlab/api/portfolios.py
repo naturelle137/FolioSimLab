@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from foliosimlab.api.settings import fee_profiles
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.ledger import LedgerError
@@ -36,6 +37,7 @@ from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.versions import ConfigVersion, add_version, diff, guardrails_of, list_versions
 from foliosimlab.strategy.crisis import CrisisRules
 from foliosimlab.strategy.factory import make_strategy, parse_strategy_yaml
+from foliosimlab.tax.fees import FeeProfile
 
 router = APIRouter()
 
@@ -82,8 +84,10 @@ class ConfigIn(BaseModel):
     max_monthly_turnover: Decimal | None = None
     withdrawal: WithdrawalIn | None = None  # monthly withdrawal plan (fixed, percent, indexed)
 
-    def to_config(self) -> SimConfig:
+    def to_config(self, fee_profile: FeeProfile | None = None) -> SimConfig:
+        """``fee_profile``: the values of ``broker_profile``, snapshotted into the config."""
         d = self.model_dump()
+        d["fee_profile"] = fee_profile
         yaml_text = d.pop("strategy_yaml")
         if yaml_text is not None:
             d["strategy"] = parse_strategy_yaml(yaml_text)
@@ -201,8 +205,11 @@ def _start(request: Request, sim: Simulator, pid: str, to: date | None) -> JobOu
 
 
 def _create(request: Request, body: PortfolioIn) -> str:
+    fees = {p.id: p for p in fee_profiles(request.app.state.engine)}.get(body.config.broker_profile)
+    if fees is None:
+        raise HTTPException(422, f"sim.fee_profile_unknown:{body.config.broker_profile}")
     try:
-        cfg = body.config.to_config()
+        cfg = body.config.to_config(fees.to_profile())
     except SimNotModelled as exc:
         raise HTTPException(422, f"sim.not_modelled:{exc}") from exc
     except ValueError as exc:
