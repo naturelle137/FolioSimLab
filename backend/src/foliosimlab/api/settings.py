@@ -185,6 +185,10 @@ class FeeProfileOut(FeeProfileIn):
     id: str
     is_example: bool
 
+    def to_profile(self) -> FeeProfile:
+        """The values as a ``FeeProfile`` (for snapshotting into a portfolio config)."""
+        return FeeProfile(**self.model_dump(exclude={"id"}))
+
 
 def _fee_out(pid: str, p: FeeProfile | dict[str, Any]) -> FeeProfileOut:
     if isinstance(p, FeeProfile):
@@ -194,7 +198,7 @@ def _fee_out(pid: str, p: FeeProfile | dict[str, Any]) -> FeeProfileOut:
     return FeeProfileOut(id=pid, **data)
 
 
-def _fee_profiles(engine: Engine) -> list[FeeProfileOut]:
+def fee_profiles(engine: Engine) -> list[FeeProfileOut]:
     stored: dict[str, Any] = _get(engine, _FEES) or {}
     out = {pid: _fee_out(pid, p) for pid, p in EXAMPLE_PROFILES.items()}
     for pid, data in stored.items():
@@ -205,7 +209,7 @@ def _fee_profiles(engine: Engine) -> list[FeeProfileOut]:
 
 @router.get("/api/settings/fee-profiles")
 def list_fee_profiles(request: Request) -> list[FeeProfileOut]:
-    return _fee_profiles(request.app.state.engine)
+    return fee_profiles(request.app.state.engine)
 
 
 @router.put("/api/settings/fee-profiles/{profile_id}")
@@ -217,7 +221,7 @@ def put_fee_profile(profile_id: str, body: FeeProfileIn, request: Request) -> Fe
     stored: dict[str, Any] = _get(engine, _FEES) or {}
     stored[profile_id] = json.loads(body.model_dump_json())
     _put(engine, _FEES, stored)
-    return next(p for p in _fee_profiles(engine) if p.id == profile_id)
+    return next(p for p in fee_profiles(engine) if p.id == profile_id)
 
 
 class SchedulerSettingsModel(BaseModel):

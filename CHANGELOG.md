@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Custom broker fee profiles in simulations (#187): a portfolio can use any stored fee profile (example or custom from Settings). The profile's values are snapshotted into the stored portfolio config (`config.fee_profile`) when the portfolio is created, so later edits in Settings never change re-runs or continuations. Engine fees (buys, savings plans, withdrawal sales) and the liquidation costs in `/performance` use the snapshot. Unknown profile id: 422 `sim.fee_profile_unknown:<id>`. Portfolios created before this change have no snapshot and keep using the shipped example profile (no schema change; stored configs unchanged). The wizard lists stored profiles (custom ones marked) and the portfolio detail shows the fee values; MCP `create_portfolio`/`run_backtest` accept the same ids. The Monte-Carlo projection still lists fees as not modelled (it starts from the simulated value, which already contains the fees paid).
+
+### Fixed
+- Ledger journal rows with money payloads (e.g. `Fee`) show the amount instead of raw JSON.
+
 ## [1.1.0] - 2026-12-13
 Withdrawal planning release (not a pre-release); tagged `v1.1.0`. Schema stays at revision 0016, so v1.0.0 (and older) data directories open unchanged; the upgrade matrix includes v1.0.0.
 

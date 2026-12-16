@@ -4,8 +4,11 @@ The shipped profiles are *examples with invented values*; they are not the
 prices of any real broker.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
 from foliosimlab.core.money import round_cents
 
@@ -34,6 +37,29 @@ class FeeProfile:
         if self.maximum is not None:
             fee = min(fee, self.maximum)
         return round_cents(fee)
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON form (Decimals as strings) for snapshotting into a stored portfolio config."""
+        return {
+            "name": self.name, "flat": str(self.flat), "percent": str(self.percent),
+            "minimum": str(self.minimum),
+            "maximum": None if self.maximum is None else str(self.maximum),
+            "savings_plan_flat": str(self.savings_plan_flat),
+            "savings_plan_percent": str(self.savings_plan_percent),
+            "free_savings_plans": self.free_savings_plans, "is_example": self.is_example,
+        }  # fmt: skip
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> FeeProfile:
+        return cls(
+            name=d["name"], flat=Decimal(d["flat"]), percent=Decimal(d["percent"]),
+            minimum=Decimal(d["minimum"]),
+            maximum=None if d.get("maximum") is None else Decimal(d["maximum"]),
+            savings_plan_flat=Decimal(d["savings_plan_flat"]),
+            savings_plan_percent=Decimal(d["savings_plan_percent"]),
+            free_savings_plans=bool(d["free_savings_plans"]),
+            is_example=bool(d.get("is_example", False)),
+        )  # fmt: skip
 
 
 EXAMPLE_PROFILES: dict[str, FeeProfile] = {

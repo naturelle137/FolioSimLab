@@ -59,7 +59,7 @@ REPORT_VERSION = 1
 DISCLAIMER = "Descriptive statistics of a simulation; not investment advice."
 CONDITION_FIELDS = (
     "start_capital", "savings_amount", "savings_day", "dividend_mode", "reinvest_share",
-    "broker_profile", "church_tax_rate", "joint", "freistellungsauftrag_share",
+    "broker_profile", "fee_profile", "church_tax_rate", "joint", "freistellungsauftrag_share",
 )  # fmt: skip
 METRIC_KEYS = ("twr", "xirr", "cagr", "volatility", "max_drawdown", "sharpe", "sortino",
                "turnover", "fees", "taxes", "dividends")  # fmt: skip

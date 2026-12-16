@@ -546,6 +546,15 @@
       "ended": "Ended",
       "shortfall": "Portfolio ran out (since {month}): remainder withdrawn, further withdrawals dropped",
       "hint": "Withdrawals appear in the transaction journal as payouts, with the related sales, fees and taxes."
+    },
+    "fees": {
+      "title": "Fees",
+      "legacy": "Example profile “{id}” (created before profile snapshots existed)",
+      "order": "{flat} per order + {percent} of the order value, minimum {minimum}",
+      "maximum": ", maximum {maximum}",
+      "savings": "Savings plan: {flat} + {percent}",
+      "savingsFree": "Savings plans free of charge",
+      "summary": "{name}: {order}{max}; {plan}"
     }
   },
   "strategy": {
@@ -584,7 +593,7 @@
     "split": "Split",
     "share": "Share reinvested (0 to 1)",
     "broker": "Example broker profile",
-    "feeNote": "The fees are example values. Changes in the settings are not yet used for simulations.",
+    "feeSnapshot": "The profile's fees are copied into the portfolio when it is created. Later changes in the settings do not affect existing portfolios. All values are assumptions.",
     "strategy": "Strategy",
     "hold": "Hold",
     "target": "Target weight",
@@ -621,7 +630,8 @@
     "withdrawalIndexationInvalid": "Enter an increase between 0 and 100.",
     "withdrawalDayInvalid": "Enter a day from 1 to 31.",
     "withdrawalStartInvalid": "Enter the first month.",
-    "withdrawalEndInvalid": "The last month must not be before the first."
+    "withdrawalEndInvalid": "The last month must not be before the first.",
+    "feeCustom": "{name} (custom profile)"
   },
   "calibration": {
     "title": "Calibration report",
