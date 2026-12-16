@@ -94,6 +94,11 @@ the realised gains; annual withdrawal report; Monte-Carlo projection with
 withdrawals, range (Reichweite), success probability and optional tax on
 withdrawals; setup and detail UI; MCP tools.
 
+## v1.1.1 — Patch
+Released 2026-12-16 (schema unchanged at revision 0016; v1.1.0 data opens
+unchanged). Tax rule table through 2027 (no `RULES_EXTRAPOLATED` on 2027
+events) and custom broker fee profiles used by simulations. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.
