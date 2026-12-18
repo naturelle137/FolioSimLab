@@ -5,11 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-18
+Patch release (not a pre-release); tagged `v1.1.4`. Schema stays at revision 0016, so v1.1.3 (and older) data directories open unchanged; the upgrade matrix includes v1.1.3. No new features.
+
 ### Fixed
 - Portfolio pages and simulations no longer rescan all price files for every price lookup (#207): a simulation run or performance request reads each instrument's prices and corporate actions once, and the performance view applies each ledger event once instead of replaying the ledger for every day. Results are unchanged; data written in between is seen by the next run or request. Providers tied on day and fetch time now resolve in a fixed order (the last provider id). No schema change.
 - The net liquidation value no longer disappears after a spin-off or a stock-for-stock merger (#206).
 - Shares received that way are now handled like configured ones where they were left out (#206): their splits and dividends are applied, the simulation keeps running when the old share gets no more prices, the scheduled data refresh fetches them, the optimiser counts them among the holdings, and benchmark, walk-forward and variant runs apply the spin-off or merger instead of rejecting it. Days already simulated are not recalculated.
 - A spin-off or stock-for-stock merger is no longer rejected because the new instrument is in no portfolio yet (#211): an instrument known to the instrument master (stock, ETF or fund in EUR) is added when the action hands it out, also in counterfactual and benchmark runs. Unknown ones stay rejected; unsupported types and foreign currencies are rejected with their own reason. The portfolio's decision list names spin-offs, mergers and delistings and shows these reasons as text. Days already simulated are not recalculated. No schema change.
+
+### Changed
+- Version 1.1.4 (backend, packaging specs, installer script, guides, READMEs).
 
 ## [1.1.3] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.3`. Schema stays at revision 0016, so v1.1.2 (and older) data directories open unchanged; the upgrade matrix includes v1.1.2. No new features.
@@ -215,7 +221,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.3...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.4...HEAD
+[1.1.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.0...v1.1.1
