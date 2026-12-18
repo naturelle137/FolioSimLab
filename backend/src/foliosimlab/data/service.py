@@ -135,9 +135,9 @@ def refresh(
     if outdated:
         first = min(stored)
         full, full_actions = _fetch(provider, engine, instrument_id, first, end, now)
-        full = usable_bars(full)
-        factors = _new_factors(stored, full)
-        complete = bool(full) and min(b.day for b in full) <= first + timedelta(MAX_GAP_DAYS)
+        usable = usable_bars(full)
+        factors = _new_factors(stored, usable)
+        complete = _covers_history(store, pid, instrument_id, first, usable)
         bars = [b for b in full if b.day >= start]
         actions = [
             a for a in full_actions if a.ex_date >= start or (a.ex_date, a.kind) not in known
@@ -179,6 +179,24 @@ def _cache_outdated(
         for ex, kind in pending
         for day, at in fetched.items()
     )
+
+
+def _covers_history(
+    store: MarketStore, provider: str, instrument_id: str, first: date, full: list[Bar]
+) -> bool:
+    """Whether a full refetch is all there is to get.
+
+    An answer that starts well after the first stored bar may be a hiccup, so it is tried
+    again. Once the next one starts no later, the provider's history simply is shorter.
+    """
+    if not full:
+        return False
+    start = min(b.day for b in full)
+    if start <= first + timedelta(MAX_GAP_DAYS):
+        return True
+    before = store.history_start(provider, instrument_id)
+    store.set_history_start(provider, instrument_id, start)
+    return before is not None and start <= before
 
 
 def _new_factors(stored: dict[date, Bar], full: list[Bar]) -> dict[date, Decimal]:
