@@ -18,6 +18,7 @@ from foliosimlab.core.events import (
     TaxRefund,
 )
 from foliosimlab.core.instruments import InstrumentType
+from foliosimlab.core.ledger import LedgerState
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.compare import portfolio_metrics
@@ -37,7 +38,10 @@ from foliosimlab.tax.rules import TEILFREISTELLUNG
 router = APIRouter()
 
 
-def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any]:
+def performance(
+    request: Request, pid: str, risk_free: Decimal, store: MarketStore | None = None
+) -> dict[str, Any]:
+    """``store``: the cached market view of the current request (default: a new one)."""
     sim = _sim(request)
     try:
         cfg = sim.config(pid)
@@ -46,7 +50,7 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
     ledger = LedgerService(request.app.state.engine)
     events = ledger.events(pid)
     instruments = instrument_map(ledger, cfg.instruments, events)
-    store = MarketStore(request.app.state.data_dir)
+    store = store or MarketStore(request.app.state.data_dir).cached()
     with request.app.state.engine.connect() as c:
         rows = c.execute(
             text(
@@ -55,21 +59,33 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
             ),
             {"p": pid},
         ).all()
+    # Ledger and tax state are carried forward; each event is applied once.
+    state = LedgerState(pid, ledger.get_portfolio(pid).allow_negative_cash)
+    # ``None`` once an event cannot be taxed: every later day includes that event.
+    tax: TaxEngine | None = TaxEngine(pid, instruments, cfg.tax_profile(), fund_prices(store))
+    applied = 0
     valuations = []
     for row in rows:
         day = date.fromisoformat(row.day)
         at = datetime.combine(day, time.max, tzinfo=UTC)
-        history = [e for e in events if e.event_time <= at]
-        state = ledger.state(pid, as_of=at)
+        while applied < len(events) and events[applied].event_time <= at:
+            e = events[applied]
+            applied += 1
+            state.apply(e)
+            if tax is not None and not isinstance(e, TaxPaid | TaxRefund):
+                try:
+                    tax.process(e)
+                except (TaxNotModelled, ValueError):
+                    tax = None
         net = None
         flags = []
-        if not row.unpriced:
-            tax = TaxEngine(pid, instruments, cfg.tax_profile(), fund_prices(store))
+        if row.unpriced:
+            flags = ["performance.price_missing"]
+        elif tax is None:
+            flags = ["performance.liquidation_not_modelled"]
+        else:
             try:
-                for e in history:
-                    if not isinstance(e, TaxPaid | TaxRefund):
-                        tax.process(e)
-                tax = deepcopy(tax)
+                liquidation = deepcopy(tax)  # the hypothetical sale must not change ``tax``
                 costs = Decimal(0)
                 stale = False
                 for iid, qty in sorted(state.positions().items()):
@@ -86,19 +102,17 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
                         currency=instruments[iid].currency,
                     )
                     costs += cfg.fees().fee(round_cents(qty * price.close))
-                    for event in tax.process(sale):
+                    for event in liquidation.process(sale):
                         if isinstance(event, TaxPaid):
                             costs += event.amount.amount
                         elif isinstance(event, TaxRefund):
                             costs -= event.amount.amount
-                flags = sorted({f.code for f in tax.flags})
+                flags = sorted({f.code for f in liquidation.flags})
                 if stale:
                     flags.append("performance.price_stale")
                 net = str(Decimal(row.total_cents).scaleb(-2) - costs)
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]
-        else:
-            flags = ["performance.price_missing"]
         valuations.append(
             {
                 "day": row.day,
@@ -164,7 +178,8 @@ def compare(request: Request, ids: str, risk_free: Decimal = Decimal(0)) -> dict
     pids = ids.split(",")
     if not ids or any(not p for p in pids) or len(set(pids)) != len(pids):
         raise HTTPException(422, "performance.invalid_ids")
-    portfolios = [performance(request, pid, risk_free) for pid in pids]
+    store = MarketStore(request.app.state.data_dir).cached()
+    portfolios = [performance(request, pid, risk_free, store) for pid in pids]
     common = set.intersection(
         *(set(p["day"] for p in portfolio["series"]) for portfolio in portfolios)
     )
@@ -209,7 +224,7 @@ def _benchmark_returns(store: MarketStore, instrument_id: str) -> tuple[list[Dec
 
 
 def _withdrawal_tax(
-    request: Request, pid: str, day: date
+    request: Request, pid: str, day: date, store: MarketStore
 ) -> tuple[WithdrawalTax | None, list[str]]:
     """Start basis, Teilfreistellung weights and profile of the portfolio; ``None`` if not modelled.
 
@@ -221,7 +236,6 @@ def _withdrawal_tax(
     state = ledger.state(pid)
     if any(lot.currency != "EUR" for lot in state.lots) or any(c != "EUR" for c in state.cash):
         return None, ["tax_foreign_currency"]
-    store = MarketStore(request.app.state.data_dir)
     flags: list[str] = []
     weighted = total = Decimal(0)
     for iid, qty in state.positions().items():
@@ -248,7 +262,8 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
     """Monte-Carlo projection of the portfolio value towards a target (not a forecast)."""
     if body.withdrawal_start_month > body.years * 12:
         raise HTTPException(422, "withdrawal_start_month beyond horizon")
-    perf = performance(request, pid, Decimal(0))
+    store = MarketStore(request.app.state.data_dir).cached()
+    perf = performance(request, pid, Decimal(0), store)
     values = [v["value"] for v in perf["valuations"]]
     if not values or values[-1] is None:
         return {"status": "no_valuation", "not_modelled": ["taxes", "fees", "inflation"]}
@@ -256,15 +271,13 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
     returns = [b / a - 1 for a, b in zip(index, index[1:], strict=False) if a > 0]
     source, price_only = "portfolio", False
     if len(returns) < 252 and body.benchmark:
-        returns, adjusted = _benchmark_returns(
-            MarketStore(request.app.state.data_dir), body.benchmark
-        )
+        returns, adjusted = _benchmark_returns(store, body.benchmark)
         source, price_only = "benchmark", not adjusted
     tax: WithdrawalTax | None = None
     tax_flags: list[str] = []
     if body.tax_model:
         tax, tax_flags = _withdrawal_tax(
-            request, pid, date.fromisoformat(perf["valuations"][-1]["day"])
+            request, pid, date.fromisoformat(perf["valuations"][-1]["day"]), store
         )
         if tax is None:
             return {"status": "tax_not_modelled", "flags": tax_flags, "not_modelled": NOT_MODELLED}
@@ -310,7 +323,7 @@ def post_optimise(request: Request, pid: str, body: OptimiseIn) -> dict[str, Any
     try:
         return run_optimise(
             request.app.state.engine,
-            MarketStore(request.app.state.data_dir),
+            MarketStore(request.app.state.data_dir).cached(),
             pid,
             objective=body.objective,
             as_of=body.as_of,

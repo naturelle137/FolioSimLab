@@ -8,6 +8,7 @@ fetched_at and source_ref. Prices are ``decimal128(20, 8)``; floats never occur.
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -237,13 +238,17 @@ class MarketStore:
             "select ex_date, kind, value, provider, source_ref, child_instrument_id, cost_share, "
             "cash_per_share, fraction_price "
             "from read_parquet(?, union_by_name = true) "
-            "where instrument_id = ? and ex_date <= ? order by ex_date, kind",
+            "where instrument_id = ? and ex_date <= ? order by ex_date, kind, provider",
             [self._glob(self.actions_dir), instrument_id, as_of],
         )
         return [
             CorporateAction(instrument_id, d, CorporateActionKind(k), v, p, s, c, cs, cp, fp)  # type: ignore[arg-type]
             for d, k, v, p, s, c, cs, cp, fp in rows
         ]
+
+    def cached(self) -> CachedMarketStore:
+        """Read view for one request or simulation run (see :class:`CachedMarketStore`)."""
+        return CachedMarketStore(self.data_dir)
 
     def price_as_of(
         self,
@@ -255,25 +260,94 @@ class MarketStore:
         """Latest bar on/before ``day``. Never interpolated, never looked ahead.
 
         A bar older than ``max_staleness_days`` calendar days counts as missing.
-        Several providers on the same date: the most recently fetched wins.
+        Several providers on the same date: the most recently fetched wins; equal fetch
+        times: the last provider id.
         """
         if not any(self.bars_dir.glob("*.parquet")):
             return AsOfResult(AsOfStatus.MISSING, day)
         rows = self._read(
             "select day, close, adj_factor, provider from read_parquet(?) "
             "where instrument_id = ? and day <= ? and (? is null or provider = ?) "
-            "order by day desc, fetched_at desc limit 1",
+            "order by day desc, fetched_at desc, provider desc limit 1",
             [self._glob(self.bars_dir), instrument_id, day, provider, provider],
         )
-        if not rows:
-            return AsOfResult(AsOfStatus.MISSING, day)
-        bar_day, close, adj, prov = rows[0]
-        age = (day - bar_day).days  # type: ignore[operator]
-        if age > max_staleness_days:
-            return AsOfResult(AsOfStatus.MISSING, day, staleness_days=age)
-        status = AsOfStatus.OK if age == 0 else AsOfStatus.STALE
-        return AsOfResult(status, day, bar_day, close, adj, age, prov)  # type: ignore[arg-type]
+        return _as_of(day, rows[0] if rows else None, max_staleness_days)
 
     @staticmethod
     def _glob(directory: Path) -> str:
         return (directory / "*.parquet").as_posix()
+
+
+def _as_of(day: date, row: tuple[Any, ...] | None, max_staleness_days: int) -> AsOfResult:
+    """``row``: (bar day, close, adj_factor, provider) of the latest bar on/before ``day``."""
+    if row is None:
+        return AsOfResult(AsOfStatus.MISSING, day)
+    bar_day, close, adj, prov = row
+    age = (day - bar_day).days
+    if age > max_staleness_days:
+        return AsOfResult(AsOfStatus.MISSING, day, staleness_days=age)
+    status = AsOfStatus.OK if age == 0 else AsOfStatus.STALE
+    return AsOfResult(status, day, bar_day, close, adj, age, prov)
+
+
+class CachedMarketStore(MarketStore):
+    """Reads each instrument's bars and actions once and answers later queries from memory.
+
+    Create one per request or simulation run and drop it afterwards: it does not see data
+    written after an instrument's first read, so it must not outlive the run.
+    """
+
+    def __init__(self, data_dir: Path) -> None:
+        super().__init__(data_dir)
+        # per instrument: (bar, fetched_at in microseconds), ordered by (day, provider)
+        self._rows: dict[str, list[tuple[Bar, int]]] = {}
+        # per (instrument, provider filter): ascending days and the winning row of each
+        self._daily: dict[tuple[str, str | None], tuple[list[date], list[tuple[Any, ...]]]] = {}
+        self._actions: dict[str, list[CorporateAction]] = {}
+
+    def _series(self, instrument_id: str) -> list[tuple[Bar, int]]:
+        if instrument_id not in self._rows:
+            rows: list[tuple[Any, ...]] = []
+            if any(self.bars_dir.glob("*.parquet")):
+                rows = self._read(
+                    "select day, close, adj_factor, volume, provider, source_ref, "
+                    "epoch_us(fetched_at) from read_parquet(?) where instrument_id = ? "
+                    "order by day, provider",
+                    [self._glob(self.bars_dir), instrument_id],
+                )
+            self._rows[instrument_id] = [(Bar(instrument_id, *r[:6]), r[6]) for r in rows]
+        return self._rows[instrument_id]
+
+    def bar_dates(self, instrument_id: str) -> list[date]:
+        return list(dict.fromkeys(b.day for b, _ in self._series(instrument_id)))
+
+    def bars(self, instrument_id: str, provider: str | None = None) -> list[Bar]:
+        return [b for b, _ in self._series(instrument_id) if provider in (None, b.provider)]
+
+    def price_as_of(
+        self,
+        instrument_id: str,
+        day: date,
+        max_staleness_days: int = 5,
+        provider: str | None = None,
+    ) -> AsOfResult:
+        key = (instrument_id, provider)
+        if key not in self._daily:
+            best: dict[date, tuple[Bar, int]] = {}  # most recently fetched provider per day
+            for bar, fetched in self._series(instrument_id):
+                if provider in (None, bar.provider) and (
+                    bar.day not in best or fetched >= best[bar.day][1]
+                ):
+                    best[bar.day] = (bar, fetched)
+            self._daily[key] = (
+                list(best),
+                [(b.day, b.close, b.adj_factor, b.provider) for b, _ in best.values()],
+            )
+        days, rows = self._daily[key]
+        i = bisect_right(days, day)
+        return _as_of(day, rows[i - 1] if i else None, max_staleness_days)
+
+    def corporate_actions(self, instrument_id: str, as_of: date) -> list[CorporateAction]:
+        if instrument_id not in self._actions:
+            self._actions[instrument_id] = super().corporate_actions(instrument_id, date.max)
+        return [a for a in self._actions[instrument_id] if a.ex_date <= as_of]

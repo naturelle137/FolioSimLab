@@ -185,7 +185,12 @@ Ports `MarketDataProvider` / `FxProvider` with `ProviderCapabilities`; CSV
 adapter (`docs/data-import.md`). Bars and corporate actions are cached as
 Parquet under `<data_dir>/market/` (`decimal128(20,8)`, rows carry provider,
 fetched_at, source_ref) and read via DuckDB. `MarketStore.price_as_of` returns
-`ok`/`stale`/`missing`, never interpolated. Instrument master and provider
+`ok`/`stale`/`missing`, never interpolated. Among providers on one day the most
+recently fetched bar wins (equal fetch times: the last provider id). Code that
+looks up many days (simulation run, performance request) reads through
+`MarketStore.cached()`: each instrument's bars and actions are read once and
+later lookups are answered from memory. Such a view lives for one run or request
+only, so the next one sees newly written data. Instrument master and provider
 error log live in SQLite (migration 0003). `GET /api/data/status` reports last
 bar, staleness, gaps and errors per instrument plus ECB FX freshness. Adapters:
 Yahoo (`yfinance`) and ECB FX, see `docs/data-sources.md`. Not yet modelled: exchange
