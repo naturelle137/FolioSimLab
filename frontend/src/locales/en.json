@@ -466,7 +466,8 @@
       "withdrawal_shortfall": "Portfolio too small: remainder withdrawn, later withdrawals skipped",
       "withdrawal_gross_up_failed": "Sale amount for the withdrawal could not be determined",
       "price_missing": "Price missing",
-      "price_stale": "Price stale"
+      "price_stale": "Price stale",
+      "instrument_type_not_modelled": "Instrument type not modelled"
     },
     "fields": {
       "amount": "Amount",
@@ -503,9 +504,9 @@
     },
     "kinds": {
       "spin_off": "Spin-off",
-      "delisting": "Delisting",
-      "cash_merger": "Cash merger",
       "stock_merger": "Stock merger",
+      "cash_merger": "Cash merger",
+      "delisting": "Delisting",
       "strategy": "Strategy",
       "proposal": "Proposal",
       "dividend": "Dividend",

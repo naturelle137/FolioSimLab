@@ -466,7 +466,8 @@
       "withdrawal_shortfall": "Depot reicht nicht: Rest entnommen, weitere Entnahmen entfallen",
       "withdrawal_gross_up_failed": "Verkaufsbetrag für die Entnahme nicht bestimmbar",
       "price_missing": "Kurs fehlt",
-      "price_stale": "Kurs veraltet"
+      "price_stale": "Kurs veraltet",
+      "instrument_type_not_modelled": "Instrumenttyp nicht modelliert"
     },
     "fields": {
       "amount": "Betrag",
@@ -503,9 +504,9 @@
     },
     "kinds": {
       "spin_off": "Abspaltung",
-      "delisting": "Delisting",
-      "cash_merger": "Barabfindung",
       "stock_merger": "Aktientausch",
+      "cash_merger": "Barabfindung",
+      "delisting": "Delisting",
       "strategy": "Strategie",
       "proposal": "Vorschlag",
       "dividend": "Dividende",

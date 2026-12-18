@@ -15,14 +15,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from foliosimlab.api.settings import fee_profiles
+from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService, encode_event
-from foliosimlab.core.instruments import FundType, Instrument, InstrumentType, simulatable
+from foliosimlab.core.instruments import InstrumentType, simulatable
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.holdings import HoldingsStore
 from foliosimlab.data.instruments import InstrumentMaster
-from foliosimlab.data.ports import FundTaxType
-from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.perf.risk import Position, compute_risk
@@ -47,16 +46,6 @@ from foliosimlab.strategy.inputs import (
 from foliosimlab.tax.fees import FeeProfile
 
 router = APIRouter()
-
-_TYPES = {DataType.EQUITY: InstrumentType.STOCK, DataType.ETF: InstrumentType.ETF,
-          DataType.FUND: InstrumentType.ETF}  # fmt: skip
-_FUNDS = {
-    FundTaxType.EQUITY_FUND: FundType.EQUITY,
-    FundTaxType.MIXED_FUND: FundType.MIXED,
-    FundTaxType.REAL_ESTATE_FUND: FundType.REAL_ESTATE,
-    FundTaxType.FOREIGN_REAL_ESTATE_FUND: FundType.REAL_ESTATE_FOREIGN,
-    FundTaxType.OTHER_FUND: FundType.OTHER,
-}
 
 
 class WithdrawalIn(BaseModel):
@@ -177,27 +166,14 @@ def _sync_instruments(
         m = master.get(iid)
         if m is None:
             raise HTTPException(422, f"sim.instrument_unknown:{iid}")
-        if m.type not in _TYPES:
+        if m.type not in TYPES:
             raise HTTPException(422, f"sim.instrument_type_not_modelled:{iid}")
         if not simulatable(m.currency) or iid in _not_simulatable(ledger, [iid]):
             raise HTTPException(422, f"sim.currency_not_modelled:{iid}")
-        found.append((iid, m))
+        found.append(m)
     check()
-    for iid, m in found:
-        try:
-            ledger.get_instrument(iid)
-        except LedgerError:
-            ledger.add_instrument(
-                Instrument(
-                    iid,
-                    _TYPES[m.type],
-                    m.currency,
-                    m.isin,
-                    None,
-                    _FUNDS[m.fund_tax_type] if m.fund_tax_type else None,
-                    m.dividend_country,
-                )  # fmt: skip
-            )
+    for m in found:
+        register(ledger, ledger_instrument(m))
 
 
 def _not_simulatable(ledger: LedgerService, ids: list[str]) -> list[str]:
