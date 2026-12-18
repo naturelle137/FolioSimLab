@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- Spin-offs, stock mergers, cash mergers and delistings no longer show as "Keine Angaben" or with raw field names in the transaction journal, the decision list, the portfolio comparison and the decision explanation (#210). The same applies to split fields, the tax type of tax bookings and the reasons for rejected orders and actions. Stored data is unchanged.
+
 ## [1.1.3] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.3`. Schema stays at revision 0016, so v1.1.2 (and older) data directories open unchanged; the upgrade matrix includes v1.1.2. No new features.
 
