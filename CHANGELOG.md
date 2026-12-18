@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 No schema change.
 
 ### Fixed
+- With church tax, foreign withholding tax is now credited as § 32d Abs. 1 Satz 4 EStG defines it, (e - 4q) / (4 + k): a credit q lowers the Kapitalertragsteuer by 4q / (4 + k), not by q (#235). Before, too little tax was withheld (dividend 1000 EUR, 150 EUR US withholding, 9 % church tax, no allowance: 108.20 EUR instead of 111.98 EUR). Results without church tax are unchanged.
+- Effect on existing portfolios: days already simulated are not recalculated and no correction is booked; their dividends keep the full credit, also in the performance view and in counterfactuals. Dividends from the next simulated day on use the statutory formula. No schema change.
 - Yahoo `adj_factor` now includes splits; before, it only reflected dividends, so adjusted prices jumped at every split (#228).
 - Splits and dividends no longer leave artificial jumps in the adjusted prices used by the projection, the optimiser and the research features (#228): after a split or dividend the update fetches that instrument's history again and renews the stored adjustment factors; existing caches are healed by the next update. Raw closes are unchanged; no schema change.
 - Prices without adjustment factors (e.g. CSV imports) are adjusted for recorded splits in the projection benchmark and the optimiser; they stay marked as price-only returns (#228).

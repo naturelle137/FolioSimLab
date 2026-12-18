@@ -322,7 +322,8 @@ Version 1.1.5 ist ein Minimum, kein vollständiges Steuerprogramm.
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
 Vorabpauschale (§ 18 InvStG, aus Fondskursen und Basiszins; fehlen diese, erscheint ein
 Kennzeichen), Anrechnung ausländischer Quellensteuer auf Dividenden (§ 32d Abs. 5 EStG,
-bis zum DBA-Satz, für Länder des Startuniversums), konfigurierbare Brokergebühren.
+bis zum DBA-Satz, für Länder des Startuniversums; mit Kirchensteuer nach der Formel
+(e − 4q) / (4 + k) des § 32d Abs. 1 EStG), konfigurierbare Brokergebühren.
 
 **Nicht modelliert** (die App zeigt dann ein sichtbares Kennzeichen statt einer
 stillen Näherung):

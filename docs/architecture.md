@@ -293,8 +293,11 @@ restatements are later revisions.
   country's withholding on stock dividends (`DividendPaid` gross/withholding/net,
   country from `Instrument.dividend_country`, set in `starter.yaml`). The tax
   engine credits min(withheld, treaty rate x gross, German tax on the dividend)
-  per § 32d(5) EStG into a per-year credit pot that reduces the cumulative
-  KapESt (§ 43a(3) EStG; Soli/KiSt follow); unused credit lapses at year end,
+  (at most 25 % of it) per § 32d(5) EStG into a per-year credit pot q that enters the
+  cumulative KapESt `(e - 4q) / (4 + k)` (§ 32d(1) Satz 4, § 43a(3) EStG; Soli/KiSt
+  follow). Dividends on days simulated before #235 keep the full deduction
+  (`credit_rules_from` in `sim_portfolio.config`, the day after the last one then
+  simulated), so replay equals the ledger; unused credit lapses at year end,
   excess over the treaty rate is not refunded (flagged). Unknown country and
   withholding inside funds stay flagged and uncredited.
 - Flags (`TaxFlag`, queryable by event sequence or code, UI key

@@ -145,9 +145,9 @@ def fork(
     ledger = LedgerService(branch_engine)
     ledger.rebuild(portfolio_id)  # derived state by replay of the copied events
     # The shared history is taxed as in the original (not judged by the branch's last day).
-    Simulator(ledger, store, branch_engine).store_split_rules_from(
-        portfolio_id, source.split_rules_from(portfolio_id)
-    )
+    branch = Simulator(ledger, store, branch_engine)
+    branch.store_split_rules_from(portfolio_id, source.split_rules_from(portfolio_id))
+    branch.store_credit_rules_from(portfolio_id, source.credit_rules_from(portfolio_id))
     if alt.kind in ("hold", "strategy", "version"):
         # On the portfolio's first day no version precedes the fork: the initial one is the base.
         base = version_for(

@@ -90,6 +90,7 @@ Progress = Callable[[int, int], None]  # (days done, days total)
 
 # Key in ``sim_portfolio.config`` next to the creation config (ignored by ``SimConfig``).
 SPLIT_RULES_KEY = "split_rules_from"
+CREDIT_RULES_KEY = "credit_rules_from"
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +199,33 @@ class Simulator:
                 {"k": f"$.{SPLIT_RULES_KEY}", "y": year, "p": portfolio_id},
             )
 
+    def credit_rules_from(self, portfolio_id: str) -> date:
+        """First day whose dividends credit foreign tax by § 32d Abs. 1 Satz 4 EStG.
+
+        Days simulated before the #235 fix deducted the credit in full from the church-taxed
+        Kapitalertragsteuer; replaying them that way books no correction for the past. Stored
+        with the portfolio by the first ``advance``; until then it follows from the last
+        simulated day (none: ``date.min``).
+        """
+        with self.db.connect() as c:
+            r = c.execute(
+                text("SELECT config, last_day FROM sim_portfolio WHERE portfolio_id=:p"),
+                {"p": portfolio_id},
+            ).one()
+        stored = json.loads(r[0]).get(CREDIT_RULES_KEY)
+        if stored is not None:
+            return date.fromisoformat(stored)
+        return date.fromisoformat(r[1]) + timedelta(days=1) if r[1] else date.min
+
+    def store_credit_rules_from(self, portfolio_id: str, day: date) -> None:
+        with self.db.begin() as c:
+            c.execute(
+                text(
+                    "UPDATE sim_portfolio SET config=json_set(config, :k, :d) WHERE portfolio_id=:p"
+                ),
+                {"k": f"$.{CREDIT_RULES_KEY}", "d": day.isoformat(), "p": portfolio_id},
+            )
+
     def withdrawal_shortfall(self, portfolio_id: str) -> bool:
         """Whether a withdrawal ended in a shortfall (later withdrawals are skipped)."""
         with self.db.connect() as c:
@@ -300,12 +328,15 @@ class Simulator:
         instruments = instrument_map(self.ledger, cfg.instruments, history)
         rules_from = self.split_rules_from(portfolio_id)
         self.store_split_rules_from(portfolio_id, rules_from)
+        credit_from = self.credit_rules_from(portfolio_id)
+        self.store_credit_rules_from(portfolio_id, credit_from)
         tax = TaxEngine(
             portfolio_id,
             instruments,
             cfg.tax_profile(),
             fund_prices(self.reads, rules_from),
             rules_from,
+            credit_from,
         )
         for e in history:  # rebuild the tax state by replay; its outputs are already booked
             if not isinstance(e, TaxPaid | TaxRefund):

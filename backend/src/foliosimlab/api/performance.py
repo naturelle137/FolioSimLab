@@ -65,7 +65,12 @@ def performance(
     # ``None`` once an event cannot be taxed: every later day includes that event.
     rules_from = sim.split_rules_from(pid)
     tax: TaxEngine | None = TaxEngine(
-        pid, instruments, cfg.tax_profile(), fund_prices(store, rules_from), rules_from
+        pid,
+        instruments,
+        cfg.tax_profile(),
+        fund_prices(store, rules_from),
+        rules_from,
+        sim.credit_rules_from(pid),
     )
     applied = 0
     valuations = []
