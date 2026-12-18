@@ -40,6 +40,23 @@ rate limited (30/min) and retried with exponential backoff on network/rate-limit
 "no data" is not retried. Error keys: `data.error.network`, `.rate_limited`, `.no_data`,
 `.unknown_instrument`.
 
+### Only finished trading days
+During trading hours Yahoo returns a row for the running day whose close is the latest price.
+The adapter delivers a day only once its session is over, judged by the exchange's own time:
+
+* A day before the current date in the exchange's time zone is delivered.
+* The current day is delivered 25 minutes after the regular session end from the response
+  metadata (`currentTradingPeriod.regular.end`), which covers the closing auction and Yahoo's
+  quote delay (Xetra: 17:30, delivered from 17:55).
+* Without a session end for that day it is not delivered until the date has changed at the
+  exchange; without a usable time zone, until the date has ended everywhere (UTC-12).
+
+A split or dividend dated on a withheld day is withheld too, and Yahoo's restatement of the
+earlier rows for it is undone, so action and price arrive together with the next update after
+the close. A run before the close is not an error. This covers updates from now on: days that
+were already simulated with an intraday price are not recalculated. CSV imports are stored as
+supplied; they are expected to hold closing prices.
+
 ## ECB FX (`data/ecb.py`)
 ECB Data Portal, dataflow `EXR` (daily euro reference rates, units of foreign currency per
 EUR). Only `EUR/<ccy>` is modelled; other pairs raise `data.error.fx_pair_not_modelled`.

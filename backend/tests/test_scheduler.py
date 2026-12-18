@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +24,7 @@ from foliosimlab.data.ports import (
     ProviderError,
 )
 from foliosimlab.data.store import MarketStore
+from foliosimlab.data.yahoo import YahooProvider, YahooRow
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.engine import AdvanceResult, Simulator
 
@@ -222,3 +224,47 @@ def test_interrupted_run_is_closed_on_start(tmp_path: Path) -> None:
         )
     again = Scheduler(e.engine, tmp_path, e.sched.provider_factory, e.sched.progress, e.clock)
     assert again.runs()[0]["status"] == "failed"
+
+
+def test_intraday_catch_up_does_not_simulate_the_running_day(tmp_path: Path) -> None:
+    """#236: app start at 10:00 (live price 120), then the 18:00 run (close 90)."""
+    zone = ZoneInfo("Europe/Berlin")
+    e = env(tmp_path, at(5, 10), portfolios=())
+    live = {"price": D("120")}
+
+    def history(ticker: str, start: date, end: date) -> list[YahooRow]:
+        rows = []
+        for n, price in ((3, D("100")), (4, D("100")), (5, live["price"])):
+            session_end = datetime(2024, 1, n, 17, 30, tzinfo=zone)
+            if start <= date(2024, 1, n) <= end:
+                rows.append(
+                    YahooRow(date(2024, 1, n), price, price, D(1000), D(0), D(0),
+                             "Europe/Berlin", session_end)
+                )  # fmt: skip
+        return rows
+
+    e.sched.provider_factory = lambda: (
+        YahooProvider(
+            {ISIN: "SAP.DE"},
+            history=history,
+            sleep=lambda _: None,
+            now=lambda: e.clock.now.replace(tzinfo=zone),
+        ),
+        _no_fx(),
+    )
+    weights = {"kind": "target_weights", "weights": {ISIN: "1"}}
+    cfg = SimConfig((ISIN,), date(2024, 1, 5), D("10000"), strategy=weights)
+    e.sim.create("p", "p", cfg, NOW)
+
+    assert e.sched.tick(catch_up=True) is True
+    run = e.sched.runs()[0]
+    assert (run["status"], run["detail"]["data_errors"]) == ("ok", [])
+    assert e.store.bar_dates(ISIN)[-1] == date(2024, 1, 4)
+    assert e.sim.ledger.events("p") == []  # nothing simulated on the running day
+
+    live["price"], e.clock.now = D("90"), at(5, 18)
+    assert e.sched.tick() is True
+    assert e.sim.last_day("p") == date(2024, 1, 5)
+    assert e.store.price_as_of(ISIN, date(2024, 1, 5)).close == D("90")
+    buys = [ev for ev in e.sim.ledger.events("p") if hasattr(ev, "price")]
+    assert buys and all(ev.price == D("90") for ev in buys)

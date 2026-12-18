@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 No schema change.
 
 ### Fixed
+- An update during trading hours no longer stores the running price as the day's close and simulates with it (#236): a day is taken over only after its exchange session has ended (by the exchange's clock, including closing auction and Yahoo's delay); splits and dividends of that day wait with it. Days already simulated with an intraday price are not recalculated. CSV imports are unchanged. No schema change.
 - Yahoo `adj_factor` now includes splits; before, it only reflected dividends, so adjusted prices jumped at every split (#228).
 - Splits and dividends no longer leave artificial jumps in the adjusted prices used by the projection, the optimiser and the research features (#228): after a split or dividend the update fetches that instrument's history again and renews the stored adjustment factors; existing caches are healed by the next update. Raw closes are unchanged; no schema change.
 - Prices without adjustment factors (e.g. CSV imports) are adjusted for recorded splits in the projection benchmark and the optimiser; they stay marked as price-only returns (#228).
