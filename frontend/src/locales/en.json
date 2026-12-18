@@ -441,7 +441,13 @@
       "withdrawal_shortfall": "Portfolio too small: remainder withdrawn, later withdrawals skipped",
       "withdrawal_gross_up_failed": "Sale amount for the withdrawal could not be determined",
       "price_missing": "Price missing",
-      "price_stale": "Price stale"
+      "price_stale": "Price stale",
+      "spin_off_data_incomplete": "Spin-off data incomplete",
+      "child_instrument_unknown": "Spun-off instrument unknown",
+      "stock_merger_data_incomplete": "Stock merger data incomplete",
+      "new_instrument_unknown": "New instrument unknown",
+      "instrument_type_not_modelled": "Instrument type not modelled",
+      "currency_not_modelled": "Currency not modelled"
     },
     "fields": {
       "amount": "Amount",

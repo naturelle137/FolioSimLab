@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- A spin-off or stock-for-stock merger is no longer rejected because the new instrument is in no portfolio yet (#211): an instrument known to the instrument master (stock, ETF or fund in EUR) is added when the action hands it out, also in counterfactual and benchmark runs. Unknown ones stay rejected; unsupported types and foreign currencies are rejected with their own reason. The portfolio's decision list shows these reasons as text instead of the internal key. Days already simulated are not recalculated. No schema change.
+
 ## [1.1.3] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.3`. Schema stays at revision 0016, so v1.1.2 (and older) data directories open unchanged; the upgrade matrix includes v1.1.2. No new features.
 

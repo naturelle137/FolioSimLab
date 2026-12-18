@@ -441,7 +441,13 @@
       "withdrawal_shortfall": "Depot reicht nicht: Rest entnommen, weitere Entnahmen entfallen",
       "withdrawal_gross_up_failed": "Verkaufsbetrag für die Entnahme nicht bestimmbar",
       "price_missing": "Kurs fehlt",
-      "price_stale": "Kurs veraltet"
+      "price_stale": "Kurs veraltet",
+      "spin_off_data_incomplete": "Daten zur Abspaltung unvollständig",
+      "child_instrument_unknown": "Abgespaltenes Instrument unbekannt",
+      "stock_merger_data_incomplete": "Daten zum Aktientausch unvollständig",
+      "new_instrument_unknown": "Neues Instrument unbekannt",
+      "instrument_type_not_modelled": "Instrumenttyp nicht modelliert",
+      "currency_not_modelled": "Währung nicht modelliert"
     },
     "fields": {
       "amount": "Betrag",

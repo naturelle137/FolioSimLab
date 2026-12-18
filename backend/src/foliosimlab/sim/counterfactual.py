@@ -171,7 +171,7 @@ def fork(
                         strategy, guards)  # fmt: skip
         except ValueError as exc:
             raise CounterfactualError(f"counterfactual.invalid_strategy:{exc}") from exc
-    sim = Simulator(ledger, store, branch_engine, skip)
+    sim = Simulator(ledger, store, branch_engine, skip, InstrumentMaster(engine))
     return Branch(branch_engine, ledger, sim, portfolio_id, fork_date, last)
 
 

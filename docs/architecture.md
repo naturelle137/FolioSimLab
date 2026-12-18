@@ -324,7 +324,11 @@ restatements are later revisions.
 - Per day: start capital and savings deposits → splits, spin-offs, then dividends
   (gross = quantity × per-share value, tax via `TaxEngine`, mode applied to the
   net), then position-ending delistings and cash mergers and stock-for-stock mergers
-  (`SpinOff`, `StockMerger`, `Delisting`, `CashMerger` events; tax rules in the `tax/engine.py` docstring) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
+  (`SpinOff`, `StockMerger`, `Delisting`, `CashMerger` events; tax rules in the `tax/engine.py` docstring). Shares handed out by a spin-off or stock merger usually belong to no
+  configuration: the instrument is taken from the instrument master and added to the ledger when
+  the action is applied. Unknown instruments, unsupported types and non-EUR ones reject the action
+  visibly (`child_instrument_unknown` / `new_instrument_unknown`,
+  `instrument_type_not_modelled`, `currency_not_modelled`) → `Strategy.observe/propose/explain` (`strategy/`) → guardrails (universe, EUR
   only, no shorting, cash, configurable limits, see below) → execution
   at the raw close of the day with fees (fractional quantities down to 1e-6) →
   tax settlement. Only a bar *on* the day is tradable: a stale or missing price

@@ -555,20 +555,16 @@ def research_benchmarks(command: str) -> int:
 
 
 def _load_instruments(engine: Engine, ids: Iterable[str]) -> dict[str, Instrument]:
-    from foliosimlab.api.portfolios import _FUNDS, _TYPES
-    from foliosimlab.core.instruments import Instrument
+    from foliosimlab.app.instrument_registry import TYPES, ledger_instrument
     from foliosimlab.data.instruments import InstrumentMaster
 
     master = InstrumentMaster(engine)
     instruments = {}
     for iid in set(ids):
         m = master.get(iid)
-        if m is None or m.type not in _TYPES:
+        if m is None or m.type not in TYPES:
             raise ValueError(f"instrument {iid!r} unknown or not modelled")
-        instruments[iid] = Instrument(
-            iid, _TYPES[m.type], m.currency, m.isin, None,
-            _FUNDS[m.fund_tax_type] if m.fund_tax_type else None, m.dividend_country,
-        )  # fmt: skip
+        instruments[iid] = ledger_instrument(m)
     return instruments
 
 
