@@ -48,12 +48,24 @@ def test_order_rationales_are_mapped_by_the_ui() -> None:
     texts = rationales()
     assert "cashflow rebalancing" in texts
     for text in texts:
-        if text.startswith(("strategy.", "crisis.", "withdrawal.")):
+        if text.startswith(("crisis.", "withdrawal.")):
             continue
         if text == "target weight ":
             assert "target weight " in ui
         else:
             assert f"'{text}':" in ui, text
+
+
+def test_strategy_rationale_keys_have_messages() -> None:
+    keys = set(re.findall(r'"(strategy\.\w+\.\w+)"', STRATEGIES))
+    assert {"strategy.hold.no_price", "strategy.hybrid.switch"} <= keys
+    for lang in ("de", "en"):
+        ui = json.loads((ROOT / f"frontend/src/locales/{lang}.json").read_text(encoding="utf-8"))
+        for key in keys:
+            node = ui
+            for part in key.split("."):
+                node = node.get(part, {})
+            assert isinstance(node, str), (lang, key)
 
 
 def test_decision_kinds_have_labels() -> None:

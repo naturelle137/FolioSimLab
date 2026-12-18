@@ -439,22 +439,6 @@
       "target_weight": "Buy towards the target weight of {weight}."
     },
     "reasons": {
-      "insufficient_cash": "Insufficient cash",
-      "amount_too_small": "Amount too small for an order (after the fee)",
-      "guardrail_no_short": "Guardrail: no short selling",
-      "guardrail_min_cash": "Guardrail: minimum cash undercut",
-      "guardrail_max_position_weight": "Guardrail: position cap exceeded",
-      "guardrail_max_stock_weight": "Guardrail: single-stock cap exceeded",
-      "guardrail_max_stock_allocation": "Guardrail: total direct-stock cap exceeded",
-      "guardrail_max_turnover": "Guardrail: monthly turnover limit exceeded",
-      "counterfactual_skipped": "Skipped in the counterfactual",
-      "instrument_not_in_universe": "Instrument not in the investment universe",
-      "currency_not_modelled": "Currency not modelled",
-      "invalid_order": "Invalid order",
-      "spin_off_data_incomplete": "Spin-off data incomplete",
-      "child_instrument_unknown": "Spun-off instrument unknown",
-      "stock_merger_data_incomplete": "Stock merger data incomplete",
-      "new_instrument_unknown": "New instrument unknown",
       "no_price_today": "No price available today",
       "taxable_sell_avoided": "Taxable sale avoided",
       "advantage_below_hurdle": "Advantage below the hurdle",
@@ -467,6 +451,22 @@
       "withdrawal_gross_up_failed": "Sale amount for the withdrawal could not be determined",
       "price_missing": "Price missing",
       "price_stale": "Price stale",
+      "insufficient_cash": "Insufficient cash",
+      "amount_too_small": "Amount too small for an order",
+      "invalid_order": "Invalid order",
+      "instrument_not_in_universe": "Instrument not in the investment universe",
+      "currency_not_modelled": "Currency not modelled",
+      "counterfactual_skipped": "Skipped in the counterfactual",
+      "guardrail_no_short": "Guardrail: no short selling",
+      "guardrail_min_cash": "Guardrail: below minimum cash",
+      "guardrail_max_position_weight": "Guardrail: position limit exceeded",
+      "guardrail_max_stock_weight": "Guardrail: single-stock limit exceeded",
+      "guardrail_max_stock_allocation": "Guardrail: direct stock limit exceeded",
+      "guardrail_max_turnover": "Guardrail: monthly turnover limit exceeded",
+      "spin_off_data_incomplete": "Spin-off data incomplete",
+      "child_instrument_unknown": "Spun-off instrument unknown",
+      "stock_merger_data_incomplete": "Stock merger data incomplete",
+      "new_instrument_unknown": "New instrument unknown",
       "instrument_type_not_modelled": "Instrument type not modelled"
     },
     "fields": {
@@ -484,13 +484,22 @@
       "price": "Price",
       "fee": "Fee",
       "tax": "Tax",
-      "currency": "Currency"
+      "currency": "Currency",
+      "child_instrument_id": "Spun-off instrument",
+      "new_instrument_id": "New instrument",
+      "ratio": "Ratio (new per old share)",
+      "cost_share": "Share of acquisition cost",
+      "cash_per_share": "Cash per share",
+      "fraction_price": "Price for fractional shares",
+      "settlement_price": "Settlement price",
+      "numerator": "New shares",
+      "denominator": "Per old shares",
+      "gross": "Gross",
+      "withholding": "Withholding tax",
+      "net": "Net",
+      "kind": "Tax type"
     },
     "events": {
-      "SpinOff": "Spin-off",
-      "StockMerger": "Stock merger",
-      "Delisting": "Delisting",
-      "CashMerger": "Cash merger",
       "Deposit": "Deposit",
       "Withdrawal": "Withdrawal",
       "Buy": "Buy",
@@ -500,13 +509,13 @@
       "InterestPaid": "Interest",
       "Split": "Stock split",
       "TaxPaid": "Tax payment",
-      "TaxRefund": "Tax refund"
+      "TaxRefund": "Tax refund",
+      "SpinOff": "Spin-off",
+      "StockMerger": "Stock merger",
+      "CashMerger": "Cash merger",
+      "Delisting": "Delisting"
     },
     "kinds": {
-      "spin_off": "Spin-off",
-      "stock_merger": "Stock merger",
-      "cash_merger": "Cash merger",
-      "delisting": "Delisting",
       "strategy": "Strategy",
       "proposal": "Proposal",
       "dividend": "Dividend",
@@ -514,7 +523,11 @@
       "crisis": "Crisis rule",
       "withdrawal": "Withdrawal",
       "withdrawal_sale": "Sale to fund a withdrawal",
-      "withdrawal_base": "Withdrawal base value"
+      "withdrawal_base": "Withdrawal base value",
+      "spin_off": "Spin-off",
+      "stock_merger": "Stock merger",
+      "cash_merger": "Cash merger",
+      "delisting": "Delisting"
     },
     "outcomes": {
       "hold": "Hold",
@@ -591,7 +604,14 @@
       "savings": "Savings plan: {flat} + {percent}",
       "savingsFree": "Savings plans free of charge",
       "summary": "{name}: {order}{max}; {plan}"
-    }
+    },
+    "taxKinds": {
+      "kapest": "Capital gains tax",
+      "soli": "Solidarity surcharge",
+      "kist": "Church tax",
+      "tax": "Tax"
+    },
+    "corporateAction": "Corporate action from the market data applied."
   },
   "strategy": {
     "hold": {
@@ -865,7 +885,11 @@
       "crisis": "Crisis rule",
       "withdrawal": "Withdrawal",
       "withdrawal_sale": "Sale to fund a withdrawal",
-      "withdrawal_base": "Withdrawal base value"
+      "withdrawal_base": "Withdrawal base value",
+      "spin_off": "Spin-off",
+      "stock_merger": "Stock merger",
+      "cash_merger": "Cash merger",
+      "delisting": "Delisting"
     },
     "outcomes": {
       "hold": "did nothing",

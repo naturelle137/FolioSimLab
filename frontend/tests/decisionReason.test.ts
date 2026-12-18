@@ -54,6 +54,8 @@ describe('portfolio detail decision list', () => {
       '/api/portfolios/p/decisions': [
         { ...base, id: '1', kind: 'proposal', outcome: 'executed', reason_key: null, payload: { rationale: 'invest cashflow' } },
         { ...base, id: '2', kind: 'dividend', outcome: 'executed', reason_key: null, payload: { instrument_id: 'SYN' } },
+        ...['spin_off', 'stock_merger', 'cash_merger', 'delisting'].map(kind => (
+          { ...base, id: kind, kind, outcome: 'executed', reason_key: null, payload: { instrument_id: 'SYN' } })),
       ],
       '/api/portfolios/p/journal': [],
       '/api/portfolios/p/holdings': [],
@@ -69,10 +71,12 @@ describe('portfolio detail decision list', () => {
     await router.push('/depots/p')
     const w = mount(PortfolioView, { global: { plugins: [createAppI18n(), router], stubs: { ExplanationPanel: true, CrisisPanel: true, ProjectionPanel: true, WithdrawalReport: true, StrategyTab: true } } })
     await flushPromises()
-    const [order, dividend] = w.findAll('article').filter(a => a.find('h3').exists())
+    const [order, dividend, ...actions] = w.findAll('article').filter(a => a.find('h3').exists())
     expect(order!.text()).toContain('Verfügbares Kapital passiv investieren.')
     expect(dividend!.find('h3').text()).toContain('Dividende')
     expect(dividend!.find('h3 + p').exists()).toBe(false)
+    expect(actions).toHaveLength(4)
+    for (const action of actions) expect(action.find('h3 + p').text()).toBe('Kapitalmaßnahme aus den Marktdaten angewendet.')
     expect(w.text()).not.toContain('Keine Angaben')
     w.unmount()
   })
