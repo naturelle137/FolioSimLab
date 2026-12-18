@@ -114,6 +114,12 @@ Released 2026-12-18 (schema unchanged at revision 0016; v1.1.3 data opens
 unchanged). The net liquidation value stays visible after spin-offs and share
 swaps, and portfolio pages and simulations are faster. See `CHANGELOG.md`.
 
+## v1.1.5 — Patch
+Released 2026-12-18 (schema unchanged at revision 0016; v1.1.4 data opens
+unchanged). The decision list names reasons, received shares add simulation days
+only when the portfolio holds them, and instrument ids and unknown pages display
+correctly. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

@@ -5,7 +5,7 @@ CLI commands. Supported starting points are all released schemas: v0.1.0
 (revision 0008), v0.2.0-alpha (0011), v0.3.0-alpha (0012), v0.4.0-alpha and
 v0.5.0-alpha (0013), v0.6.0-alpha and v0.7.0-alpha (0014), and v0.8.0-alpha
 (0016). The upgrade matrix builds each released schema and checks ledger replay
-and backup/restore. v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3 and v1.1.4 keep schema 0016 (v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2 and v1.1.3 are tested matrix entries), so a v0.8.0-alpha, v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2 or v1.1.3 data directory opens unchanged.
+and backup/restore. v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4 and v1.1.5 keep schema 0016 (v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3 and v1.1.4 are tested matrix entries), so a v0.8.0-alpha, v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3 or v1.1.4 data directory opens unchanged.
 
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
