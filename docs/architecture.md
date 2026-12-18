@@ -415,7 +415,8 @@ restatements are later revisions.
   dividends in other currencies are recorded as rejected), exchange calendars,
   `available_at` filtering of bars.
 - `core.instruments.simulatable` is the one rule for that limit: creating a
-  portfolio or backtest with a non-EUR instrument is a 422
+  portfolio or backtest with a non-EUR instrument (listed in `instruments` or
+  named by the strategy) is a 422
   `sim.currency_not_modelled:<id>`; `/api/data/status` and MCP
   `list_instruments` expose it, and `PortfolioOut.not_simulatable` names such
   instruments in portfolios stored earlier.
