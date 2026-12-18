@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ### Fixed
 - Spin-offs, stock mergers, cash mergers and delistings no longer show as "Keine Angaben" or with raw field names in the transaction journal, the decision list, the portfolio comparison and the decision explanation (#210). The same applies to split fields, the tax type of tax bookings and the reasons for rejected orders and actions. Stored data is unchanged.
+- The net liquidation value no longer disappears after a spin-off or a stock-for-stock merger (#206).
+- Shares received that way are now handled like configured ones where they were left out (#206): their splits and dividends are applied, the simulation keeps running when the old share gets no more prices, the scheduled data refresh fetches them, the optimiser counts them among the holdings, and benchmark, walk-forward and variant runs apply the spin-off or merger instead of rejecting it. Days already simulated are not recalculated.
 
 ## [1.1.3] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.3`. Schema stays at revision 0016, so v1.1.2 (and older) data directories open unchanged; the upgrade matrix includes v1.1.2. No new features.

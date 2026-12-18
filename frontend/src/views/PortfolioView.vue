@@ -562,5 +562,6 @@ dl.fields dd { margin: 0; }
   .journal th, .journal td { border-bottom: 0; }
   .journal th:last-child, .journal td:last-child { flex-basis: 100%; min-width: 0; }
   .journal thead tr { background: var(--color-surface-alt); }
+  .journal dl.fields { grid-template-columns: fit-content(60%) 1fr; }
 }
 </style>
