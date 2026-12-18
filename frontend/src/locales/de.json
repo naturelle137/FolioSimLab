@@ -15,6 +15,11 @@
     "settings": "Einstellungen"
   },
   "views": {
+    "notFound": {
+      "title": "Seite nicht gefunden",
+      "text": "Unter dieser Adresse gibt es keine Seite.",
+      "home": "Zur Übersicht"
+    },
     "overview": {
       "title": "Übersicht"
     },

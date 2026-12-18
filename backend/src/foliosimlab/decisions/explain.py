@@ -27,19 +27,18 @@ from foliosimlab.core.events import LedgerEvent, TaxPaid, TaxRefund
 from foliosimlab.decisions.records import DecisionRecord
 from foliosimlab.llm.port import LlmError, LlmProvider
 
-PROMPT_VERSION = 2
+PROMPT_VERSION = 3  # 2: instrument ids stay unformatted (#219); 3: no internal fields (#222)
 TEMPLATE = "template"
 
 _DATE_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _NUMBER = re.compile(r"^-?\d+(\.\d+)?([Ee][+-]?\d+)?$")  # str(Decimal) may use E-8
+# Payload and event fields whose value (or list items) is an instrument id.
 _INSTRUMENT_KEYS = {
     "instrument_id", "instrument", "child_instrument_id", "new_instrument_id",
-    "benchmark", "buy", "sell", "core", "held",
+    "core", "sell", "buy", "benchmark", "held",
 }  # fmt: skip
 # Internal references and versions: never facts (the header states the configuration version).
 _SKIP = {"data_refs", "data_ref", "strategy_decision", "strategy_version", "withdrawal", "key"}
-# Payload maps keyed by instrument: the label names both, e.g. "Gewicht VWCE".
-_PER_INSTRUMENT = {"weights", "scores", "excluded"}
 
 # German labels (default language; ``_EN`` below; message keys stay in ``key``).
 LABELS = {
@@ -437,78 +436,90 @@ def de_date(d: date | str, lang: str = "de") -> str:
     return f"{d.day:02d}.{d.month:02d}.{d.year}"
 
 
-def _field_and_key(path: str) -> tuple[str, str | None]:
-    """Field name of a fact path and, for per-instrument maps, the instrument it is keyed by."""
+def _field(path: str) -> str:
+    """Last field name of a fact path (list positions are not names)."""
     parts = [p for p in path.split(".") if not p.isdigit()]
-    if len(parts) > 1 and parts[-2] in _PER_INSTRUMENT:
-        return parts[-2], parts[-1]
-    return (parts[-1] if parts else path), None
+    return parts[-1] if parts else path
 
 
 def _label(path: str, lang: str = "de") -> str:
-    leaf, key = _field_and_key(path)
-    label = _tbl("LABELS", lang).get(leaf, leaf.replace("_", " "))
-    return f"{label} {key}" if key else label
+    leaf = _field(path)
+    return _tbl("LABELS", lang).get(leaf, leaf.replace("_", " "))
 
 
 # -- fact sheet -------------------------------------------------------------------------
 
 
-def _translated(fid: str, value: str, lang: str) -> str:
+def _translated(fid: str, field: str, value: str, lang: str) -> str:
     """Display text of a stored key or enumerated value; unknown values stay as they are."""
-    leaf, _ = _field_and_key(fid)
     if fid == "decision.kind":
         table = _tbl("KINDS", lang)
     elif fid == "decision.outcome":
         table = _tbl("OUTCOMES", lang)
     elif fid == "decision.strategy":
         table = _tbl("STRATEGIES", lang)
-    elif fid == "decision.reason" or leaf == "reason_key":
+    elif fid == "decision.reason" or field == "reason_key":
         table = _tbl("REASONS", lang)
-    elif fid == "payload.rationale.key" or leaf == "rationale":
+    elif fid == "payload.rationale.key" or field == "rationale":
         table = _tbl("RATIONALES", lang) | _tbl("ORDER_RATIONALES", lang)
-    elif leaf == "side":
+    elif field == "side":
         table = _tbl("SIDES", lang)
     else:
-        table = _values(leaf, lang)
+        table = _values(field, lang)
     return table.get(value, value)
 
 
 def _fact(
-    fid: str, value: Any, label: str, instrument: str | None = None, lang: str = "de"
+    fid: str,
+    value: Any,
+    label: str,
+    instrument: str | None = None,
+    lang: str = "de",
+    key: str | None = None,
 ) -> Fact | None:
+    """``key`` is the field the value belongs to, if the path does not end with it."""
     if value is None or value == "" or isinstance(value, bool | dict | list):
         return None
     s = value.isoformat() if isinstance(value, date) else str(value)
+    field = key or _field(fid)
+    # Before the date and number checks: an id may consist of digits only.
+    if field in _INSTRUMENT_KEYS:
+        return Fact(fid, "instrument", s, label, s, s)
     if _DATE_ISO.match(s):
         return Fact(fid, "date", s, label, de_date(s, lang), instrument)
-    leaf, _ = _field_and_key(fid)
-    if leaf in _INSTRUMENT_KEYS:
-        return Fact(fid, "instrument", s, label, s, s)
     if isinstance(value, int | float | Decimal) or _NUMBER.match(s):
         # a calendar year takes no thousands separator
-        shown = s if leaf == "year" else de_number(s, lang)
+        shown = s if field == "year" else de_number(s, lang)
         return Fact(fid, "number", s, label, shown, instrument)
-    return Fact(fid, "text", s, label, _translated(fid, s, lang), instrument)
+    return Fact(fid, "text", s, label, _translated(fid, field, s, lang), instrument)
 
 
 def _flatten(
     prefix: str, value: Any, instruments: set[str], inst: str | None, out: list[Fact],
-    lang: str = "de",
+    lang: str = "de", key: str | None = None,
 ) -> None:  # fmt: skip
+    """``key`` is the nearest dict key above ``value``; list items inherit it."""
     if isinstance(value, dict):
         for k in sorted(value):
             # the record's own rationale is added separately (key and params)
             if k in _SKIP or (prefix == "payload" and k == "rationale"):
                 continue
             _flatten(
-                f"{prefix}.{k}", value[k], instruments, k if k in instruments else inst, out, lang
-            )
+                f"{prefix}.{k}", value[k], instruments, k if k in instruments else inst, out, lang,
+                k,
+            )  # fmt: skip
     elif isinstance(value, list):
         for i, v in enumerate(value):
-            _flatten(f"{prefix}.{i}", v, instruments, inst, out, lang)
-    elif (f := _fact(prefix, value, _label(prefix, lang), inst, lang)) is not None:
-        out.append(f)
+            _flatten(f"{prefix}.{i}", v, instruments, inst, out, lang, key)
+    else:
+        if key is not None and key in instruments:
+            # A value filed under an instrument id: name the map and keep the id unchanged.
+            field: str | None = _field(prefix.removesuffix(f".{key}"))
+            label = f"{_label(prefix.removesuffix(f'.{key}'), lang)} {key}"
+        else:
+            field, label = key, _label(prefix, lang)
+        if (f := _fact(prefix, value, label, inst, lang, field)) is not None:
+            out.append(f)
 
 
 def build_fact_sheet(
@@ -706,6 +717,11 @@ def _dec(s: str, lang: str = "de") -> Decimal | None:
         return None
 
 
+def _mention(instrument_id: str) -> re.Pattern[str]:
+    """The id on its own, not as part of a word or of a number like ``1.234`` or ``234,5``."""
+    return re.compile(rf"(?<!\w)(?<!\d[.,]){re.escape(instrument_id)}(?!\w|[.,]\d)")
+
+
 def validate_text(
     sentence: str, cited: list[Fact], known_instruments: set[str], lang: str = "de"
 ) -> list[dict[str, str]]:
@@ -729,16 +745,22 @@ def validate_text(
             continue
         if tok in known_instruments or len(tok) > 1:
             bad.append({"code": "instrument_not_in_facts", "text": tok})
-    for tok in known_instruments:  # lower-case or mixed-case mentions of a known id
-        mentioned = tok not in cited_inst and re.search(rf"(?<!\w){re.escape(tok)}(?!\w)", rest)
-        if mentioned and not any(b["text"] == tok for b in bad):
-            bad.append({"code": "instrument_not_in_facts", "text": tok})
-    rest = _TOKEN.sub(" ", rest)
     allowed: set[Decimal] = set()
     for x in cited:
         if x.kind == "number":
             v = Decimal(x.value)
             allowed |= {v, abs(v), v * 100, abs(v) * 100}
+    for tok in known_instruments:  # lower-case, mixed-case or digit mentions of a known id
+        # A cited number may coincide with a digits-only id.
+        if tok in cited_inst or (tok.isdigit() and Decimal(tok) in allowed):
+            continue
+        mentioned = _mention(tok).search(rest)
+        if mentioned and not any(b["text"] == tok for b in bad):
+            bad.append({"code": "instrument_not_in_facts", "text": tok})
+    for tok in sorted(cited_inst, key=len, reverse=True):  # digits in cited ids are not numbers
+        if any(ch.isdigit() for ch in tok):
+            rest = _mention(tok).sub(" ", rest)
+    rest = _TOKEN.sub(" ", rest)
     for m in (_NUM_EN if lang == "en" else _NUM).findall(rest):
         parsed = _dec(m, lang)
         if parsed is None or parsed not in allowed:

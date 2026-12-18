@@ -66,8 +66,8 @@ def check(records: list[DecisionRecord], events: list[Any], lang: str) -> None:
         by_id = {f.id: f for f in sheet}
         for f in sheet:  # cited facts are listed in the UI with label and value
             assert not INTERNAL.search(f"{f.label}: {f.display}"), (d.kind, f)
-            field, _ = explain._field_and_key(f.id)
-            if f.id.startswith("payload.") and field != "key":
+            field = explain._field(f.id)
+            if f.id.startswith("payload.") and field != "key" and field not in known:
                 assert field in explain._tbl("LABELS", lang), (d.kind, f.id)
         for s in explain.template_sentences(d, sheet, lang):
             assert not INTERNAL.search(s.text), s.text
