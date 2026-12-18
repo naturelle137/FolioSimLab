@@ -33,6 +33,8 @@ class ErrorOut(BaseModel):
 class InstrumentStatusOut(BaseModel):
     instrument_id: str
     name: str
+    currency: str
+    simulatable: bool  # false: foreign currency, portfolios with it are rejected
     state: str
     first_bar: date | None
     last_bar: date | None

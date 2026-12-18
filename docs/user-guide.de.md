@@ -333,7 +333,8 @@ stillen Näherung):
 - Gebühren, die sich keiner Order zuordnen lassen (Order-Gebühren fließen in Anschaffungskosten bzw. mindern den Veräußerungserlös; Depotgebühren sind nicht abzugsfähig, § 20 Abs. 9 EStG)
 - Fondstypen außerhalb der erfassten Typen (ohne Teilfreistellung angesetzt)
 - Steuerregeln für Jahre, für die keine Regeln hinterlegt sind (fortgeschrieben, markiert)
-- Wechselkurse außer EUR/Fremdwährung
+- Umrechnung mit Wechselkursen in Simulationen (geladene Kurse werden nicht angewendet)
+- **Instrumente in Fremdwährung:** Simulieren lassen sich nur Instrumente, die in EUR notieren. Alle anderen (z. B. die US- und Schweizer Aktien des Startuniversums) sind nur Daten: keine Währungsumrechnung, keine Orders, Bewertungen oder Dividenden. Beim Anlegen eines Depots sind sie ausgegraut; früher angelegte Depots laufen unverändert weiter und nennen sie auf ihrer Seite.
 - Andere Kapitalmaßnahmen als Aktiensplits, Spin-offs, Aktientausch (Fusion gegen Aktien, steuerneutral nach § 20 Abs. 4a EStG; Fonds und Fremdwährung werden markiert), Delistings und Barabfindungen (z. B. Bezugsrechte)
 
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne

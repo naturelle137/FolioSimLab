@@ -15,7 +15,7 @@ from sqlalchemy import text
 
 from foliosimlab.api.settings import fee_profiles
 from foliosimlab.app.ledger_service import LedgerService, encode_event
-from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
+from foliosimlab.core.instruments import FundType, Instrument, InstrumentType, simulatable
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.holdings import HoldingsStore
@@ -157,12 +157,17 @@ def _sim(request: Request) -> Simulator:
 def _sync_instruments(request: Request, ids: list[str]) -> None:
     master = InstrumentMaster(request.app.state.engine)
     ledger = LedgerService(request.app.state.engine)
-    for iid in ids:
+    found = []
+    for iid in ids:  # check all before writing any
         m = master.get(iid)
         if m is None:
             raise HTTPException(422, f"sim.instrument_unknown:{iid}")
         if m.type not in _TYPES:
             raise HTTPException(422, f"sim.instrument_type_not_modelled:{iid}")
+        if not simulatable(m.currency) or iid in _not_simulatable(ledger, [iid]):
+            raise HTTPException(422, f"sim.currency_not_modelled:{iid}")
+        found.append((iid, m))
+    for iid, m in found:
         try:
             ledger.get_instrument(iid)
         except LedgerError:
@@ -177,6 +182,19 @@ def _sync_instruments(request: Request, ids: list[str]) -> None:
                     m.dividend_country,
                 )  # fmt: skip
             )
+
+
+def _not_simulatable(ledger: LedgerService, ids: list[str]) -> list[str]:
+    """Those of ``ids`` already in the ledger that the engine cannot trade."""
+    out = []
+    for iid in ids:
+        try:
+            currency = ledger.get_instrument(iid).currency
+        except LedgerError:
+            continue
+        if not simulatable(currency):
+            out.append(iid)
+    return out
 
 
 def _start(request: Request, sim: Simulator, pid: str, to: date | None) -> JobOut:
@@ -257,6 +275,12 @@ class PositionOut(BaseModel):
     quantity: str
 
 
+class NotSimulatableOut(BaseModel):
+    instrument_id: str
+    name: str
+    currency: str
+
+
 class PortfolioOut(BaseModel):
     portfolio_id: str
     name: str
@@ -267,6 +291,7 @@ class PortfolioOut(BaseModel):
     total_value: str | None  # latest snapshot, base currency
     unpriced_positions: int
     withdrawal_status: str | None = None  # None: no plan | active | shortfall
+    not_simulatable: list[NotSimulatableOut] = []  # configured, but never traded (currency)
 
 
 @router.get("/api/portfolios")
@@ -291,6 +316,17 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         raise HTTPException(404, "sim.portfolio_unknown") from None
     ledger = LedgerService(request.app.state.engine)
     state = ledger.state(pid)
+    master = InstrumentMaster(request.app.state.engine)
+    blocked = []
+    for iid in _not_simulatable(ledger, list(cfg.instruments)):
+        m = master.get(iid)
+        blocked.append(
+            NotSimulatableOut(
+                instrument_id=iid,
+                name=m.name if m else iid,
+                currency=ledger.get_instrument(iid).currency,
+            )
+        )
     with request.app.state.engine.connect() as c:
         snap = c.execute(
             text("SELECT total_cents, unpriced FROM valuation_snapshot WHERE portfolio_id=:p "
@@ -316,6 +352,7 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
             if sim.withdrawal_shortfall(pid)
             else "active"
         ),  # fmt: skip
+        not_simulatable=blocked,
     )
 
 

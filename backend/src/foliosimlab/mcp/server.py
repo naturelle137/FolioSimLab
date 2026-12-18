@@ -14,6 +14,7 @@ from sqlalchemy import text
 from foliosimlab.api import data, performance, portfolios
 from foliosimlab.api.explain import explanation
 from foliosimlab.app.ledger_service import LedgerService, encode_event
+from foliosimlab.core.instruments import simulatable
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.strategy.factory import KINDS
 
@@ -103,7 +104,13 @@ def make_mcp(app: FastAPI) -> FastMCP:
 
     @server.tool()
     def list_instruments() -> dict[str, Any]:
-        return result(InstrumentMaster(app.state.engine).list())
+        """All instruments; ``simulatable: false`` (foreign currency) ones are data only."""
+        return result(
+            [
+                {**asdict(i), "simulatable": simulatable(i.currency)}
+                for i in InstrumentMaster(app.state.engine).list()
+            ]
+        )
 
     @server.tool()
     def create_portfolio(name: str, config: portfolios.ConfigIn) -> dict[str, Any]:

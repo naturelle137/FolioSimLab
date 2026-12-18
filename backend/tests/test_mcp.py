@@ -18,6 +18,9 @@ def test_stdio(tmp_path: Path) -> None:
     InstrumentMaster(app.state.engine).upsert(
         Instrument("TEST", "Synthetic", "EUR", InstrumentType.EQUITY)
     )
+    InstrumentMaster(app.state.engine).upsert(
+        Instrument("USD", "Synthetic USD", "USD", InstrumentType.EQUITY)
+    )
 
     async def exercise() -> None:
         params = StdioServerParameters(
@@ -48,7 +51,25 @@ def test_stdio(tmp_path: Path) -> None:
             } <= names
             instruments = await session.call_tool("list_instruments", {})
             assert (instruments.structuredContent or {})["disclaimer"] is True
-            assert (instruments.structuredContent or {})["data"][0]["id"] == "TEST"
+            listed_instruments = (instruments.structuredContent or {})["data"]
+            assert [(i["id"], i["currency"], i["simulatable"]) for i in listed_instruments] == [
+                ("TEST", "EUR", True),
+                ("USD", "USD", False),
+            ]
+            for tool in ("create_portfolio", "run_backtest"):
+                rejected = await session.call_tool(
+                    tool,
+                    {
+                        "name": "Foreign",
+                        "config": {
+                            "instruments": ["TEST", "USD"],
+                            "start_date": "2020-01-01",
+                            "start_capital": "100.00",
+                        },
+                    },
+                )
+                assert rejected.isError
+                assert "sim.currency_not_modelled:USD" in str(rejected.structuredContent)
             created = await session.call_tool(
                 "create_portfolio",
                 {

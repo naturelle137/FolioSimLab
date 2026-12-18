@@ -412,8 +412,13 @@ restatements are later revisions.
   state is rebuilt from `valuation_snapshot`, ledger cashflows and the last
   crisis record, so chunked and one-shot runs are identical.
 - Not modelled yet: non-EUR instruments (rejected `currency_not_modelled`;
-  dividends in other currencies are recorded as rejected), foreign
-  withholding tax, exchange calendars, `available_at` filtering of bars.
+  dividends in other currencies are recorded as rejected), exchange calendars,
+  `available_at` filtering of bars.
+- `core.instruments.simulatable` is the one rule for that limit: creating a
+  portfolio or backtest with a non-EUR instrument is a 422
+  `sim.currency_not_modelled:<id>`; `/api/data/status` and MCP
+  `list_instruments` expose it, and `PortfolioOut.not_simulatable` names such
+  instruments in portfolios stored earlier.
 
 ## Portfolio setup UI
 
@@ -421,8 +426,9 @@ The overview lists created simulation portfolios. Under Depots, the setup form
 uses instruments with cached bars and the saved tax profile. It offers the
 implemented hold, target-weight, passive, core-satellite and hybrid strategies;
 a comparison creates passive and hybrid portfolios with matching settings. Creation does not run a
-backtest. The simulator currently uses its shipped example broker fees, not
-edits made in settings; the form says so explicitly.
+backtest. The chosen broker fee profile (shipped example or custom from
+Settings) is snapshotted into the portfolio config at creation. Instruments
+with `simulatable: false` are listed disabled.
 
 ## Risk API
 `GET /api/portfolios/{id}/risk[?as_of=YYYY-MM-DD]` (`perf/risk.py`) returns position weights

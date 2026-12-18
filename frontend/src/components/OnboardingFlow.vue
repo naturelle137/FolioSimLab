@@ -2,14 +2,15 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import InstrumentOptions from '@/components/InstrumentOptions.vue'
 import { ApiError, apiGet, apiSend } from '@/api/client'
 import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
 import { THEMES, isTheme, saveTheme } from '@/theme'
 import { useDialog } from '@/a11y'
+import { canSimulate, currencyRejected, type Instrument } from '@/instruments'
 import { ONBOARDING_STEPS, finishOnboarding, goToStep, onboarding, skipOnboarding } from '@/onboarding'
 
 interface Tax { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
-interface Instrument { instrument_id: string; name: string; bar_count: number }
 interface Update { state: string; total: number; done: number; current: string | null; errors: { subject: string; message_key: string; detail: string }[] }
 
 const { t, te, locale } = useI18n()
@@ -29,6 +30,8 @@ const update = ref<Update>({ state: 'idle', total: 0, done: 0, current: null, er
 const form = ref({ name: '', instrument: '', start_date: '', start_capital: '', savings_amount: '0' })
 let timer: ReturnType<typeof setTimeout> | undefined
 
+const choosable = computed(() => instruments.value.some(canSimulate))
+const blocked = computed(() => instruments.value.some((i) => !canSimulate(i)))
 const running = computed(() => update.value.state === 'running')
 const msgText = (key: string, detail: string) => (te(`errors.${key}`) ? t(`errors.${key}`) : detail)
 
@@ -130,6 +133,11 @@ async function createPortfolio(): Promise<boolean> {
     await router.push(`/depots/${portfolio_id}`)
     return true
   } catch (e) {
+    const rejected = currencyRejected(e)
+    if (rejected) {
+      msg.value = { ok: false, text: t('instrument.rejected', { id: rejected }) }
+      return false
+    }
     msg.value = { ok: false, text: e instanceof ApiError && e.status === 422 ? t('onboarding.portfolio.invalid') : t('onboarding.portfolio.failed') }
     return false
   }
@@ -306,10 +314,11 @@ async function back() {
         @submit.prevent="next"
       >
         <p
-          v-if="!instruments.length"
+          v-if="!choosable"
           class="muted"
+          data-testid="no-choice"
         >
-          {{ $t('wizard.noData') }}
+          {{ instruments.length ? $t('instrument.onlyForeign') : $t('wizard.noData') }}
           <button
             type="button"
             @click="goToStep('data')"
@@ -328,15 +337,21 @@ async function back() {
           ></label>
           <label class="field">{{ $t('wizard.instrument') }}<select
             v-model="form.instrument"
+            :aria-describedby="blocked ? 'currency-hint' : undefined"
+            data-testid="instrument-select"
             required
           ><option
             disabled
             value=""
-          >{{ $t('wizard.choose') }}</option><option
-            v-for="i in instruments"
-            :key="i.instrument_id"
-            :value="i.instrument_id"
-          >{{ `${i.name} (${i.instrument_id})` }}</option></select></label>
+          >{{ $t('wizard.choose') }}</option><InstrumentOptions :instruments="instruments" /></select></label>
+          <p
+            v-if="blocked"
+            id="currency-hint"
+            class="muted"
+            data-testid="currency-hint"
+          >
+            {{ $t('instrument.hint') }}
+          </p>
           <label class="field">{{ $t('wizard.startDate') }}<input
             v-model="form.start_date"
             type="date"
@@ -390,7 +405,7 @@ async function back() {
           type="button"
           class="primary"
           data-testid="onboarding-next"
-          :disabled="busy || (onboarding.step === 'portfolio' && !instruments.length)"
+          :disabled="busy || (onboarding.step === 'portfolio' && !choosable)"
           @click="onNext"
         >
           {{ onboarding.step === 'portfolio' ? $t('onboarding.finish') : $t('onboarding.next') }}

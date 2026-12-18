@@ -4,6 +4,13 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
+BASE_CURRENCY = "EUR"
+
+
+def simulatable(currency: str) -> bool:
+    """Whether an instrument quoted in ``currency`` can be traded (no FX conversion modelled)."""
+    return currency == BASE_CURRENCY
+
 
 class InstrumentType(StrEnum):
     STOCK = "stock"
@@ -37,6 +44,6 @@ class Portfolio:
     name: str
     created_at: datetime
     start_date: date
-    base_currency: str = "EUR"
+    base_currency: str = BASE_CURRENCY
     strategy_ref: str | None = None
     allow_negative_cash: bool = False
