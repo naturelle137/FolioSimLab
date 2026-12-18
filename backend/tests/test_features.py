@@ -117,6 +117,20 @@ def test_split_in_window_and_missing_adjusted_close(tmp_path: Path) -> None:
     assert rows["ret_12m"]["value"] is None
 
 
+def test_dividend_reported_by_two_providers_counts_once(tmp_path: Path) -> None:
+    m = MarketStore(tmp_path)
+    d = date(2024, 6, 30)
+    m.write_bars([bar("S", date(2023, 6, 30), "40"), bar("S", d, "50")], FETCHED)
+    k = CorporateActionKind
+    m.write_actions(
+        [CorporateAction("S", date(2023, 12, 1), k.DIVIDEND, Decimal("1"), p, "t")
+         for p in ("csv", "yahoo")],
+        FETCHED,
+    )  # fmt: skip
+    s = build_snapshot(tmp_path, ["S"], [d], ["dividend_yield_ttm"])
+    assert val(tmp_path, s.snapshot_id, "S", "dividend_yield_ttm", d) == Decimal("0.02")
+
+
 def obs(field: str, value: str, observed: datetime, available: datetime) -> Observation:
     return Observation("FUN", field, Decimal(value), "USD", observed, available, "syn", "ref",
                        available)  # fmt: skip

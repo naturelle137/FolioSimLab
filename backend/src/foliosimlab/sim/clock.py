@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import date, timedelta
 from decimal import Decimal
 
-from foliosimlab.data.ports import CorporateAction, CorporateActionKind
+from foliosimlab.data.ports import CorporateAction, CorporateActionKind, effective_actions
 from foliosimlab.data.store import MarketStore
 
 # Same-day order: split, spin-off, dividend (on the post-split quantity), then the
@@ -43,18 +43,13 @@ def pending_actions(
 ) -> list[CorporateAction]:
     """Actions with an ex-date in ``(after, as_of]`` in the order they are applied.
 
-    Duplicates from several providers collapse to one per (ex-date, kind), the
-    provider with the smallest id winning.
+    Duplicates from several providers collapse (:func:`effective_actions`).
     """
-    seen: dict[tuple[date, CorporateActionKind], CorporateAction] = {}
-    found = sorted(
-        store.corporate_actions(instrument_id, as_of),
-        key=lambda a: (a.ex_date, a.kind.value, a.provider),
+    found = effective_actions(store.corporate_actions(instrument_id, as_of))
+    return sorted(
+        (a for a in found if a.ex_date > after),
+        key=lambda a: (a.ex_date, _ACTION_ORDER[a.kind]),
     )
-    for a in found:
-        if a.ex_date > after:
-            seen.setdefault((a.ex_date, a.kind), a)
-    return sorted(seen.values(), key=lambda a: (a.ex_date, _ACTION_ORDER[a.kind]))
 
 
 # Whether the engine would apply a corporate action to ``quantity`` shares of an instrument.

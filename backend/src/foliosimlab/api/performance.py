@@ -63,7 +63,10 @@ def performance(
     # Ledger and tax state are carried forward; each event is applied once.
     state = LedgerState(pid, ledger.get_portfolio(pid).allow_negative_cash)
     # ``None`` once an event cannot be taxed: every later day includes that event.
-    tax: TaxEngine | None = TaxEngine(pid, instruments, cfg.tax_profile(), fund_prices(store))
+    rules_from = sim.split_rules_from(pid)
+    tax: TaxEngine | None = TaxEngine(
+        pid, instruments, cfg.tax_profile(), fund_prices(store, rules_from), rules_from
+    )
     applied = 0
     valuations = []
     for row in rows:
