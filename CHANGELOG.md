@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 - Yahoo `adj_factor` now includes splits; before, it only reflected dividends, so adjusted prices jumped at every split (#228).
 - Splits and dividends no longer leave artificial jumps in the adjusted prices used by the projection, the optimiser and the research features (#228): after a split or dividend the update fetches that instrument's history again and renews the stored adjustment factors; existing caches are healed by the next update. Raw closes are unchanged; no schema change.
 - Prices without adjustment factors (e.g. CSV imports) are adjusted for recorded splits in the projection benchmark and the optimiser; they stay marked as price-only returns (#228).
+- The liquidation value no longer deducts the tax on the Vorabpauschale a second time after the turn of the year, until the first booking of the new year (#226). It is calculated on request, so existing portfolios show the corrected value without re-simulation. No schema change.
 
 ## [1.1.5] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.5`. Schema stays at revision 0016, so v1.1.4 (and older) data directories open unchanged; the upgrade matrix includes v1.1.4. No new features.
