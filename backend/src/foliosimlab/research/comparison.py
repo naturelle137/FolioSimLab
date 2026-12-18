@@ -35,6 +35,7 @@ import json
 import tempfile
 from collections import Counter
 from collections.abc import Sequence
+from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from importlib.resources import files
@@ -46,6 +47,7 @@ from sqlalchemy import Engine, text
 from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import LedgerEvent
+from foliosimlab.core.ledger import LedgerError
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import DecisionRecord, list_decisions
 from foliosimlab.perf.compare import benchmark_config, portfolio_metrics
@@ -53,6 +55,7 @@ from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.counterfactual import Alternative, CounterfactualError, run_counterfactual
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
+from foliosimlab.sim.received import announced_instruments
 from foliosimlab.sim.versions import list_versions, version_for
 
 REPORT_VERSION = 1
@@ -186,6 +189,9 @@ def _benchmark_entry(
             ledger = LedgerService(scratch)
             for iid in cfg.instruments:
                 ledger.add_instrument(source.get_instrument(iid))
+            for iid in announced_instruments(store, cfg.instruments):
+                with suppress(LedgerError):  # unknown: the run rejects the action visibly
+                    ledger.add_instrument(source.get_instrument(iid))
             sim = Simulator(ledger, store, scratch)
             sim.create("benchmark", str(ref), cfg, now)
             sim.advance("benchmark", win.end)
