@@ -429,6 +429,15 @@
       "switch": "Switch",
       "hold": "Hold"
     },
+    "rationales": {
+      "cashflow_rebalancing": "Invest the available capital in underweight positions.",
+      "band_rebalancing": "Target band exceeded: sell the excess.",
+      "invest_cashflow": "Invest the available capital passively.",
+      "switch_higher_score": "Switch to a higher-ranked holding.",
+      "crisis_rebalance": "Crisis rule: return to the target weights.",
+      "dividend_reinvestment": "Reinvest the dividend.",
+      "target_weight": "Buy towards the target weight of {weight}."
+    },
     "reasons": {
       "no_price_today": "No price available today",
       "taxable_sell_avoided": "Taxable sale avoided",
