@@ -4,8 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.9.0).
 
 ## [Unreleased]
+No schema change.
 
 ### Fixed
+- A share split is now applied exactly once in the Vorabpauschale and in the prices strategies and crisis rules see (#227): distributions recorded before a split are restated on the new units (§ 18 InvStG); a split reported by two data providers no longer halves the year's start value or the price history twice; a split on or before the year's first price no longer reduces that start value. The dividend yield feature counts a dividend reported by two providers once.
+- Effect on existing portfolios: days already simulated are not recalculated and booked tax is not corrected, so an affected Vorabpauschale that was too low stays as booked. For years already settled, a resumed run (and the performance view and counterfactuals) keeps the old calculation, so a later sale deducts what was actually taxed (§ 19 Abs. 1 InvStG). Later years use the corrected one. Strategy decisions from the next simulated day on see the corrected price history.
 - The liquidation value no longer deducts the tax on the Vorabpauschale a second time after the turn of the year, until the first booking of the new year (#226). It is calculated on request, so existing portfolios show the corrected value without re-simulation. No schema change.
 
 ## [1.1.5] - 2026-12-18

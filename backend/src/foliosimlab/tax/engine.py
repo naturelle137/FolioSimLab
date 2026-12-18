@@ -61,6 +61,7 @@ from foliosimlab.core.events import (
     LedgerEvent,
     Sell,
     SpinOff,
+    Split,
     StockMerger,
     TaxPaid,
     TaxRefund,
@@ -143,8 +144,10 @@ class TaxEngine:
         instruments: dict[str, Instrument],
         profile: TaxProfile | None = None,
         fund_prices: FundPrices | None = None,
+        split_rules_from: int = 0,  # earlier years: rebuilt as booked up to v1.1.5
     ) -> None:
         self.fund_prices = fund_prices
+        self.split_rules_from = split_rules_from
         self._vorab_year: int | None = None  # last year whose Vorabpauschale is settled up to
         self._last_seq = 0
         self._taxed: dict[int, Decimal] = {}  # lot_id -> Vorabpauschale already taxed (§ 19 Abs. 1)
@@ -230,6 +233,8 @@ class TaxEngine:
                     if x.instrument_id in (e.instrument_id, e.child_instrument_id)
                 ):
                     self._flag(SPIN_OFF_CONDITIONS, e, e.instrument_id)
+            case Split() if year >= self.split_rules_from:
+                self._split_distributions(e)
             case StockMerger():
                 for iid in (e.instrument_id, e.new_instrument_id):
                     if self._is_fund(iid):
@@ -342,6 +347,13 @@ class TaxEngine:
             for lot in self._state.lots:
                 if lot.instrument_id == e.instrument_id:
                     self._dist[lot.lot_id] = self._dist.get(lot.lot_id, ZERO) + e.gross.amount / qty
+
+    def _split_distributions(self, e: Split) -> None:
+        """Restate this year's distributions per unit on the post-split units, so they are
+        multiplied by quantities on the same basis (§ 18 Abs. 1 Satz 3 InvStG)."""
+        for lot in self._state.lots:
+            if lot.instrument_id == e.instrument_id and lot.lot_id in self._dist:
+                self._dist[lot.lot_id] *= Decimal(e.denominator) / e.numerator
 
     def _vorab_roll(self, year: int, at: datetime) -> list[LedgerEvent]:
         """Settle the Vorabpauschale of every finished year before ``year`` (§ 18 Abs. 3 InvStG:

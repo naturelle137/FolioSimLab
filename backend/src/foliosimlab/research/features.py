@@ -43,7 +43,12 @@ import pyarrow.parquet as pq
 
 from foliosimlab import __version__
 from foliosimlab.data.observations import ObservationStatus, ObservationStore
-from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
+from foliosimlab.data.ports import (
+    Bar,
+    CorporateAction,
+    CorporateActionKind,
+    effective_actions,
+)
 from foliosimlab.data.store import MarketStore
 
 MAX_STALENESS_DAYS = 5
@@ -215,7 +220,7 @@ def dividend_yield_ttm(inp: Inputs) -> Cell:
     start = months_back(d, 12)
     if inp.bar_on_or_before(start) is None:
         return Cell.missing("insufficient_history")
-    acts = [a for a in inp.actions if a.ex_date <= d]
+    acts = effective_actions(a for a in inp.actions if a.ex_date <= d)
     divs = [a for a in acts if a.kind is CorporateActionKind.DIVIDEND]
     if not divs:
         return Cell.missing("no_dividend_data")
