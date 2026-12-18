@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- The liquidation value no longer deducts the tax on the Vorabpauschale a second time after the turn of the year, until the first booking of the new year (#226). It is calculated on request, so existing portfolios show the corrected value without re-simulation. No schema change.
+
 ## [1.1.5] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.5`. Schema stays at revision 0016, so v1.1.4 (and older) data directories open unchanged; the upgrade matrix includes v1.1.4. No new features.
 
