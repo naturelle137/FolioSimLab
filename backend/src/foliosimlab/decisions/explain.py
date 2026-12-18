@@ -323,28 +323,6 @@ _EN = {
         "passive": "Passive", "core_satellite": "Core and satellites", "hybrid": "Hybrid",
         "target_weights": "Target weight",
     },
-    "VALUES": {
-        "level": (levels := {"none": "None", "observe": "Observe", "review": "Review",
-                             "act": "Act"}),
-        "previous_level": levels,
-        "action": {
-            "buy": "Buy", "sell": "Sell", "switch": "Switch", "rebalance": "Rebalance",
-            "pause_buys": "Pause buying",
-        },
-        "mode": {
-            "fixed": "Fixed amount", "indexed": "Fixed amount with indexation",
-            "percent": "Share of portfolio value", "payout": "Pay out", "reinvest": "Reinvest",
-            "split": "Split", "cashflow": "Cash flows only", "band": "With tolerance band",
-        },
-        "excluded": {
-            "insufficient_history": "Price history too short", "stale_data": "Price stale",
-        },
-        "unavailable": {
-            "portfolio_drawdown": "Portfolio drawdown",
-            "benchmark_drawdown": "Benchmark drawdown",
-            "benchmark_volatility": "Benchmark volatility",
-        },
-    },
     "ORDER_RATIONALES": {
         "invest cashflow": "Invest the cash flow",
         "cashflow rebalancing": "Use the cash flow to rebalance",
@@ -354,15 +332,42 @@ _EN = {
         "crisis rebalance": "Rebalancing by the crisis rule",
     },
 }  # fmt: skip
+_VALUES_EN = {
+    "level": (levels := {"none": "None", "observe": "Observe", "review": "Review",
+                         "act": "Act"}),
+    "previous_level": levels,
+    "action": {
+        "buy": "Buy", "sell": "Sell", "switch": "Switch", "rebalance": "Rebalance",
+        "pause_buys": "Pause buying",
+    },
+    "mode": {
+        "fixed": "Fixed amount", "indexed": "Fixed amount with indexation",
+        "percent": "Share of portfolio value", "payout": "Pay out", "reinvest": "Reinvest",
+        "split": "Split", "cashflow": "Cash flows only", "band": "With tolerance band",
+    },
+    "excluded": {
+        "insufficient_history": "Price history too short", "stale_data": "Price stale",
+    },
+    "unavailable": {
+        "portfolio_drawdown": "Portfolio drawdown",
+        "benchmark_drawdown": "Benchmark drawdown",
+        "benchmark_volatility": "Benchmark volatility",
+    },
+}  # fmt: skip
 _TABLES = {"de": {"LABELS": LABELS, "KINDS": KINDS, "OUTCOMES": OUTCOMES, "EVENTS": EVENTS,
                   "SIDES": SIDES, "RATIONALES": RATIONALES, "REASONS": REASONS,
-                  "STRATEGIES": STRATEGIES, "VALUES": VALUES,
+                  "STRATEGIES": STRATEGIES,
                   "ORDER_RATIONALES": ORDER_RATIONALES},
            "en": _EN}  # fmt: skip
 
 
 def _tbl(name: str, lang: str) -> dict[str, str]:
     return _TABLES.get(lang, _TABLES["de"])[name]
+
+
+def _values(field: str, lang: str) -> dict[str, str]:
+    """Translations of one enumerated payload field (empty: no enumeration)."""
+    return (_VALUES_EN if lang == "en" else VALUES).get(field, {})
 
 
 def _txt(lang: str) -> dict[str, str]:
@@ -465,7 +470,7 @@ def _translated(fid: str, value: str, lang: str) -> str:
     elif leaf == "side":
         table = _tbl("SIDES", lang)
     else:
-        table = _tbl("VALUES", lang).get(leaf, {})
+        table = _values(leaf, lang)
     return table.get(value, value)
 
 

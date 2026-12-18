@@ -96,4 +96,9 @@ async function load() {
 .sentences { padding-left: var(--space-4); }
 dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: var(--space-2) 0; }
 dl.fields dd { margin: 0; }
+/* Narrow screens: value below its label, so long translated words are not split. */
+@media (max-width: 480px) {
+  dl.fields { grid-template-columns: minmax(0, 1fr); }
+  dl.fields dd { margin: 0 0 var(--space-2) var(--space-3); }
+}
 </style>

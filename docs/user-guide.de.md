@@ -499,6 +499,8 @@ Im Entscheidungsjournal steht zu jeder Entscheidung eine Erklärung mit Quellenk
 Sie entsteht immer zuerst als fester deutscher Textbaustein aus den gespeicherten Fakten.
 Ein Modelltext wird nur übernommen, wenn jede Zahl, jedes Datum und jedes Instrument in
 den zitierten Fakten vorkommt; sonst gilt der Textbaustein und der Grund wird vermerkt.
+Interne Verweise und technische Feldnamen erscheinen nicht; die zitierten Fakten tragen
+übersetzte Bezeichnungen und Werte.
 Erklärungen werden unveränderlich zwischengespeichert. Sie sind Dokumentation der
 Simulation, keine Empfehlung.
 
