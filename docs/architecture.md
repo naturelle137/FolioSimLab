@@ -162,7 +162,9 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 executable (repo root in dev) selects `<that dir>/data`; else the
 `platformdirs` user data dir. SQLite file `foliosimlab.sqlite`; Alembic
 migrations run on server startup. `foliosimlab serve --static-dir DIR` (or
-`FOLIOSIMLAB_STATIC_DIR`) serves a built frontend at `/`.
+`FOLIOSIMLAB_STATIC_DIR`) serves a built frontend at `/`. A GET for a path without
+a file answers `index.html` (client-side routes survive reload and bookmarks);
+unknown paths below `/api` and `/mcp` stay 404.
 
 ## Backup and restore (implemented, `app/backup.py`)
 `foliosimlab backup create [--include-cache] | list | restore PATH` and
