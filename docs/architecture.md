@@ -317,9 +317,14 @@ restatements are later revisions.
 - One engine for backtest and forward continuation: `Simulator.advance(pid, to)`
   walks the clock days after the portfolio's `last_day` (`backtest` is an
   `advance` to an end date; `to=None` runs to the latest bar, paper trading).
-  Portfolios are never reset; later calls append. The clock is the union of the
-  bar days of the portfolio's instruments; an instrument without a bar on a day
-  cannot trade that day.
+  Portfolios are never reset; later calls append. The clock (`sim.clock.Clock`) is the union of
+  the bar days of the configured instruments and of the received shares the portfolio holds;
+  an instrument without a bar on a day cannot trade that day. A share that is about to be
+  handed out (parent held, action not rejected) counts from the ex-date, so the spin-off or
+  merger is applied even if the old share no longer trades. The next day is therefore decided
+  after each day; the progress total can change during a run. On a day on which only a
+  received share trades, a holding whose last price is older than the staleness limit is
+  unpriced (`price_missing`), as on any other day; no price is filled in.
 - Setup (`SimConfig`, JSON in `sim_portfolio`, migration `0004`): instruments,
   start date/capital, monthly savings (amount, day clamped to the month end,
   paid on the next clock day, missed months catch up), dividend mode
