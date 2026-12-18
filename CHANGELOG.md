@@ -5,11 +5,17 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-18
+Patch release (not a pre-release); tagged `v1.1.5`. Schema stays at revision 0016, so v1.1.4 (and older) data directories open unchanged; the upgrade matrix includes v1.1.4. No new features.
+
 ### Fixed
 - The simulation calendar no longer gets extra days from spun-off or merger shares the portfolio never receives (#218): a received share adds its trading days only while it is held, or when the portfolio is about to receive it (so that the hand-out still happens after the old share has stopped trading). Days already simulated are not recalculated. No schema change.
 - The decision list showed "Keine Angaben" instead of a reason (#213): orders, reinvestments, withdrawals and rejected orders now name their reason; bookings without a recorded reason (e.g. dividends) show no reason line. Stored decisions are unchanged; no schema change.
 - The decision explanation shows instrument ids made only of digits unchanged, no longer as numbers (e.g. `840400`, not `840.400`), and accepts them in texts of a local language model (#219). Cached model explanations are generated again once.
 - An unknown address inside the app (e.g. a mistyped bookmark) shows "page not found" with a link to the overview instead of an empty page (#219).
+
+### Changed
+- Version 1.1.5 (backend, packaging specs, installer script, guides, READMEs).
 
 ## [1.1.4] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.4`. Schema stays at revision 0016, so v1.1.3 (and older) data directories open unchanged; the upgrade matrix includes v1.1.3. No new features.
@@ -228,7 +234,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.4...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.5...HEAD
+[1.1.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.1...v1.1.2
