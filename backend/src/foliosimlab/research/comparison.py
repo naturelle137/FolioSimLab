@@ -48,6 +48,7 @@ from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import LedgerEvent
 from foliosimlab.core.ledger import LedgerError
+from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import DecisionRecord, list_decisions
 from foliosimlab.perf.compare import benchmark_config, portfolio_metrics
@@ -192,7 +193,7 @@ def _benchmark_entry(
             for iid in announced_instruments(store, cfg.instruments):
                 with suppress(LedgerError):  # unknown: the run rejects the action visibly
                     ledger.add_instrument(source.get_instrument(iid))
-            sim = Simulator(ledger, store, scratch)
+            sim = Simulator(ledger, store, scratch, master=InstrumentMaster(engine))
             sim.create("benchmark", str(ref), cfg, now)
             sim.advance("benchmark", win.end)
             first = _snapshots(scratch, "benchmark")

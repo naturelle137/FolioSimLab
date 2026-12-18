@@ -35,6 +35,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
+from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
     Buy,
@@ -52,9 +53,10 @@ from foliosimlab.core.events import (
     TaxRefund,
     Withdrawal,
 )
-from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio
+from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio, simulatable
 from foliosimlab.core.ledger import LedgerError, LedgerState
 from foliosimlab.core.money import Money, round_cents
+from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
@@ -109,7 +111,11 @@ class Simulator:
         store: MarketStore,
         engine: Engine,
         skip_decisions: frozenset[str] = frozenset(),
+        master: InstrumentMaster | None = None,
     ) -> None:
+        # Source of shares handed out by corporate actions. Scratch and branch databases have no
+        # instrument master of their own; their callers pass the real one.
+        self.master = master or InstrumentMaster(engine)
         self.skip_decisions = skip_decisions  # counterfactual: orders rejected as skipped
         self.ledger = ledger
         self.store = store
@@ -834,6 +840,28 @@ class _Day:
                 else:
                     self._structural(iid, a, ref)
 
+    def _received(self, iid: str, unknown: str) -> tuple[Instrument | None, str | None]:
+        """The instrument a corporate action hands out, or the reason why it cannot be held.
+
+        It usually is in no portfolio configuration, so the instrument master is asked too.
+        """
+        try:
+            return self.sim.ledger.get_instrument(iid), None
+        except LedgerError:
+            pass
+        m = self.sim.master.get(iid)
+        if m is None:
+            return None, unknown
+        if m.type not in TYPES:
+            return None, "instrument_type_not_modelled"
+        if not simulatable(m.currency):
+            return None, "currency_not_modelled"
+        return ledger_instrument(m), None
+
+    def _hold_new(self, inst: Instrument) -> None:
+        register(self.sim.ledger, inst)
+        self.instruments.setdefault(inst.id, inst)
+
     def _structural(self, iid: str, a: CorporateAction, ref: str) -> None:
         """Spin-off, stock/cash merger, delisting; missing inputs stop the action visibly."""
         did = self._decision_id()
@@ -848,10 +876,10 @@ class _Day:
             info["child_instrument_id"] = child
             if child is None or a.cost_share is None:
                 return reject("spin_off_data_incomplete")  # cost basis split is never guessed
-            try:
-                self.instruments.setdefault(child, self.sim.ledger.get_instrument(child))
-            except LedgerError:
-                return reject("child_instrument_unknown")
+            received, reason = self._received(child, "child_instrument_unknown")
+            if received is None:
+                return reject(str(reason))
+            self._hold_new(received)
             self.emit(
                 SpinOff(
                     portfolio_id=self.pid,
@@ -869,12 +897,11 @@ class _Day:
             info["new_instrument_id"] = new
             if new is None or a.value <= 0:
                 return reject("stock_merger_data_incomplete")  # ratio / target never guessed
-            try:
-                self.instruments.setdefault(new, self.sim.ledger.get_instrument(new))
-            except LedgerError:
-                return reject("new_instrument_unknown")
+            received, reason = self._received(new, "new_instrument_unknown")
+            if received is None:
+                return reject(str(reason))
             cur = self.instruments[iid].currency
-            if self.instruments[new].currency != cur:
+            if received.currency != cur:
                 return reject("currency_not_modelled")
             held = self.w.position(iid)
             fractional = (held * a.value) % 1 != 0
@@ -882,6 +909,7 @@ class _Day:
                 return reject("stock_merger_data_incomplete")  # fractions need a price
             if (fractional or (a.cash_per_share or 0) > 0) and cur != self.base:
                 return reject("currency_not_modelled")  # cash needs FX
+            self._hold_new(received)
             self.emit(
                 StockMerger(
                     portfolio_id=self.pid,
