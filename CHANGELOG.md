@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- Portfolio pages and simulations no longer rescan all price files for every price lookup (#207): a simulation run or performance request reads each instrument's prices and corporate actions once, and the performance view applies each ledger event once instead of replaying the ledger for every day. Results are unchanged; data written in between is seen by the next run or request. Providers tied on day and fetch time now resolve in a fixed order (the last provider id). No schema change.
+
 ## [1.1.3] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.3`. Schema stays at revision 0016, so v1.1.2 (and older) data directories open unchanged; the upgrade matrix includes v1.1.2. No new features.
 
