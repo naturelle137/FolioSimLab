@@ -1,6 +1,7 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,18 +10,22 @@ from sqlalchemy import Engine
 from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.server import create_app
 from foliosimlab.data.csv_import import CsvProvider
+from foliosimlab.data.ecb import EcbFxProvider
 from foliosimlab.data.instruments import Instrument, InstrumentMaster
 from foliosimlab.data.ports import (
     Bar,
     FundTaxType,
+    FxRate,
     InstrumentRef,
     InstrumentType,
     MarketDataProvider,
     ProviderError,
 )
 from foliosimlab.data.quality import check_bars
-from foliosimlab.data.service import data_status, find_gaps, ingest
+from foliosimlab.data.service import data_status, find_gaps, ingest, refresh
 from foliosimlab.data.store import AsOfStatus, MarketStore
+from foliosimlab.data.update import update_all
+from foliosimlab.data.yahoo import YahooProvider, YahooRow
 
 FIX = Path(__file__).parent / "fixtures"
 NOW = datetime(2024, 1, 16, 8, 0, tzinfo=UTC)
@@ -207,3 +212,192 @@ def test_status_endpoint(tmp_path: Path) -> None:
     assert body["as_of"] == "2024-01-16" and inst["last_bar"] == "2024-01-15"
     assert inst["gaps"] == [{"after": "2024-01-05", "before": "2024-01-15", "days": 10}]
     assert client.get("/api/data/status").status_code == 200
+
+
+# -- adjustment factors over incremental updates (#228) ------------------------
+START = date(2024, 1, 1)
+
+
+class FakeYahoo(YahooProvider):
+    """Yahoo adapter over an in-memory history; splits and dividends re-adjust the past."""
+
+    def __init__(self, days: int) -> None:
+        super().__init__({"X": "X"}, history=self._rows_for, sleep=lambda _: None)
+        self.days = days
+        self.split: tuple[int, D] | None = None  # (day index, ratio)
+        self.dividend: tuple[int, D] | None = None  # (day index, cash per share)
+        self.requests: list[tuple[date, date]] = []
+        self.missing: set[date] = set()
+        self.fail_full = False
+
+    def _rows_for(self, ticker: str, start: date, end: date) -> list[YahooRow]:
+        self.requests.append((start, end))
+        if self.fail_full and start == START:
+            raise ProviderError("data.error.network", "down")
+        rows = []
+        for i in range(self.days):
+            day = START + timedelta(i)
+            if not start <= day <= end or day in self.missing:
+                continue
+            adj = D(100)
+            split = dividend = D(0)
+            if self.split:
+                adj = D(100) / self.split[1]  # Yahoo's close and adj close: split-adjusted
+                split = self.split[1] if i == self.split[0] else D(0)
+            close = adj
+            if self.dividend:
+                if i < self.dividend[0]:
+                    adj = close * (1 - self.dividend[1] / close)
+                dividend = self.dividend[1] if i == self.dividend[0] else D(0)
+            rows.append(YahooRow(day, close, adj, D(1000), dividend, split))
+        return rows
+
+
+def day(i: int) -> date:
+    return START + timedelta(i)
+
+
+def update(engine: Engine, store: MarketStore, fake: FakeYahoo) -> int:
+    """One incremental update on the fake's last day; returns the number of requests."""
+    last = day(fake.days - 1)
+    now = datetime(last.year, last.month, last.day, 22, tzinfo=UTC)
+    before = len(fake.requests)
+    fresh = YahooProvider({"X": "X"}, history=fake._history, sleep=lambda _: None)
+    have = store.bar_dates("X")
+    refresh(fresh, store, engine, "X", have[-1] - timedelta(7) if have else START, last, now)
+    return len(fake.requests) - before
+
+
+def adjusted_closes(store: MarketStore) -> list[D]:
+    return [b.close * b.adj_factor for b in store.bars("X") if b.adj_factor is not None]
+
+
+def assert_no_jump(store: MarketStore) -> None:
+    closes = adjusted_closes(store)
+    assert len(closes) == len(store.bars("X"))
+    assert max(closes) - min(closes) < D("0.001"), sorted(set(closes))
+
+
+@pytest.mark.parametrize(
+    ("kind", "value"), [("split", D(2)), ("dividend", D(2))], ids=["split", "dividend"]
+)
+def test_update_after_action_readjusts_history(tmp_path: Path, kind: str, value: D) -> None:
+    engine, store = setup(tmp_path)
+    fake = FakeYahoo(41)
+    update(engine, store, fake)
+    raw = [(b.day, b.close) for b in store.bars("X")]
+    fake.days = 43
+    setattr(fake, kind, (41, value))
+    assert update(engine, store, fake) == 2  # overlap, then the full history
+    bars = store.bars("X")
+    assert [(b.day, b.close) for b in bars][:41] == raw
+    if kind == "split":
+        assert_no_jump(store)
+    else:
+        assert {b.close * b.adj_factor for b in bars if b.adj_factor} == {D(98), D(100)}
+        assert bars[0].adj_factor == D("0.98") and bars[40].adj_factor == D("0.98")
+    fake.days = 44
+    assert update(engine, store, fake) == 1  # nothing changed: no further full refetch
+
+
+def test_update_without_change_is_one_request(tmp_path: Path) -> None:
+    engine, store = setup(tmp_path)
+    fake = FakeYahoo(41)
+    fake.split = (10, D(2))  # already known at the first load
+    update(engine, store, fake)
+    fake.days = 42
+    assert update(engine, store, fake) == 1
+    assert_no_jump(store)
+
+
+def _v115_cache_with_jump(engine: Engine, store: MarketStore) -> FakeYahoo:
+    """What v1.1.5 left behind: plain ingest of the tail after a 2:1 split."""
+    fake = FakeYahoo(41)
+    ingest(fake, store, engine, "X", START, day(40), datetime(2024, 2, 10, 22, tzinfo=UTC))
+    fake.split, fake.days, fake._memo = (41, D(2)), 43, None
+    ingest(fake, store, engine, "X", day(33), day(42), datetime(2024, 2, 12, 22, tzinfo=UTC))
+    assert len(set(adjusted_closes(store))) > 1  # the jump
+    fake.days = 60  # long enough ago that the split is outside the overlap
+    fake._memo = None
+    ingest(fake, store, engine, "X", day(35), day(59), datetime(2024, 2, 29, 22, tzinfo=UTC))
+    fake.days = 61
+    return fake
+
+
+def test_update_heals_a_v115_cache(tmp_path: Path) -> None:
+    engine, store = setup(tmp_path)
+    fake = _v115_cache_with_jump(engine, store)
+    before = [(b.day, b.close, b.volume, b.source_ref) for b in store.bars("X")]
+    fetched = store.fetch_days("yahoo", "X")
+    fake.missing = {day(3)}  # a day the provider no longer returns is rescaled
+    assert update(engine, store, fake) == 2
+    assert_no_jump(store)
+    assert [(b.day, b.close, b.volume, b.source_ref) for b in store.bars("X")][:60] == before
+    assert store.fetch_days("yahoo", "X")[day(0)] == fetched[day(0)]  # provider priority kept
+    fake.days = 62
+    assert update(engine, store, fake) == 1
+
+
+def test_update_heals_v115_split_factors(tmp_path: Path) -> None:
+    """v1.1.5 left splits out of the factor, even when everything was loaded after the split."""
+    engine, store = setup(tmp_path)
+    fake = FakeYahoo(41)
+    fake.split = (20, D(2))
+    ingest(fake, store, engine, "X", START, day(40), datetime(2024, 2, 10, 22, tzinfo=UTC))
+    store.set_adj_factors("yahoo", "X", {day(i): D(1) for i in range(41)})
+    fake.days = 42
+    assert update(engine, store, fake) == 2
+    assert_no_jump(store)
+    fake.days = 43
+    assert update(engine, store, fake) == 1
+
+
+def test_failed_full_refetch_leaves_bars_untouched(tmp_path: Path) -> None:
+    engine, store = setup(tmp_path)
+    fake = FakeYahoo(41)
+    update(engine, store, fake)
+    before = store.bars("X")
+    fake.split, fake.days, fake.fail_full = (41, D(2)), 43, True
+    with pytest.raises(ProviderError) as err:
+        update(engine, store, fake)
+    assert err.value.key == "data.error.network"
+    assert store.bars("X") == before and store.corporate_actions("X", day(42)) == []
+    status = data_status(engine, store, day(42))
+    assert status[0].errors[0].message_key == "data.error.network"
+    fake.fail_full = False
+    assert update(engine, store, fake) == 2
+    assert_no_jump(store)
+
+
+def test_truncated_full_refetch_is_retried(tmp_path: Path) -> None:
+    engine, store = setup(tmp_path)
+    fake = FakeYahoo(41)
+    update(engine, store, fake)
+    fake.split, fake.days = (41, D(2)), 43
+    fake.missing = {day(i) for i in range(20)}
+    update(engine, store, fake)
+    assert store.factors_synced("yahoo", "X") == day(40)  # not moved: still to do
+    fake.missing, fake.days = set(), 44
+    assert update(engine, store, fake) == 2
+    assert_no_jump(store)
+    assert store.factors_synced("yahoo", "X") == day(43)
+
+
+def test_update_all_uses_the_refresh(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path)
+    run_migrations(engine)
+    store = MarketStore(tmp_path)
+    fake = FakeYahoo(41)
+    fake.tickers = {"DE0007164600": "X"}
+
+    class NoFx(EcbFxProvider):
+        def rates(self, base: str, quote: str, start: date, end: date) -> list[FxRate]:
+            return []
+
+    kw: dict[str, Any] = {"since": START, "only": {"DE0007164600"}}
+    update_all(engine, store, fake, NoFx(), day(40), now=datetime(2024, 2, 10, tzinfo=UTC), **kw)
+    assert store.bar_dates("DE0007164600")
+    fake.split, fake.days, fake._memo = (41, D(2)), 43, None
+    update_all(engine, store, fake, NoFx(), day(42), now=datetime(2024, 2, 12, tzinfo=UTC), **kw)
+    bars = store.bars("DE0007164600")
+    assert {b.close * b.adj_factor for b in bars if b.adj_factor} == {D(50)}

@@ -20,6 +20,7 @@ from foliosimlab.core.events import (
 from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.ledger import LedgerState
 from foliosimlab.core.money import round_cents
+from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.compare import portfolio_metrics
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
@@ -215,11 +216,9 @@ class ProjectionIn(BaseModel):
 
 
 def _benchmark_returns(store: MarketStore, instrument_id: str) -> tuple[list[Decimal], bool]:
-    """Daily returns of the benchmark; adjusted closes where all bars carry a factor."""
-    bars = {b.day: b for b in store.bars(instrument_id)}  # one bar per day (latest provider)
-    ordered = [bars[d] for d in sorted(bars)]
-    adjusted = bool(ordered) and all(b.adj_factor is not None for b in ordered)
-    closes = [b.close * b.adj_factor if adjusted and b.adj_factor else b.close for b in ordered]
+    """Daily returns of the benchmark and whether they are total returns (adjusted)."""
+    by_day, adjusted = return_closes(store, instrument_id, date.max)
+    closes = list(by_day.values())
     return [b / a - 1 for a, b in zip(closes, closes[1:], strict=False) if a > 0], adjusted
 
 

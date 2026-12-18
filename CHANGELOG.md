@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- Yahoo `adj_factor` now includes splits; before, it only reflected dividends, so adjusted prices jumped at every split (#228).
+- Splits and dividends no longer leave artificial jumps in the adjusted prices used by the projection, the optimiser and the research features (#228): after a split or dividend the update fetches that instrument's history again and renews the stored adjustment factors; existing caches are healed by the next update. Raw closes are unchanged; no schema change.
+- Prices without adjustment factors (e.g. CSV imports) are adjusted for recorded splits in the projection benchmark and the optimiser; they stay marked as price-only returns (#228).
+
 ## [1.1.5] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.5`. Schema stays at revision 0016, so v1.1.4 (and older) data directories open unchanged; the upgrade matrix includes v1.1.4. No new features.
 

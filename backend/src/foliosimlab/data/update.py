@@ -10,7 +10,7 @@ from sqlalchemy import Engine
 
 from foliosimlab.data.ecb import EcbFxProvider
 from foliosimlab.data.ports import FxProvider, MarketDataProvider, ProviderError
-from foliosimlab.data.service import ingest, log_provider_error
+from foliosimlab.data.service import log_provider_error, refresh
 from foliosimlab.data.store import MarketStore
 from foliosimlab.data.universe import load_universe, read_universe
 from foliosimlab.data.yahoo import YahooProvider
@@ -62,17 +62,19 @@ def update_all(
     now = datetime.now(UTC) if now is None else now
     instruments = [i for i in load_universe(engine) if only is None or i.id in only]
     fx_pid = fx.capabilities().provider_id
+    market_pid = market.capabilities().provider_id
     quotes = sorted({i.currency for i in instruments} - {"EUR"})
     progress.total = len(instruments) + len(quotes)
     progress.done, progress.errors, progress.state = 0, [], "running"
 
     for inst in instruments:
         progress.current = inst.id
-        days = store.bar_dates(inst.id)
+        # the overlap must hit this provider's own bars, not later ones of another source
+        days = [b.day for b in store.bars(inst.id, market_pid)] or store.bar_dates(inst.id)
         start = max(since, days[-1] - timedelta(days=OVERLAP_DAYS)) if days else since
         try:
-            ingest(market, store, engine, inst.id, start, today, now)
-        except ProviderError as exc:  # already logged by ingest
+            refresh(market, store, engine, inst.id, start, today, now)
+        except ProviderError as exc:  # already logged by refresh
             progress.errors.append(UpdateError(inst.id, exc.key, exc.detail))
         progress.done += 1
 

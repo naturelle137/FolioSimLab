@@ -15,6 +15,7 @@ from sqlalchemy import Engine
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.money import round_cents
+from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.store import MarketStore
 from foliosimlab.perf.optimise import (
     WEIGHT_PLACES,
@@ -27,15 +28,6 @@ from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 NOT_MODELLED = ["taxes", "fees", "fx", "liquidity"]
 MAX_GAP_DAYS = 7  # longer holes in the shared price dates are missing data, not a holiday
 DEFAULT_LOOKBACK = 756  # about three years of daily returns
-
-
-def _closes(store: MarketStore, iid: str, as_of: date) -> tuple[dict[date, Decimal], bool]:
-    """Close per day up to ``as_of`` (adjusted where every bar carries a factor) and the flag."""
-    bars = {b.day: b for b in store.bars(iid) if b.day <= as_of}  # latest provider per day
-    adjusted = bool(bars) and all(b.adj_factor is not None for b in bars.values())
-    return {
-        d: b.close * b.adj_factor if adjusted and b.adj_factor else b.close for d, b in bars.items()
-    }, adjusted
 
 
 def run_optimise(
@@ -68,7 +60,7 @@ def run_optimise(
     closes = {}
     price_only = False
     for iid in ids:
-        closes[iid], adjusted = _closes(store, iid, day)
+        closes[iid], adjusted = return_closes(store, iid, day)
         price_only = price_only or not adjusted
     base = {"as_of": day.isoformat(), "not_modelled": NOT_MODELLED, "price_return_only": price_only}
     # Stale or missing history stops the run with a visible status; no weights are invented.

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -198,6 +198,39 @@ class MarketStore:
     @staticmethod
     def _existing(path: Path) -> list[dict[str, Any]]:
         return pq.read_table(path).to_pylist() if path.is_file() else []
+
+    def set_adj_factors(
+        self, provider: str, instrument_id: str, factors: Mapping[date, Decimal]
+    ) -> None:
+        """Replace only ``adj_factor`` of stored bars; every other column (raw close,
+        ``fetched_at``, ...) stays, so valuations do not change."""
+        path = self._file(self.bars_dir, provider, instrument_id)
+        rows = self._existing(path)
+        for r in rows:
+            if r["instrument_id"] == instrument_id and r["day"] in factors:
+                r["adj_factor"] = check_scale(factors[r["day"]])
+        tmp = path.with_name(path.name + ".tmp")  # not matched by the ``*.parquet`` glob
+        pq.write_table(pa.Table.from_pylist(rows, schema=BAR_SCHEMA), tmp)
+        tmp.replace(path)
+
+    def fetch_days(self, provider: str, instrument_id: str) -> dict[date, date]:
+        """Bar day -> UTC date on which that row was last fetched."""
+        path = self._file(self.bars_dir, provider, instrument_id)
+        return {r["day"]: r["fetched_at"].astimezone(UTC).date() for r in self._existing(path)}
+
+    def _synced_file(self, provider: str, instrument_id: str) -> Path:
+        path = self._file(self.root / "adjustments", provider, instrument_id)
+        return path.with_name(path.name.removesuffix(".parquet") + ".txt")
+
+    def factors_synced(self, provider: str, instrument_id: str) -> date | None:
+        """Date of the last full refetch of the adjustment factors, if there was one."""
+        path = self._synced_file(provider, instrument_id)
+        return date.fromisoformat(path.read_text("ascii").strip()) if path.is_file() else None
+
+    def mark_factors_synced(self, provider: str, instrument_id: str, day: date) -> None:
+        path = self._synced_file(provider, instrument_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(day.isoformat(), "ascii")
 
     # -- reads --------------------------------------------------------------
     def bar_dates(self, instrument_id: str) -> list[date]:

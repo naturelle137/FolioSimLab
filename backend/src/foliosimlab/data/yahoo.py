@@ -9,7 +9,8 @@ prices, so they are multiplied back by the product of all *later* splits
 corporate action. Rounding rules (explicit, ``ROUND_HALF_EVEN``): prices to 4, dividends
 to 6 decimals (Yahoo delivers binary floats; their noise digits are not data), volume to
 whole shares, ``adj_factor`` to 8. ``adj_factor = Adj Close / raw close`` covers splits and
-dividends, so it is 1 for an instrument without either.
+dividends (Yahoo's ``Adj Close`` is split-adjusted already, so it is not scaled back), so it is
+1 for an instrument without either.
 """
 
 from __future__ import annotations
@@ -184,7 +185,7 @@ class YahooProvider:
         for r in sorted(rows, key=lambda r: r.day):
             f = factor[r.day]
             raw = (r.close * f).quantize(_P4, rounding=ROUND_HALF_EVEN)
-            adj = (r.adj_close * f / raw).quantize(_P8, rounding=ROUND_HALF_EVEN) if raw else None
+            adj = (r.adj_close / raw).quantize(_P8, rounding=ROUND_HALF_EVEN) if raw else None
             vol = None if r.volume is None else (r.volume / f).quantize(_P0, ROUND_HALF_EVEN)
             out.append(Bar(instrument_id, r.day, raw, adj, vol, PROVIDER_ID, f"{ref}:{r.day}"))
         return out
