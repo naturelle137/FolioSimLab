@@ -35,11 +35,13 @@ def parse_strategy_yaml(text: str) -> dict[str, Any]:
         spec = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         raise ValueError(f"invalid YAML: {exc}") from exc
+    from foliosimlab.strategy.inputs import check_shape  # inputs imports this module
+
     if not isinstance(spec, dict):
         raise ValueError("strategy config must be a mapping")
     if spec.get("version") not in SUPPORTED_VERSIONS:
         raise ValueError(f"unsupported strategy config version {spec.get('version')!r}")
-    make_strategy(spec)  # validates kind and parameters
+    check_shape(spec)  # validates kind, keys and parameters
     return spec
 
 

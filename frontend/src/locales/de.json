@@ -236,7 +236,9 @@
       "config_unchanged": "Die Konfiguration ist unverändert.",
       "invalid_config": "Die Konfiguration ist ungültig.",
       "not_modelled": "Diese Einstellung wird nicht modelliert.",
-      "instrument_not_in_portfolio": "Die Strategie nutzt ein Instrument, das nicht zum Depot gehört.",
+      "instrument_not_in_portfolio": "Die Strategie nutzt ein Instrument, das nicht zum Depot gehört: {name}",
+      "instrument_unknown": "Die Strategie nennt ein unbekanntes Instrument: {name}",
+      "unknown_parameter": "Die Strategie enthält einen unbekannten Parameter: {name}",
       "job_running": "Die Simulation läuft gerade; bitte später erneut versuchen."
     },
     "params": {

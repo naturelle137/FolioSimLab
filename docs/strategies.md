@@ -8,6 +8,28 @@ day a decision day, default 0.01). Decision days are: first clock day of a
 month, days with a savings instalment, days with idle cash above the
 threshold. Hard guardrails live in the portfolio setup, not here.
 
+## Input checks
+A strategy that could not work as written is rejected with 422 before anything
+is stored or simulated (portfolio and backtest creation, REST and MCP; new
+config versions; what-if strategies):
+
+- Every instrument named in `instrument`, `core`, `satellites`, `universe` or
+  `weights` must belong to the portfolio (`instruments`):
+  `sim.instrument_not_in_portfolio:<id>`. On creation a foreign-currency
+  instrument is reported as `sim.currency_not_modelled:<id>` instead.
+- `crisis.benchmark` must exist in the instrument master:
+  `sim.instrument_unknown:<id>`. It need not belong to the portfolio and may be
+  in a foreign currency (price signal only, never traded).
+- Only the keys listed on this page for the kind are accepted (`version`,
+  `kind`, `crisis`, the common keys and the kind's own):
+  `sim.invalid_config` names the unknown key. `target_weights` takes `weights`
+  (instrument to share); `hold` has no keys of its own.
+
+Portfolios stored before these checks are not re-checked: they open, continue
+and replay as before. To save a new version for one, correct the named key or
+instrument first. Variant grids are checked only for the instruments they
+introduce.
+
 ```yaml
 # passive world-ETF benchmark
 version: 1

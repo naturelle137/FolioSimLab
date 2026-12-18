@@ -70,6 +70,34 @@ def test_stdio(tmp_path: Path) -> None:
                 )
                 assert rejected.isError
                 assert "sim.currency_not_modelled:USD" in str(rejected.structuredContent)
+                for strategy, detail in (
+                    ({"kind": "passive", "instrument": "TYPO"}, "instrument_not_in_portfolio:TYPO"),
+                    ({"kind": "hold", "bogus": 1}, "unknown strategy parameter 'bogus'"),
+                    (
+                        {
+                            "kind": "hold",
+                            "crisis": {
+                                "benchmark": "TYPO",
+                                "benchmark_drawdown": {"act": "0.3"},
+                            },
+                        },
+                        "instrument_unknown:TYPO",
+                    ),
+                ):
+                    rejected = await session.call_tool(
+                        tool,
+                        {
+                            "name": "Silent",
+                            "config": {
+                                "instruments": ["TEST"],
+                                "start_date": "2020-01-01",
+                                "start_capital": "100.00",
+                                "strategy": strategy,
+                            },
+                        },
+                    )
+                    assert rejected.isError
+                    assert detail in str(rejected.structuredContent)
             created = await session.call_tool(
                 "create_portfolio",
                 {

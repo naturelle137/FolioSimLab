@@ -236,7 +236,9 @@
       "config_unchanged": "The configuration is unchanged.",
       "invalid_config": "The configuration is invalid.",
       "not_modelled": "This setting is not modelled.",
-      "instrument_not_in_portfolio": "The strategy uses an instrument that does not belong to the portfolio.",
+      "instrument_not_in_portfolio": "The strategy uses an instrument that does not belong to the portfolio: {name}",
+      "instrument_unknown": "The strategy names an unknown instrument: {name}",
+      "unknown_parameter": "The strategy contains an unknown parameter: {name}",
       "job_running": "The simulation is running right now; please try again later."
     },
     "params": {

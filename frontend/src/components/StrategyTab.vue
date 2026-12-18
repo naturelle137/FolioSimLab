@@ -18,6 +18,7 @@ const guards = ref<Record<string, string>>({})
 const reason = ref('')
 const failed = ref(false)
 const errorKey = ref('')
+const errorName = ref('') // the instrument or parameter a rejection is about
 const saved = ref(false)
 const current = () => versions.value[versions.value.length - 1]
 const { day } = useFormat()
@@ -27,7 +28,8 @@ const apiBase = () => `/portfolios/${props.portfolioId}/strategy-versions`
 function reset() {
   const v = current()
   if (!v) return
-  strategyText.value = JSON.stringify(v.strategy, null, 2)
+  // the YAML input requires "version"; portfolios created by the forms store none (it means 1)
+  strategyText.value = JSON.stringify({ version: 1, ...v.strategy }, null, 2)
   guards.value = Object.fromEntries(GUARDRAILS.map(k => [k, v.guardrails[k] ?? '']))
 }
 async function load() {
@@ -38,6 +40,14 @@ async function load() {
     changes.value = Object.fromEntries(diffs)
     reset()
   } catch { failed.value = true }
+}
+/** `sim.<key>[:<detail>]` → message key and the name it mentions. */
+function reject(message: string) {
+  const [key = '', ...rest] = message.split(':')
+  const detail = rest.join(':')
+  const parameter = /unknown (?:strategy|crisis) parameter '([^']*)'/.exec(detail)?.[1]
+  errorKey.value = parameter === undefined ? key.replace('sim.', '') : 'unknown_parameter'
+  errorName.value = parameter ?? detail.trim()
 }
 async function submit() {
   failed.value = false
@@ -54,7 +64,7 @@ async function submit() {
     await load()
     emit('changed')
   } catch (e) {
-    if (e instanceof ApiError) errorKey.value = (e.message.split(':')[0] ?? '').replace('sim.', '')
+    if (e instanceof ApiError) reject(e.message)
     else failed.value = true
   }
 }
@@ -171,7 +181,7 @@ onMounted(load)
           class="error"
           role="alert"
         >
-          {{ te(`strategyConfig.errors.${errorKey}`) ? $t(`strategyConfig.errors.${errorKey}`) : $t('strategyConfig.errors.generic') }}
+          {{ te(`strategyConfig.errors.${errorKey}`) ? $t(`strategyConfig.errors.${errorKey}`, { name: errorName }) : $t('strategyConfig.errors.generic') }}
         </p>
         <p
           v-if="saved"
@@ -195,5 +205,6 @@ onMounted(load)
 .old { color: var(--color-negative); }
 .new { color: var(--color-positive); }
 .field.wide { max-width: 40rem; }
+.error { overflow-wrap: anywhere; } /* a rejection names an instrument id without break points */
 textarea { font-family: var(--font-family-mono); font-size: var(--font-size-sm); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); width: 100%; box-sizing: border-box; }
 </style>
