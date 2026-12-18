@@ -25,8 +25,9 @@ from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.notifications import Transport, notify_run, urllib_transport
 from foliosimlab.data.ports import FxProvider, MarketDataProvider
 from foliosimlab.data.store import MarketStore
-from foliosimlab.data.update import UpdateProgress, update_all
+from foliosimlab.data.update import UpdateError, UpdateProgress, update_all
 from foliosimlab.sim.engine import Simulator
+from foliosimlab.sim.received import announced_instruments, instrument_map
 
 log = logging.getLogger(__name__)
 
@@ -186,7 +187,10 @@ class Scheduler:
 
     def _update_data(self, detail: dict[str, Any]) -> None:
         sim = self._simulator()
-        used = {i for pid in self._portfolio_ids() for i in sim.config(pid).instruments}
+        used: set[str] = set()
+        for pid in self._portfolio_ids():
+            events = sim.ledger.events(pid)
+            used |= set(instrument_map(sim.ledger, sim.config(pid).instruments, events))
         if not used:
             return
         with self.progress.lock:
@@ -198,10 +202,19 @@ class Scheduler:
             self.progress.state = "running"
         try:
             market, fx = self.provider_factory()
-            update_all(
-                self.engine, MarketStore(self.data_dir), market, fx, self.clock().date(),
-                progress=self.progress, only=used,
-            )  # fmt: skip
+            store, today = MarketStore(self.data_dir), self.clock().date()
+            errors: list[UpdateError] = []
+            # Second pass: shares announced by a corporate action (possibly just fetched) need
+            # prices before the simulation applies the action.
+            wanted = used | set(announced_instruments(store, used, today))
+            while wanted:
+                update_all(
+                    self.engine, store, market, fx, today, progress=self.progress, only=wanted
+                )
+                errors += self.progress.errors
+                used |= wanted
+                wanted = set(announced_instruments(store, used, today))
+            self.progress.errors = errors
         except Exception as exc:
             self.progress.state = "done"
             detail["data_errors"].append(
