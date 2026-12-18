@@ -27,15 +27,25 @@ interface Job { job_id: string; state: string; done_days: number; total_days: nu
 defineProps<{ section?: string }>()
 const { t, te } = useI18n()
 const label = (key: string) => te(key) ? t(key) : t('portfolio.unknown')
+const CORPORATE_ACTIONS = ['spin_off', 'stock_merger', 'cash_merger', 'delisting']
 const rationale = (d: Decision) => {
   const value = d.payload.rationale as { key?: string } | undefined
-  return value?.key ? label(value.key) : d.reason_key ? label(te(`portfolio.reasons.${d.reason_key}`) ? `portfolio.reasons.${d.reason_key}` : d.reason_key) : t('portfolio.unknown')
+  if (value?.key) return label(value.key)
+  if (d.reason_key) return label(te(`portfolio.reasons.${d.reason_key}`) ? `portfolio.reasons.${d.reason_key}` : d.reason_key)
+  // Corporate actions come from the market data, so no strategy rationale exists for them.
+  return CORPORATE_ACTIONS.includes(d.kind) && d.outcome === 'executed' ? t('portfolio.corporateAction') : t('portfolio.unknown')
 }
 const fieldLabel = (key: string) => te(`portfolio.fields.${key}`) ? t(`portfolio.fields.${key}`) : key
 const fieldValue = (key: string, v: unknown): string => {
   if (v == null) return '–'
   if (key === 'reason_key' && typeof v === 'string') return label(`portfolio.reasons.${v}`)
   if (key === 'action' && typeof v === 'string') return label(`portfolio.actions.${v}`)
+  if (key === 'kind' && typeof v === 'string') return label(`portfolio.taxKinds.${v}`)
+  // Identifiers stay verbatim, also all-digit ones such as a WKN.
+  if (key.endsWith('instrument_id')) return String(v)
+  // Ratios and shares of cost must not be rounded to two places.
+  if (key === 'ratio' && typeof v === 'string') return number(v, { maximumFractionDigits: 10 })
+  if (key === 'cost_share' && typeof v === 'string') return number(v, { style: 'percent', maximumFractionDigits: 8 })
   if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v)) return number(v)
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return day(v)
   if (typeof v === 'number') return number(v)
@@ -481,7 +491,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           class="table-wrap"
           tabindex="0"
         >
-          <table>
+          <table class="journal">
             <thead><tr><th>{{ $t('portfolio.date') }}</th><th>{{ $t('portfolio.type') }}</th><th>{{ $t('portfolio.details') }}</th></tr></thead><tbody>
               <tr
                 v-for="e in filtered"
@@ -546,4 +556,12 @@ form { margin-top: var(--space-3); }
 dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: 0; overflow-wrap: anywhere; }
 dl.fields dt { color: var(--color-text-muted, inherit); }
 dl.fields dd { margin: 0; }
+/* Narrow screens: the details get their own full-width line below date and type. */
+@media (max-width: 40rem) {
+  .journal tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--color-border); }
+  .journal th, .journal td { border-bottom: 0; }
+  .journal th:last-child, .journal td:last-child { flex-basis: 100%; min-width: 0; }
+  .journal thead tr { background: var(--color-surface-alt); }
+  .journal dl.fields { grid-template-columns: fit-content(60%) 1fr; }
+}
 </style>

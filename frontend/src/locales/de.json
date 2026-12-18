@@ -442,12 +442,23 @@
       "withdrawal_gross_up_failed": "Verkaufsbetrag für die Entnahme nicht bestimmbar",
       "price_missing": "Kurs fehlt",
       "price_stale": "Kurs veraltet",
+      "insufficient_cash": "Zahlungsmittel reichen nicht",
+      "amount_too_small": "Betrag zu klein für eine Order",
+      "invalid_order": "Ungültige Order",
+      "instrument_not_in_universe": "Instrument nicht im Anlageuniversum",
+      "currency_not_modelled": "Währung nicht modelliert",
+      "counterfactual_skipped": "Im Gegenfaktisch übersprungen",
+      "guardrail_no_short": "Leitplanke: keine Leerverkäufe",
+      "guardrail_min_cash": "Leitplanke: Mindest-Cash unterschritten",
+      "guardrail_max_position_weight": "Leitplanke: Obergrenze je Position überschritten",
+      "guardrail_max_stock_weight": "Leitplanke: Obergrenze je Einzelaktie überschritten",
+      "guardrail_max_stock_allocation": "Leitplanke: Obergrenze für Einzelaktien überschritten",
+      "guardrail_max_turnover": "Leitplanke: monatliches Umschlagslimit überschritten",
       "spin_off_data_incomplete": "Daten zur Abspaltung unvollständig",
       "child_instrument_unknown": "Abgespaltenes Instrument unbekannt",
       "stock_merger_data_incomplete": "Daten zum Aktientausch unvollständig",
       "new_instrument_unknown": "Neues Instrument unbekannt",
-      "instrument_type_not_modelled": "Instrumenttyp nicht modelliert",
-      "currency_not_modelled": "Währung nicht modelliert"
+      "instrument_type_not_modelled": "Instrumenttyp nicht modelliert"
     },
     "fields": {
       "amount": "Betrag",
@@ -464,7 +475,20 @@
       "price": "Kurs",
       "fee": "Gebühr",
       "tax": "Steuer",
-      "currency": "Währung"
+      "currency": "Währung",
+      "child_instrument_id": "Abgespaltenes Instrument",
+      "new_instrument_id": "Neues Instrument",
+      "ratio": "Verhältnis (neue je alte Aktie)",
+      "cost_share": "Anteil der Anschaffungskosten",
+      "cash_per_share": "Barzahlung je Aktie",
+      "fraction_price": "Kurs für Bruchstücke",
+      "settlement_price": "Abrechnungskurs",
+      "numerator": "Neue Aktien",
+      "denominator": "Je alte Aktien",
+      "gross": "Brutto",
+      "withholding": "Quellensteuer",
+      "net": "Netto",
+      "kind": "Steuerart"
     },
     "events": {
       "Deposit": "Einzahlung",
@@ -476,13 +500,13 @@
       "InterestPaid": "Zinsen",
       "Split": "Aktiensplit",
       "TaxPaid": "Steuerzahlung",
-      "TaxRefund": "Steuererstattung"
+      "TaxRefund": "Steuererstattung",
+      "SpinOff": "Abspaltung",
+      "StockMerger": "Aktientausch",
+      "CashMerger": "Barabfindung",
+      "Delisting": "Delisting"
     },
     "kinds": {
-      "spin_off": "Abspaltung",
-      "stock_merger": "Aktientausch",
-      "cash_merger": "Barabfindung",
-      "delisting": "Delisting",
       "strategy": "Strategie",
       "proposal": "Vorschlag",
       "dividend": "Dividende",
@@ -490,7 +514,11 @@
       "crisis": "Krisenregel",
       "withdrawal": "Entnahme",
       "withdrawal_sale": "Verkauf zur Entnahme",
-      "withdrawal_base": "Bezugswert der Entnahme"
+      "withdrawal_base": "Bezugswert der Entnahme",
+      "spin_off": "Abspaltung",
+      "stock_merger": "Aktientausch",
+      "cash_merger": "Barabfindung",
+      "delisting": "Delisting"
     },
     "outcomes": {
       "hold": "Halten",
@@ -567,7 +595,14 @@
       "savings": "Sparplan: {flat} + {percent}",
       "savingsFree": "Sparpläne gebührenfrei",
       "summary": "{name}: {order}{max}; {plan}"
-    }
+    },
+    "taxKinds": {
+      "kapest": "Kapitalertragsteuer",
+      "soli": "Solidaritätszuschlag",
+      "kist": "Kirchensteuer",
+      "tax": "Steuer"
+    },
+    "corporateAction": "Kapitalmaßnahme aus den Marktdaten angewendet."
   },
   "strategy": {
     "hold": {
@@ -841,7 +876,11 @@
       "crisis": "Krisenregel",
       "withdrawal": "Entnahme",
       "withdrawal_sale": "Verkauf zur Entnahme",
-      "withdrawal_base": "Bezugswert der Entnahme"
+      "withdrawal_base": "Bezugswert der Entnahme",
+      "spin_off": "Abspaltung",
+      "stock_merger": "Aktientausch",
+      "cash_merger": "Barabfindung",
+      "delisting": "Delisting"
     },
     "outcomes": {
       "hold": "nichts getan",
