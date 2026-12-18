@@ -119,6 +119,7 @@ class Simulator:
         self.skip_decisions = skip_decisions  # counterfactual: orders rejected as skipped
         self.ledger = ledger
         self.store = store
+        self.reads = store  # during ``advance``: a cached view of ``store``
         self.db = engine
         self.bar_cache: dict[str, list[tuple[date, Decimal]]] = {}
 
@@ -184,13 +185,16 @@ class Simulator:
             ).one()
         return date.fromisoformat(r[0]) if r[0] else None
 
-    def pending_days(self, portfolio_id: str, to: date | None = None) -> list[date]:
+    def pending_days(
+        self, portfolio_id: str, to: date | None = None, store: MarketStore | None = None
+    ) -> list[date]:
         cfg, last = self.config(portfolio_id), self.last_day(portfolio_id)
         after = last if last else cfg.start_date - timedelta(days=1)
-        days = set(trading_days(self.store, cfg.instruments, after, to))
+        store = store or self.store
+        days = set(trading_days(store, cfg.instruments, after, to))
         # Received shares keep the clock running, e.g. after the old share stops trading.
-        for iid, since in announced_instruments(self.store, cfg.instruments).items():
-            days.update(d for d in trading_days(self.store, [iid], after, to) if d >= since)
+        for iid, since in announced_instruments(store, cfg.instruments).items():
+            days.update(d for d in trading_days(store, [iid], after, to) if d >= since)
         return sorted(days)
 
     # -- run -------------------------------------------------------------------
@@ -201,14 +205,16 @@ class Simulator:
         cfg = self.base_config(portfolio_id)
         versions = list_versions(self.db, portfolio_id)
         last = self.last_day(portfolio_id)
-        days = self.pending_days(portfolio_id, to)
-        self.bar_cache = {}  # market data may have changed since the previous call
+        # Market data may have changed since the previous call: a new view for every run.
+        self.reads = self.store.cached()
+        self.bar_cache = {}
+        days = self.pending_days(portfolio_id, to, self.reads)
         if not days:
             return AdvanceResult(0, last, 0)
         portfolio = self.ledger.get_portfolio(portfolio_id)
         history = self.ledger.events(portfolio_id)
         instruments = instrument_map(self.ledger, cfg.instruments, history)
-        tax = TaxEngine(portfolio_id, instruments, cfg.tax_profile(), fund_prices(self.store))
+        tax = TaxEngine(portfolio_id, instruments, cfg.tax_profile(), fund_prices(self.reads))
         for e in history:  # rebuild the tax state by replay; its outputs are already booked
             if not isinstance(e, TaxPaid | TaxRefund):
                 tax.process(e)
@@ -386,7 +392,7 @@ class _Day:
 
     def price(self, iid: str) -> AsOfResult:
         if iid not in self._px:
-            self._px[iid] = self.sim.store.price_as_of(iid, self.day, MAX_STALENESS_DAYS)
+            self._px[iid] = self.sim.reads.price_as_of(iid, self.day, MAX_STALENESS_DAYS)
         return self._px[iid]
 
     def cash(self) -> Decimal:
@@ -515,12 +521,12 @@ class _Day:
         cache = self.sim.bar_cache
         if iid not in cache:
             seen: dict[date, Decimal] = {}
-            for b in self.sim.store.bars(iid):  # ordered by (day, provider): smallest provider wins
+            for b in self.sim.reads.bars(iid):  # ordered by (day, provider): smallest provider wins
                 seen.setdefault(b.day, b.close)
             cache[iid] = sorted(seen.items())
         out = [(d, c) for d, c in cache[iid] if d <= self.day]
         splits = sorted(
-            (a for a in self.sim.store.corporate_actions(iid, self.day)
+            (a for a in self.sim.reads.corporate_actions(iid, self.day)
              if a.kind is CorporateActionKind.SPLIT and a.value > 0),
             key=lambda a: a.ex_date,
         )  # fmt: skip
@@ -806,7 +812,7 @@ class _Day:
     def _actions(self, iid: str) -> list[CorporateAction]:
         seen: dict[tuple[date, CorporateActionKind], CorporateAction] = {}
         found = sorted(
-            self.sim.store.corporate_actions(iid, self.day),
+            self.sim.reads.corporate_actions(iid, self.day),
             key=lambda a: (a.ex_date, a.kind.value, a.provider),
         )
         for a in found:
