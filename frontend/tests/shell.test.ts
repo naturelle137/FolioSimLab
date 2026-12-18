@@ -16,6 +16,16 @@ async function mountApp(path = '/') {
 }
 
 describe('app shell', () => {
+  it('shows "page not found" with a link home for unknown addresses only', async () => {
+    const w = await mountApp('/gibt/es/nicht')
+    expect(w.find('main h1').text()).toBe(de.views.notFound.title)
+    expect(w.find('main a[href="/"]').text()).toBe(de.views.notFound.home)
+    const router = createAppRouter(createMemoryHistory())
+    for (const path of ['/', '/depots', '/depots/x', '/daten', '/forschung', '/wissen', '/vergleich', '/einstellungen']) {
+      expect(router.resolve(path).name, path).not.toBe('not-found')
+    }
+  })
+
   it('renders header, German navigation, view and disclaimer', async () => {
     const w = await mountApp()
     expect(w.find('header').text()).toContain('FolioSimLab')

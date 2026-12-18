@@ -27,12 +27,16 @@ from foliosimlab.core.events import LedgerEvent, TaxPaid, TaxRefund
 from foliosimlab.decisions.records import DecisionRecord
 from foliosimlab.llm.port import LlmError, LlmProvider
 
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2  # 2: instrument ids are never formatted as numbers (#219)
 TEMPLATE = "template"
 
 _DATE_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
-_INSTRUMENT_KEYS = {"instrument_id", "instrument", "child_instrument_id", "new_instrument_id"}
+# Payload and event fields whose value (or list items) is an instrument id.
+_INSTRUMENT_KEYS = {
+    "instrument_id", "instrument", "child_instrument_id", "new_instrument_id",
+    "core", "sell", "buy", "benchmark", "held",
+}  # fmt: skip
 _SKIP = {"data_refs", "data_ref", "rationale"}
 
 # German labels (default language; ``_EN`` below; message keys stay in ``key``).
@@ -343,37 +347,47 @@ def _label(path: str, lang: str = "de") -> str:
 
 
 def _fact(
-    fid: str, value: Any, label: str, instrument: str | None = None, lang: str = "de"
+    fid: str,
+    value: Any,
+    label: str,
+    instrument: str | None = None,
+    lang: str = "de",
+    key: str | None = None,
 ) -> Fact | None:
     if value is None or isinstance(value, bool | dict | list):
         return None
     s = value.isoformat() if isinstance(value, date) else str(value)
+    # Before the date and number checks: an id may consist of digits only.
+    if (key or fid.rsplit(".", 1)[-1]) in _INSTRUMENT_KEYS:
+        return Fact(fid, "instrument", s, label, s, s)
     if _DATE_ISO.match(s):
         return Fact(fid, "date", s, label, de_date(s, lang), instrument)
     if isinstance(value, int | float | Decimal) or _NUMBER.match(s):
         return Fact(fid, "number", s, label, de_number(s, lang), instrument)
-    leaf = fid.rsplit(".", 1)[-1]
-    if leaf in _INSTRUMENT_KEYS:
-        return Fact(fid, "instrument", s, label, s, s)
     return Fact(fid, "text", s, label, s, instrument)
 
 
 def _flatten(
     prefix: str, value: Any, instruments: set[str], inst: str | None, out: list[Fact],
-    lang: str = "de",
+    lang: str = "de", key: str | None = None,
 ) -> None:  # fmt: skip
+    """``key`` is the nearest dict key above ``value``; list items inherit it."""
     if isinstance(value, dict):
         for k in sorted(value):
             if prefix == "payload" and k in _SKIP:
                 continue
             _flatten(
-                f"{prefix}.{k}", value[k], instruments, k if k in instruments else inst, out, lang
-            )
+                f"{prefix}.{k}", value[k], instruments, k if k in instruments else inst, out, lang,
+                k,
+            )  # fmt: skip
     elif isinstance(value, list):
         for i, v in enumerate(value):
-            _flatten(f"{prefix}.{i}", v, instruments, inst, out, lang)
-    elif (f := _fact(prefix, value, _label(prefix, lang), inst, lang)) is not None:
-        out.append(f)
+            _flatten(f"{prefix}.{i}", v, instruments, inst, out, lang, key)
+    else:
+        # A value filed under an instrument id is labelled with that id, unchanged.
+        label = key if key is not None and key in instruments else _label(prefix, lang)
+        if (f := _fact(prefix, value, label, inst, lang, key)) is not None:
+            out.append(f)
 
 
 def build_fact_sheet(
@@ -582,6 +596,11 @@ def _dec(s: str, lang: str = "de") -> Decimal | None:
         return None
 
 
+def _mention(instrument_id: str) -> re.Pattern[str]:
+    """The id on its own, not as part of a word or of a number like ``1.234`` or ``234,5``."""
+    return re.compile(rf"(?<!\w)(?<!\d[.,]){re.escape(instrument_id)}(?!\w|[.,]\d)")
+
+
 def validate_text(
     sentence: str, cited: list[Fact], known_instruments: set[str], lang: str = "de"
 ) -> list[dict[str, str]]:
@@ -605,16 +624,22 @@ def validate_text(
             continue
         if tok in known_instruments or len(tok) > 1:
             bad.append({"code": "instrument_not_in_facts", "text": tok})
-    for tok in known_instruments:  # lower-case or mixed-case mentions of a known id
-        mentioned = tok not in cited_inst and re.search(rf"(?<!\w){re.escape(tok)}(?!\w)", rest)
-        if mentioned and not any(b["text"] == tok for b in bad):
-            bad.append({"code": "instrument_not_in_facts", "text": tok})
-    rest = _TOKEN.sub(" ", rest)
     allowed: set[Decimal] = set()
     for x in cited:
         if x.kind == "number":
             v = Decimal(x.value)
             allowed |= {v, abs(v), v * 100, abs(v) * 100}
+    for tok in known_instruments:  # lower-case, mixed-case or digit mentions of a known id
+        # A cited number may coincide with a digits-only id.
+        if tok in cited_inst or (tok.isdigit() and Decimal(tok) in allowed):
+            continue
+        mentioned = _mention(tok).search(rest)
+        if mentioned and not any(b["text"] == tok for b in bad):
+            bad.append({"code": "instrument_not_in_facts", "text": tok})
+    for tok in sorted(cited_inst, key=len, reverse=True):  # digits in cited ids are not numbers
+        if any(ch.isdigit() for ch in tok):
+            rest = _mention(tok).sub(" ", rest)
+    rest = _TOKEN.sub(" ", rest)
     for m in (_NUM_EN if lang == "en" else _NUM).findall(rest):
         parsed = _dec(m, lang)
         if parsed is None or parsed not in allowed:
