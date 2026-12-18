@@ -57,6 +57,7 @@ from foliosimlab.research.features import verify_snapshot
 from foliosimlab.sim.clock import trading_days
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.engine import Simulator
+from foliosimlab.sim.received import announced_instruments
 
 CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
 REPORT_VERSION = 4
@@ -272,7 +273,8 @@ def _run_portfolio(
     engine = make_engine(work)
     run_migrations(engine)
     ledger = LedgerService(engine)
-    for iid in config.instruments:
+    received = [i for i in announced_instruments(store, config.instruments) if i in instruments]
+    for iid in (*config.instruments, *received):
         ledger.add_instrument(instruments[iid])
     sim = Simulator(ledger, store, engine)
     sim.create("p", "walkforward", config, CREATED_AT)

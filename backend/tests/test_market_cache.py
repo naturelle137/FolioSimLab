@@ -15,13 +15,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from foliosimlab.app.server import create_app
-from foliosimlab.core.events import Sell, TaxPaid, TaxRefund
+from foliosimlab.core.events import LedgerEvent, Sell, SpinOff, TaxPaid, TaxRefund
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.sim.config import DividendMode, SimConfig
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
+from foliosimlab.sim.received import instrument_map
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from test_sim import NOW, World, action, bars, world
 
@@ -169,9 +170,9 @@ def test_next_run_and_request_see_data_written_in_between(tmp_path: Path) -> Non
 def replayed(w: World, data_dir: Path, pid: str) -> list[tuple[str | None, list[str]]]:
     """Reference for net liquidation value and flags: ledger and tax replayed for every day."""
     cfg = w.sim.config(pid)
-    instruments = {i: w.ledger.get_instrument(i) for i in cfg.instruments}
     store = MarketStore(data_dir)
     events = w.ledger.events(pid)
+    instruments = instrument_map(w.ledger, cfg.instruments, events)
     with w.engine.connect() as c:
         rows = c.execute(text("SELECT * FROM valuation_snapshot ORDER BY day")).all()
     out: list[tuple[str | None, list[str]]] = []
@@ -210,15 +211,17 @@ def replayed(w: World, data_dir: Path, pid: str) -> list[tuple[str | None, list[
     return out
 
 
-@pytest.mark.parametrize("spin_off", [False, True])
-def test_performance_matches_a_replay_for_every_day(tmp_path: Path, spin_off: bool) -> None:
+@pytest.mark.parametrize("case", ["plain", "spin_off", "untaxable"])
+def test_performance_matches_a_replay_for_every_day(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
     days = weekdays(date(2023, 10, 2), 150)  # crosses a year change
     w = fund_and_stock(tmp_path, days, church_tax_rate=D("0.09"))
     # F pauses for three weeks: the clock runs on S, F goes stale and then missing.
     path = tmp_path / "market" / "bars" / "t__F.parquet"
     path.unlink()
     bars(w, "F", {d: str(D(80) - D(i) / 20) for i, d in enumerate(days) if not 80 <= i < 95})
-    if spin_off:  # the child is outside the configured instruments: not taxable from then on
+    if case != "plain":  # the child is received, not configured
         w.ledger.add_instrument(Instrument("C", InstrumentType.STOCK, "EUR"))
         bars(w, "C", {d: "5.00" for d in days})
         w.store.write_actions(
@@ -227,10 +230,20 @@ def test_performance_matches_a_replay_for_every_day(tmp_path: Path, spin_off: bo
             NOW,
         )  # fmt: skip
     assert w.sim.advance("p").days == len(days)
+    if case == "untaxable":  # an event the tax engine rejects: every later day includes it
+        process = TaxEngine.process
+
+        def reject(engine: TaxEngine, event: LedgerEvent) -> list[LedgerEvent]:
+            if isinstance(event, SpinOff):
+                raise TaxNotModelled("spin-off")
+            return process(engine, event)
+
+        monkeypatch.setattr(TaxEngine, "process", reject)
     result = TestClient(create_app(tmp_path)).get("/api/portfolios/p/performance").json()
     got = [(v["net_liquidation_value"], v["flags"]) for v in result["valuations"]]
     assert got == replayed(w, tmp_path, "p")
     flags = {f for _, day_flags in got for f in day_flags}
     assert {"performance.price_stale", "performance.price_missing"} <= flags
-    assert ("performance.liquidation_not_modelled" in flags) is spin_off
+    assert ("performance.liquidation_not_modelled" in flags) is (case == "untaxable")
+    assert (got[-1][0] is None) is (case == "untaxable")
     assert got[0][0] is not None
