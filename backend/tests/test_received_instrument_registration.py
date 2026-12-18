@@ -4,6 +4,7 @@ Setup of ``sim_world``: 1000 EUR on 2024-01-01, all into S at 10.00, fee 1.00 pe
 99.9 S are bought on 01-04. All fixtures are synthetic.
 """
 
+import json
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
@@ -194,3 +195,14 @@ def test_benchmark_run_takes_the_instrument_from_the_real_master(
                          child_instrument_id="N", cost_share=D("0.2"))], NOW)  # fmt: skip
     entry = by_id(report(w, registry, ["passive"]))["syn-s@1"]
     assert D(entry["final_value"]) > D(plain)  # holds the received N on top of its S
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_decision_list_has_labels_for_corporate_actions(lang: str) -> None:
+    path = Path(__file__).parents[2] / "frontend" / "src" / "locales" / f"{lang}.json"
+    ui = json.loads(path.read_text(encoding="utf-8"))["portfolio"]
+    assert {k.value for k in (SPIN, MERGER)} | {"cash_merger", "delisting"} <= set(ui["kinds"])
+    assert {
+        "spin_off_data_incomplete", "child_instrument_unknown", "stock_merger_data_incomplete",
+        "new_instrument_unknown", "instrument_type_not_modelled", "currency_not_modelled",
+    } <= set(ui["reasons"])  # fmt: skip

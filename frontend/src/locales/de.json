@@ -479,6 +479,10 @@
       "TaxRefund": "Steuererstattung"
     },
     "kinds": {
+      "spin_off": "Abspaltung",
+      "stock_merger": "Aktientausch",
+      "cash_merger": "Barabfindung",
+      "delisting": "Delisting",
       "strategy": "Strategie",
       "proposal": "Vorschlag",
       "dividend": "Dividende",

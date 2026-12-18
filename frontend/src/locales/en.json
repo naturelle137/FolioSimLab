@@ -479,6 +479,10 @@
       "TaxRefund": "Tax refund"
     },
     "kinds": {
+      "spin_off": "Spin-off",
+      "stock_merger": "Stock merger",
+      "cash_merger": "Cash merger",
+      "delisting": "Delisting",
       "strategy": "Strategy",
       "proposal": "Proposal",
       "dividend": "Dividend",
