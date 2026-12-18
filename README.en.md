@@ -39,9 +39,9 @@ explained; "do nothing" is a first-class option.
 ## Screenshots
 | Overview and comparison | Portfolio with decisions |
 |---|---|
-| ![Overview](docs/screenshots/overview.png) | ![Portfolio](docs/screenshots/portfolio.png) |
+| ![Overview](docs/screenshots/en/overview.png) | ![Portfolio](docs/screenshots/en/portfolio.png) |
 
-(Synthetic sample data; German UI shown, English is available in Settings.)
+(Synthetic sample data.)
 
 ## Status
 Version 1.1.1 (patch for 1.1.0: tax year 2027, custom fee profiles; withdrawal planning after the v1.0.0 stabilisation release and the first product release v0.9.0; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
