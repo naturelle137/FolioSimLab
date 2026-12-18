@@ -15,6 +15,11 @@
     "settings": "Settings"
   },
   "views": {
+    "notFound": {
+      "title": "Page not found",
+      "text": "There is no page at this address.",
+      "home": "Go to the overview"
+    },
     "overview": {
       "title": "Overview"
     },
