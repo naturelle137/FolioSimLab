@@ -184,6 +184,19 @@ def _sync_instruments(request: Request, ids: list[str]) -> None:
             )
 
 
+_STRATEGY_INSTRUMENT_KEYS = ("instrument", "core", "satellites", "universe", "weights")
+
+
+def _strategy_instruments(strategy: dict[str, Any]) -> list[str]:
+    """Instrument ids the strategy config trades."""
+    out: list[str] = []
+    for key in _STRATEGY_INSTRUMENT_KEYS:
+        ref = strategy.get(key)
+        names = ref.keys() if isinstance(ref, dict) else ref if isinstance(ref, list) else [ref]
+        out += [iid for iid in names if isinstance(iid, str)]
+    return out
+
+
 def _not_simulatable(ledger: LedgerService, ids: list[str]) -> list[str]:
     """Those of ``ids`` already in the ledger that the engine cannot trade."""
     out = []
@@ -232,6 +245,11 @@ def _create(request: Request, body: PortfolioIn) -> str:
         raise HTTPException(422, f"sim.not_modelled:{exc}") from exc
     except ValueError as exc:
         raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
+    master = InstrumentMaster(request.app.state.engine)
+    for iid in _strategy_instruments(cfg.strategy):  # may name ids outside cfg.instruments
+        m = master.get(iid)
+        if m is not None and not simulatable(m.currency):
+            raise HTTPException(422, f"sim.currency_not_modelled:{iid}")
     _sync_instruments(request, list(cfg.instruments))
     pid = uuid.uuid4().hex
     try:
@@ -512,9 +530,6 @@ class VersionIn(BaseModel):
     guardrails: dict[str, Decimal | None] | None = None
 
 
-_STRATEGY_INSTRUMENT_KEYS = ("instrument", "core", "satellites", "universe", "weights")
-
-
 def _out(v: ConfigVersion) -> VersionOut:
     return VersionOut(version=v.version, effective_from=v.effective_from, created_at=v.created_at,
                       reason=v.reason, strategy=v.strategy, guardrails=v.guardrails)  # fmt: skip
@@ -573,12 +588,9 @@ def create_strategy_version(request: Request, pid: str, body: VersionIn) -> Vers
         raise HTTPException(422, f"sim.not_modelled:{exc}") from exc
     except ValueError as exc:
         raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
-    for key in _STRATEGY_INSTRUMENT_KEYS:
-        ref = strategy.get(key)
-        names = ref.keys() if isinstance(ref, dict) else ref if isinstance(ref, list) else [ref]
-        for iid in names:
-            if isinstance(iid, str) and iid not in cfg.instruments:
-                raise HTTPException(422, f"sim.instrument_not_in_portfolio:{iid}")
+    for iid in _strategy_instruments(strategy):
+        if iid not in cfg.instruments:
+            raise HTTPException(422, f"sim.instrument_not_in_portfolio:{iid}")
     new_guards = guardrails_of(new_cfg)
     if strategy == current.strategy and new_guards == current.guardrails:
         raise HTTPException(422, "sim.config_unchanged")

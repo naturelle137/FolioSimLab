@@ -67,6 +67,34 @@ def test_creation_rejects_foreign_currency(
         ledger.get_instrument("EUR1")  # nothing written before the rejection
 
 
+@pytest.mark.parametrize("url", ["/api/portfolios", "/api/backtests"])
+@pytest.mark.parametrize(
+    "strategy",
+    [
+        {"kind": "passive", "instrument": "USD1"},
+        {"kind": "target_weights", "weights": {"EUR1": "0.5", "USD1": "0.5"}},
+        {"kind": "core_satellite", "core": "USD1", "satellites": [], "core_weight": "1"},
+        {"kind": "core_satellite", "core": "EUR1", "satellites": ["USD1"], "core_weight": "0.8"},
+        {"kind": "hybrid", "core": "EUR1", "universe": ["USD1"], "core_weight": "0.8"},
+    ],
+)
+def test_creation_rejects_foreign_currency_named_only_by_strategy(
+    client: TestClient, url: str, strategy: dict[str, object]
+) -> None:
+    request = {
+        "name": "T",
+        "config": {
+            "instruments": ["EUR1"],
+            "start_date": "2020-01-01",
+            "start_capital": "1000",
+            "strategy": strategy,
+        },
+    }
+    r = client.post(url, json=request)
+    assert (r.status_code, r.json()["detail"]) == (422, "sim.currency_not_modelled:USD1")
+    assert client.get("/api/portfolios").json() == []
+
+
 def test_stored_foreign_portfolio_opens_continues_and_replays(
     client: TestClient, tmp_path: Path
 ) -> None:
