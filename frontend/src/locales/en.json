@@ -457,7 +457,8 @@
       "spin_off_data_incomplete": "Spin-off data incomplete",
       "child_instrument_unknown": "Spun-off instrument unknown",
       "stock_merger_data_incomplete": "Stock merger data incomplete",
-      "new_instrument_unknown": "New instrument unknown"
+      "new_instrument_unknown": "New instrument unknown",
+      "instrument_type_not_modelled": "Instrument type not modelled"
     },
     "fields": {
       "amount": "Amount",

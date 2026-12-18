@@ -557,9 +557,9 @@ def research_benchmarks(command: str) -> int:
 def _load_instruments(
     engine: Engine, ids: Iterable[str], optional: Iterable[str] = ()
 ) -> dict[str, Instrument]:
-    """``ids`` must be known; ``optional`` ones are skipped if they are not."""
-    from foliosimlab.api.portfolios import _FUNDS, _TYPES
-    from foliosimlab.core.instruments import Instrument
+    """``ids`` must be known; ``optional`` ones are skipped if they cannot be held."""
+    from foliosimlab.app.instrument_registry import TYPES, ledger_instrument
+    from foliosimlab.core.instruments import simulatable
     from foliosimlab.data.instruments import InstrumentMaster
 
     master = InstrumentMaster(engine)
@@ -567,14 +567,13 @@ def _load_instruments(
     required = set(ids)
     for iid in required | set(optional):
         m = master.get(iid)
-        if m is None or m.type not in _TYPES:
+        if m is None or m.type not in TYPES:
             if iid not in required:
                 continue
             raise ValueError(f"instrument {iid!r} unknown or not modelled")
-        instruments[iid] = Instrument(
-            iid, _TYPES[m.type], m.currency, m.isin, None,
-            _FUNDS[m.fund_tax_type] if m.fund_tax_type else None, m.dividend_country,
-        )  # fmt: skip
+        if iid not in required and not simulatable(m.currency):
+            continue  # the run rejects the action with its reason
+        instruments[iid] = ledger_instrument(m)
     return instruments
 
 

@@ -457,7 +457,8 @@
       "spin_off_data_incomplete": "Daten zur Abspaltung unvollständig",
       "child_instrument_unknown": "Abgespaltenes Instrument unbekannt",
       "stock_merger_data_incomplete": "Daten zum Aktientausch unvollständig",
-      "new_instrument_unknown": "Neues Instrument unbekannt"
+      "new_instrument_unknown": "Neues Instrument unbekannt",
+      "instrument_type_not_modelled": "Instrumenttyp nicht modelliert"
     },
     "fields": {
       "amount": "Betrag",

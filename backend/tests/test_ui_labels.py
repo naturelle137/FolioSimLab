@@ -24,8 +24,10 @@ def reasons() -> set[str]:
     engine = (SOURCES / "sim" / "engine.py").read_text(encoding="utf-8")
     found = set(re.findall(r'reject\("([a-z_]+)"', engine))
     found |= set(re.findall(r'return "(guardrail_[a-z_]+)"', engine))
+    found |= set(re.findall(r'return None, "([a-z_]+)"', engine))
     found |= set(re.findall(r'"(price_stale|price_missing)"', engine))
-    assert {"spin_off_data_incomplete", "guardrail_max_stock_weight"} <= found
+    known = {"spin_off_data_incomplete", "guardrail_max_stock_weight"}
+    assert known | {"instrument_type_not_modelled"} <= found
     return found
 
 
