@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import de from '../src/locales/de.json' with { type: 'json' }
 import en from '../src/locales/en.json' with { type: 'json' }
+import { withdrawalReport } from './fixtures/withdrawal-report'
 
 // Screenshots of the English UI for docs/user-guide.en.md and README.en.md. The API is mocked with
 // the same synthetic data as behind the German screenshots; no real market data. Files are written
@@ -7,9 +9,9 @@ import en from '../src/locales/en.json' with { type: 'json' }
 //   UPDATE_DOC_SCREENSHOTS=1 pnpm e2e docs-screenshots
 const WRITE = !!process.env.UPDATE_DOC_SCREENSHOTS
 const DOCS = '../docs/screenshots/en'
-const NARROW = '../docs/pr-artifacts/agent-9608-194-english-user-guide'
+const NARROW = '../docs/pr-artifacts/agent-9629-201-release-v1-1-3'
 
-const portfolio = { portfolio_id: 'p', name: 'Synthetic portfolio', config: { strategy: { kind: 'passive' }, fee_profile: { name: 'Neobroker', flat: '1.00', percent: '0', minimum: '0', maximum: null, savings_plan_flat: '0', savings_plan_percent: '0', free_savings_plans: true, is_example: true } }, last_day: '2021-06-04', total_value: '1600.00', unpriced_positions: 0 }
+const portfolio = { portfolio_id: 'p', name: 'Synthetic portfolio', config: { strategy: { kind: 'passive' }, fee_profile: { name: 'Neobroker', flat: '0', percent: '0', minimum: '0', maximum: null, savings_plan_flat: '0', savings_plan_percent: '0', free_savings_plans: true, is_example: true } }, last_day: '2021-06-04', total_value: '1600.00', unpriced_positions: 0 }
 const instrument = { instrument_id: 'SYN1', name: 'Synthetic World ETF', state: 'ok', first_bar: '2015-01-02', last_bar: '2026-12-10', bar_count: 2900, staleness_days: 1, gaps: [], errors: [] }
 const stale = {
   instrument_id: 'SYN2', name: 'Synthetic Stock AG', state: 'stale', first_bar: '2018-03-01', last_bar: '2026-10-01',
@@ -19,17 +21,6 @@ const stale = {
 const fee = (id: string, name: string, flat: string) => ({
   id, name, flat, percent: '0', minimum: '0', maximum: null, savings_plan_flat: '0', savings_plan_percent: '0', free_savings_plans: true, is_example: true,
 })
-const year = (y: number | null, v: Record<string, string | null> = {}) => ({
-  year: y, gross: '4000.00', net: '3471.82', proceeds: '4000.00', realised_gain: '2997.80', fees: '1.00',
-  taxes: { kapest: '499.70', soli: '27.48', kist: '0.00' }, tax_total: '527.18',
-  start_value: '5000.00', end_value: '1600.00', rate: '0.6944', ...v,
-})
-const report = {
-  portfolio_id: 'p', has_plan: true, flags: [],
-  years: [year(2024), year(2025, { gross: '1000.00', net: '1000.00', start_value: '1600.00', end_value: '700.00', rate: '0.6250' })],
-  total: year(null, { gross: '5000.00', net: '4471.82', proceeds: '5000.00', rate: null, start_value: null, end_value: '700.00' }),
-}
-
 // The single synthetic position, as the risk section computes it.
 const risk = {
   status: 'ok', as_of: '2021-06-04', unpriced: [], top_n: { '1': '1.000000' }, herfindahl: '1.000000',
@@ -57,7 +48,7 @@ async function mockApi(page: Page) {
     'GET /api/portfolios/p/holdings': [{ instrument_id: 'SYN', quantity: '160', cost: '1500', value: '1600', pnl: '100', weight: '1', price_status: 'ok', lots: [{ id: 1, acquired_at: '2021-01-01T00:00:00Z', quantity: '160', cost: '1500', currency: 'EUR' }] }],
     'GET /api/portfolios/p/journal': [{ sequence: 2, event_time: '2021-01-02T00:00:00Z', type: 'Buy', payload: { instrument: 'SYN' } }],
     'GET /api/portfolios/p/decisions': [{ id: '1', config_version: 1, day: '2021-06-04', kind: 'strategy', outcome: 'hold', reason_key: 'taxable_sell_avoided', payload: { alternatives: [{ action: 'sell', instrument_id: 'SYN', excess: '12.5', reason_key: 'taxable_sell_avoided' }] } }],
-    'GET /api/portfolios/p/withdrawals': report,
+    'GET /api/portfolios/p/withdrawals': withdrawalReport,
     'GET /api/portfolios/p/risk': risk,
   }
   await page.route('**/api/**', async (route) => {
@@ -112,3 +103,13 @@ for (const width of [1440, 390]) {
     await shoot(page, 'settings', width)
   })
 }
+
+test('German withdrawal report screenshot for the German guide', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockApi(page)
+  await page.route('**/api/settings/language', (route) => route.fulfill({ json: { language: 'de' } }))
+  await page.goto('/depots/p')
+  const panel = page.getByTestId('withdrawals')
+  await expect(panel.getByTestId('withdrawal-total')).toContainText(de.portfolio.withdrawals.total)
+  await panel.screenshot({ ...(WRITE ? { path: '../docs/screenshots/withdrawals.png' } : {}), animations: 'disabled' })
+})
