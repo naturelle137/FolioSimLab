@@ -59,7 +59,8 @@ def run_optimise(
     day = as_of or sim.last_day(pid)
     if day is None:
         raise OptimiseError("optimise.no_as_of")
-    ids = sorted(cfg.instruments)
+    held = ledger.state(pid, datetime.combine(day, time.max, UTC)).positions()
+    ids = sorted({*cfg.instruments, *held})  # held: also shares from spin-offs and mergers
     instruments = {i: ledger.get_instrument(i) for i in ids}
     kinds = {
         i: "equity" if x.type is InstrumentType.STOCK else "fund" for i, x in instruments.items()
