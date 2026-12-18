@@ -7,6 +7,7 @@ survives into the Parquet cache.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -94,6 +95,16 @@ class CorporateAction:
     # entitlements; ``None`` when the source does not say.
     cash_per_share: Decimal | None = None
     fraction_price: Decimal | None = None
+
+
+def effective_actions(actions: Iterable[CorporateAction]) -> list[CorporateAction]:
+    """The actions that take effect, by (ex-date, kind): several providers reporting the same
+    action count once, the provider with the smallest id winning. Every consumer of stored
+    corporate actions that adjusts or adds them up goes through this."""
+    out: dict[tuple[date, str], CorporateAction] = {}
+    for a in sorted(actions, key=lambda a: (a.ex_date, a.kind.value, a.provider)):
+        out.setdefault((a.ex_date, a.kind.value), a)
+    return list(out.values())
 
 
 @dataclass(frozen=True)

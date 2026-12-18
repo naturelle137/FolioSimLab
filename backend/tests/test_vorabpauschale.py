@@ -3,13 +3,17 @@
 Basiszins: 2023 = 2.55 % -> Basisertrag rate 0.7 * 2.55 % = 1.785 %.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 
-from foliosimlab.core.events import DividendPaid, LedgerEvent
+from foliosimlab.core.events import DividendPaid, LedgerEvent, Split
 from foliosimlab.core.money import Money
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
+from foliosimlab.data.store import MarketStore
+from foliosimlab.sim.engine import fund_prices
 from foliosimlab.tax import engine as E
 from foliosimlab.tax.engine import TaxNotModelled
 from foliosimlab.tax.profile import TaxProfile
@@ -162,3 +166,110 @@ def test_multi_year_gap_settles_each_year() -> None:
     assert [s.year for s in f.engine.summaries] == [2022, 2024]
     assert f.engine.summaries[-1].other_income == D("35.70")
     assert f.summ().other_income == D("32.06")  # 2025 holds the Vorabpauschale for 2024
+
+
+# -- splits (§ 18 Abs. 1 InvStG: values and distributions per unit on one share basis;
+#    § 19 Abs. 1 InvStG: what was taxed is deducted on the later sale) ------------------
+
+
+def distribute(f: Feed, amount: str, month: int = 3) -> None:
+    money = Money(D(amount), "EUR")
+    f.go(
+        DividendPaid, 2023, month, instrument_id="OT", gross=money,
+        withholding=Money(D(0), "EUR"), net=money,
+    )  # fmt: skip
+
+
+def split(f: Feed, numerator: int, denominator: int, month: int = 7) -> None:
+    f.go(Split, 2023, month, instrument_id="OT", numerator=numerator, denominator=denominator)
+
+
+def test_distribution_before_a_split_is_scaled_to_the_new_units() -> None:
+    f = feed(100, 110)  # prices per unit on the post-split basis
+    f.buy("OT", 10, 200, 2022, 6)
+    distribute(f, "10")
+    split(f, 2, 1)
+    # 20 units: Basisertrag 20 * 100 * 0.7 * 2.55 % = 35.70; gain 200, distributed 10;
+    # min(35.70, 200 + 10) - 10 = 25.70 (§ 18 Abs. 1 Satz 1-3 InvStG)
+    year_start(f, 2024)
+    assert f.summ().other_income == D("25.70")
+
+
+def test_distribution_before_a_reverse_split_is_scaled() -> None:
+    f = feed(200, 220)
+    f.buy("OT", 20, 100, 2022, 6)
+    distribute(f, "10")
+    split(f, 1, 2)
+    year_start(f, 2024)  # 10 units: min(35.70, 200 + 10) - 10 = 25.70
+    assert f.summ().other_income == D("25.70")
+
+
+def test_split_and_partial_sale_after_a_distribution() -> None:
+    f = feed(100, 110)
+    f.buy("OT", 10, 200, 2022, 6)
+    distribute(f, "10")  # 1.00 per old unit, 0.50 per new unit
+    split(f, 2, 1)
+    f.sell("OT", 5, 110, 2023, 9)
+    # 15 units: distributed 7.50; Basisertrag 15 * 100 * 1.785 % = 26.775; gain 150;
+    # min(26.775, 157.50) - 7.50 = 19.275 -> 19.28
+    year_start(f, 2024)
+    assert f.summ().other_income == D("19.28")
+    # § 19 Abs. 1 InvStG: all 15 units deduct 19.28: 15 * 110 - 15 * 100 - 19.28 = 130.72
+    f.sell("OT", 15, 110, 2024, 3)
+    assert f.summ().other_income == D("19.28") + D("130.72")
+
+
+def test_years_booked_before_the_fix_are_rebuilt_as_booked() -> None:
+    f = Feed(None, lambda iid, year: (D(100), D(110)))
+    f.engine.split_rules_from = 2024  # 2023 was settled by v1.1.5
+    f.buy("OT", 10, 200, 2022, 6)
+    distribute(f, "10")
+    split(f, 2, 1)
+    year_start(f, 2024)
+    assert f.summ().other_income == D("15.70")  # the booked amount, deducted on a later sale
+
+
+NOW = datetime(2024, 1, 1, tzinfo=UTC)
+
+
+def market(tmp_path: Path, closes: dict[date, str], splits: list[tuple[date, str]]) -> MarketStore:
+    """Raw closes; every split is reported by each of the providers given."""
+    store = MarketStore(tmp_path)
+    store.write_bars(
+        [Bar("OT", d, D(p), None, None, "csv", f"t:{d}") for d, p in closes.items()], NOW
+    )
+    store.write_actions(
+        [
+            CorporateAction("OT", d, CorporateActionKind.SPLIT, D("2"), provider, f"t:{d}")
+            for d, provider in splits
+        ],
+        NOW,
+    )
+    return store
+
+
+def test_split_reported_by_two_providers_is_applied_once(tmp_path: Path) -> None:
+    store = market(
+        tmp_path,
+        {date(2023, 1, 2): "100", date(2023, 12, 29): "55"},
+        [(date(2023, 7, 3), "csv"), (date(2023, 7, 3), "yahoo")],
+    )
+    assert fund_prices(store)("OT", 2023) == (D("50"), D("55"))
+    f = Feed(None, fund_prices(store))
+    f.buy("OT", 10, 100, 2022, 6)
+    split(f, 2, 1)
+    # 20 units: Basisertrag 20 * 50 * 1.785 % = 17.85 < gain 20 * 5 = 100 (§ 18 Abs. 1 InvStG)
+    year_start(f, 2024)
+    assert f.summ().other_income == D("17.85")
+
+
+@pytest.mark.parametrize("ex_date", [date(2023, 1, 1), date(2023, 1, 2)])
+def test_split_up_to_the_first_bar_does_not_change_the_start_price(
+    tmp_path: Path, ex_date: date
+) -> None:
+    store = market(
+        tmp_path, {date(2023, 1, 2): "100", date(2023, 12, 29): "110"}, [(ex_date, "csv")]
+    )
+    # The first close is already a post-split price (§ 18 Abs. 1 Satz 2 InvStG: first
+    # redemption price of the year)
+    assert fund_prices(store)("OT", 2023) == (D("100"), D("110"))

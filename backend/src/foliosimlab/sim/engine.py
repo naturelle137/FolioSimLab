@@ -57,7 +57,7 @@ from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio, 
 from foliosimlab.core.ledger import LedgerError, LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.instruments import InstrumentMaster
-from foliosimlab.data.ports import CorporateAction, CorporateActionKind
+from foliosimlab.data.ports import CorporateAction, CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
 from foliosimlab.sim.clock import Clock, pending_actions, savings_due_date, savings_key
@@ -86,6 +86,10 @@ START_CAPITAL = "start_capital"
 MAX_STALENESS_DAYS = 5
 
 Progress = Callable[[int, int], None]  # (days done, days total)
+
+
+# Key in ``sim_portfolio.config`` next to the creation config (ignored by ``SimConfig``).
+SPLIT_RULES_KEY = "split_rules_from"
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +171,32 @@ class Simulator:
         if r is None:
             raise KeyError(portfolio_id)
         return SimConfig.from_dict(json.loads(r[0]))
+
+    def split_rules_from(self, portfolio_id: str) -> int:
+        """First year whose Vorabpauschale counts a split exactly once (0: every year).
+
+        Years settled by versions up to 1.1.5 keep their old calculation on replay, so a later
+        sale deducts (§ 19 Abs. 1 InvStG) what was actually taxed. Stored with the portfolio by
+        the first ``advance``; until then it follows from the last simulated day.
+        """
+        with self.db.connect() as c:
+            r = c.execute(
+                text("SELECT config, last_day FROM sim_portfolio WHERE portfolio_id=:p"),
+                {"p": portfolio_id},
+            ).one()
+        stored = json.loads(r[0]).get(SPLIT_RULES_KEY)
+        if stored is not None:
+            return int(stored)
+        return date.fromisoformat(r[1]).year if r[1] else 0
+
+    def store_split_rules_from(self, portfolio_id: str, year: int) -> None:
+        with self.db.begin() as c:
+            c.execute(
+                text(
+                    "UPDATE sim_portfolio SET config=json_set(config, :k, :y) WHERE portfolio_id=:p"
+                ),
+                {"k": f"$.{SPLIT_RULES_KEY}", "y": year, "p": portfolio_id},
+            )
 
     def withdrawal_shortfall(self, portfolio_id: str) -> bool:
         """Whether a withdrawal ended in a shortfall (later withdrawals are skipped)."""
@@ -268,7 +298,15 @@ class Simulator:
         portfolio = self.ledger.get_portfolio(portfolio_id)
         history = self.ledger.events(portfolio_id)
         instruments = instrument_map(self.ledger, cfg.instruments, history)
-        tax = TaxEngine(portfolio_id, instruments, cfg.tax_profile(), fund_prices(self.reads))
+        rules_from = self.split_rules_from(portfolio_id)
+        self.store_split_rules_from(portfolio_id, rules_from)
+        tax = TaxEngine(
+            portfolio_id,
+            instruments,
+            cfg.tax_profile(),
+            fund_prices(self.reads, rules_from),
+            rules_from,
+        )
         for e in history:  # rebuild the tax state by replay; its outputs are already booked
             if not isinstance(e, TaxPaid | TaxRefund):
                 tax.process(e)
@@ -328,10 +366,12 @@ class Simulator:
         return self.advance(portfolio_id, end, progress)
 
 
-def fund_prices(store: MarketStore) -> FundPrices:
+def fund_prices(store: MarketStore, split_rules_from: int = 0) -> FundPrices:
     """Per-unit fund value at the first and last trading day of a year (§ 18 Abs. 1 InvStG).
 
     Closes are split-adjusted to the year-end share count; ``None`` if a price is missing.
+    Years before ``split_rules_from`` were booked by versions up to 1.1.5 and are rebuilt as
+    booked (:meth:`Simulator.split_rules_from`).
     """
 
     def prices(iid: str, year: int) -> tuple[Decimal, Decimal] | None:
@@ -340,8 +380,13 @@ def fund_prices(store: MarketStore) -> FundPrices:
         if end.close is None or first is None or first.day > date(year, 12, 31):
             return None
         start = first.close
-        for a in store.corporate_actions(iid, date(year, 12, 31)):
-            if a.kind is CorporateActionKind.SPLIT and a.value > 0 and a.ex_date.year == year:
+        actions = store.corporate_actions(iid, date(year, 12, 31))
+        since = date(year - 1, 12, 31)
+        if year >= split_rules_from:
+            # A close on or after the ex-date is already a post-split price.
+            actions, since = effective_actions(actions), first.day
+        for a in actions:
+            if a.kind is CorporateActionKind.SPLIT and a.value > 0 and a.ex_date > since:
                 start = start / a.value
         return start, end.close
 
@@ -572,13 +617,9 @@ class _Day:
                 seen.setdefault(b.day, b.close)
             cache[iid] = sorted(seen.items())
         out = [(d, c) for d, c in cache[iid] if d <= self.day]
-        splits = sorted(
-            (a for a in self.sim.reads.corporate_actions(iid, self.day)
-             if a.kind is CorporateActionKind.SPLIT and a.value > 0),
-            key=lambda a: a.ex_date,
-        )  # fmt: skip
-        for a in splits:
-            out = [(d, c / a.value if d < a.ex_date else c) for d, c in out]
+        for a in effective_actions(self.sim.reads.corporate_actions(iid, self.day)):
+            if a.kind is CorporateActionKind.SPLIT and a.value > 0:
+                out = [(d, c / a.value if d < a.ex_date else c) for d, c in out]
         return out
 
     def _strategy_decision(

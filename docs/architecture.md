@@ -309,6 +309,14 @@ restatements are later revisions.
   last close of the year), after Teilfreistellung added to the open year's
   income and recorded on the lot (`_taxed`); a sale subtracts it from the gain
   (§ 19 Abs. 1). Missing prices stop the step (`TaxNotModelled`).
+- Splits and duplicate providers: `data.ports.effective_actions` collapses
+  stored corporate actions to one per (ex-date, kind), smallest provider id
+  first; the clock, `fund_prices`, the strategy price history and the
+  dividend-yield feature all use it. The start value is adjusted only for splits
+  after the day of the start price, and a `Split` event restates the year's
+  distributions per unit. Years settled by v1.1.5 or older keep the old
+  calculation on replay (`split_rules_from` in the `sim_portfolio.config` JSON,
+  written by the first `advance`), so a later sale deducts what was taxed.
 - `fees.py`: `FeeProfile` (flat, percent with min/max, savings-plan fee, free
   savings plans) and three *example* profiles (`neobroker`, `direktbank`,
   `filialbank`) with invented values, not real broker prices.

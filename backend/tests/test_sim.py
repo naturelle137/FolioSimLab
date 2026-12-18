@@ -32,7 +32,8 @@ from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.config import DividendMode, Execution, SimConfig, SimNotModelled
-from foliosimlab.sim.engine import Simulator
+from foliosimlab.sim.counterfactual import Alternative, fork
+from foliosimlab.sim.engine import Simulator, fund_prices
 from foliosimlab.strategy.base import Proposal, Side, StepContext
 
 NOW = datetime(2024, 1, 1, tzinfo=UTC)
@@ -398,3 +399,70 @@ def test_performance_and_comparison(tmp_path: Path) -> None:
     assert D(compare[0]["series"][0]["value"]) == 1
     assert D(compare[1]["series"][1]["value"]) == 2
     assert client.get("/api/portfolios/unknown/performance").status_code == 404
+
+
+def test_history_applies_a_split_from_two_providers_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = world(tmp_path)
+    bars(w, "S", {date(2021, 1, 4): "100", date(2021, 2, 4): "50"})
+    w.store.write_actions(
+        [
+            CorporateAction(
+                "S", date(2021, 2, 4), CorporateActionKind.SPLIT, D("2"), provider, "t:split"
+            )
+            for provider in ("csv", "yahoo")
+        ],
+        NOW,
+    )
+    seen: dict[date, list[tuple[date, D]]] = {}
+
+    class Recording(Scripted):
+        def observe(self, ctx: StepContext) -> None:
+            super().observe(ctx)
+            seen[ctx.day] = ctx.history("S")
+
+    monkeypatch.setattr("foliosimlab.sim.engine.make_strategy", lambda spec: Recording({}))
+    w.sim.create("p", "Test", SimConfig(("S",), date(2021, 1, 1), D("1000")), NOW)
+    w.sim.advance("p")
+    assert seen[date(2021, 2, 4)] == [(date(2021, 1, 4), D("50")), (date(2021, 2, 4), D("50"))]
+
+
+def test_resumed_run_keeps_the_tax_basis_booked_before_the_split_fix(tmp_path: Path) -> None:
+    w = world(tmp_path, ())
+    w.ledger.add_instrument(Instrument("F", InstrumentType.ETF, "EUR"))  # no Teilfreistellung
+    days = {date(2023, 1, 2): "100", date(2023, 12, 29): "55", date(2024, 1, 2): "55"}
+    bars(w, "F", days)
+    w.store.write_actions(
+        [
+            CorporateAction(
+                "F", date(2023, 7, 3), CorporateActionKind.SPLIT, D("2"), provider, "t:split"
+            )
+            for provider in ("csv", "yahoo")
+        ],
+        NOW,
+    )
+    w.sim.create("p", "Test", SimConfig(("F",), date(2023, 1, 1), D("1000")), NOW)
+    w.sim.advance("p", date(2023, 12, 29))
+    # A portfolio last simulated by v1.1.5 has no stored marker: its next run takes the year
+    # of the last simulated day, so only later years use the corrected calculation.
+    with w.sim.db.begin() as c:
+        c.execute(text("UPDATE sim_portfolio SET config=json_remove(config, '$.split_rules_from'), "
+                       "last_day='2024-01-02'"))  # fmt: skip
+    assert w.sim.split_rules_from("p") == 2024
+    assert fund_prices(w.store, 2024)("F", 2023) == (D("25"), D("55"))  # as booked
+    assert fund_prices(w.store, 2023)("F", 2023) == (D("50"), D("55"))
+    w.sim.advance("p")
+    assert w.sim.split_rules_from("p") == 2024  # stored: stays after the clock moves on
+    # A counterfactual branch taxes the shared history the same way, not by its own fork year.
+    branch = fork(w.engine, w.store, "p", date(2023, 12, 29), Alternative("replay"))
+    assert branch.sim.split_rules_from("p") == 2024
+    branch.engine.dispose()
+
+
+def test_new_portfolio_uses_the_corrected_rules_in_every_year(tmp_path: Path) -> None:
+    w, pid = three_years(tmp_path)
+    assert w.sim.split_rules_from(pid) == 0
+    w.sim.advance(pid, date(2022, 6, 4))
+    w.sim.advance(pid)
+    assert w.sim.split_rules_from(pid) == 0
