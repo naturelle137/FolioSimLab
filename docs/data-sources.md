@@ -7,6 +7,28 @@ rates into the local Parquet cache. Re-runs are incremental (last cached day min
 the command output, in the update progress and in `GET /api/data/status`. The gate and all
 tests run without network; `pytest -m live` runs the opt-in smoke test against Yahoo and ECB.
 
+## Adjustment factors
+
+Yahoo's adjusted close changes for the whole past after every split or dividend. An update
+therefore fetches an instrument's full stored history again (one extra request) when
+
+* a factor in the 7-day overlap differs by more than 0.001 % from the stored one,
+* the overlap holds a split or dividend that is not cached yet, or
+* a cached bar before a recorded ex-date was fetched before that date and no full refetch
+  happened since, or
+* the cache was written by v1.1.5 or older (no entry in `market/adjustments/`) and holds bars
+  before a recorded split: those versions left splits out of `adj_factor`.
+
+`market/adjustments/` keeps the date of the first load or last full refetch.
+
+Otherwise the update stays at one request. Older bars only get the new `adj_factor`; raw
+close, volume and fetch time stay, so valuations and simulations do not change. A cached day
+Yahoo no longer returns is rescaled like the next later day. If a request fails, nothing is
+written for that instrument, the data error is shown and the next update tries again.
+
+Without a factor on every bar (e.g. CSV data without `adj_factor`), projection benchmark and
+optimiser use price returns: raw closes divided by the recorded splits, one per ex-date.
+
 ## Yahoo Finance (`data/yahoo.py`)
 Via `yfinance` (Apache-2.0). Yahoo's terms allow personal use; data is fetched by the user at
 runtime, cached locally, never committed or redistributed (`redistribution_allowed=False`).

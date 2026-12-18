@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_HALF_EVEN, Decimal
 
 from sqlalchemy import Engine, text
 
 from foliosimlab.core.instruments import simulatable
 from foliosimlab.data.instruments import InstrumentMaster
-from foliosimlab.data.ports import MarketDataProvider, ProviderError
+from foliosimlab.data.ports import (
+    Bar,
+    CorporateAction,
+    CorporateActionKind,
+    MarketDataProvider,
+    ProviderError,
+)
 from foliosimlab.data.quality import QualityIssue, check_bars, usable_bars
 from foliosimlab.data.store import MarketStore
 
@@ -44,6 +51,22 @@ def log_provider_error(
         )
 
 
+def _fetch(
+    provider: MarketDataProvider,
+    engine: Engine,
+    instrument_id: str,
+    start: date,
+    end: date,
+    now: datetime,
+) -> tuple[list[Bar], list[CorporateAction]]:
+    try:
+        bars = provider.bars(instrument_id, start, end)
+        return bars, provider.corporate_actions(instrument_id, start, end)
+    except ProviderError as exc:
+        log_provider_error(engine, provider.capabilities().provider_id, instrument_id, exc, now)
+        raise
+
+
 def ingest(
     provider: MarketDataProvider,
     store: MarketStore,
@@ -55,17 +78,129 @@ def ingest(
 ) -> IngestReport:
     """Fetch, quality-check and cache one instrument. Provider errors are logged and re-raised."""
     now = datetime.now(UTC) if now is None else now
-    pid = provider.capabilities().provider_id
-    try:
-        bars = provider.bars(instrument_id, start, end)
-        actions = provider.corporate_actions(instrument_id, start, end)
-    except ProviderError as exc:
-        log_provider_error(engine, pid, instrument_id, exc, now)
-        raise
+    bars, actions = _fetch(provider, engine, instrument_id, start, end, now)
     issues = check_bars(bars)
     stored = store.write_bars(usable_bars(bars), now)
     n_actions = store.write_actions(actions, now)
     return IngestReport(stored, n_actions, issues)
+
+
+# Relative change of a stored factor that counts as "the provider re-adjusted the past";
+# smaller differences are float noise of the delivered adjusted close.
+FACTOR_TOLERANCE = Decimal("0.00001")
+_FACTOR_QUANTUM = Decimal("0.00000001")
+_ADJUSTING = (CorporateActionKind.SPLIT, CorporateActionKind.DIVIDEND)
+
+
+def refresh(
+    provider: MarketDataProvider,
+    store: MarketStore,
+    engine: Engine,
+    instrument_id: str,
+    start: date,
+    end: date,
+    now: datetime | None = None,
+) -> IngestReport:
+    """Incremental :func:`ingest` that keeps ``adj_factor`` consistent over the whole history.
+
+    A split or dividend changes the provider's factors for the entire past. If the refetched
+    tail shows that (or the cache still carries factors from before a recorded action), the
+    full stored history is fetched again and the older bars get the new factors only. Nothing
+    is written unless every request succeeded.
+    """
+    now = datetime.now(UTC) if now is None else now
+    pid = provider.capabilities().provider_id
+    stored = {b.day: b for b in store.bars(instrument_id, pid)}
+    today = now.astimezone(UTC).date()
+    if not stored:
+        report = ingest(provider, store, engine, instrument_id, start, end, now)
+        store.mark_factors_synced(pid, instrument_id, today)
+        return report
+    bars, actions = _fetch(provider, engine, instrument_id, start, end, now)
+    known = {
+        (a.ex_date, a.kind): a
+        for a in store.corporate_actions(instrument_id, end)
+        if a.provider == pid and a.kind in _ADJUSTING
+    }
+    outdated = (
+        any(
+            b.day in stored and _factor_changed(stored[b.day].adj_factor, b.adj_factor)
+            for b in bars
+        )
+        or any(a.kind in _ADJUSTING and (a.ex_date, a.kind) not in known for a in actions)
+        or _cache_outdated(store, pid, instrument_id, set(known))
+    )
+    factors: dict[date, Decimal] = {}
+    complete = False
+    if outdated:
+        first = min(stored)
+        full, full_actions = _fetch(provider, engine, instrument_id, first, end, now)
+        full = usable_bars(full)
+        factors = _new_factors(stored, full)
+        complete = bool(full) and min(b.day for b in full) <= first + timedelta(MAX_GAP_DAYS)
+        bars = [b for b in full if b.day >= start]
+        actions = [
+            a for a in full_actions if a.ex_date >= start or (a.ex_date, a.kind) not in known
+        ]
+    issues = check_bars(bars)
+    if factors:
+        store.set_adj_factors(pid, instrument_id, factors)
+    n_bars = store.write_bars(usable_bars(bars), now)
+    n_actions = store.write_actions(actions, now)
+    if complete:  # a truncated answer is tried again with the next update
+        store.mark_factors_synced(pid, instrument_id, today)
+    return IngestReport(n_bars, n_actions, issues)
+
+
+def _factor_changed(old: Decimal | None, new: Decimal | None) -> bool:
+    if old is None or new is None:
+        return old is not new
+    return abs(new - old) > FACTOR_TOLERANCE * abs(old)
+
+
+def _cache_outdated(
+    store: MarketStore,
+    provider: str,
+    instrument_id: str,
+    known: set[tuple[date, CorporateActionKind]],
+) -> bool:
+    """Whether stored factors may lack a recorded action; finds caches of v1.1.5 and older.
+
+    Without a sync mark, the factors come from a version that left splits out of them. A bar
+    before an ex-date that was fetched before it cannot include that action.
+    """
+    synced = store.factors_synced(provider, instrument_id)
+    pending = [(ex, kind) for ex, kind in known if synced is None or synced < ex]
+    if not pending:
+        return False
+    fetched = store.fetch_days(provider, instrument_id)
+    return any(
+        day < ex and (at < ex or (synced is None and kind is CorporateActionKind.SPLIT))
+        for ex, kind in pending
+        for day, at in fetched.items()
+    )
+
+
+def _new_factors(stored: dict[date, Bar], full: list[Bar]) -> dict[date, Decimal]:
+    """Factors for the stored raw closes that give the provider's current adjusted closes.
+
+    A stored day the provider no longer returns is rescaled like the next later day.
+    """
+    fresh = {b.day: b for b in full}
+    out: dict[date, Decimal] = {}
+    scale = Decimal(1)
+    for day in sorted(stored, reverse=True):
+        old, new = stored[day], fresh.get(day)
+        if new is not None and new.adj_factor is not None and old.close > 0:
+            factor = new.adj_factor * new.close / old.close
+            if old.adj_factor:
+                scale = factor / old.adj_factor
+        elif old.adj_factor is not None:
+            factor = old.adj_factor * scale
+        else:
+            continue
+        out[day] = factor.quantize(_FACTOR_QUANTUM, rounding=ROUND_HALF_EVEN)
+    return out
 
 
 @dataclass(frozen=True)
@@ -171,4 +306,5 @@ __all__ = [
     "fx_status",
     "ingest",
     "log_provider_error",
+    "refresh",
 ]

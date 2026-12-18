@@ -54,8 +54,8 @@ def test_yahoo_unadjusts_splits_and_reports_actions() -> None:
     bars = p.bars("X", date(2024, 1, 1), date(2024, 1, 31))
     # raw = split-adjusted close * later split ratio; later days unchanged
     assert [b.close for b in bars] == [D("100.0000"), D("102.0000"), D("52.0000"), D("53.0000")]
-    # adj_factor = adjusted close (also scaled back) / raw close
-    assert bars[0].adj_factor == D("0.99000000")
+    # adj_factor = Yahoo's (split- and dividend-adjusted) Adj Close / raw close = 49.5 / 100
+    assert bars[0].adj_factor == D("0.49500000")
     assert bars[2].adj_factor == D("1.00000000")
     assert bars[0].volume == D(500) and bars[3].volume == D(1000)  # split-adjusted volume reversed
     assert bars[0].provider == "yahoo" and bars[0].source_ref == "yahoo:X.DE:2024-01-02"

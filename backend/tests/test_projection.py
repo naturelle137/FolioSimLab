@@ -6,9 +6,13 @@ from decimal import Decimal as D
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
+from foliosimlab.api.performance import _benchmark_returns
 from foliosimlab.app.server import create_app
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
+from foliosimlab.data.store import MarketStore
 from foliosimlab.perf.projection import BLOCK_DAYS, WithdrawalTax, project
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.tax.profile import TaxProfile
@@ -265,3 +269,23 @@ def test_tax_endpoint(tmp_path: Path) -> None:
         client.post("/api/portfolios/p/projection", json={**body, "tax_model": "x"}).status_code
         == 422
     )
+
+
+@pytest.mark.parametrize("providers", [("csv",), ("csv", "other")])
+def test_benchmark_without_factors_is_split_adjusted(
+    tmp_path: Path, providers: tuple[str, ...]
+) -> None:
+    store = MarketStore(tmp_path)
+    days = [date(2024, 1, i) for i in range(2, 6)]
+    store.write_bars(
+        [
+            Bar("B", d, D(c), None, None, "csv", "t")
+            for d, c in zip(days, ["100", "100", "50", "50"], strict=True)
+        ],
+        NOW,
+    )
+    store.write_actions(
+        [CorporateAction("B", days[2], CorporateActionKind.SPLIT, D(2), p, "t") for p in providers],
+        NOW,
+    )
+    assert _benchmark_returns(store, "B") == ([D(0)] * 3, False)

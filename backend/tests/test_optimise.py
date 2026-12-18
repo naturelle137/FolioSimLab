@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from foliosimlab.app.cli import main
 from foliosimlab.app.server import create_app
+from foliosimlab.data.ports import CorporateAction, CorporateActionKind
 from foliosimlab.perf.optimise import (
     Constraints,
     OptimiseError,
@@ -205,3 +206,16 @@ def test_cli_optimise(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: A
                  "--as-of", "2021-12-01"])  # fmt: skip
     assert code == 0 and '"weights"' in capsys.readouterr().out
     assert main(["research", "optimise", "--portfolio", "zzz", "--objective", "min_variance"]) == 1
+
+
+def test_split_without_factor_is_no_return(tmp_path: Path) -> None:
+    client, d1, w = _setup(tmp_path)
+    body = {"objective": "min_variance", "as_of": (d1 + timedelta(399)).isoformat()}
+    before = client.post("/api/portfolios/p/optimise", json=body).json()
+    # the same history, recorded as raw closes of a 2:1 split on day 200
+    old = {b.day: b.close for b in w.store.bars("A")}
+    bars(w, "A", {d: str(c * 2) for d, c in old.items() if d < d1 + timedelta(200)})
+    split = CorporateAction("A", d1 + timedelta(200), CorporateActionKind.SPLIT, D(2), "test", "t")
+    w.store.write_actions([split], NOW)
+    after = client.post("/api/portfolios/p/optimise", json=body).json()
+    assert after["weights"] == before["weights"] and after["price_return_only"] is True
