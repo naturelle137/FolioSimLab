@@ -575,6 +575,13 @@
       "switch": "Positionen aufgrund höherer Bewertung wechseln."
     }
   },
+  "instrument": {
+    "foreign": "Fremdwährung: nicht simulierbar",
+    "hint": "Ausgegraute Instrumente sind nur Daten: Simulieren lassen sich nur Instrumente in EUR.",
+    "onlyForeign": "Bisher haben nur Instrumente in Fremdwährung Kursdaten. Simulieren lassen sich nur Instrumente in EUR; bitte Daten für ein EUR-Instrument laden.",
+    "rejected": "{id} notiert in Fremdwährung und kann nicht simuliert werden. Bitte ein EUR-Instrument wählen.",
+    "held": "Nie gehandelt, weil in Fremdwährung: {names}. Simulieren lassen sich nur Instrumente in EUR."
+  },
   "wizard": {
     "title": "Neues Depot",
     "intro": "Erstelle eine Simulation mit historischen Daten. Das Depot startet ohne ausgeführte Simulation.",

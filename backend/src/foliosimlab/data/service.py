@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.core.instruments import simulatable
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import MarketDataProvider, ProviderError
 from foliosimlab.data.quality import QualityIssue, check_bars, usable_bars
@@ -86,6 +87,8 @@ class ProviderErrorInfo:
 class InstrumentStatus:
     instrument_id: str
     name: str
+    currency: str
+    simulatable: bool
     state: str  # ok | stale | no_data
     first_bar: date | None = None
     last_bar: date | None = None
@@ -114,7 +117,9 @@ def data_status(
     out: list[InstrumentStatus] = []
     for inst in master.list():
         days = [d for d in store.bar_dates(inst.id) if d <= as_of]
-        st = InstrumentStatus(inst.id, inst.name, "no_data")
+        st = InstrumentStatus(
+            inst.id, inst.name, inst.currency, simulatable(inst.currency), "no_data"
+        )
         if days:
             st.first_bar, st.last_bar, st.bar_count = days[0], days[-1], len(days)
             st.staleness_days = (as_of - days[-1]).days

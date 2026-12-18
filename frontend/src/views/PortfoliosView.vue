@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import InstrumentOptions from '@/components/InstrumentOptions.vue'
 import { apiGet, apiSend } from '@/api/client'
 import OnboardingHint from '@/components/OnboardingHint.vue'
+import { canSimulate, currencyRejected, type Instrument } from '@/instruments'
 
 interface Portfolio { portfolio_id: string; name: string }
-interface Instrument { instrument_id: string; name: string; bar_count: number }
 interface Status { instruments: Instrument[] }
 interface FeeProfile { id: string; name: string; is_example: boolean }
 interface Tax { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
@@ -13,6 +14,9 @@ const { t } = useI18n()
 const props = defineProps<{ section: 'overview' | 'portfolios' }>()
 const portfolios = ref<Portfolio[]>([])
 const instruments = ref<Instrument[]>([])
+const choosable = computed(() => instruments.value.some(canSimulate))
+const blocked = computed(() => instruments.value.some((i) => !canSimulate(i)))
+const rejectedId = ref('')
 const EXAMPLE_IDS = ['neobroker', 'direktbank', 'filialbank']
 // Fallback until the stored profiles arrived (or when they cannot be loaded): the shipped examples.
 const feeProfiles = ref<FeeProfile[]>(EXAMPLE_IDS.map((id) => ({ id, name: id, is_example: true })))
@@ -92,7 +96,10 @@ async function submit() {
     created.value = []
     f.name = ''
     await load()
-  } catch { error.value = 'saveFailed' }
+  } catch (e) {
+    rejectedId.value = currencyRejected(e) ?? ''
+    error.value = 'saveFailed'
+  }
   saving.value = false
 }
 </script>
@@ -105,11 +112,11 @@ async function submit() {
       class="error"
       role="alert"
     >
-      {{ $t(`wizard.${error}`) }}
+      {{ error === 'saveFailed' && rejectedId ? $t('instrument.rejected', { id: rejectedId }) : $t(`wizard.${error}`) }}
     </p>
     <template v-if="!portfolios.length">
       <p>{{ $t('wizard.empty') }}</p>
-      <OnboardingHint :step="instruments.length ? 'portfolio' : 'data'" />
+      <OnboardingHint :step="choosable ? 'portfolio' : 'data'" />
     </template>
     <ul v-else>
       <li
@@ -126,8 +133,11 @@ async function submit() {
   >
     <h2>{{ $t('wizard.title') }}</h2>
     <p>{{ $t('wizard.intro') }}</p>
-    <p v-if="!instruments.length">
-      {{ $t('wizard.noData') }} <RouterLink to="/daten">{{ $t('nav.data') }}</RouterLink>
+    <p
+      v-if="!choosable"
+      data-testid="no-choice"
+    >
+      {{ instruments.length ? $t('instrument.onlyForeign') : $t('wizard.noData') }} <RouterLink to="/daten">{{ $t('nav.data') }}</RouterLink>
     </p>
     <form
       v-else
@@ -141,15 +151,21 @@ async function submit() {
         ></label>
         <label class="field">{{ $t('wizard.instrument') }}<select
           v-model="form.instrument"
+          :aria-describedby="blocked ? 'currency-hint' : undefined"
+          data-testid="instrument-select"
           required
         ><option
           disabled
           value=""
-        >{{ $t('wizard.choose') }}</option><option
-          v-for="i in instruments"
-          :key="i.instrument_id"
-          :value="i.instrument_id"
-        >{{ `${i.name} (${i.instrument_id})` }}</option></select></label>
+        >{{ $t('wizard.choose') }}</option><InstrumentOptions :instruments="instruments" /></select></label>
+        <p
+          v-if="blocked"
+          id="currency-hint"
+          class="muted"
+          data-testid="currency-hint"
+        >
+          {{ $t('instrument.hint') }}
+        </p>
         <label class="field">{{ $t('wizard.startDate') }}<input
           v-model="form.start_date"
           type="date"
@@ -290,13 +306,11 @@ async function submit() {
           class="field"
         >{{ $t('wizard.satellites') }}<select
           v-model="form.satellites"
+          data-testid="satellites-select"
+          :aria-describedby="blocked ? 'currency-hint' : undefined"
           multiple
           required
-        ><option
-          v-for="i in instruments.filter((item) => item.instrument_id !== form.instrument)"
-          :key="i.instrument_id"
-          :value="i.instrument_id"
-        >{{ `${i.name} (${i.instrument_id})` }}</option></select></label>
+        ><InstrumentOptions :instruments="instruments.filter((item) => item.instrument_id !== form.instrument)" /></select></label>
         <label class="field check"><input
           v-model="form.comparison"
           type="checkbox"

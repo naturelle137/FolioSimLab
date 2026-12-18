@@ -575,6 +575,13 @@
       "switch": "Switch positions because of a higher valuation."
     }
   },
+  "instrument": {
+    "foreign": "Foreign currency: not simulated",
+    "hint": "Greyed-out instruments are data only: only instruments in EUR can be simulated.",
+    "onlyForeign": "So far only foreign-currency instruments have price data. Only instruments in EUR can be simulated; please load data for a EUR instrument.",
+    "rejected": "{id} is quoted in a foreign currency and cannot be simulated. Please choose a EUR instrument.",
+    "held": "Never traded because of their foreign currency: {names}. Only instruments in EUR can be simulated."
+  },
   "wizard": {
     "title": "New portfolio",
     "intro": "Create a simulation with historical data. The portfolio starts without a simulation run.",

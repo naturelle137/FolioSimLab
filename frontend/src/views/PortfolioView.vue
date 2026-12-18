@@ -16,7 +16,7 @@ import { useFormat } from '@/i18n/format'
 
 interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
 interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean }
-interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
@@ -236,6 +236,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           role="status"
         >
           {{ $t('portfolio.progress', { done: job.done_days, total: job.total_days, state: label(`portfolio.states.${job.state}`) }) }} <span v-if="job.state === 'failed'">{{ $t('portfolio.failed') }}</span>
+        </p>
+        <p
+          v-if="selected.not_simulatable?.length"
+          class="error"
+          data-testid="not-simulatable"
+        >
+          {{ $t('instrument.held', { names: selected.not_simulatable.map((i) => `${i.name} (${i.instrument_id}, ${i.currency})`).join(', ') }) }}
         </p>
         <p data-testid="fee-profile">
           <strong>{{ $t('portfolio.fees.title') }}</strong>{{ punctuation.colon }} {{ feeSummary }}

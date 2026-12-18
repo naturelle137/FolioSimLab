@@ -173,7 +173,8 @@ Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.
 - Withholding for countries outside the starter universe, withholding inside funds, and refunds above treaty rates.
 - Fees that cannot be attributed to an order (order fees enter acquisition cost or reduce proceeds; custody fees are not deductible, § 20(9) EStG); fund types outside the recorded types (assumed without partial exemption).
-- Tax years without stored rules (rules are stored through 2027; later years are carried forward and flagged); exchange rates other than EUR/foreign currency.
+- Tax years without stored rules (rules are stored through 2027; later years are carried forward and flagged); stored exchange rates are not applied to simulations.
+- **Instruments in a foreign currency:** only instruments quoted in EUR can be simulated. Others (for example the US and Swiss stocks of the starter universe) are data only: no currency conversion, no orders, valuations or dividends. They are shown disabled when you create a portfolio; portfolios created earlier keep running unchanged and name them on their page.
 - Corporate actions other than splits, spin-offs, stock-for-stock mergers (tax neutral under § 20 para. 4a EStG; funds and foreign currency are flagged), delistings and cash settlements, such as subscription rights.
 
 Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data. macOS packages are not notarised and Windows packages are unsigned. The interface is available in German and English.

@@ -29,6 +29,12 @@ Claude Code: `claude mcp add --transport stdio foliosimlab -- /absolute/path/to/
 (use the platform-specific executable path above). Other clients can use the same
 command and argument in their stdio server configuration.
 
+## Instruments and currencies
+
+`list_instruments` returns `currency` and `simulatable` per instrument. Only EUR instruments
+can be simulated; `create_portfolio` and `run_backtest` with any other one fail with
+`sim.currency_not_modelled:<id>`.
+
 ## Counterfactuals
 
 `run_counterfactual(portfolio_id, alternative, fork_date?)` replays a portfolio from

@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- Foreign-currency instruments can no longer be chosen for a portfolio that would never trade them (#193): only EUR instruments can be simulated. The setup form and first-run assistant show the others with their currency, disabled with a reason; creating a portfolio or backtest with one returns 422 `sim.currency_not_modelled:<id>` (API and MCP). `GET /api/data/status` instruments and MCP `list_instruments` carry `currency` and `simulatable`. Existing portfolios containing such instruments open, continue and replay unchanged; their detail page names the affected instruments (`not_simulatable`). No schema change.
+
 ## [1.1.1] - 2026-12-16
 Patch release (not a pre-release); tagged `v1.1.1`. Schema stays at revision 0016, so v1.1.0 (and older) data directories open unchanged; the upgrade matrix includes v1.1.0. No new features.
 
