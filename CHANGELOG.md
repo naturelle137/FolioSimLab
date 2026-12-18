@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Fixed
+- Strategies that silently did nothing are now rejected before anything is stored or simulated (#200): an instrument outside the portfolio (422 `sim.instrument_not_in_portfolio:<id>`), an unknown crisis benchmark (`sim.instrument_unknown:<id>`), an empty `instrument`/`core` and unknown strategy keys (`sim.invalid_config`, naming the key). Applies to portfolio and backtest creation (REST and MCP), new strategy versions, what-if strategies and variant grids; the strategy tab names the instrument or key. Stored portfolios are not re-checked and replay unchanged. No schema change.
+- The strategy tab can save changes to portfolios created by the setup form or first-run assistant; before, every change was rejected as an invalid configuration because the stored strategy carries no `version`.
 - Reloading or bookmarking a page inside the app (e.g. a portfolio detail page, `/depots/<id>`) showed `{"detail":"Not Found"}` in the packaged app and `foliosimlab serve` (#202). Unknown GET paths without a file now serve the UI; unknown `/api` and `/mcp` paths still answer 404.
 
 ## [1.1.2] - 2026-12-18

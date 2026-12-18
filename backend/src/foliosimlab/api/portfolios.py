@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -36,7 +37,13 @@ from foliosimlab.sim.config import (
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.versions import ConfigVersion, add_version, diff, guardrails_of, list_versions
 from foliosimlab.strategy.crisis import CrisisRules
-from foliosimlab.strategy.factory import make_strategy, parse_strategy_yaml
+from foliosimlab.strategy.factory import parse_strategy_yaml
+from foliosimlab.strategy.inputs import (
+    StrategyReferenceError,
+    check_references,
+    check_shape,
+    named_instruments,
+)
 from foliosimlab.tax.fees import FeeProfile
 
 router = APIRouter()
@@ -154,7 +161,15 @@ def _sim(request: Request) -> Simulator:
                      app.state.engine)  # fmt: skip
 
 
-def _sync_instruments(request: Request, ids: list[str]) -> None:
+def _instrument_exists(request: Request) -> Callable[[str], bool]:
+    master = InstrumentMaster(request.app.state.engine)
+    return lambda iid: master.get(iid) is not None
+
+
+def _sync_instruments(
+    request: Request, ids: list[str], check: Callable[[], None] = lambda: None
+) -> None:
+    """Add the portfolio's instruments to the ledger; ``check`` may still reject beforehand."""
     master = InstrumentMaster(request.app.state.engine)
     ledger = LedgerService(request.app.state.engine)
     found = []
@@ -167,6 +182,7 @@ def _sync_instruments(request: Request, ids: list[str]) -> None:
         if not simulatable(m.currency) or iid in _not_simulatable(ledger, [iid]):
             raise HTTPException(422, f"sim.currency_not_modelled:{iid}")
         found.append((iid, m))
+    check()
     for iid, m in found:
         try:
             ledger.get_instrument(iid)
@@ -182,19 +198,6 @@ def _sync_instruments(request: Request, ids: list[str]) -> None:
                     m.dividend_country,
                 )  # fmt: skip
             )
-
-
-_STRATEGY_INSTRUMENT_KEYS = ("instrument", "core", "satellites", "universe", "weights")
-
-
-def _strategy_instruments(strategy: dict[str, Any]) -> list[str]:
-    """Instrument ids the strategy config trades."""
-    out: list[str] = []
-    for key in _STRATEGY_INSTRUMENT_KEYS:
-        ref = strategy.get(key)
-        names = ref.keys() if isinstance(ref, dict) else ref if isinstance(ref, list) else [ref]
-        out += [iid for iid in names if isinstance(iid, str)]
-    return out
 
 
 def _not_simulatable(ledger: LedgerService, ids: list[str]) -> list[str]:
@@ -246,11 +249,21 @@ def _create(request: Request, body: PortfolioIn) -> str:
     except ValueError as exc:
         raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
     master = InstrumentMaster(request.app.state.engine)
-    for iid in _strategy_instruments(cfg.strategy):  # may name ids outside cfg.instruments
+    for iid in named_instruments(cfg.strategy):  # may name ids outside cfg.instruments
         m = master.get(iid)
         if m is not None and not simulatable(m.currency):
             raise HTTPException(422, f"sim.currency_not_modelled:{iid}")
-    _sync_instruments(request, list(cfg.instruments))
+
+    def check_strategy() -> None:
+        try:
+            check_shape(cfg.strategy)
+            check_references(cfg.strategy, cfg.instruments, _instrument_exists(request))
+        except StrategyReferenceError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
+
+    _sync_instruments(request, list(cfg.instruments), check_strategy)
     pid = uuid.uuid4().hex
     try:
         _sim(request).create(pid, body.name, cfg)
@@ -583,16 +596,19 @@ def create_strategy_version(request: Request, pid: str, body: VersionIn) -> Vers
         if body.guardrails is not None:
             guards = {n: body.guardrails.get(n) for n in current.guardrails}
         new_cfg = replace(cfg, strategy=strategy, **guards)  # validates the guardrails
-        make_strategy(new_cfg.strategy)
+        if body.strategy_yaml is not None or body.strategy is not None:  # input only
+            check_shape(strategy)
+            check_references(strategy, cfg.instruments, _instrument_exists(request))
     except SimNotModelled as exc:
         raise HTTPException(422, f"sim.not_modelled:{exc}") from exc
+    except StrategyReferenceError as exc:
+        raise HTTPException(422, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
-    for iid in _strategy_instruments(strategy):
-        if iid not in cfg.instruments:
-            raise HTTPException(422, f"sim.instrument_not_in_portfolio:{iid}")
     new_guards = guardrails_of(new_cfg)
-    if strategy == current.strategy and new_guards == current.guardrails:
+    # "version" defaults to 1, so spelling it out is not a change.
+    unchanged = {"version": 1, **strategy} == {"version": 1, **current.strategy}
+    if unchanged and new_guards == current.guardrails:
         raise HTTPException(422, "sim.config_unchanged")
     last = sim.last_day(pid)
     effective = cfg.start_date if last is None else last + timedelta(days=1)

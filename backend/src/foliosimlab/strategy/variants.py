@@ -6,7 +6,8 @@ configuration out of sample, after fees and taxes.
 * **Variants**: a parameter grid over the current strategy (dotted keys such as
   ``weights.AAA``) and the hard guardrails; at most ``max_variants`` combinations
   (more is refused, so the multiple-testing burden stays bounded). Every variant is
-  validated through ``SimConfig`` and ``make_strategy``.
+  validated through ``SimConfig``,
+  ``make_strategy`` and, for instruments the grid introduces, ``strategy.inputs``.
 * **Evaluation**: champion and every variant run through the walk-forward runner
   (``research.walkforward``: point-in-time reads, purge/embargo, fees and taxes by the
   engine). The calendar is capped at the portfolio's ``last_day``; data after the day the
@@ -30,7 +31,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -41,6 +42,7 @@ from sqlalchemy import Engine, text
 
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.instruments import Instrument
+from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MarketStore
 from foliosimlab.research import gates as gate_mod
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
@@ -56,6 +58,7 @@ from foliosimlab.sim.config import GUARDRAIL_FIELDS, SimConfig
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.versions import add_version, guardrails_of, list_versions
 from foliosimlab.strategy.factory import make_strategy
+from foliosimlab.strategy.inputs import check_references, check_targets
 
 MAX_VARIANTS_LIMIT = 20
 DEFAULT_MAX_VARIANTS = 8
@@ -120,7 +123,10 @@ def _set_path(strategy: dict[str, Any], dotted: str, value: Any) -> None:
 
 
 def expand_grid(
-    base: SimConfig, grid: Mapping[str, list[Any]], maximum: int
+    base: SimConfig,
+    grid: Mapping[str, list[Any]],
+    maximum: int,
+    exists: Callable[[str], bool],
 ) -> list[dict[str, Any]]:
     """Variants (``id``, ``params``, ``strategy``, ``guardrails``) other than the champion."""
     count = 1
@@ -145,6 +151,9 @@ def expand_grid(
             SimConfig.from_dict({**base.to_dict(), "strategy": strategy,
                                  **{k: guards[k] for k in GUARDRAIL_FIELDS}})  # fmt: skip
             make_strategy(strategy)
+            # only what the grid introduced: the stored champion is not judged again
+            check_targets(strategy, already=base.strategy)
+            check_references(strategy, base.instruments, exists, already=base.strategy)
         except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
             raise VariantError(
                 f"variants.invalid:{dict(zip(keys, combo, strict=True))}: {exc}"
@@ -215,7 +224,10 @@ def evaluate_variants(
         gates = gate_mod.verify_gates(engine, now.isoformat())
     except gate_mod.GateError as exc:
         raise VariantError(f"variants.gates:{exc}") from exc
-    variants = expand_grid(champion_cfg, cfg.grid, cfg.max_variants)
+    master = InstrumentMaster(engine)
+    variants = expand_grid(
+        champion_cfg, cfg.grid, cfg.max_variants, lambda i: master.get(i) is not None
+    )
     if not variants:
         raise VariantError("variants.no_variants")
     end = cfg.calendar_end or last

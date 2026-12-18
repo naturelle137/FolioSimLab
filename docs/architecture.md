@@ -422,6 +422,11 @@ restatements are later revisions.
   `sim.currency_not_modelled:<id>`; `/api/data/status` and MCP
   `list_instruments` expose it, and `PortfolioOut.not_simulatable` names such
   instruments in portfolios stored earlier.
+- `strategy/inputs.py` is the one check for a strategy a user supplies: unknown
+  keys, traded instruments outside the portfolio and unknown crisis benchmarks
+  are rejected at creation (before anything is written), for new config versions,
+  what-if strategies and variant grids. The engine uses `make_strategy` only, so
+  stored configs are never re-judged and replay unchanged.
 
 ## Portfolio setup UI
 

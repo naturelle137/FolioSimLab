@@ -33,7 +33,10 @@ command and argument in their stdio server configuration.
 
 `list_instruments` returns `currency` and `simulatable` per instrument. Only EUR instruments
 can be simulated; `create_portfolio` and `run_backtest` with any other one fail with
-`sim.currency_not_modelled:<id>`.
+`sim.currency_not_modelled:<id>`. A strategy that names an instrument outside
+`instruments`, an unknown crisis benchmark or an unknown key is rejected too
+(`sim.instrument_not_in_portfolio:<id>`, `sim.instrument_unknown:<id>`,
+`sim.invalid_config`; see `docs/strategies.md`).
 
 ## Counterfactuals
 

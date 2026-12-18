@@ -39,12 +39,14 @@ from sqlalchemy.pool import StaticPool
 
 from foliosimlab.app.db import run_migrations
 from foliosimlab.app.ledger_service import LedgerService, _ts
+from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import DecisionRecord, list_decisions
 from foliosimlab.perf.compare import metric_deltas, portfolio_metrics
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.versions import add_version, list_versions, version_for
 from foliosimlab.strategy.factory import make_strategy
+from foliosimlab.strategy.inputs import check_references, check_shape
 
 KINDS = ("replay", "hold", "strategy", "version", "skip")
 ORDER_KINDS = ("proposal", "dividend_reinvest")  # decision kinds that move money into/out of assets
@@ -160,6 +162,10 @@ def fork(
             strategy = {"kind": "hold"} if alt.kind == "hold" else dict(alt.strategy or {})
             guards, reason = base.guardrails, alt.kind
         try:
+            if alt.kind == "strategy":  # user input; a recorded version replays as it is
+                master = InstrumentMaster(engine)
+                check_shape(strategy)
+                check_references(strategy, cfg.instruments, lambda i: master.get(i) is not None)
             make_strategy(strategy)
             add_version(branch_engine, portfolio_id, fork_date, f"counterfactual: {reason}",
                         strategy, guards)  # fmt: skip
