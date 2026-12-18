@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- English documentation (#194): the English user guide and README name controls by their English UI labels, show English screenshots (synthetic data) and cover the same information as the German guide; the Gatekeeper note in `docs/packaging.md` is now English. The documentation gate rejects German UI labels in bold in English documents.
+
 ## [1.1.1] - 2026-12-16
 Patch release (not a pre-release); tagged `v1.1.1`. Schema stays at revision 0016, so v1.1.0 (and older) data directories open unchanged; the upgrade matrix includes v1.1.0. No new features.
 

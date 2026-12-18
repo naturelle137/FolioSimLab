@@ -77,7 +77,7 @@ row (`research forecast report --benchmark <chronos-2.json>`). Add the licences 
 
 ## macOS first launch (Gatekeeper)
 German user-facing version: [user-guide.de.md](user-guide.de.md).
-Die App ist nicht notarisiert. Beim ersten Start: `FolioSimLab.app` aus dem DMG nach
-„Programme“ ziehen, dann **Rechtsklick → Öffnen → Öffnen** bestätigen. Alternativ in
-„Systemeinstellungen → Datenschutz & Sicherheit“ unten „Trotzdem öffnen“ wählen, oder im
-Terminal `xattr -dr com.apple.quarantine /Applications/FolioSimLab.app`. Nur einmal nötig.
+The app is not notarised. On first launch drag `FolioSimLab.app` from the DMG to Applications,
+then confirm **right-click → Open → Open**. Alternatively choose **Open Anyway** at the bottom of
+System Settings → Privacy & Security, or run
+`xattr -dr com.apple.quarantine /Applications/FolioSimLab.app` in Terminal. Needed only once.
