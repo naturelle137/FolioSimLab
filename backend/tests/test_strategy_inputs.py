@@ -81,6 +81,14 @@ for _kind in KINDS:
             f"sim.invalid_config:unknown strategy parameter 'bogus' for kind '{_kind}'",
         ),
     ]
+for _kind, _key in (("passive", "instrument"), ("core_satellite", "core"), ("hybrid", "core")):
+    for _value in (None, [], ["EUR1"]):  # ``None`` is also an empty YAML line
+        BAD.append(
+            (
+                valid(_kind) | {_key: _value},
+                f"sim.invalid_config:{_key} must name an instrument",
+            )
+        )
 BAD += [
     (
         valid("hybrid") | {"min_advantge": "0.2"},
@@ -207,6 +215,18 @@ def test_strategy_versions_reject_and_accept(client: TestClient) -> None:
     assert client.post(url, json={"reason": "x", "strategy": changed}).status_code == 201
 
 
+@pytest.mark.parametrize(("kind", "key"), [("passive", "instrument"), ("hybrid", "core")])
+def test_empty_yaml_line_is_rejected(client: TestClient, kind: str, key: str) -> None:
+    spec = {k: v for k, v in valid(kind).items() if k != key}
+    request = body(spec, True)
+    request["config"]["strategy_yaml"] += f"{key}:\n"
+    for url in ("/api/portfolios", "/api/backtests"):
+        r = client.post(url, json=request)
+        detail = f"sim.invalid_config:{key} must name an instrument"
+        assert (r.status_code, r.json()["detail"]) == (422, detail)
+    assert_nothing_written(client)
+
+
 def test_resubmitting_a_form_strategy_from_the_tab(client: TestClient) -> None:
     """The tab sends the stored strategy plus ``version: 1``: no change, guardrails still save."""
     spec = {"kind": "passive", "instrument": "EUR1"}
@@ -306,6 +326,8 @@ def test_variants_reject_only_what_the_grid_introduces() -> None:
         ({"satellites": [["TYPO"]]}, outside("TYPO")),
         ({"core": ["EUR2"]}, outside("EUR2")),
         ({"crisis.benchmark": ["TYPO"]}, "sim.instrument_unknown:TYPO"),
+        ({"core": [["EUR1"]]}, "core must name an instrument"),
+        ({"satellites": ["EUR3"]}, "satellites must be a list"),
     ):
         with pytest.raises(VariantError, match=detail):
             expand_grid(base, grid, 8, known)

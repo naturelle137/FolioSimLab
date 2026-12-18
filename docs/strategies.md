@@ -17,6 +17,9 @@ config versions; what-if strategies):
   `weights` must belong to the portfolio (`instruments`):
   `sim.instrument_not_in_portfolio:<id>`. On creation a foreign-currency
   instrument is reported as `sim.currency_not_modelled:<id>` instead.
+- `instrument` and `core` must name an instrument (an empty line, `null` or a
+  list is rejected) and `satellites` and `universe` must be lists:
+  `sim.invalid_config` names the key.
 - `crisis.benchmark` must exist in the instrument master:
   `sim.instrument_unknown:<id>`. It need not belong to the portfolio and may be
   in a foreign currency (price signal only, never traded).
@@ -27,7 +30,7 @@ config versions; what-if strategies):
 
 Portfolios stored before these checks are not re-checked: they open, continue
 and replay as before. To save a new version for one, correct the named key or
-instrument first. Variant grids are checked only for the instruments they
+instrument first. Variant grids are checked only for the values they
 introduce.
 
 ```yaml

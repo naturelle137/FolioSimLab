@@ -45,6 +45,24 @@ def named_instruments(spec: dict[str, Any]) -> list[str]:
     return out
 
 
+def check_targets(spec: dict[str, Any], already: dict[str, Any] | None = None) -> None:
+    """Instrument keys must hold what the strategy can read; ``ValueError`` naming the key.
+
+    An empty ``instrument``/``core`` (``null``) or a list there, like a bare string as
+    ``satellites``/``universe``, would run and trade nothing. Values taken over unchanged from
+    the stored strategy ``already`` are not judged again.
+    """
+    for key in ("instrument", "core", "satellites", "universe"):
+        if key not in spec or (already and key in already and already[key] == spec[key]):
+            continue
+        value = spec[key]
+        if key in ("instrument", "core"):
+            if value is None or isinstance(value, dict | list):
+                raise ValueError(f"{key} must name an instrument")
+        elif not isinstance(value, list):  # a bare string would be read letter by letter
+            raise ValueError(f"{key} must be a list")
+
+
 def check_shape(spec: dict[str, Any]) -> None:
     """Unknown top-level keys and unusable parameters; ``ValueError`` naming the problem."""
     kind = spec.get("kind")
@@ -53,9 +71,7 @@ def check_shape(spec: dict[str, Any]) -> None:
         unknown = sorted(str(k) for k in spec if k not in _COMMON_KEYS | known)
         if unknown:
             raise ValueError(f"unknown strategy parameter '{unknown[0]}' for kind '{kind}'")
-        for key in ("satellites", "universe"):  # a bare string would be read letter by letter
-            if key in known and key in spec and not isinstance(spec[key], list):
-                raise ValueError(f"{key} must be a list")
+        check_targets(spec)
     try:
         make_strategy(spec)
     except (TypeError, AttributeError, ArithmeticError) as exc:

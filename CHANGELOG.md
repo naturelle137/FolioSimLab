@@ -6,7 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Fixed
-- Strategies that silently did nothing are now rejected before anything is stored or simulated (#200): an instrument outside the portfolio (422 `sim.instrument_not_in_portfolio:<id>`), an unknown crisis benchmark (`sim.instrument_unknown:<id>`) and unknown strategy keys (`sim.invalid_config`, naming the key). Applies to portfolio and backtest creation (REST and MCP), new strategy versions, what-if strategies and variant grids; the strategy tab names the instrument or key. Stored portfolios are not re-checked and replay unchanged. No schema change.
+- Strategies that silently did nothing are now rejected before anything is stored or simulated (#200): an instrument outside the portfolio (422 `sim.instrument_not_in_portfolio:<id>`), an unknown crisis benchmark (`sim.instrument_unknown:<id>`), an empty `instrument`/`core` and unknown strategy keys (`sim.invalid_config`, naming the key). Applies to portfolio and backtest creation (REST and MCP), new strategy versions, what-if strategies and variant grids; the strategy tab names the instrument or key. Stored portfolios are not re-checked and replay unchanged. No schema change.
 - The strategy tab can save changes to portfolios created by the setup form or first-run assistant; before, every change was rejected as an invalid configuration because the stored strategy carries no `version`.
 
 ## [1.1.2] - 2026-12-18

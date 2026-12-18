@@ -58,7 +58,7 @@ from foliosimlab.sim.config import GUARDRAIL_FIELDS, SimConfig
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.versions import add_version, guardrails_of, list_versions
 from foliosimlab.strategy.factory import make_strategy
-from foliosimlab.strategy.inputs import check_references
+from foliosimlab.strategy.inputs import check_references, check_targets
 
 MAX_VARIANTS_LIMIT = 20
 DEFAULT_MAX_VARIANTS = 8
@@ -152,6 +152,7 @@ def expand_grid(
                                  **{k: guards[k] for k in GUARDRAIL_FIELDS}})  # fmt: skip
             make_strategy(strategy)
             # only what the grid introduced: the stored champion is not judged again
+            check_targets(strategy, already=base.strategy)
             check_references(strategy, base.instruments, exists, already=base.strategy)
         except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
             raise VariantError(
