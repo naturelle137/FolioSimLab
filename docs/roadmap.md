@@ -99,6 +99,11 @@ Released 2026-12-16 (schema unchanged at revision 0016; v1.1.0 data opens
 unchanged). Tax rule table through 2027 (no `RULES_EXTRAPOLATED` on 2027
 events) and custom broker fee profiles used by simulations. See `CHANGELOG.md`.
 
+## v1.1.2 — Patch
+Released 2026-12-18 (schema unchanged at revision 0016; v1.1.1 data opens
+unchanged). Foreign-currency instruments are blocked with a reason instead of
+never being traded; the English guide matches the English UI. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

@@ -5,9 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-18
+Patch release (not a pre-release); tagged `v1.1.2`. Schema stays at revision 0016, so v1.1.1 (and older) data directories open unchanged; the upgrade matrix includes v1.1.1. No new features.
+
 ### Fixed
 - Foreign-currency instruments can no longer be chosen for a portfolio that would never trade them (#193): only EUR instruments can be simulated. The setup form and first-run assistant show the others with their currency, disabled with a reason; creating a portfolio or backtest with one returns 422 `sim.currency_not_modelled:<id>` (API and MCP). `GET /api/data/status` instruments and MCP `list_instruments` carry `currency` and `simulatable`. Existing portfolios containing such instruments open, continue and replay unchanged; their detail page names the affected instruments (`not_simulatable`). No schema change.
 - English documentation (#194): the English user guide and README name controls by their English UI labels, show English screenshots (synthetic data) and cover the same information as the German guide; the Gatekeeper note in `docs/packaging.md` is now English. The documentation gate rejects German UI labels in bold in English documents.
+
+### Changed
+- Version 1.1.2 (backend, packaging specs, installer script, guides, READMEs).
 
 ## [1.1.1] - 2026-12-16
 Patch release (not a pre-release); tagged `v1.1.1`. Schema stays at revision 0016, so v1.1.0 (and older) data directories open unchanged; the upgrade matrix includes v1.1.0. No new features.
@@ -190,7 +196,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/naturelle137/FolioSimLab/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/naturelle137/FolioSimLab/compare/v0.9.0...v1.0.0
