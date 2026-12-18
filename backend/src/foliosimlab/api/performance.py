@@ -30,6 +30,7 @@ from foliosimlab.sim.counterfactual import (
     run_counterfactual,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
+from foliosimlab.sim.received import instrument_map
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from foliosimlab.tax.rules import TEILFREISTELLUNG
 
@@ -43,8 +44,8 @@ def performance(request: Request, pid: str, risk_free: Decimal) -> dict[str, Any
     except KeyError:
         raise HTTPException(404, "sim.portfolio_unknown") from None
     ledger = LedgerService(request.app.state.engine)
-    instruments = {i: ledger.get_instrument(i) for i in cfg.instruments}
     events = ledger.events(pid)
+    instruments = instrument_map(ledger, cfg.instruments, events)
     store = MarketStore(request.app.state.data_dir)
     with request.app.state.engine.connect() as c:
         rows = c.execute(

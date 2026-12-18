@@ -554,16 +554,25 @@ def research_benchmarks(command: str) -> int:
     return 0
 
 
-def _load_instruments(engine: Engine, ids: Iterable[str]) -> dict[str, Instrument]:
+def _load_instruments(
+    engine: Engine, ids: Iterable[str], optional: Iterable[str] = ()
+) -> dict[str, Instrument]:
+    """``ids`` must be known; ``optional`` ones are skipped if they cannot be held."""
     from foliosimlab.app.instrument_registry import TYPES, ledger_instrument
+    from foliosimlab.core.instruments import simulatable
     from foliosimlab.data.instruments import InstrumentMaster
 
     master = InstrumentMaster(engine)
     instruments = {}
-    for iid in set(ids):
+    required = set(ids)
+    for iid in required | set(optional):
         m = master.get(iid)
         if m is None or m.type not in TYPES:
+            if iid not in required:
+                continue
             raise ValueError(f"instrument {iid!r} unknown or not modelled")
+        if iid not in required and not simulatable(m.currency):
+            continue  # the run rejects the action with its reason
         instruments[iid] = ledger_instrument(m)
     return instruments
 
@@ -576,6 +585,7 @@ def strategy_variants(args: argparse.Namespace) -> int:
     from foliosimlab.research.benchmarks import BenchmarkRegistry
     from foliosimlab.research.walkforward import report_json
     from foliosimlab.sim.engine import Simulator
+    from foliosimlab.sim.received import announced_instruments
     from foliosimlab.strategy.variants import (
         adopt_variant,
         evaluate_variants,
@@ -598,9 +608,8 @@ def strategy_variants(args: argparse.Namespace) -> int:
             Simulator(LedgerService(engine), store, engine).base_config(args.portfolio).instruments
         )
         ids |= set(registered.definition.instruments if registered else ())
-        result = evaluate_variants(
-            engine, store, _load_instruments(engine, ids), registry, args.portfolio, cfg
-        )
+        instruments = _load_instruments(engine, ids, announced_instruments(store, ids))
+        result = evaluate_variants(engine, store, instruments, registry, args.portfolio, cfg)
     except (OSError, ValueError, KeyError) as exc:  # VariantError is a ValueError
         print(f"foliosimlab strategy: {exc}", file=sys.stderr)
         return 1
@@ -619,6 +628,7 @@ def research_walkforward(config: Path, output: Path | None) -> int:
     from foliosimlab.data.store import MarketStore
     from foliosimlab.research.benchmarks import BenchmarkRegistry
     from foliosimlab.research.walkforward import parse_spec, report_json, run_walkforward
+    from foliosimlab.sim.received import announced_instruments
 
     try:
         spec = parse_spec(config.read_text(encoding="utf-8"))
@@ -628,8 +638,10 @@ def research_walkforward(config: Path, output: Path | None) -> int:
         registry = BenchmarkRegistry(engine)
         registered = registry.get(spec.benchmark)  # unknown ones are refused by the run
         bench_ids = registered.definition.instruments if registered else ()
-        instruments = _load_instruments(engine, {*spec.sim.instruments, *bench_ids})
-        report = run_walkforward(spec, MarketStore(data_dir), instruments, registry)
+        store = MarketStore(data_dir)
+        ids = {*spec.sim.instruments, *bench_ids}
+        instruments = _load_instruments(engine, ids, announced_instruments(store, ids))
+        report = run_walkforward(spec, store, instruments, registry)
     except (OSError, ValueError, KeyError) as exc:
         print(f"foliosimlab research: {exc}", file=sys.stderr)
         return 1

@@ -62,6 +62,7 @@ from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
 from foliosimlab.sim.clock import savings_due_date, savings_key, trading_days
 from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, parse_month
+from foliosimlab.sim.received import announced_instruments, instrument_map
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
 from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
 from foliosimlab.strategy.crisis import (
@@ -186,7 +187,11 @@ class Simulator:
     def pending_days(self, portfolio_id: str, to: date | None = None) -> list[date]:
         cfg, last = self.config(portfolio_id), self.last_day(portfolio_id)
         after = last if last else cfg.start_date - timedelta(days=1)
-        return trading_days(self.store, cfg.instruments, after, to)
+        days = set(trading_days(self.store, cfg.instruments, after, to))
+        # Received shares keep the clock running, e.g. after the old share stops trading.
+        for iid, since in announced_instruments(self.store, cfg.instruments).items():
+            days.update(d for d in trading_days(self.store, [iid], after, to) if d >= since)
+        return sorted(days)
 
     # -- run -------------------------------------------------------------------
     def advance(
@@ -201,12 +206,8 @@ class Simulator:
         if not days:
             return AdvanceResult(0, last, 0)
         portfolio = self.ledger.get_portfolio(portfolio_id)
-        instruments = {i: self.ledger.get_instrument(i) for i in cfg.instruments}
         history = self.ledger.events(portfolio_id)
-        for e in history:  # spin-off children are held but not configured
-            if isinstance(e, SpinOff | StockMerger):
-                new_id = e.child_instrument_id if isinstance(e, SpinOff) else e.new_instrument_id
-                instruments.setdefault(new_id, self.ledger.get_instrument(new_id))
+        instruments = instrument_map(self.ledger, cfg.instruments, history)
         tax = TaxEngine(portfolio_id, instruments, cfg.tax_profile(), fund_prices(self.store))
         for e in history:  # rebuild the tax state by replay; its outputs are already booked
             if not isinstance(e, TaxPaid | TaxRefund):
@@ -814,7 +815,9 @@ class _Day:
         return sorted(seen.values(), key=lambda a: (a.ex_date, _ACTION_ORDER[a.kind]))
 
     def _corporate_actions(self) -> None:
-        for iid in self.cfg.instruments:
+        # Received shares held this morning pay dividends and split like configured ones.
+        received = sorted(set(self.w.positions()) - set(self.cfg.instruments))
+        for iid in (*self.cfg.instruments, *received):
             for a in self._actions(iid):
                 ref = f"action:{a.provider}:{iid}:{a.ex_date.isoformat()}:{a.kind.value}"
                 held = self.w.position(iid)

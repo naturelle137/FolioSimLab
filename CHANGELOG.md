@@ -6,6 +6,8 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Fixed
+- The net liquidation value no longer disappears after a spin-off or a stock-for-stock merger (#206).
+- Shares received that way are now handled like configured ones where they were left out (#206): their splits and dividends are applied, the simulation keeps running when the old share gets no more prices, the scheduled data refresh fetches them, the optimiser counts them among the holdings, and benchmark, walk-forward and variant runs apply the spin-off or merger instead of rejecting it. Days already simulated are not recalculated.
 - A spin-off or stock-for-stock merger is no longer rejected because the new instrument is in no portfolio yet (#211): an instrument known to the instrument master (stock, ETF or fund in EUR) is added when the action hands it out, also in counterfactual and benchmark runs. Unknown ones stay rejected; unsupported types and foreign currencies are rejected with their own reason. The portfolio's decision list names spin-offs, mergers and delistings and shows these reasons as text. Days already simulated are not recalculated. No schema change.
 
 ## [1.1.3] - 2026-12-18

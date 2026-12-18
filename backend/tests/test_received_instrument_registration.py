@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from foliosimlab.app.cli import _load_instruments
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.server import create_app
 from foliosimlab.core.instruments import FundType, InstrumentType
@@ -206,3 +207,15 @@ def test_decision_list_has_labels_for_corporate_actions(lang: str) -> None:
         "spin_off_data_incomplete", "child_instrument_unknown", "stock_merger_data_incomplete",
         "new_instrument_unknown", "instrument_type_not_modelled", "currency_not_modelled",
     } <= set(ui["reasons"])  # fmt: skip
+
+
+@pytest.mark.parametrize("currency", ["EUR", "USD"])
+def test_research_runs_preload_only_instruments_that_can_be_held(
+    tmp_path: Path, currency: str
+) -> None:
+    w = world(tmp_path)
+    master = InstrumentMaster(w.engine)
+    master.upsert(Instrument("S", "Parent", "EUR", DataType.EQUITY))
+    master.upsert(new(currency))
+    found = _load_instruments(w.engine, ["S"], ["N"])
+    assert set(found) == ({"S", "N"} if currency == "EUR" else {"S"})
