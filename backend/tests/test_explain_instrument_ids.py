@@ -68,10 +68,11 @@ def test_digit_ids_stay_unchanged(lang: str, cash: str, amount: str, weight: str
     }
     for fid, iid in ids.items():
         assert (by_id[fid].kind, by_id[fid].display) == ("instrument", iid), fid
-    # Values filed under an id carry it as their label.
-    assert by_id[f"payload.inputs.weights.{A}"].label == A
-    assert by_id[f"payload.inputs.weights.{B}"].label == B
-    assert by_id[f"payload.inputs.excluded.{B}"].label == B
+    # Values filed under an id carry it, unchanged, in their label.
+    weights, excluded = ("Gewicht", "Ausgeschlossen") if lang == "de" else ("Weight", "Excluded")
+    assert by_id[f"payload.inputs.weights.{A}"].label == f"{weights} {A}"
+    assert by_id[f"payload.inputs.weights.{B}"].label == f"{weights} {B}"
+    assert by_id[f"payload.inputs.excluded.{B}"].label == f"{excluded} {B}"
     # Real numbers keep their formatting, even one equal to an id.
     assert by_id["payload.inputs.cash"].display == cash
     assert by_id["payload.proposals.0.amount"].display == amount

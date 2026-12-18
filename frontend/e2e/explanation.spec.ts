@@ -68,3 +68,40 @@ test('failed explanation shows an alert', async ({ page }) => {
   await page.getByRole('button', { name: 'Erklärung anzeigen' }).click()
   await expect(page.getByRole('alert')).toContainText('konnte nicht geladen werden')
 })
+
+// Translated fact values are longer than stored keys; they must not break inside a word.
+for (const width of [390, 320]) {
+  test(`long cited fact values stay whole words at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const long = [
+      { id: 'decision.kind', kind: 'text', value: 'strategy', label: 'Typ', display: 'Strategieentscheidung' },
+      { id: 'decision.config_version', kind: 'number', value: '1', label: 'Konfigurationsversion', display: '1' },
+    ]
+    await page.route('**/api/**', async route => {
+      const path = new URL(route.request().url()).pathname
+      const responses: Record<string, unknown> = {
+        '/api/settings/disclaimer': { accepted: true },
+        '/api/portfolios': [{ portfolio_id: 'p', name: 'Synthetisches Depot', config: { strategy: { kind: 'passive' } }, last_day: '2021-06-04', total_value: '1600.00', unpriced_positions: 0 }],
+        '/api/data/status': { instruments: [] },
+        '/api/portfolios/p/performance': { metrics: {}, valuations: [], series: [] },
+        '/api/compare': { portfolios: [] },
+        '/api/portfolios/p/holdings': [],
+        '/api/portfolios/p/journal': [],
+        '/api/portfolios/p/decisions': [{ id: '1', day: '2021-06-04', kind: 'strategy', outcome: 'hold', reason_key: null, config_version: 1, payload: {} }],
+        '/api/portfolios/p/decisions/1/explanation': { decision_id: '1', seq: 1, prompt_version: 2, source: 'template', fallback_reason: null, violations: [], cached: false, facts: long, sentences: [{ text: 'Am 04.06.2021 wurde ein Eintrag erfasst.', facts: long.map(f => f.id) }] },
+      }
+      await route.fulfill({ json: responses[path] ?? {}, status: path in responses ? 200 : 404 })
+    })
+    await page.goto('/depots/p')
+    await page.getByRole('button', { name: 'Erklärung anzeigen' }).click()
+    const box = page.getByTestId('explanation')
+    await box.locator('summary').click()
+    const lines = await box.locator('dt, dd').evaluateAll(nodes => nodes.map(n => {
+      const range = document.createRange()
+      range.selectNodeContents(n)
+      return range.getClientRects().length
+    }))
+    expect(lines).toEqual([1, 1, 1, 1])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
+}

@@ -27,17 +27,18 @@ from foliosimlab.core.events import LedgerEvent, TaxPaid, TaxRefund
 from foliosimlab.decisions.records import DecisionRecord
 from foliosimlab.llm.port import LlmError, LlmProvider
 
-PROMPT_VERSION = 2  # 2: instrument ids are never formatted as numbers (#219)
+PROMPT_VERSION = 3  # 2: instrument ids stay unformatted (#219); 3: no internal fields (#222)
 TEMPLATE = "template"
 
 _DATE_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
+_NUMBER = re.compile(r"^-?\d+(\.\d+)?([Ee][+-]?\d+)?$")  # str(Decimal) may use E-8
 # Payload and event fields whose value (or list items) is an instrument id.
 _INSTRUMENT_KEYS = {
     "instrument_id", "instrument", "child_instrument_id", "new_instrument_id",
     "core", "sell", "buy", "benchmark", "held",
 }  # fmt: skip
-_SKIP = {"data_refs", "data_ref", "rationale"}
+# Internal references and versions: never facts (the header states the configuration version).
+_SKIP = {"data_refs", "data_ref", "strategy_decision", "strategy_version", "withdrawal", "key"}
 
 # German labels (default language; ``_EN`` below; message keys stay in ``key``).
 LABELS = {
@@ -54,6 +55,18 @@ LABELS = {
     "net_after_tax": "Netto nach Steuern", "level": "Stufe", "previous_level": "Vorherige Stufe",
     "chosen": "Gewählt", "reason_key": "Grund", "sell": "Verkauf", "buy": "Kauf",
     "weight": "Gewicht", "target": "Ziel", "as_of": "Stichtag", "benchmark": "Benchmark",
+    "benchmark_as_of": "Benchmark-Stichtag", "savings_today": "Heutige Sparrate",
+    "total_value": "Gesamtwert", "weights": "Gewicht", "scores": "Bewertung",
+    "excluded": "Ausgeschlossen", "held": "Gehalten", "rationale": "Begründung",
+    "core": "Kerninstrument", "holdings": "Anzahl Satelliten",
+    "min_advantage": "Mindestvorteil", "mode": "Modus", "unavailable": "Nicht messbar",
+    "portfolio_drawdown": "Rückgang Depot", "benchmark_drawdown": "Rückgang Benchmark",
+    "benchmark_volatility": "Schwankung Benchmark",
+    "observe": "Schwelle Beobachten", "review": "Schwelle Prüfen", "act": "Schwelle Handeln",
+    "paid": "Ausgezahlt", "cash_before": "Zahlungsmittel vorher", "fees": "Gebühren",
+    "tax": "Steuer", "base": "Bezugswert", "rate": "Jahressatz in Prozent",
+    "indexation": "Anpassung in Prozent je Jahr", "year": "Jahr", "payout": "Auszahlung",
+    "reinvest": "Wiederanlage",
 }  # fmt: skip
 KINDS = {
     "strategy": "Strategieentscheidung", "proposal": "Vorschlag", "dividend": "Dividende",
@@ -126,6 +139,39 @@ REASONS = {
     "withdrawal_shortfall": "Depot reicht nicht: Rest entnommen, weitere Entnahmen entfallen",
     "withdrawal_gross_up_failed": "Verkaufsbetrag für die Entnahme nicht bestimmbar",
 }  # fmt: skip
+STRATEGIES = {
+    "passive": "Passiv", "core_satellite": "Kern und Satelliten", "hybrid": "Hybrid",
+    "target_weights": "Zielgewicht",
+}  # fmt: skip
+# Enumerated payload values by field name.
+_LEVELS = {"none": "Keine", "observe": "Beobachten", "review": "Prüfen", "act": "Handeln"}
+VALUES = {
+    "level": _LEVELS,
+    "previous_level": _LEVELS,
+    "action": {
+        "buy": "Kauf", "sell": "Verkauf", "switch": "Wechsel", "rebalance": "Umschichten",
+        "pause_buys": "Käufe pausieren",
+    },
+    "mode": {
+        "fixed": "Fester Betrag", "indexed": "Fester Betrag mit Anpassung",
+        "percent": "Anteil am Depotwert", "payout": "Auszahlen", "reinvest": "Wiederanlegen",
+        "split": "Aufteilen", "cashflow": "Nur mit Zuflüssen", "band": "Mit Toleranzband",
+    },
+    "excluded": {"insufficient_history": "Kurshistorie zu kurz", "stale_data": "Kurs veraltet"},
+    "unavailable": {
+        "portfolio_drawdown": "Rückgang Depot", "benchmark_drawdown": "Rückgang Benchmark",
+        "benchmark_volatility": "Schwankung Benchmark",
+    },
+}  # fmt: skip
+# Free-text rationales of orders and proposals (``strategy.*`` keys are in ``RATIONALES``).
+ORDER_RATIONALES = {
+    "invest cashflow": "Zufluss investieren",
+    "cashflow rebalancing": "Zufluss zum Ausgleich der Gewichte nutzen",
+    "band rebalancing": "Toleranzband überschritten",
+    "switch to higher score": "Wechsel zur höheren Bewertung",
+    "dividend reinvestment": "Dividende wieder anlegen",
+    "crisis rebalance": "Umschichtung durch die Krisenregel",
+}
 # Upper-case tokens that are not instruments.
 SAFE_TOKENS = {"EUR", "USD", "ETF", "TWR", "XIRR", "ISIN", "KI", "FIFO", "GBP", "CHF"}
 DISCLAIMER = "Simulation und Erklärung aus gespeicherten Fakten, keine Anlageberatung."
@@ -189,6 +235,18 @@ _EN = {
         "net_after_tax": "Net after tax", "level": "Level", "previous_level": "Previous level",
         "chosen": "Chosen", "reason_key": "Reason", "sell": "Sell", "buy": "Buy",
         "weight": "Weight", "target": "Target", "as_of": "As of", "benchmark": "Benchmark",
+        "benchmark_as_of": "Benchmark as of", "savings_today": "Savings contribution today",
+        "total_value": "Total value", "weights": "Weight", "scores": "Score",
+        "excluded": "Excluded", "held": "Held", "rationale": "Rationale",
+        "core": "Core instrument", "holdings": "Number of satellites",
+        "min_advantage": "Minimum advantage", "mode": "Mode", "unavailable": "Not measurable",
+        "portfolio_drawdown": "Portfolio drawdown", "benchmark_drawdown": "Benchmark drawdown",
+        "benchmark_volatility": "Benchmark volatility",
+        "observe": "Observe threshold", "review": "Review threshold", "act": "Act threshold",
+        "paid": "Paid out", "cash_before": "Cash before", "fees": "Fees", "tax": "Tax",
+        "base": "Base value", "rate": "Annual rate in percent",
+        "indexation": "Yearly indexation in percent", "year": "Year", "payout": "Payout",
+        "reinvest": "Reinvested",
     },
     "KINDS": {
         "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
@@ -260,14 +318,55 @@ _EN = {
         "withdrawal_shortfall": "Portfolio too small: remainder withdrawn, later ones skipped",
         "withdrawal_gross_up_failed": "Sale amount for the withdrawal could not be determined",
     },
+    "STRATEGIES": {
+        "passive": "Passive", "core_satellite": "Core and satellites", "hybrid": "Hybrid",
+        "target_weights": "Target weight",
+    },
+    "ORDER_RATIONALES": {
+        "invest cashflow": "Invest the cash flow",
+        "cashflow rebalancing": "Use the cash flow to rebalance",
+        "band rebalancing": "Tolerance band exceeded",
+        "switch to higher score": "Switch to the higher score",
+        "dividend reinvestment": "Reinvest the dividend",
+        "crisis rebalance": "Rebalancing by the crisis rule",
+    },
+}  # fmt: skip
+_VALUES_EN = {
+    "level": (levels := {"none": "None", "observe": "Observe", "review": "Review",
+                         "act": "Act"}),
+    "previous_level": levels,
+    "action": {
+        "buy": "Buy", "sell": "Sell", "switch": "Switch", "rebalance": "Rebalance",
+        "pause_buys": "Pause buying",
+    },
+    "mode": {
+        "fixed": "Fixed amount", "indexed": "Fixed amount with indexation",
+        "percent": "Share of portfolio value", "payout": "Pay out", "reinvest": "Reinvest",
+        "split": "Split", "cashflow": "Cash flows only", "band": "With tolerance band",
+    },
+    "excluded": {
+        "insufficient_history": "Price history too short", "stale_data": "Price stale",
+    },
+    "unavailable": {
+        "portfolio_drawdown": "Portfolio drawdown",
+        "benchmark_drawdown": "Benchmark drawdown",
+        "benchmark_volatility": "Benchmark volatility",
+    },
 }  # fmt: skip
 _TABLES = {"de": {"LABELS": LABELS, "KINDS": KINDS, "OUTCOMES": OUTCOMES, "EVENTS": EVENTS,
-                  "SIDES": SIDES, "RATIONALES": RATIONALES, "REASONS": REASONS},
+                  "SIDES": SIDES, "RATIONALES": RATIONALES, "REASONS": REASONS,
+                  "STRATEGIES": STRATEGIES,
+                  "ORDER_RATIONALES": ORDER_RATIONALES},
            "en": _EN}  # fmt: skip
 
 
 def _tbl(name: str, lang: str) -> dict[str, str]:
     return _TABLES.get(lang, _TABLES["de"])[name]
+
+
+def _values(field: str, lang: str) -> dict[str, str]:
+    """Translations of one enumerated payload field (empty: no enumeration)."""
+    return (_VALUES_EN if lang == "en" else VALUES).get(field, {})
 
 
 def _txt(lang: str) -> dict[str, str]:
@@ -337,13 +436,37 @@ def de_date(d: date | str, lang: str = "de") -> str:
     return f"{d.day:02d}.{d.month:02d}.{d.year}"
 
 
-def _label(path: str, lang: str = "de") -> str:
+def _field(path: str) -> str:
+    """Last field name of a fact path (list positions are not names)."""
     parts = [p for p in path.split(".") if not p.isdigit()]
-    leaf = parts[-1] if parts else path
+    return parts[-1] if parts else path
+
+
+def _label(path: str, lang: str = "de") -> str:
+    leaf = _field(path)
     return _tbl("LABELS", lang).get(leaf, leaf.replace("_", " "))
 
 
 # -- fact sheet -------------------------------------------------------------------------
+
+
+def _translated(fid: str, field: str, value: str, lang: str) -> str:
+    """Display text of a stored key or enumerated value; unknown values stay as they are."""
+    if fid == "decision.kind":
+        table = _tbl("KINDS", lang)
+    elif fid == "decision.outcome":
+        table = _tbl("OUTCOMES", lang)
+    elif fid == "decision.strategy":
+        table = _tbl("STRATEGIES", lang)
+    elif fid == "decision.reason" or field == "reason_key":
+        table = _tbl("REASONS", lang)
+    elif fid == "payload.rationale.key" or field == "rationale":
+        table = _tbl("RATIONALES", lang) | _tbl("ORDER_RATIONALES", lang)
+    elif field == "side":
+        table = _tbl("SIDES", lang)
+    else:
+        table = _values(field, lang)
+    return table.get(value, value)
 
 
 def _fact(
@@ -354,17 +477,21 @@ def _fact(
     lang: str = "de",
     key: str | None = None,
 ) -> Fact | None:
-    if value is None or isinstance(value, bool | dict | list):
+    """``key`` is the field the value belongs to, if the path does not end with it."""
+    if value is None or value == "" or isinstance(value, bool | dict | list):
         return None
     s = value.isoformat() if isinstance(value, date) else str(value)
+    field = key or _field(fid)
     # Before the date and number checks: an id may consist of digits only.
-    if (key or fid.rsplit(".", 1)[-1]) in _INSTRUMENT_KEYS:
+    if field in _INSTRUMENT_KEYS:
         return Fact(fid, "instrument", s, label, s, s)
     if _DATE_ISO.match(s):
         return Fact(fid, "date", s, label, de_date(s, lang), instrument)
     if isinstance(value, int | float | Decimal) or _NUMBER.match(s):
-        return Fact(fid, "number", s, label, de_number(s, lang), instrument)
-    return Fact(fid, "text", s, label, s, instrument)
+        # a calendar year takes no thousands separator
+        shown = s if field == "year" else de_number(s, lang)
+        return Fact(fid, "number", s, label, shown, instrument)
+    return Fact(fid, "text", s, label, _translated(fid, field, s, lang), instrument)
 
 
 def _flatten(
@@ -374,7 +501,8 @@ def _flatten(
     """``key`` is the nearest dict key above ``value``; list items inherit it."""
     if isinstance(value, dict):
         for k in sorted(value):
-            if prefix == "payload" and k in _SKIP:
+            # the record's own rationale is added separately (key and params)
+            if k in _SKIP or (prefix == "payload" and k == "rationale"):
                 continue
             _flatten(
                 f"{prefix}.{k}", value[k], instruments, k if k in instruments else inst, out, lang,
@@ -384,9 +512,13 @@ def _flatten(
         for i, v in enumerate(value):
             _flatten(f"{prefix}.{i}", v, instruments, inst, out, lang, key)
     else:
-        # A value filed under an instrument id is labelled with that id, unchanged.
-        label = key if key is not None and key in instruments else _label(prefix, lang)
-        if (f := _fact(prefix, value, label, inst, lang, key)) is not None:
+        if key is not None and key in instruments:
+            # A value filed under an instrument id: name the map and keep the id unchanged.
+            field: str | None = _field(prefix.removesuffix(f".{key}"))
+            label = f"{_label(prefix.removesuffix(f'.{key}'), lang)} {key}"
+        else:
+            field, label = key, _label(prefix, lang)
+        if (f := _fact(prefix, value, label, inst, lang, field)) is not None:
             out.append(f)
 
 
@@ -407,7 +539,7 @@ def build_fact_sheet(
     add(fact("decision.day", d.day, t["day"]))
     add(fact("decision.kind", d.kind, t["kind"]))
     add(fact("decision.outcome", d.outcome, t["outcome"]))
-    add(fact("decision.strategy", d.strategy_ref, t["strategy"]))
+    add(fact("decision.strategy", d.strategy_ref.split("@")[0], t["strategy"]))
     add(fact("decision.config_version", d.config_version, t["config_version"]))
     if d.reason_key:
         add(fact("decision.reason", d.reason_key, t["reason"]))
@@ -513,20 +645,9 @@ def template_sentences(d: DecisionRecord, sheet: list[Fact], lang: str = "de") -
             out.append(Sentence(t["no_alt"], (), "explain.tpl.no_alt"))
             continue
         if members:
-            body = "; ".join(f"{x.label}: {_shown(x, lang)}" for x in members)
+            body = "; ".join(f"{x.label}: {x.display.rstrip('.')}" for x in members)
             out.append(Sentence(f"{title}: {body}.", tuple(x.id for x in members), key))
     return out
-
-
-def _shown(x: Fact, lang: str = "de") -> str:
-    if x.kind != "text":
-        return x.display
-    leaf = x.id.rsplit(".", 1)[-1]
-    if leaf == "side":
-        return _tbl("SIDES", lang).get(x.value, x.value)
-    if leaf == "reason_key":
-        return _tbl("REASONS", lang).get(x.value, x.value)
-    return x.value
 
 
 # -- validation -------------------------------------------------------------------------
@@ -694,7 +815,7 @@ SCHEMA: dict[str, Any] = {
 
 
 def build_prompt(d: DecisionRecord, sheet: list[Fact], lang: str = "de") -> str:
-    lines = "\n".join(f"{f.id} | {f.label} | {_shown(f, lang)}" for f in sheet)
+    lines = "\n".join(f"{f.id} | {f.label} | {f.display}" for f in sheet)
     return _txt(lang)["prompt"].format() + lines
 
 
