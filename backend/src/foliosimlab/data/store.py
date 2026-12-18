@@ -218,19 +218,32 @@ class MarketStore:
         path = self._file(self.bars_dir, provider, instrument_id)
         return {r["day"]: r["fetched_at"].astimezone(UTC).date() for r in self._existing(path)}
 
-    def _synced_file(self, provider: str, instrument_id: str) -> Path:
+    def _adjustment_file(self, provider: str, instrument_id: str, suffix: str) -> Path:
         path = self._file(self.root / "adjustments", provider, instrument_id)
-        return path.with_name(path.name.removesuffix(".parquet") + ".txt")
+        return path.with_name(path.name.removesuffix(".parquet") + suffix)
+
+    @staticmethod
+    def _read_day(path: Path) -> date | None:
+        return date.fromisoformat(path.read_text("ascii").strip()) if path.is_file() else None
+
+    @staticmethod
+    def _write_day(path: Path, day: date) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(day.isoformat(), "ascii")
 
     def factors_synced(self, provider: str, instrument_id: str) -> date | None:
         """Date of the last full refetch of the adjustment factors, if there was one."""
-        path = self._synced_file(provider, instrument_id)
-        return date.fromisoformat(path.read_text("ascii").strip()) if path.is_file() else None
+        return self._read_day(self._adjustment_file(provider, instrument_id, ".txt"))
 
     def mark_factors_synced(self, provider: str, instrument_id: str, day: date) -> None:
-        path = self._synced_file(provider, instrument_id)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(day.isoformat(), "ascii")
+        self._write_day(self._adjustment_file(provider, instrument_id, ".txt"), day)
+
+    def history_start(self, provider: str, instrument_id: str) -> date | None:
+        """First day of the last full refetch that began later than the stored bars."""
+        return self._read_day(self._adjustment_file(provider, instrument_id, ".start"))
+
+    def set_history_start(self, provider: str, instrument_id: str, day: date) -> None:
+        self._write_day(self._adjustment_file(provider, instrument_id, ".start"), day)
 
     # -- reads --------------------------------------------------------------
     def bar_dates(self, instrument_id: str) -> list[date]:
