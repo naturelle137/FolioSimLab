@@ -187,6 +187,7 @@ def replayed(w: World, data_dir: Path, pid: str) -> list[tuple[str | None, list[
             for e in events:
                 if e.event_time <= at and not isinstance(e, TaxPaid | TaxRefund):
                     tax.process(e)
+            tax.start_day(day)
             tax = deepcopy(tax)
             costs, stale = D(0), False
             for iid, qty in sorted(w.ledger.state(pid, as_of=at).positions().items()):

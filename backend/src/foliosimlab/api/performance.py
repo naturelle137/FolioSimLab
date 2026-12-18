@@ -80,6 +80,13 @@ def performance(
                     tax.process(e)
                 except (TaxNotModelled, ValueError):
                     tax = None
+        if tax is not None:
+            # As ``Simulator.advance``: the Vorabpauschale due at the turn of the year is
+            # booked (and in ``total_cents``) even without a ledger event in the new year.
+            try:
+                tax.start_day(day)
+            except (TaxNotModelled, ValueError):
+                tax = None
         net = None
         flags = []
         if row.unpriced:
