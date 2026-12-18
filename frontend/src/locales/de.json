@@ -429,7 +429,32 @@
       "switch": "Tausch",
       "hold": "Halten"
     },
+    "rationales": {
+      "cashflow_rebalancing": "Verfügbares Kapital in untergewichtete Positionen investieren.",
+      "band_rebalancing": "Zielband überschritten: Übergewicht verkaufen.",
+      "invest_cashflow": "Verfügbares Kapital passiv investieren.",
+      "switch_higher_score": "Wechsel in einen höher bewerteten Titel.",
+      "crisis_rebalance": "Krisenregel: Rückführung auf Zielgewichte.",
+      "dividend_reinvestment": "Dividende wieder anlegen.",
+      "target_weight": "Auf Zielgewicht {weight} zukaufen."
+    },
     "reasons": {
+      "insufficient_cash": "Zahlungsmittel reichen nicht",
+      "amount_too_small": "Betrag zu klein für eine Order (nach Gebühr)",
+      "guardrail_no_short": "Leitplanke: keine Leerverkäufe",
+      "guardrail_min_cash": "Leitplanke: Mindest-Cash unterschritten",
+      "guardrail_max_position_weight": "Leitplanke: Obergrenze je Position überschritten",
+      "guardrail_max_stock_weight": "Leitplanke: Obergrenze je Einzelaktie überschritten",
+      "guardrail_max_stock_allocation": "Leitplanke: Obergrenze für Einzelaktien insgesamt überschritten",
+      "guardrail_max_turnover": "Leitplanke: monatliches Umschlagslimit überschritten",
+      "counterfactual_skipped": "Im Gegenfaktisch übersprungen",
+      "instrument_not_in_universe": "Instrument nicht im Anlageuniversum",
+      "currency_not_modelled": "Währung nicht modelliert",
+      "invalid_order": "Ungültige Order",
+      "spin_off_data_incomplete": "Daten zur Abspaltung unvollständig",
+      "child_instrument_unknown": "Abgespaltenes Instrument unbekannt",
+      "stock_merger_data_incomplete": "Daten zum Aktientausch unvollständig",
+      "new_instrument_unknown": "Neues Instrument unbekannt",
       "no_price_today": "Heute kein Kurs verfügbar",
       "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",
       "advantage_below_hurdle": "Vorteil unterhalb der Hürde",
@@ -461,6 +486,10 @@
       "currency": "Währung"
     },
     "events": {
+      "SpinOff": "Abspaltung",
+      "StockMerger": "Aktientausch",
+      "Delisting": "Delisting",
+      "CashMerger": "Barabfindung",
       "Deposit": "Einzahlung",
       "Withdrawal": "Auszahlung",
       "Buy": "Kauf",
@@ -473,6 +502,10 @@
       "TaxRefund": "Steuererstattung"
     },
     "kinds": {
+      "spin_off": "Abspaltung",
+      "delisting": "Delisting",
+      "cash_merger": "Barabfindung",
+      "stock_merger": "Aktientausch",
       "strategy": "Strategie",
       "proposal": "Vorschlag",
       "dividend": "Dividende",

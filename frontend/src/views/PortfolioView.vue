@@ -6,6 +6,7 @@ import * as echarts from 'echarts'
 import { activeTheme, chartBase } from '@/theme'
 import { apiGet, apiSend } from '@/api/client'
 import { tabKeydown } from '@/a11y'
+import { decisionReason } from '@/decisionReason'
 import OnboardingHint from '@/components/OnboardingHint.vue'
 import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
@@ -28,8 +29,9 @@ defineProps<{ section?: string }>()
 const { t, te } = useI18n()
 const label = (key: string) => te(key) ? t(key) : t('portfolio.unknown')
 const rationale = (d: Decision) => {
-  const value = d.payload.rationale as { key?: string } | undefined
-  return value?.key ? label(value.key) : d.reason_key ? label(te(`portfolio.reasons.${d.reason_key}`) ? `portfolio.reasons.${d.reason_key}` : d.reason_key) : t('portfolio.unknown')
+  const r = decisionReason(d.reason_key, d.payload.rationale, te)
+  if (!r) return ''
+  return r.weight ? t(r.key, { weight: percent(r.weight) }) : t(r.key)
 }
 const fieldLabel = (key: string) => te(`portfolio.fields.${key}`) ? t(`portfolio.fields.${key}`) : key
 const fieldValue = (key: string, v: unknown): string => {
@@ -507,7 +509,9 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           v-for="(d, n) in decisions"
           :key="d.id"
         >
-          <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p>{{ rationale(d) }}</p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
+          <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p v-if="rationale(d)">
+            {{ rationale(d) }}
+          </p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
             {{ $t('portfolio.noAlternatives') }}
           </p><ul v-else>
             <li

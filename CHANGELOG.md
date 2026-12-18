@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- The decision list showed "Keine Angaben" instead of a reason (#213): orders, reinvestments, withdrawals and rejected orders now name their reason; bookings without a recorded reason (e.g. dividends) show no reason line. Corporate actions also have their names in the decision list and journal, and the explanation sheet names three more rejection reasons. Stored decisions are unchanged; no schema change.
+
 ## [1.1.3] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.3`. Schema stays at revision 0016, so v1.1.2 (and older) data directories open unchanged; the upgrade matrix includes v1.1.2. No new features.
 
