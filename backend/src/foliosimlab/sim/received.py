@@ -35,8 +35,8 @@ def announced_instruments(
     """Instruments the stored corporate actions of ``instrument_ids`` hand out, transitively.
 
     Maps each one (not among ``instrument_ids``) to the earliest ex-date (up to ``as_of``) on
-    which it can be received. Used where no ledger event exists yet: data refresh, simulation
-    clock and scratch ledgers.
+    which it can be received. Used where no ledger event exists yet: data refresh and scratch
+    ledgers. It says nothing about holdings; the simulation clock (``sim.clock.Clock``) does.
     """
     known = set(instrument_ids)
     found: dict[str, date] = {}

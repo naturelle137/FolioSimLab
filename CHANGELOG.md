@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Fixed
+- The simulation calendar no longer gets extra days from spun-off or merger shares the portfolio never receives (#218): a received share adds its trading days only while it is held, or when the portfolio is about to receive it (so that the hand-out still happens after the old share has stopped trading). Days already simulated are not recalculated. No schema change.
 - The decision list showed "Keine Angaben" instead of a reason (#213): orders, reinvestments, withdrawals and rejected orders now name their reason; bookings without a recorded reason (e.g. dividends) show no reason line. Stored decisions are unchanged; no schema change.
 
 ## [1.1.4] - 2026-12-18

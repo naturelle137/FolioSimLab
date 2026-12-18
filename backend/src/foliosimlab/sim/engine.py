@@ -60,9 +60,9 @@ from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
-from foliosimlab.sim.clock import savings_due_date, savings_key, trading_days
+from foliosimlab.sim.clock import Clock, pending_actions, savings_due_date, savings_key
 from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, parse_month
-from foliosimlab.sim.received import announced_instruments, instrument_map
+from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
 from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
 from foliosimlab.strategy.crisis import (
@@ -188,14 +188,71 @@ class Simulator:
     def pending_days(
         self, portfolio_id: str, to: date | None = None, store: MarketStore | None = None
     ) -> list[date]:
+        """Clock days the next ``advance`` will walk, as far as today's holdings tell."""
         cfg, last = self.config(portfolio_id), self.last_day(portfolio_id)
+        history = self.ledger.events(portfolio_id)
+        instruments = instrument_map(self.ledger, cfg.instruments, history)
+        base = self.ledger.get_portfolio(portfolio_id).base_currency
+        clock = self._clock(store or self.store, cfg, instruments, base, to)
         after = last if last else cfg.start_date - timedelta(days=1)
-        store = store or self.store
-        days = set(trading_days(store, cfg.instruments, after, to))
-        # Received shares keep the clock running, e.g. after the old share stops trading.
-        for iid, since in announced_instruments(store, cfg.instruments).items():
-            days.update(d for d in trading_days(store, [iid], after, to) if d >= since)
-        return sorted(days)
+        return clock.known_days(after, self.ledger.state(portfolio_id).positions())
+
+    def _clock(
+        self,
+        store: MarketStore,
+        cfg: SimConfig,
+        instruments: dict[str, Instrument],
+        base: str,
+        to: date | None,
+    ) -> Clock:
+        def accepts(iid: str, a: CorporateAction, held: Decimal) -> bool:
+            return self._check_action(a, instruments[iid], held, base)[1] is None
+
+        return Clock(store, cfg.instruments, accepts, to)
+
+    def _check_action(
+        self, a: CorporateAction, parent: Instrument, held: Decimal, base: str
+    ) -> tuple[Instrument | None, str | None]:
+        """The share ``a`` hands out, or the reason why ``a`` cannot be applied."""
+        if a.kind is CorporateActionKind.SPIN_OFF:
+            if a.child_instrument_id is None or a.cost_share is None:
+                return None, "spin_off_data_incomplete"  # cost basis split is never guessed
+            return self._received(a.child_instrument_id, "child_instrument_unknown")
+        if a.kind is CorporateActionKind.STOCK_MERGER:
+            if a.child_instrument_id is None or a.value <= 0:
+                return None, "stock_merger_data_incomplete"  # ratio / target never guessed
+            received, reason = self._received(a.child_instrument_id, "new_instrument_unknown")
+            if received is None:
+                return None, reason
+            if received.currency != parent.currency:
+                return None, "currency_not_modelled"
+            fractional = (held * a.value) % 1 != 0
+            if fractional and a.fraction_price is None:
+                return None, "stock_merger_data_incomplete"  # fractions need a price
+            if (fractional or (a.cash_per_share or 0) > 0) and parent.currency != base:
+                return None, "currency_not_modelled"  # cash needs FX
+            return received, None
+        if parent.currency != base:
+            return None, "currency_not_modelled"
+        return None, None
+
+    def _received(self, iid: str, unknown: str) -> tuple[Instrument | None, str | None]:
+        """The instrument a corporate action hands out, or the reason why it cannot be held.
+
+        It usually is in no portfolio configuration, so the instrument master is asked too.
+        """
+        try:
+            return self.ledger.get_instrument(iid), None
+        except LedgerError:
+            pass
+        m = self.master.get(iid)
+        if m is None:
+            return None, unknown
+        if m.type not in TYPES:
+            return None, "instrument_type_not_modelled"
+        if not simulatable(m.currency):
+            return None, "currency_not_modelled"
+        return ledger_instrument(m), None
 
     # -- run -------------------------------------------------------------------
     def advance(
@@ -208,9 +265,6 @@ class Simulator:
         # Market data may have changed since the previous call: a new view for every run.
         self.reads = self.store.cached()
         self.bar_cache = {}
-        days = self.pending_days(portfolio_id, to, self.reads)
-        if not days:
-            return AdvanceResult(0, last, 0)
         portfolio = self.ledger.get_portfolio(portfolio_id)
         history = self.ledger.events(portfolio_id)
         instruments = instrument_map(self.ledger, cfg.instruments, history)
@@ -246,8 +300,10 @@ class Simulator:
             outcome == "skipped",
         )  # fmt: skip
         prev = last if last else cfg.start_date - timedelta(days=1)
-        n_events = 0
-        for i, day in enumerate(days):
+        clock = self._clock(self.reads, cfg, instruments, portfolio.base_currency, to)
+        n_days = n_events = 0
+        day = clock.next_day(prev, working.positions())
+        while day is not None:
             v = version_for(versions, day)
             if v.version not in in_force:
                 vcfg = v.apply(cfg)
@@ -258,9 +314,12 @@ class Simulator:
                         v.version, crisis, rules, bases)  # fmt: skip
             n_events += len(step.run())
             prev = day
+            n_days += 1
+            day = clock.next_day(prev, working.positions())
             if progress is not None:
-                progress(i + 1, len(days))
-        return AdvanceResult(len(days), prev, n_events)
+                rest = 0 if day is None else clock.count_after(prev, working.positions())
+                progress(n_days, n_days + rest)
+        return AdvanceResult(n_days, prev if n_days else last, n_events)
 
     def backtest(
         self, portfolio_id: str, end: date, progress: Progress | None = None
@@ -304,18 +363,6 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, Decimal | date):
         return str(v) if isinstance(v, Decimal) else v.isoformat()
     return v
-
-
-# Same-day order: split, spin-off, dividend (on the post-split quantity), then the
-# actions that end the position.
-_ACTION_ORDER = {
-    CorporateActionKind.SPLIT: 0,
-    CorporateActionKind.SPIN_OFF: 1,
-    CorporateActionKind.DIVIDEND: 2,
-    CorporateActionKind.STOCK_MERGER: 3,
-    CorporateActionKind.CASH_MERGER: 3,
-    CorporateActionKind.DELISTING: 3,
-}
 
 
 class _Day:
@@ -809,22 +856,11 @@ class _Day:
             target += deficit
         return None
 
-    def _actions(self, iid: str) -> list[CorporateAction]:
-        seen: dict[tuple[date, CorporateActionKind], CorporateAction] = {}
-        found = sorted(
-            self.sim.reads.corporate_actions(iid, self.day),
-            key=lambda a: (a.ex_date, a.kind.value, a.provider),
-        )
-        for a in found:
-            if a.ex_date > self.prev:
-                seen.setdefault((a.ex_date, a.kind), a)
-        return sorted(seen.values(), key=lambda a: (a.ex_date, _ACTION_ORDER[a.kind]))
-
     def _corporate_actions(self) -> None:
         # Received shares held this morning pay dividends and split like configured ones.
         received = sorted(set(self.w.positions()) - set(self.cfg.instruments))
         for iid in (*self.cfg.instruments, *received):
-            for a in self._actions(iid):
+            for a in pending_actions(self.sim.reads, iid, self.prev, self.day):
                 ref = f"action:{a.provider}:{iid}:{a.ex_date.isoformat()}:{a.kind.value}"
                 held = self.w.position(iid)
                 if held <= 0:
@@ -846,24 +882,6 @@ class _Day:
                 else:
                     self._structural(iid, a, ref)
 
-    def _received(self, iid: str, unknown: str) -> tuple[Instrument | None, str | None]:
-        """The instrument a corporate action hands out, or the reason why it cannot be held.
-
-        It usually is in no portfolio configuration, so the instrument master is asked too.
-        """
-        try:
-            return self.sim.ledger.get_instrument(iid), None
-        except LedgerError:
-            pass
-        m = self.sim.master.get(iid)
-        if m is None:
-            return None, unknown
-        if m.type not in TYPES:
-            return None, "instrument_type_not_modelled"
-        if not simulatable(m.currency):
-            return None, "currency_not_modelled"
-        return ledger_instrument(m), None
-
     def _hold_new(self, inst: Instrument) -> None:
         register(self.sim.ledger, inst)
         self.instruments.setdefault(inst.id, inst)
@@ -874,75 +892,40 @@ class _Day:
         kind = a.kind.value
         info: dict[str, object] = {"instrument_id": iid, "value": str(a.value), "data_ref": ref}
 
-        def reject(reason: str) -> None:
-            self._record(did, kind, "rejected", reason, info)
-
+        child = a.child_instrument_id
         if a.kind is CorporateActionKind.SPIN_OFF:
-            child = a.child_instrument_id
             info["child_instrument_id"] = child
-            if child is None or a.cost_share is None:
-                return reject("spin_off_data_incomplete")  # cost basis split is never guessed
-            received, reason = self._received(child, "child_instrument_unknown")
-            if received is None:
-                return reject(str(reason))
-            self._hold_new(received)
-            self.emit(
-                SpinOff(
-                    portfolio_id=self.pid,
-                    event_time=self.at,
-                    instrument_id=iid,
-                    child_instrument_id=child,
-                    ratio=a.value,
-                    cost_share=a.cost_share,
-                    decision_id=did,
-                    data_ref=ref,
-                )  # fmt: skip
-            )
         elif a.kind is CorporateActionKind.STOCK_MERGER:
-            new = a.child_instrument_id
-            info["new_instrument_id"] = new
-            if new is None or a.value <= 0:
-                return reject("stock_merger_data_incomplete")  # ratio / target never guessed
-            received, reason = self._received(new, "new_instrument_unknown")
-            if received is None:
-                return reject(str(reason))
-            cur = self.instruments[iid].currency
-            if received.currency != cur:
-                return reject("currency_not_modelled")
-            held = self.w.position(iid)
-            fractional = (held * a.value) % 1 != 0
-            if fractional and a.fraction_price is None:
-                return reject("stock_merger_data_incomplete")  # fractions need a price
-            if (fractional or (a.cash_per_share or 0) > 0) and cur != self.base:
-                return reject("currency_not_modelled")  # cash needs FX
+            info["new_instrument_id"] = child
+        parent = self.instruments[iid]
+        received, refusal = self.sim._check_action(a, parent, self.w.position(iid), self.base)
+        if refusal is not None:
+            self._record(did, kind, "rejected", refusal, info)
+            return
+        if received is not None:
             self._hold_new(received)
-            self.emit(
-                StockMerger(
-                    portfolio_id=self.pid,
-                    event_time=self.at,
-                    instrument_id=iid,
-                    new_instrument_id=new,
-                    ratio=a.value,
-                    cash_per_share=a.cash_per_share or Decimal(0),
-                    fraction_price=a.fraction_price,
-                    currency=cur,
-                    decision_id=did,
-                    data_ref=ref,
-                )  # fmt: skip
-            )
+        ev: LedgerEvent
+        if a.kind is CorporateActionKind.SPIN_OFF:
+            assert child is not None and a.cost_share is not None
+            ev = SpinOff(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
+                         child_instrument_id=child, ratio=a.value, cost_share=a.cost_share,
+                         decision_id=did, data_ref=ref)  # fmt: skip
+        elif a.kind is CorporateActionKind.STOCK_MERGER:
+            assert child is not None
+            ev = StockMerger(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
+                             new_instrument_id=child, ratio=a.value,
+                             cash_per_share=a.cash_per_share or Decimal(0),
+                             fraction_price=a.fraction_price, currency=parent.currency,
+                             decision_id=did, data_ref=ref)  # fmt: skip
+        elif a.kind is CorporateActionKind.DELISTING:
+            ev = Delisting(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
+                           settlement_price=a.value, currency=self.base,
+                           decision_id=did, data_ref=ref)  # fmt: skip
         else:
-            if self.instruments[iid].currency != self.base:
-                return reject("currency_not_modelled")
-            ev: LedgerEvent
-            if a.kind is CorporateActionKind.DELISTING:
-                ev = Delisting(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
-                               settlement_price=a.value, currency=self.base,
-                               decision_id=did, data_ref=ref)  # fmt: skip
-            else:
-                ev = CashMerger(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
-                                cash_per_share=a.value, currency=self.base,
-                                decision_id=did, data_ref=ref)  # fmt: skip
-            self.emit(ev)
+            ev = CashMerger(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
+                            cash_per_share=a.value, currency=self.base,
+                            decision_id=did, data_ref=ref)  # fmt: skip
+        self.emit(ev)
         self._record(did, kind, "executed", None, info)
 
     def _dividend(self, iid: str, gross_raw: Decimal, ref: str) -> None:
