@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- Reloading or bookmarking a page inside the app (e.g. a portfolio detail page, `/depots/<id>`) showed `{"detail":"Not Found"}` in the packaged app and `foliosimlab serve` (#202). Unknown GET paths without a file now serve the UI; unknown `/api` and `/mcp` paths still answer 404.
+
 ## [1.1.2] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.2`. Schema stays at revision 0016, so v1.1.1 (and older) data directories open unchanged; the upgrade matrix includes v1.1.1. No new features.
 

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -37,6 +38,15 @@ def main(exe: str) -> int:
             assert status == 200 and '"version"' in body, body
             status, body = get(base)
             assert status == 200 and 'id="app"' in body, "frontend not served"
+            # Reload/bookmark of a client-side route serves the app; unknown API paths do not.
+            status, body = get(base + "depots/smoke")
+            assert status == 200 and 'id="app"' in body, "client-side route not served"
+            try:
+                get(base + "api/smoke")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 404, exc
+            else:
+                raise AssertionError("unknown API path did not answer 404")
             # First-run flow on an empty data dir: migrations ran, nothing accepted yet.
             for path, check in (
                 ("api/portfolios", lambda d: d == []),

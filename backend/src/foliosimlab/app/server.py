@@ -10,6 +10,9 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException
+from starlette.responses import Response
+from starlette.types import Scope
 
 from foliosimlab import __version__
 from foliosimlab.api.backups import router as backups_router
@@ -35,6 +38,23 @@ from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.data.update import UpdateProgress, default_providers
 
 ENV_STATIC_DIR = "FOLIOSIMLAB_STATIC_DIR"
+
+
+# First path segments that belong to the backend: unknown paths below them stay 404.
+BACKEND_PREFIXES = ("api", "mcp")
+
+
+class SpaStaticFiles(StaticFiles):
+    """The built UI; a GET/HEAD for a client-side route (no such file) gets ``index.html``."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as exc:
+            # ``path`` is OS-normalised (backslashes on Windows), hence ``Path.parts``.
+            if exc.status_code != 404 or Path(path).parts[:1] in [(p,) for p in BACKEND_PREFIXES]:
+                raise
+            return await super().get_response("index.html", scope)
 
 
 class Health(BaseModel):
@@ -101,5 +121,5 @@ def create_app(
 
     # Mounted last so /api routes win.
     if static_dir is not None and static_dir.is_dir():
-        app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
+        app.mount("/", SpaStaticFiles(directory=static_dir, html=True), name="static")
     return app
