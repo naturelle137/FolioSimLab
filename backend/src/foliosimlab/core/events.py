@@ -22,7 +22,6 @@ def parse_ref(ref: object) -> tuple[str, date, str] | None:
     return head.split(":", 2)[2], date.fromisoformat(day), kind
 
 
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LedgerEvent:
     portfolio_id: str

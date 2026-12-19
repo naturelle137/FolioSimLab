@@ -452,7 +452,9 @@ def two_shares(tmp_path: Path) -> World:
     return w
 
 
-@pytest.mark.parametrize("receipt", [CorporateActionKind.STOCK_MERGER, CorporateActionKind.SPIN_OFF])
+@pytest.mark.parametrize(
+    "receipt", [CorporateActionKind.STOCK_MERGER, CorporateActionKind.SPIN_OFF]
+)
 @pytest.mark.parametrize(
     "kind", [SPLIT, CorporateActionKind.SPIN_OFF, CorporateActionKind.DELISTING]
 )

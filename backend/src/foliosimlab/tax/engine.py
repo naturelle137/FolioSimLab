@@ -65,9 +65,9 @@ from foliosimlab.core.events import (
     SpinOff,
     Split,
     StockMerger,
-    effective_day,
     TaxPaid,
     TaxRefund,
+    effective_day,
 )
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.ledger import LedgerState, RealisedLot
@@ -372,8 +372,9 @@ class TaxEngine:
             for lot in self._state.lots:
                 if (lot.instrument_id == e.instrument_id
                         and lot.acquired_at.date() < e.acquired_before
-                        # not received from another instrument on or after the ex-date
-                        and self._received.get(lot.lot_id, date.min) < e.acquired_before):  # fmt: skip
+                        # not received from another share on or after the ex-date
+                        and self._received.get(lot.lot_id, date.min)
+                        < e.acquired_before):  # fmt: skip
                     self._dist[lot.lot_id] = self._dist.get(lot.lot_id, ZERO) + e.per_unit
             return
         qty = self._state.position(e.instrument_id)

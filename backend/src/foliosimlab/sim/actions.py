@@ -53,7 +53,9 @@ _Traded = Buy | Sell | Split | SpinOff | StockMerger | Delisting | CashMerger
 
 def action_ref(a: CorporateAction) -> str:
     """``data_ref`` of the events and records an action causes."""
-    return f"{ACTION_REF_PREFIX}{a.provider}:{a.instrument_id}:{a.ex_date.isoformat()}:{a.kind.value}"
+    return (
+        f"{ACTION_REF_PREFIX}{a.provider}:{a.instrument_id}:{a.ex_date.isoformat()}:{a.kind.value}"
+    )
 
 
 class ActionBook:
