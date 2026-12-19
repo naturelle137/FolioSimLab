@@ -198,14 +198,6 @@ Unterschiede bei TWR, XIRR, maximalem Verlust, Steuern und Gebühren sowie die a
 Orders. Die echte Historie wird nicht verändert; das Ergebnis ist ein Rechenbeispiel, keine
 Anlageberatung.
 
-**Falsch gespeicherte Werte aus Version 1.2.0 und älter:** Fiel ein Split auf einen Tag
-ohne Kurs (Börse geschlossen), haben diese Versionen den Depotwert des Tages mit dem alten
-Kurs und der neuen Stückzahl gespeichert. Gespeicherte Werte werden nicht neu berechnet.
-Die Depotseite nennt die betroffenen Tage und Instrumente: Deren gespeicherter Wert, die
-Volatilität und der maximale Drawdown sind verzerrt. Ein neues Depot mit denselben
-Einstellungen berechnet diese Tage korrekt. Haben sich die Marktdaten seither geändert und
-lässt sich der gespeicherte Wert nicht mehr nachvollziehen, wird der Tag nicht genannt.
-
 **Strategie-Varianten (Freigabe nur außerhalb der Stichprobe):** `foliosimlab strategy variants
 evaluate --portfolio <ID> --config varianten.yaml` rechnet ein Parameterraster (begrenzte Zahl
 an Kombinationen) mit dem Walk-forward-Lauf nach Gebühren und Steuern durch. Entscheiden
@@ -461,6 +453,14 @@ Dividenden des erhaltenen Anteils nennt die Entscheidungsliste; sie werden nicht
 korrigiert. Bei Depots,
 die mit Version 1.1.6 oder älter simuliert wurden, wird für bereits simulierte Ex-Tage
 nichts nachgebucht.
+
+**Falsch gespeicherte Werte aus Version 1.2.0 und älter:** Fiel ein Split auf einen Tag
+ohne Kurs (Börse geschlossen), haben diese Versionen den Depotwert des Tages mit dem alten
+Kurs und der neuen Stückzahl gespeichert. Gespeicherte Werte werden nicht neu berechnet.
+Die Depotseite nennt die betroffenen Tage und Instrumente: Deren gespeicherter Wert, die
+Volatilität und der maximale Drawdown sind verzerrt. Ein neues Depot mit denselben
+Einstellungen berechnet diese Tage korrekt. Haben sich die Marktdaten seither geändert und
+lässt sich der gespeicherte Wert nicht mehr nachvollziehen, wird der Tag nicht genannt.
 
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
 Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das
