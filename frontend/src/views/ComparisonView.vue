@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
 import OnboardingHint from '@/components/OnboardingHint.vue'
+import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import { useFormat } from '@/i18n/format'
 
 interface Portfolio { portfolio_id: string; name: string }
@@ -15,6 +16,7 @@ interface Entry {
   decisions: { total: number; do_nothing: number; by_type: { kind: string; outcome: string; count: number }[] }
   crisis: { triggers: number; by_level: Record<string, number> }
   variants?: unknown[]; counterfactual?: Counterfactual
+  split_closed_day?: { day: string; instruments: { instrument_id: string; name: string }[] }[]
 }
 interface Report {
   period: { start: string; end: string }
@@ -45,6 +47,10 @@ const signed = (v: string | null | undefined) => (v == null ? dash : fmt.fixed(N
 const label = (group: string, key: string) => (te(`comparison.${group}.${key}`) ? t(`comparison.${group}.${key}`) : key)
 const delta = (e: Entry) =>
   e.counterfactual?.status === 'ok' ? signed(e.counterfactual.deltas?.final_value) : e.counterfactual ? t('comparison.notAvailable') : dash
+
+// Portfolios whose stored values are wrong for a split on a closed day; the figures show them as stored.
+const splitLines = computed(() => entries.value.flatMap(e => (e.split_closed_day ?? []).map(d =>
+  `${e.name}: ${fmt.day(d.day)}: ${d.instruments.map(i => `${i.name} (${i.instrument_id})`).join(', ')}`)))
 
 async function run(exportFiles: boolean) {
   error.value = ''
@@ -215,6 +221,11 @@ onMounted(async () => {
         >
           {{ $t('comparison.exported', { path: result.files.html }) }}
         </p>
+        <SplitClosedDayNotice
+          :title="$t('comparison.splitClosedDay.title')"
+          :lines="splitLines"
+          :effect="$t('comparison.splitClosedDay.effect')"
+        />
         <div
           class="table-wrap"
           tabindex="0"

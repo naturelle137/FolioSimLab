@@ -285,8 +285,12 @@ price (exchange closed), these versions stored the portfolio value of that day w
 price and the new number of shares. Stored values are not recalculated. The portfolio page
 names the affected days and instruments: their stored value, the volatility and the maximum
 drawdown are distorted. A new portfolio with the same settings calculates these days
-correctly. If the market data has changed since and the stored value can no longer be
-reproduced, the day is not named.
+correctly. The overview and the comparison report (including its export) name these days too
+when their figures are affected. The portfolio drawdown crisis rule uses the correct value from
+the next simulated day on: a purchase pause it triggered wrongly then ends with a "resolved"
+record. Earlier decisions stay and missed purchases are not made up. If the market data has
+changed since and the stored value can no longer be reproduced, the day is neither named nor
+corrected.
 
 Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data (**No data**). macOS packages are not notarised and Windows packages are unsigned. The interface is available in German and English.
 

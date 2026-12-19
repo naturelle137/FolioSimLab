@@ -12,6 +12,7 @@ import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import WithdrawalReport from '@/components/WithdrawalReport.vue'
+import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 import SavingsPlansCard from '@/components/SavingsPlansCard.vue'
 import { monthText, planOfCause } from '@/savingsPlans'
@@ -112,10 +113,6 @@ const metrics = computed(() => performance.value[id.value]?.metrics ?? {})
 // The stored split error gets its own notice with days and instruments (#273).
 const SPLIT_FLAG = 'performance.split_closed_day_value'
 const flags = computed(() => [...new Set(performance.value[id.value]?.valuations.flatMap(v => v.flags) ?? [])].filter(f => f !== SPLIT_FLAG))
-const splitDays = computed(() => (performance.value[id.value]?.valuations ?? []).filter(v => v.flags.includes(SPLIT_FLAG)).map(v => ({
-  day: v.day,
-  names: (v.split_closed_day_instruments ?? []).map(i => `${i.name} (${i.instrument_id})`).join(', '),
-})))
 const types = computed(() => [...new Set(journal.value.map(e => e.type))])
 const filtered = computed(() => journal.value.filter(e => !filter.value || e.type === filter.value))
 const { number, day: formatDay } = useFormat()
@@ -158,6 +155,11 @@ const taxShortfalls = computed(() => decisions.value.filter(d => d.kind === 'tax
   id: d.id,
   text: t('portfolio.taxShortfall', { year: String(d.payload.year), tax: money(String(d.payload.tax)), cash: money(String(d.payload.cash_before)), amount: money(String(d.payload.amount)) }),
 })))
+/** Affected days of one portfolio, each with its instruments. */
+const splitLines = (pid: string) => (performance.value[pid]?.valuations ?? []).filter(v => v.flags.includes(SPLIT_FLAG)).map(v =>
+  `${day(v.day)}${punctuation.colon} ${(v.split_closed_day_instruments ?? []).map(i => `${i.name} (${i.instrument_id})`).join(', ')}`)
+/** The overview shows every portfolio's values and the comparison chart. */
+const overviewSplitLines = computed(() => portfolios.value.flatMap(p => splitLines(p.portfolio_id).map(line => `${p.name}${punctuation.colon} ${line}`)))
 const money = (v: string | number | null | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | number | null | undefined) => number(v, { style: 'percent' })
 const day = (v: string | null) => v ? formatDay(v) : '–'
@@ -256,6 +258,12 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         <p>{{ $t('portfolio.empty') }}</p>
         <OnboardingHint />
       </template>
+      <SplitClosedDayNotice
+        v-if="!id && !loading"
+        :title="$t('portfolio.splitClosedDay.title')"
+        :lines="overviewSplitLines"
+        :effect="$t('portfolio.splitClosedDay.overviewEffect')"
+      />
       <div
         v-if="!id"
         class="cards"
@@ -323,22 +331,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         >
           {{ s.text }}
         </p>
-        <div
-          v-if="splitDays.length"
-          class="error"
-          data-testid="split-closed-day"
-        >
-          <p>{{ $t('portfolio.splitClosedDay.title') }}</p>
-          <ul>
-            <li
-              v-for="d in splitDays"
-              :key="d.day"
-            >
-              {{ day(d.day) }}{{ punctuation.colon }} {{ d.names }}
-            </li>
-          </ul>
-          <p>{{ $t('portfolio.splitClosedDay.effect') }}</p>
-        </div>
+        <SplitClosedDayNotice
+          :title="$t('portfolio.splitClosedDay.title')"
+          :lines="splitLines(id)"
+          :effect="$t('portfolio.splitClosedDay.effect')"
+        />
         <p
           v-for="flag in flags"
           :key="flag"

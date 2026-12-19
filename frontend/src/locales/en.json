@@ -420,7 +420,8 @@
     "flag": "Not modelled or data note",
     "splitClosedDay": {
       "title": "The stored portfolio value is wrong: on the following days a stock split on a day without a price was not taken into account.",
-      "effect": "This distorts the stored value of these days, the volatility and the maximum drawdown. A new portfolio with the same settings calculates these days correctly."
+      "effect": "This distorts the stored value of these days, the volatility and the maximum drawdown. A new portfolio with the same settings calculates these days correctly.",
+      "overviewEffect": "The stored values of these days, and with them the portfolio value, TWR, volatility, maximum drawdown and comparison curve of these portfolios, are distorted. A new portfolio with the same settings calculates these days correctly."
     },
     "valueChart": "Portfolio value over time",
     "chartData": "Chart data as a table",

@@ -326,6 +326,20 @@ the day, a split booked in the ledger lies in between, and the stored positions 
 the valuation with the unadjusted close and not the current one. Positions not tradable were
 always adjusted. Days whose value matches neither (market data changed) are not flagged.
 
+The same check serves the other readers of stored totals (#275):
+- **Drawdown rule.** `Simulator._portfolio_index` rebuilds the time-weighted index with the
+  correct value of an affected day, only for portfolios with a `portfolio_drawdown` rule. A false
+  `act` ends with an ordinary `resolved` record on the next simulated day; stored rows, events
+  and earlier decisions stay. `split_totals_from` in the `sim_portfolio.config` JSON holds the
+  first day decided this way, so a counterfactual replays earlier days with the stored values.
+- **Reports.** Comparison report (JSON `split_closed_day` per portfolio, UI, Markdown, HTML),
+  overview page and counterfactual result (`split_closed_day`) name the affected days; their
+  figures stay as stored.
+- The withdrawal report and the projection are shown on the portfolio page under its notice.
+
+Limit: a day whose market data changed since it was stored is not recognised, neither for the
+notices nor for the drawdown rule.
+
 ## Tax and fee engine v1 (`tax/`)
 - `rules.py`: `rules_for(year)` — rules versioned per tax year (2009–2027;
   later years reuse the latest rules and are flagged). 25 % KapESt, 5.5 %
