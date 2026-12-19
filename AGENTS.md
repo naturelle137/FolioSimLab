@@ -41,3 +41,4 @@ you work on → `docs/roadmap.md` milestone. Founding concept (German, long):
 ## Definition of done
 Gate green locally and in CI; tests prove the behaviour; frontend changes
 include screenshots in the PR; docs updated where behaviour changed.
+E2E screenshots use `shotPath()` and land in `test-results/`; set `E2E_SCREENSHOT_DIR` (relative to `frontend/`) to write PR evidence or guide images.

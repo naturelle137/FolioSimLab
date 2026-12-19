@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // The API is mocked (synthetic data); the backend contract is covered by backend/tests/test_settings.py.
-const SHOTS = '../docs/pr-artifacts/agent-8972-136-theme-switch-dark-high-contrast-and-'
 const THEMES = ['light', 'dark', 'hc-light', 'hc-dark'] as const
 // --color-bg per theme (frontend/src/theme/*.css)
 const BG: Record<string, string> = { light: 'rgb(245, 247, 250)', dark: 'rgb(11, 16, 32)', 'hc-light': 'rgb(255, 255, 255)', 'hc-dark': 'rgb(0, 0, 0)' }
@@ -109,7 +109,7 @@ for (const [width, height, themes] of [[1440, 900, THEMES], [390, 844, ['dark']]
         if (name === 'research') await expect(page.getByRole('row', { name: /syn-ridge 2/ })).toBeVisible()
         if (name === 'settings') await expect(page.getByLabel('Farbschema')).toHaveValue(t)
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-        await page.screenshot({ path: `${SHOTS}/${name}-${t}-${width}.png`, fullPage: true })
+        await page.screenshot({ path: shotPath(`${name}-${t}-${width}.png`), fullPage: true })
       }
     })
   }

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // API mocked with synthetic data; the contract is covered by backend/tests/test_updatecheck.py.
-const SHOTS = '../docs/pr-artifacts/agent-8973-139-opt-in-update-check-against-github-r'
 
 async function mockApi(page: Page) {
   const s = { enabled: false, dismissed: false }
@@ -44,7 +44,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     expect(nb.x + nb.width).toBeLessThanOrEqual(width)
     expect(nb.y + nb.height).toBeLessThanOrEqual(h1.y)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    await page.screenshot({ path: `${SHOTS}/notice-${width}.png` })
+    await page.screenshot({ path: shotPath(`notice-${width}.png`) })
 
     const section = page.getByRole('region', { name: 'Update-Prüfung' })
     const box = section.getByRole('checkbox')
@@ -53,7 +53,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await section.getByRole('button', { name: 'Speichern' }).click()
     await expect(section.getByText('Gespeichert.')).toBeVisible()
     await section.scrollIntoViewIfNeeded()
-    await section.screenshot({ path: `${SHOTS}/setting-${width}.png` })
+    await section.screenshot({ path: shotPath(`setting-${width}.png`) })
 
     await notice.getByRole('button', { name: 'Hinweis schließen' }).click()
     await expect(notice).toHaveCount(0)

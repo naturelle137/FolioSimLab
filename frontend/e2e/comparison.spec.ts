@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // The API is mocked (synthetic data, golden values of backend/tests/test_comparison.py);
 // the backend contract is covered there.
-const SHOTS = '../docs/pr-artifacts/agent-8872-94-multi-agent-comparison-reports'
 
 const metrics = (twr: string, fees: string, taxes: string) => ({
   twr, xirr: '3.2050777873', cagr: '3.2050777873', volatility: '3.1', max_drawdown: '0.0500000000', sharpe: '1.2', sortino: null,
@@ -82,7 +82,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     const a = (await page.getByRole('button', { name: 'Bericht erstellen' }).boundingBox())!
     const b = (await page.getByRole('button', { name: /exportieren/ }).boundingBox())!
     expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
-    await page.screenshot({ path: `${SHOTS}/comparison-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`comparison-${width}.png`), fullPage: true })
 
     await page.getByRole('button', { name: /exportieren/ }).click()
     await expect(page.getByRole('status')).toContainText('reports/comparison/comparison-2021-03-01-2021-05-03-abc.html')

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // The API is mocked (synthetic data); the backend contract is covered by backend/tests/test_settings.py.
-const SHOTS = '../docs/pr-artifacts/agent-8601-28-ui-disclaimer-settings-tax-and-broker'
 
 const instrument = {
   instrument_id: 'SYN1', name: 'Synthetik Welt-ETF', state: 'ok', first_bar: '2015-01-02', last_bar: '2026-12-10',
@@ -67,7 +67,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     expect(box.x + box.width).toBeLessThanOrEqual(width)
     expect(box.y + box.height).toBeLessThanOrEqual(height)
     await noOverflow(page)
-    await page.screenshot({ path: `${SHOTS}/disclaimer-${width}.png` })
+    await page.screenshot({ path: shotPath(`disclaimer-${width}.png`) })
     await dialog.getByRole('button').click()
     await expect(dialog).toBeHidden()
     await page.reload()
@@ -82,7 +82,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await page.getByRole('button', { name: 'Bearbeiten: Neobroker' }).click()
     await expect(page.getByRole('heading', { name: 'Bearbeiten' })).toBeVisible()
     await noOverflow(page)
-    await page.screenshot({ path: `${SHOTS}/settings-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`settings-${width}.png`), fullPage: true })
     await page.reload()
     await expect(page.getByLabel('Kirchensteuer')).toHaveValue('0.09')
     await expect(page.getByLabel('Zusammenveranlagung')).toBeChecked()
@@ -97,6 +97,6 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await expect(rows.nth(1)).toContainText('Veraltet')
     await expect(rows.nth(1)).toContainText('Netzwerkfehler')
     await noOverflow(page)
-    await page.screenshot({ path: `${SHOTS}/data-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`data-${width}.png`), fullPage: true })
   })
 }

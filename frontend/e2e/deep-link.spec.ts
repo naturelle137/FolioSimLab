@@ -3,11 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // Real backend serving the built UI (as the packaged app does), not `vite preview`,
 // which has its own history fallback. Synthetic data in a throwaway data dir.
-const SHOTS = '../docs/pr-artifacts/agent-9623-202-deep-link'
-const NOT_FOUND_SHOTS = '../docs/pr-artifacts/agent-9657-219-explanation-shows-digits-only-instru'
 const SEED_AND_SERVE = `
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -93,7 +92,7 @@ for (const width of [1440, 390]) {
     await expect(heading).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Positionen' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: `${SHOTS}/detail-reload-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`detail-reload-${width}.png`), fullPage: true })
   })
 }
 
@@ -117,7 +116,7 @@ for (const width of [1440, 390]) {
       await expect(page.getByRole('heading', { name: 'Seite nicht gefunden' }), path).toBeVisible()
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: `${NOT_FOUND_SHOTS}/not-found-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`not-found-${width}.png`), fullPage: true })
     await page.getByRole('link', { name: 'Zur Übersicht' }).click()
     await expect(page).toHaveURL(`${base}/`)
     await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible()
@@ -135,6 +134,6 @@ for (const width of [1440, 390]) {
     await expect(box).toContainText('840400')
     await expect(box).not.toContainText('840.400')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await box.screenshot({ path: `${NOT_FOUND_SHOTS}/explanation-digits-id-${width}.png` })
+    await box.screenshot({ path: shotPath(`explanation-digits-id-${width}.png`) })
   })
 }
