@@ -19,6 +19,10 @@ configuration out of sample, after fees and taxes.
   reported for information only and never decides.
 * **Multiple testing**: the number of variants tried is stored in the result; only the
   variant with the best mean fold score among those passing all gates is adoptable.
+* **External flows**: fold CAGR and drawdown are flow-neutral from report version 5 on.
+  A stored evaluation is immutable; one made before is not adoptable for a portfolio with
+  savings, savings plans, withdrawals or paid-out dividends, whose drawdown gate it judged
+  on distorted values (``variants.evaluation_outdated``).
 * **Adoption** appends a new strategy config version (``sim.versions``) effective from the
   next simulation step; earlier versions and the ledger are never touched. Adoption and
   rejection are stored as immutable decision rows citing the evaluation and gate result.
@@ -47,6 +51,7 @@ from foliosimlab.data.store import MarketStore
 from foliosimlab.research import gates as gate_mod
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 from foliosimlab.research.walkforward import (
+    REPORT_VERSION,
     Mode,
     SplitSpec,
     WalkForwardSpec,
@@ -54,13 +59,19 @@ from foliosimlab.research.walkforward import (
     parse_spec,
     run_walkforward,
 )
-from foliosimlab.sim.config import GUARDRAIL_FIELDS, SimConfig
+from foliosimlab.sim.config import GUARDRAIL_FIELDS, DividendMode, SimConfig
 from foliosimlab.sim.engine import Simulator
-from foliosimlab.sim.versions import add_version, guardrails_of, list_versions
+from foliosimlab.sim.versions import (
+    add_version,
+    guardrails_of,
+    list_plan_versions,
+    list_versions,
+)
 from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.strategy.inputs import check_references, check_targets
 
 MAX_VARIANTS_LIMIT = 20
+FLOW_NEUTRAL_REPORT_VERSION = 5  # first walk-forward report version with flow-neutral drawdown
 DEFAULT_MAX_VARIANTS = 8
 
 
@@ -265,6 +276,7 @@ def evaluate_variants(
     for r in results:
         r["selected"] = r["id"] == best
     result: dict[str, Any] = {
+        "report_version": REPORT_VERSION,
         "portfolio_id": portfolio_id,
         "base_version": versions[-1].version,
         "created_at": now.isoformat(),
@@ -325,6 +337,22 @@ def list_variant_decisions(engine: Engine, portfolio_id: str) -> list[dict[str, 
     return [{**r, "gate_results": json.loads(r["gate_results"])} for r in rows]
 
 
+def _has_external_flows(engine: Engine, sim: Simulator, portfolio_id: str) -> bool:
+    """Whether money can enter or leave the portfolio after its start.
+
+    Savings plans are versioned apart from the strategy, so every plan version counts: a plan
+    removed since the evaluation must not make it look free of flows.
+    """
+    base = sim.base_config(portfolio_id)
+    return (
+        base.savings_amount > 0
+        or bool(base.savings_plans)
+        or any(v.plans for v in list_plan_versions(engine, portfolio_id))
+        or base.withdrawal is not None
+        or base.dividend_mode is not DividendMode.REINVEST
+    )
+
+
 def adopt_variant(
     engine: Engine, store: MarketStore, portfolio_id: str, evaluation_id: str, variant_id: str,
     now: datetime | None = None,
@@ -342,12 +370,17 @@ def adopt_variant(
     versions = list_versions(engine, portfolio_id)
     if versions[-1].version != ev["base_version"]:
         raise VariantError("variants.stale_evaluation")  # the configuration changed meanwhile
+    sim = Simulator(LedgerService(engine), store, engine)
+    # Evaluations stored before the version was recorded were all made before the fix.
+    if ev.get("report_version", 0) < FLOW_NEUTRAL_REPORT_VERSION and _has_external_flows(
+        engine, sim, portfolio_id
+    ):
+        raise VariantError("variants.evaluation_outdated")
     if not variant["selected"]:
         with engine.begin() as c:
             _decision(c, evaluation_id, portfolio_id, variant_id, "rejected",
                       "variants.not_selected", variant["gates"], None, now)  # fmt: skip
         raise VariantError("variants.not_selected")
-    sim = Simulator(LedgerService(engine), store, engine)
     last = sim.last_day(portfolio_id)
     effective = (
         sim.base_config(portfolio_id).start_date if last is None else last + timedelta(days=1)

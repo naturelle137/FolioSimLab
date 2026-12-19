@@ -1,7 +1,7 @@
 """Shared helpers for the walk-forward and benchmark tests."""
 
 import csv
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -50,6 +50,18 @@ def load_bars(tmp: Path) -> MarketStore:
                 "synthetic", f"synthetic:{r['instrument_id']}:{r['day']}")
             for r in csv.DictReader(fh)
         ]  # fmt: skip
+    store.write_bars(bars, datetime(2024, 4, 1, tzinfo=UTC))
+    return store
+
+
+def constant_bars(tmp: Path, closes: dict[str, list[D]]) -> MarketStore:
+    """A store with the given closes, one per calendar day from 2024-01-01."""
+    store = MarketStore(tmp)
+    bars = [
+        Bar(i, date(2024, 1, 1) + timedelta(days=n), close, None, None, "synthetic", f"s:{i}:{n}")
+        for i, values in closes.items()
+        for n, close in enumerate(values)
+    ]
     store.write_bars(bars, datetime(2024, 4, 1, tzinfo=UTC))
     return store
 

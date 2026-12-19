@@ -121,7 +121,7 @@ The portfolio page shows **Portfolio value**, **TWR**, **XIRR** and **Maximum dr
 
 **Counterfactuals:** `foliosimlab sim counterfactual --portfolio <ID> --alternative hold --fork-date YYYY-MM-DD` replays the portfolio from that date along another path (`hold` = do nothing, `strategy` with `--strategy file.yaml`, `version` with `--version N`, `skip` with `--decision <ID>` to leave out an executed order). Prices, tax, fees and deposits remain as in the original: every day uses the prices that were available when it was simulated, even if a price arrived later or was corrected. For days simulated with version 1.1.6 or older this was not recorded, so their replay can differ if a price arrived late. The output shows the differences in TWR, XIRR, maximum drawdown, taxes and fees and the differing orders. The real history is not changed; the result is an example, not investment advice.
 
-**Strategy variants:** `foliosimlab strategy variants evaluate --portfolio <ID> --config variants.yaml` tests a bounded parameter grid with walk-forward runs after fees and taxes. Only preregistered out-of-sample gates decide; in-sample metrics are informational. `foliosimlab strategy variants adopt --portfolio <ID> --evaluation <evaluation> --variant <variant>` adopts a passing variant as a new strategy version from the next simulation step. Earlier versions and the journal remain unchanged; rejections and the number of variants tried (multiple testing) are recorded. The result is an example, not investment advice.
+**Strategy variants:** `foliosimlab strategy variants evaluate --portfolio <ID> --config variants.yaml` tests a bounded parameter grid with walk-forward runs after fees and taxes. Only preregistered out-of-sample gates decide; in-sample metrics are informational. `foliosimlab strategy variants adopt --portfolio <ID> --evaluation <evaluation> --variant <variant>` adopts a passing variant as a new strategy version from the next simulation step. Earlier versions and the journal remain unchanged; rejections and the number of variants tried (multiple testing) are recorded. Deposits and withdrawals do not count in the drawdown gate. An older evaluation (no `report_version` in its result) cannot be adopted for a portfolio with a savings amount, savings plans, a withdrawal plan or paid-out dividends (`variants.evaluation_outdated`): it counted these flows as price movement. Run `evaluate` again. The result is an example, not investment advice.
 
 The ledger is immutable: the portfolio state can be rebuilt from its events at any time.
 
@@ -337,6 +337,8 @@ The YAML or JSON config includes `sim` (at least `instruments` and `start_capita
 ```sh
 foliosimlab research walkforward --config walkforward.yaml --output report.json
 ```
+
+CAGR and maximum drawdown of each test window, like TWR, volatility and Sharpe, exclude deposits and withdrawals (savings, savings plans, withdrawals, paid-out dividends): they are computed from the time-weighted return (report version 5). Reports of earlier versions with such flows show distorted CAGR and drawdown; run them again.
 
 Without `--output`, JSON is printed to the terminal. Missing or changed snapshots and unregistered, changed or late benchmarks stop the run. The report records configuration hash, benchmark and, if supplied, snapshot ID and feature versions. The snapshot is checked and referenced, but not used as strategy input. Existing strategies are not fitted in the training window; simulation occurs in each test window. Results are research, not investment advice.
 
