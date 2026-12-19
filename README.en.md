@@ -13,7 +13,7 @@ explained; "do nothing" is a first-class option.
 > **Not investment advice.** FolioSimLab is a simulation and learning tool.
 > It never places real orders.
 
-## Features (v1.1.5)
+## Features (v1.1.6)
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
@@ -44,7 +44,7 @@ explained; "do nothing" is a first-class option.
 (Synthetic sample data.)
 
 ## Status
-Version 1.1.5 (patches for 1.1.0: tax year 2027, custom fee profiles, foreign-currency guard, English guide, strategy input validation, page reload, liquidation value after spin-offs and share swaps, faster portfolio pages and simulations, reasons in the decision list, simulation calendar with received shares, display of instrument ids and unknown pages; withdrawal planning after the v1.0.0 stabilisation release and the first product release v0.9.0; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 1.1.6 (patches for 1.1.0: tax year 2027, custom fee profiles, foreign-currency guard, English guide, strategy input validation, page reload, liquidation value after spin-offs and share swaps, faster portfolio pages and simulations, reasons in the decision list, simulation calendar with received shares, display of instrument ids and unknown pages, liquidation value after the turn of the year, share splits in the advance lump sum and price history, adjusted prices without jumps; withdrawal planning after the v1.0.0 stabilisation release and the first product release v0.9.0; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md).
 
 ## Download and installation

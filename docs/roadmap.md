@@ -120,6 +120,12 @@ unchanged). The decision list names reasons, received shares add simulation days
 only when the portfolio holds them, and instrument ids and unknown pages display
 correctly. See `CHANGELOG.md`.
 
+## v1.1.6 — Patch
+Released 2026-12-19 (schema unchanged at revision 0016; v1.1.5 data opens
+unchanged). The net liquidation value is right after the turn of the year, share
+splits count exactly once in the Vorabpauschale and price history, and adjusted
+prices no longer jump at splits and dividends. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.
