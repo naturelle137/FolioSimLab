@@ -13,11 +13,12 @@ explained; "do nothing" is a first-class option.
 > **Not investment advice.** FolioSimLab is a simulation and learning tool.
 > It never places real orders.
 
-## Features (v1.1.8)
+## Features (v1.2.0)
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
 - Take over an existing depot (ISIN, quantity, average cost; form, CSV, API, MCP), including positions that cannot be traded
+- Add your own instruments by ISIN, with manual prices where there is no market data; US shares of the starter universe in EUR
 - German capital gains tax, saver's allowance, loss pots, partial exemption, broker fees (ETF and stock savings plans priced separately), Vorabpauschale and foreign withholding tax
 - Metrics such as TWR, XIRR, CAGR, max drawdown, Sharpe
 - Automatic daily run (data update and continuation), backup and restore, optional Telegram notifications
@@ -46,7 +47,7 @@ explained; "do nothing" is a first-class option.
 (Synthetic sample data.)
 
 ## Status
-Version 1.1.8 (patches for 1.1.0: tax year 2027, custom fee profiles, foreign-currency guard, English guide, strategy input validation, page reload, liquidation value after spin-offs and share swaps, faster portfolio pages and simulations, reasons in the decision list, simulation calendar with received shares, display of instrument ids and unknown pages, liquidation value after the turn of the year, share splits in the advance lump sum and price history, adjusted prices without jumps, foreign withholding tax with church tax, closing prices only, late corporate actions, savings-plan fees on the instalment only, counterfactuals with the prices each simulated day had, advance lump sum tax above free cash, latest trading day of Xetra and Euronext instruments; withdrawal planning after the v1.0.0 stabilisation release and the first product release v0.9.0; v0.1.0 was the MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 1.2.0: take over a real depot, own instruments and savings plans per security. Data of v1.1.8 and older is migrated after an automatic backup; older versions cannot open it afterwards. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md).
 
 ## Download and installation

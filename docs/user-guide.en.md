@@ -1,4 +1,4 @@
-# FolioSimLab – User guide (v1.1.8)
+# FolioSimLab – User guide (v1.2.0)
 
 > **Not investment advice.** FolioSimLab simulates virtual portfolios with historical market data. It never places real orders or connects to brokers. Past results do not predict future returns; tax and fee models are assumptions, not tax advice.
 
@@ -20,7 +20,7 @@ FolioSimLab runs locally, without an account, cloud or telemetry. Its server lis
 13. [Text and knowledge](#13-text-and-knowledge)
 
 ## 1. Installation
-All packages are on the [Releases](https://github.com/naturelle137/FolioSimLab/releases) page and ship their dependencies (Python, user interface). Version 1.1.0 added withdrawal planning; 1.1.8 is a patch release (includes the earlier patches: tax year 2027, custom fee profiles, foreign-currency guard, updated English guide; strategy input validation and reloading in-app pages; fixes the liquidation value after spin-offs and share swaps and makes portfolio pages and simulations faster; names reasons in the decision list, corrects the simulation calendar for received shares and the display of instrument ids and unknown pages; corrects the liquidation value after the turn of the year, share splits in the advance lump sum and price history, and jumps in adjusted prices; corrects the foreign withholding tax credit with church tax, stores closing prices only, books corporate actions that arrive late and applies savings-plan fees to the instalment only, replays counterfactuals with the prices each simulated day had and handles advance lump sum tax above free cash; delivers the latest trading day of Xetra and Euronext instruments). The file `SHA256SUMS` holds the checksums of all packages:
+All packages are on the [Releases](https://github.com/naturelle137/FolioSimLab/releases) page and ship their dependencies (Python, user interface). Version 1.2.0 models a real depot more closely: take over an existing depot, own instruments, US shares in EUR and savings plans per security. Earlier versions and their fixes are in the [changelog](../CHANGELOG.md). The file `SHA256SUMS` holds the checksums of all packages:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -239,7 +239,7 @@ launchctl bootout gui/$(id -u)/io.github.naturelle137.foliosimlab   # stop
 Every change to a strategy configuration (**Create new version** on the **Strategy** tab) creates a version that applies from the next simulation step. **Version history** lists all versions; previous versions and decisions stay unchanged.
 
 ### Data compatibility
-On every start the app upgrades an existing database automatically. Before a schema change it writes a consistent backup to `<data directory>/backups/` and migrates a copy first; if that fails your data stays untouched. All released versions (v0.1.0 to v1.1.8) are supported starting points. Downgrading a data directory is not supported: keep a backup and the matching older app. Version 1.1.7 changes the database schema: after its first start, older versions can no longer open the data directory. See [data compatibility](data-compatibility.md).
+On every start the app upgrades an existing database automatically. Before a schema change it writes a consistent backup to `<data directory>/backups/` and migrates a copy first; if that fails your data stays untouched. All released versions (v0.1.0 to v1.2.0) are supported starting points. Downgrading a data directory is not supported: keep a backup and the matching older app. Version 1.2.0 changes the database schema: data of v1.1.8 and older is migrated on first start after an automatic backup, and older versions can no longer open the data directory afterwards. See [data compatibility](data-compatibility.md).
 
 ### Backup
 `foliosimlab backup create` creates a ZIP in the data directory, `foliosimlab backup list` lists backups, and `foliosimlab backup restore <path-to-zip>` restores one after backing up the previous state.
@@ -256,7 +256,7 @@ Example Claude Desktop `claude_desktop_config.json` (adjust the path):
 On Windows check the installation path, e.g. `C:\\Users\\<Name>\\AppData\\Local\\Programs\\FolioSimLab\\FolioSimLab.exe`, and double backslashes in JSON. On Linux use the AppImage or extracted `FolioSimLab` path. For Claude Code: `claude mcp add --transport stdio foliosimlab -- <path> mcp`. See [MCP details](mcp.md), including HTTP. Your assistant can then read portfolio data; enable HTTP only for trusted local programs.
 
 ## 9. Limitations
-Version 1.1.8 is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries; with church tax by the formula (e − 4q) / (4 + k) of § 32d(1) EStG), and configurable broker fees.
+Version 1.2.0 is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries; with church tax by the formula (e − 4q) / (4 + k) of § 32d(1) EStG), and configurable broker fees.
 
 Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.

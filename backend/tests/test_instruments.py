@@ -530,7 +530,9 @@ def test_usd_data_is_retired_and_old_portfolios_stay_as_they_were(tmp_path: Path
     assert events[: len(before)] == before
     assert new.id not in LedgerService(engine).state(old).positions()
     detail = client.get(f"/api/portfolios/{old}").json()
-    assert [n["instrument_id"] for n in detail["not_simulatable"]] == [new.id]
+    assert [(n["instrument_id"], n["currency"]) for n in detail["not_simulatable"]] == [
+        (new.id, "USD")  # the currency this portfolio treats it in, not the new listing's
+    ]
     # a savings plan on the legacy share would only be rejected: refused on save, with a reason
     url = f"/api/portfolios/{old}/savings-plans"
     plan = {"instrument_id": new.id, "amount": "100", "day": 1, "start": "2000-01"}

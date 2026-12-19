@@ -301,6 +301,7 @@ def test_cli(
         ("v1.1.7", "0017"),
         ("v1.1.8", "0017"),
         ("main-after-261", "0018"),  # unreleased main with savings plan versions
+        ("v1.2.0", "0019"),
     ],
 )
 def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: str) -> None:

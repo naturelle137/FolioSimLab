@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v1.1.8)
+# FolioSimLab – Benutzerhandbuch (v1.2.0)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -25,8 +25,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 1.1.8 ist ein Patch zu 1.1.0 (Steuerjahr 2027, eigene Gebührenprofile, Sperre für Fremdwährungs-Instrumente, englisches Handbuch, Prüfung der Strategie-Eingaben, Neuladen von Seiten, Liquidationswert nach Abspaltungen und Aktientausch, schnellere Depotseiten und Simulationen, Gründe in der Entscheidungsliste, Simulationskalender mit erhaltenen Anteilen, Anzeige von Instrument-Kennungen und unbekannten Seiten, Liquidationswert nach dem Jahreswechsel, Aktiensplits in Vorabpauschale und Kursreihen, sprungfreie bereinigte Kurse, Quellensteuer bei Kirchensteuer, nur Schlusskurse, nachträglich eintreffende Kapitalmaßnahmen, Sparplangebühren nur auf die Rate, Gegenszenarien mit den Kursen des jeweiligen Simulationstags, Vorabpauschale-Steuer über dem freien Guthaben, letzter Handelstag bei Xetra- und Euronext-Werten); 1.1.0 ergänzte die Entnahmeplanung zur Stabilisierung (v1.0.0) der ersten
-Produktversion. Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Version 1.2.0 bildet ein echtes Depot besser ab: bestehendes Depot übernehmen, eigene Instrumente, US-Aktien in EUR und Sparpläne je Wertpapier. Frühere Versionen und ihre Korrekturen stehen im [Änderungsprotokoll](../CHANGELOG.md). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
     shasum -a 256 -c SHA256SUMS --ignore-missing  # macOS
@@ -381,7 +380,7 @@ nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle V
 frühere Versionen und Entscheidungen bleiben unverändert.
 
 ### Datenkompatibilität
-Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.1.8) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.1.7 ändert das Datenbankschema: Nach dem ersten Start können ältere Versionen den Datenordner nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
+Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.2.0) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
 
 ### Datensicherung
 `foliosimlab backup create` legt ein ZIP im Datenordner an,
@@ -410,7 +409,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 1.1.8 ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 1.2.0 ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,

@@ -13,11 +13,12 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 > **Keine Anlageberatung.** FolioSimLab ist ein Simulations- und Lernwerkzeug.
 > Es führt niemals echte Orders aus.
 
-## Eigenschaften (v1.1.8)
+## Eigenschaften (v1.2.0)
 - Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
 - Bestehendes Depot übernehmen (ISIN, Anzahl, Durchschnittskosten; Formular, CSV, API, MCP), auch mit nicht handelbaren Positionen
+- Eigene Instrumente per ISIN anlegen, ohne Marktdaten mit manuellen Kursen; US-Aktien des Startuniversums in EUR
 - Deutsche Abgeltungsteuer, Sparer-Pauschbetrag, Verlusttöpfe, Teilfreistellung, Brokergebühren (Sparpläne für ETFs und Aktien getrennt), Vorabpauschale und ausländische Quellensteuer
 - Kennzahlen wie TWR, XIRR, CAGR, maximaler Drawdown, Sharpe
 - Automatischer Tageslauf (Datenupdate und Fortführung), Datensicherung und Wiederherstellung, optionale Telegram-Benachrichtigungen
@@ -46,7 +47,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 (Synthetische Beispieldaten.)
 
 ## Status
-Version 1.1.8 (Patches zu 1.1.0: Steuerjahr 2027, eigene Gebührenprofile, Sperre für Fremdwährungs-Instrumente, englisches Handbuch, Prüfung der Strategie-Eingaben, Neuladen von Seiten, Liquidationswert nach Abspaltungen und Aktientausch, schnellere Depotseiten und Simulationen, Gründe in der Entscheidungsliste, Simulationskalender mit erhaltenen Anteilen, Anzeige von Instrument-Kennungen und unbekannten Seiten, Liquidationswert nach dem Jahreswechsel, Aktiensplits in Vorabpauschale und Kursreihen, sprungfreie bereinigte Kurse, Quellensteuer bei Kirchensteuer, nur Schlusskurse, nachträglich eintreffende Kapitalmaßnahmen, Sparplangebühren nur auf die Rate, Gegenszenarien mit den Kursen des jeweiligen Simulationstags, Vorabpauschale-Steuer über dem freien Guthaben, letzter Handelstag bei Xetra- und Euronext-Werten; Entnahmeplanung nach der Stabilisierung v1.0.0 und der ersten Produktversion v0.9.0; v0.1.0 war der MVP). Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 1.2.0: echtes Depot übernehmen, eigene Instrumente und Sparpläne je Wertpapier. Daten aus v1.1.8 und älter werden nach einer automatischen Sicherung umgestellt; ältere Versionen können sie danach nicht mehr öffnen. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architektur](docs/architecture.md) · [Änderungen](CHANGELOG.md).
 
 ## Download und Installation
