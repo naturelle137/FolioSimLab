@@ -357,6 +357,23 @@ restatements are later revisions.
   interpolated. Events, decision records (`decision`, append-only, reason keys
   `sim.reason.<key>`) and a `valuation_snapshot` are stored in one transaction
   per day (`LedgerService.record(..., within=...)`).
+- Late corporate actions (`sim/actions.py`, #241): an action that reaches the store after
+  its ex-date was simulated is booked on the current clock day, with that day's tax. It is
+  *handled* once a ledger event or decision record names its instrument, ex-date and kind
+  (`data_ref` `action:<provider>:<instrument>:<ex-date>:<kind>`), whatever the provider;
+  rejected actions count. Entitlement follows the ex-date: units held before it, replayed
+  from the ledger, in the share units of that day. A late split or spin-off carries
+  `acquired_before`, so lots bought since are untouched; a late `DividendPaid` carries
+  `acquired_before` and `per_unit` for the fund distribution per lot (§ 18 Abs. 1 InvStG;
+  flag `late_distribution_year_not_modelled` if the ex-date lies in an earlier year).
+  Rejected where the ledger cannot express it: a split after shares were sold or exchanged
+  (`late_split_position_changed`), another structural action after the position changed
+  (`late_action_position_changed`; purchases do not block a spin-off). Every late booking
+  has a decision record with `ex_date` and `booking: late`; a late split also lists
+  dividends already booked without it. Valuations of days already simulated stay as they
+  are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their
+  last day (`late_actions_from` in `sim_portfolio.config`, no schema change). The
+  counterfactual replay books each action on the day the original did.
 - Withdrawal plan (`SimConfig.withdrawal`: `amount` EUR/month > 0, `day` 1..31 clamped
   like savings, `start`/optional `end` as `YYYY-MM`; JSON in `sim_portfolio`, old configs
   without the key load unchanged, no schema change). On the due clock day, after

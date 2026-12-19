@@ -66,14 +66,16 @@ LABELS = {
     "paid": "Ausgezahlt", "cash_before": "Zahlungsmittel vorher", "fees": "Gebühren",
     "tax": "Steuer", "base": "Bezugswert", "rate": "Jahressatz in Prozent",
     "indexation": "Anpassung in Prozent je Jahr", "year": "Jahr", "payout": "Auszahlung",
-    "reinvest": "Wiederanlage",
+    "reinvest": "Wiederanlage", "ex_date": "Ex-Tag", "booking": "Buchung",
+    "acquired_before": "Nur Bestand mit Kauf vor dem", "per_unit": "Ausschüttung je Anteil",
+    "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
 }  # fmt: skip
 KINDS = {
     "strategy": "Strategieentscheidung", "proposal": "Vorschlag", "dividend": "Dividende",
     "dividend_reinvest": "Wiederanlage", "crisis": "Krisenregel", "spin_off": "Abspaltung",
     "delisting": "Delisting", "cash_merger": "Barabfindung", "stock_merger": "Aktientausch",
     "withdrawal": "Entnahme", "withdrawal_sale": "Verkauf zur Entnahme",
-    "withdrawal_base": "Bezugswert der Entnahme",
+    "withdrawal_base": "Bezugswert der Entnahme", "split": "Aktiensplit",
 }  # fmt: skip
 OUTCOMES = {
     "hold": "Halten", "decided": "Entschieden", "executed": "Ausgeführt", "rejected": "Abgelehnt",
@@ -138,6 +140,10 @@ REASONS = {
     "withdrawal_sold_to_fund": "Entnahme durch Verkäufe finanziert (nach Gebühren und Steuern)",
     "withdrawal_shortfall": "Depot reicht nicht: Rest entnommen, weitere Entnahmen entfallen",
     "withdrawal_gross_up_failed": "Verkaufsbetrag für die Entnahme nicht bestimmbar",
+    "late_split_position_changed": "Split erst nach dem Ex-Tag bekannt: Bestand seither "
+    "verkauft oder umgetauscht, nicht nachbuchbar",
+    "late_action_position_changed": "Kapitalmaßnahme erst nach dem Ex-Tag bekannt: Bestand "
+    "seither verändert, nicht nachbuchbar",
 }  # fmt: skip
 STRATEGIES = {
     "passive": "Passiv", "core_satellite": "Kern und Satelliten", "hybrid": "Hybrid",
@@ -152,6 +158,7 @@ VALUES = {
         "buy": "Kauf", "sell": "Verkauf", "switch": "Wechsel", "rebalance": "Umschichten",
         "pause_buys": "Käufe pausieren",
     },
+    "booking": {"late": "Nachträglich (Ex-Tag bereits simuliert)"},
     "mode": {
         "fixed": "Fester Betrag", "indexed": "Fester Betrag mit Anpassung",
         "percent": "Anteil am Depotwert", "payout": "Auszahlen", "reinvest": "Wiederanlegen",
@@ -246,7 +253,9 @@ _EN = {
         "paid": "Paid out", "cash_before": "Cash before", "fees": "Fees", "tax": "Tax",
         "base": "Base value", "rate": "Annual rate in percent",
         "indexation": "Yearly indexation in percent", "year": "Year", "payout": "Payout",
-        "reinvest": "Reinvested",
+        "reinvest": "Reinvested", "ex_date": "Ex-date", "booking": "Booking",
+        "acquired_before": "Only shares bought before", "per_unit": "Distribution per unit",
+        "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
     },
     "KINDS": {
         "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
@@ -254,6 +263,7 @@ _EN = {
         "withdrawal": "Withdrawal", "withdrawal_sale": "Sale to fund a withdrawal",
         "withdrawal_base": "Withdrawal base value",
         "delisting": "Delisting", "cash_merger": "Cash merger", "stock_merger": "Stock merger",
+        "split": "Stock split",
     },
     "OUTCOMES": {
         "hold": "Hold", "decided": "Decided", "executed": "Executed", "rejected": "Rejected",
@@ -317,6 +327,10 @@ _EN = {
         "withdrawal_sold_to_fund": "Withdrawal funded by sales (after fees and tax)",
         "withdrawal_shortfall": "Portfolio too small: remainder withdrawn, later ones skipped",
         "withdrawal_gross_up_failed": "Sale amount for the withdrawal could not be determined",
+        "late_split_position_changed": "Split known only after its ex-date: shares sold or "
+        "exchanged since, cannot be booked",
+        "late_action_position_changed": "Corporate action known only after its ex-date: "
+        "position changed since, cannot be booked",
     },
     "STRATEGIES": {
         "passive": "Passive", "core_satellite": "Core and satellites", "hybrid": "Hybrid",
@@ -339,6 +353,7 @@ _VALUES_EN = {
         "buy": "Buy", "sell": "Sell", "switch": "Switch", "rebalance": "Rebalance",
         "pause_buys": "Pause buying",
     },
+    "booking": {"late": "Late (ex-date already simulated)"},
     "mode": {
         "fixed": "Fixed amount", "indexed": "Fixed amount with indexation",
         "percent": "Share of portfolio value", "payout": "Pay out", "reinvest": "Reinvest",

@@ -519,6 +519,8 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         >
           <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p v-if="rationale(d)">
             {{ rationale(d) }}
+          </p><p v-if="d.payload.booking === 'late'">
+            {{ $t(d.outcome === 'executed' ? 'portfolio.lateBooking' : 'portfolio.lateKnown', { date: day(String(d.payload.ex_date)) }) }}
           </p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
             {{ $t('portfolio.noAlternatives') }}
           </p><ul v-else>

@@ -5,7 +5,7 @@ portfolio, gap-free); freshly built events carry ``sequence=0``.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from foliosimlab.core.money import Money
@@ -59,15 +59,24 @@ class DividendPaid(LedgerEvent):
     gross: Money
     withholding: Money  # foreign withholding tax; credit: tax/withholding.py
     net: Money
+    # Booked after the ex-date was simulated (else ``None``): the ex-date, and the
+    # distribution per unit of the lots acquired before it, in today's share units.
+    acquired_before: date | None = None
+    per_unit: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Split(LedgerEvent):
-    """``numerator`` new shares per ``denominator`` old ones (4:1 split: 4, 1)."""
+    """``numerator`` new shares per ``denominator`` old ones (4:1 split: 4, 1).
+
+    ``acquired_before`` (a split booked after its ex-date): only lots acquired before that
+    day are multiplied; later ones were bought in post-split units already.
+    """
 
     instrument_id: str
     numerator: int
     denominator: int
+    acquired_before: date | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -82,6 +91,7 @@ class SpinOff(LedgerEvent):
     child_instrument_id: str
     ratio: Decimal
     cost_share: Decimal
+    acquired_before: date | None = None  # booked late: later lots receive nothing
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

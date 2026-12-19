@@ -20,7 +20,7 @@ only reduces cash: § 20 Abs. 9 EStG (Werbungskostenabzugsverbot).
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from typing import Any
 
@@ -76,6 +76,10 @@ class RealisedLot:
     @property
     def pnl(self) -> Decimal:
         return self.proceeds - self.cost
+
+
+def _entitled(lot: Lot, acquired_before: date | None) -> bool:
+    return acquired_before is None or lot.acquired_at.date() < acquired_before
 
 
 @dataclass(slots=True)
@@ -213,7 +217,7 @@ class LedgerState:
                             QTY_QUANTUM, rounding=ROUND_HALF_EVEN
                         ),
                     )
-                    if x.instrument_id == e.instrument_id
+                    if x.instrument_id == e.instrument_id and _entitled(x, e.acquired_before)
                     else x
                     for x in lots
                 ]
@@ -276,7 +280,7 @@ class LedgerState:
         out: list[Lot] = []
         children: list[Lot] = []
         for x in lots:
-            if x.instrument_id != e.instrument_id:
+            if x.instrument_id != e.instrument_id or not _entitled(x, e.acquired_before):
                 out.append(x)
                 continue
             child_cost = round_cents(x.cost * e.cost_share)
