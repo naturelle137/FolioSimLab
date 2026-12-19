@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
+from foliosimlab.core.events import LedgerEvent, Split, parse_ref
 from foliosimlab.data.ports import CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.sim.config import OpeningPosition, SimConfig
@@ -16,6 +18,7 @@ CSV_COLUMNS = ("isin", "quantity", "avg_cost")
 CSV_OPTIONAL = ("acquired",)
 CSV_MAX_ROWS = 500
 _ANY_AGE = 100_000  # days: the last known close of a position without a market
+SplitKey = tuple[str, date]  # instrument id, ex-date
 
 
 class OpeningCsvError(ValueError):
@@ -86,49 +89,75 @@ def _row(line: int, row: dict[str, str]) -> CsvRow:
 
 
 def price_at(
-    store: MarketStore, cfg: SimConfig, instrument_id: str, day: date, max_staleness: int
+    store: MarketStore,
+    cfg: SimConfig,
+    instrument_id: str,
+    day: date,
+    max_staleness: int,
+    *,
+    unbooked: Collection[SplitKey] = frozenset(),
+    share_day: date | None = None,
 ) -> AsOfResult:
     """The price a position of this portfolio is valued at on ``day``.
 
     Tradable positions: the latest close on or before ``day`` within ``max_staleness`` days.
-    A close of an opening position from before the start date is adjusted for the splits
-    between it and the start date, whose quantity already counts them.
     Positions marked not tradable: the user's manual price (per share as held at the start
-    date), else the last known close however old. Splits after the price are applied to it.
+    date), else the last known close however old.
+    The price is per share as held on ``share_day`` (default: ``day``): a close carried over a
+    split's ex-date (the exchange was closed) is divided by the ratio, a close on or after
+    the ex-date already is in the new shares. ``unbooked``: splits the quantity being valued
+    does not count (see :func:`unbooked_splits`).
     Nothing else is invented: without either, the position is unpriced.
     """
+    share_day = share_day or day
     position = cfg.locked().get(instrument_id)
+    if position is not None and position.manual_price is not None:
+        since = cfg.start_date - timedelta(days=1)
+        close = _split_adjusted(
+            store, instrument_id, position.manual_price, since, share_day, unbooked
+        )
+        return AsOfResult(AsOfStatus.OK, day, None, close, None, 0, "manual")
+    r = store.price_as_of(instrument_id, day, max_staleness if position is None else _ANY_AGE)
+    if r.close is None or r.bar_date is None:
+        return r
+    close = _split_adjusted(store, instrument_id, r.close, r.bar_date, share_day, unbooked)
     if position is None:
-        r = store.price_as_of(instrument_id, day, max_staleness)
-        if (
-            r.close is None
-            or r.bar_date is None
-            or r.bar_date >= cfg.start_date
-            or all(p.instrument_id != instrument_id for p in cfg.opening_positions)
-        ):
-            return r
-        before_start = cfg.start_date - timedelta(days=1)
-        return replace(r, close=_split_adjusted(store, instrument_id, r.close, r.bar_date,
-                                                before_start))  # fmt: skip
-    if position.manual_price is not None:
-        close, since = position.manual_price, cfg.start_date - timedelta(days=1)
-        bar_date: date | None = None
-        provider: str | None = "manual"
-    else:
-        last = store.price_as_of(instrument_id, day, _ANY_AGE)
-        if last.close is None or last.bar_date is None:
-            return last
-        close, since = last.close, last.bar_date
-        bar_date, provider = last.bar_date, last.provider
-    close = _split_adjusted(store, instrument_id, close, since, day)
-    return AsOfResult(AsOfStatus.OK, day, bar_date, close, None, 0, provider)
+        return replace(r, close=close)
+    return AsOfResult(AsOfStatus.OK, day, r.bar_date, close, None, 0, r.provider)
+
+
+def unbooked_splits(events: Iterable[LedgerEvent], day: date) -> set[SplitKey]:
+    """Splits booked only after ``day`` (known late): the quantity of ``day`` is without them."""
+    out: set[SplitKey] = set()
+    for e in events:
+        if not isinstance(e, Split) or e.event_time.date() <= day:
+            continue
+        if ref := parse_ref(e.data_ref):
+            out.add((e.instrument_id, ref[1]))
+    return out
 
 
 def _split_adjusted(
-    store: MarketStore, instrument_id: str, close: Decimal, since: date, until: date
+    store: MarketStore,
+    instrument_id: str,
+    close: Decimal,
+    since: date,
+    until: date,
+    unbooked: Collection[SplitKey],
 ) -> Decimal:
-    """``close`` divided by the splits with an ex-date in ``(since, until]``."""
-    for a in effective_actions(store.corporate_actions(instrument_id, until)):
-        if a.kind is CorporateActionKind.SPLIT and a.value > 0 and a.ex_date > since:
-            close = close / a.value
-    return close
+    """``close``, per share as held on ``since``, restated per share as held on ``until``:
+    divided by the splits with an ex-date in ``(since, until]``, multiplied by those in
+    ``(until, since]``."""
+    if since == until:  # the close of the valuation day itself
+        return close
+    first, last = min(since, until), max(since, until)
+    ratio = Decimal(1)
+    for a in effective_actions(store.corporate_actions(instrument_id, last)):
+        if (
+            a.kind is CorporateActionKind.SPLIT
+            and a.value > 0
+            and a.ex_date > first
+            and (instrument_id, a.ex_date) not in unbooked
+        ):
+            ratio *= a.value
+    return close / ratio if since <= until else close * ratio

@@ -362,17 +362,33 @@ def test_depot_of_a_position_without_any_bars_is_never_done_empty(app: App) -> N
     assert (job["state"], job["error"]) == ("failed", "sim.opening_no_trading_day:2021-03-01")
 
 
-@pytest.mark.parametrize("today,status", [(date(2021, 2, 1), "ok"), (date(2021, 3, 2), "failed")])
-def test_scheduler_reports_a_future_start_as_waiting(
-    app: App, tmp_path: Path, today: date, status: str
+@pytest.mark.parametrize(
+    "start,today,status",
+    [
+        (START, date(2021, 2, 1), "ok"),  # future start
+        (date(2021, 3, 6), date(2021, 3, 7), "ok"),  # Saturday, checked on Sunday
+        (date(2021, 4, 2), date(2021, 4, 7), "ok"),  # Good Friday, Easter Monday closed
+        (date(2021, 3, 6), date(2021, 3, 11), "ok"),
+        (date(2021, 3, 6), date(2021, 3, 12), "failed"),
+        (START, date(2021, 6, 1), "failed"),
+    ],
+)
+def test_scheduler_waits_until_prices_can_be_expected(
+    app: App, start: date, today: date, status: str
 ) -> None:
     app.instrument("GONE", "DE000SYNTH09")
-    app.create(opening_positions=[position("DE000SYNTH09", tradable=False, manual_price="1")])
+    app.create(
+        start_date=start.isoformat(),
+        opening_positions=[position("DE000SYNTH09", tradable=False, manual_price="1")],
+    )
     scheduler = app.app.state.scheduler
     scheduler.clock = lambda: datetime.combine(today, datetime.min.time(), UTC)
     detail: dict[str, Any] = {"portfolios": []}
     scheduler._advance_all(detail)
-    assert [p["status"] for p in detail["portfolios"]] == [status]
+    (item,) = detail["portfolios"]
+    assert item["status"] == status
+    if status == "failed":
+        assert item["error"] == f"sim.opening_no_trading_day:{start.isoformat()}"
 
 
 def test_benchmark_starts_with_the_depot_value_in_cash(app: App, tmp_path: Path) -> None:

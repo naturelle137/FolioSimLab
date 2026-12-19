@@ -633,7 +633,13 @@ def fund_prices(store: MarketStore, split_rules_from: int = 0) -> FundPrices:
         for a in actions:
             if a.kind is CorporateActionKind.SPLIT and a.value > 0 and a.ex_date > since:
                 start = start / a.value
-        return start, end.close
+        close = end.close
+        if year >= split_rules_from and end.bar_date is not None:
+            # A split after the last close of the year (no bar on its ex-date).
+            for a in actions:
+                if a.kind is CorporateActionKind.SPLIT and a.value > 0 and a.ex_date > end.bar_date:
+                    close = close / a.value
+        return start, close
 
     return prices
 
@@ -786,8 +792,19 @@ class _Day:
 
     def price(self, iid: str) -> AsOfResult:
         if iid not in self._px:
-            self._px[iid] = price_at(self.sim.reads, self.cfg, iid, self.day, MAX_STALENESS_DAYS)
+            self._px[iid] = self._price_at(iid)
         return self._px[iid]
+
+    def _price_at(self, iid: str, share_day: date | None = None) -> AsOfResult:
+        return price_at(
+            self.sim.reads,
+            self.cfg,
+            iid,
+            self.day,
+            MAX_STALENESS_DAYS,
+            unbooked=self.book.unbooked_splits(self.day, self.batch),
+            share_day=share_day,
+        )
 
     def cash(self) -> Decimal:
         return self.w.cash.get(self.base, Decimal(0))
@@ -1019,8 +1036,11 @@ class _Day:
             r = self.price(p.instrument_id)
             if r.close is None:  # nothing on the day or recent enough before it
                 raise SimNotModelled(f"sim.opening_price_missing:{p.instrument_id}:{self.day}")
+        # The quantities are those held before the start date: a split from then on is applied
+        # to them right after, so the take-over is priced per share as held before it.
+        before_start = self.cfg.start_date - timedelta(days=1)
         for p in positions:
-            r = self.price(p.instrument_id)
+            r = self._price_at(p.instrument_id, before_start)
             assert r.close is not None
             did = self._decision_id()
             ref = f"bar:{r.provider}:{p.instrument_id}:{r.bar_date}" if r.bar_date else None

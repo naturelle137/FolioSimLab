@@ -37,7 +37,7 @@ from foliosimlab.sim.config import (
     WithdrawalPlan,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
-from foliosimlab.sim.opening import OpeningCsvError, parse_opening_csv, price_at
+from foliosimlab.sim.opening import OpeningCsvError, parse_opening_csv, price_at, unbooked_splits
 from foliosimlab.sim.versions import (
     ConfigVersion,
     PlanVersion,
@@ -570,9 +570,10 @@ def get_risk(
     store = MarketStore(request.app.state.data_dir)
     holdings = HoldingsStore(request.app.state.engine)
     positions = []
+    unbooked = unbooked_splits(ledger.events(pid), day)
     for iid, quantity in sorted(state.positions().items()):
         inst = ledger.get_instrument(iid)
-        price = price_at(store, sim.config(pid), iid, day, MAX_STALENESS_DAYS)
+        price = price_at(store, sim.config(pid), iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
         value = round_cents(quantity * price.close) if price.close is not None else None
         kind = "equity" if inst.type is InstrumentType.STOCK else "fund"
         # No sector: the instrument master carries none yet, so it is reported as "unknown".
