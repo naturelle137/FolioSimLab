@@ -20,6 +20,7 @@ from foliosimlab.api.comparison import router as comparison_router
 from foliosimlab.api.data import router as data_router
 from foliosimlab.api.explain import router as explain_router
 from foliosimlab.api.fred import router as fred_router
+from foliosimlab.api.instruments import router as instruments_router
 from foliosimlab.api.knowledge import router as knowledge_router
 from foliosimlab.api.llm import router as llm_router
 from foliosimlab.api.notifications import router as notifications_router
@@ -35,6 +36,7 @@ from foliosimlab.app.backup import migrate_with_backup
 from foliosimlab.app.db import make_engine
 from foliosimlab.app.paths import resolve_data_dir
 from foliosimlab.app.scheduler import Scheduler
+from foliosimlab.data.listings import Lookup
 from foliosimlab.data.update import UpdateProgress, default_providers
 
 ENV_STATIC_DIR = "FOLIOSIMLAB_STATIC_DIR"
@@ -89,11 +91,13 @@ def create_app(
     app.state.data_dir = data_dir
     app.state.jobs = Jobs()
     app.state.update_progress = UpdateProgress()
-    app.state.provider_factory = default_providers  # tests swap in offline providers
+    app.state.provider_factory = lambda: default_providers(engine)  # tests swap these
+    app.state.instrument_lookup = Lookup()  # tests swap in offline lookups
     app.state.scheduler = Scheduler(
         engine, data_dir, lambda: app.state.provider_factory(), app.state.update_progress
     )
     app.include_router(data_router)
+    app.include_router(instruments_router)
     app.include_router(scheduler_router)
     app.include_router(notifications_router)
     app.include_router(fred_router)

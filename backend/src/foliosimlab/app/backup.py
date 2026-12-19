@@ -2,7 +2,9 @@
 
 A backup is one zip: ``manifest.json`` (app version, schema revision, creation time, SHA-256 of
 every file), ``foliosimlab.sqlite`` (a consistent copy made with the SQLite online backup API,
-safe while the app runs) and optionally the Parquet cache below ``market/``.
+safe while the app runs) and optionally the Parquet cache below ``market/``. Prices the user
+typed in cannot be fetched again, so their files are part of every backup; restoring one
+replaces all of them with the backed-up ones.
 
 Restore validates the manifest and checksums, refuses archives written by a newer schema,
 migrates older ones, and keeps the replaced state as an automatic pre-restore backup.
@@ -33,6 +35,7 @@ from foliosimlab.app.db import DB_FILENAME, _run_migrations, db_path, make_engin
 
 BACKUP_DIR = "backups"
 CACHE_DIR = "market"
+MANUAL_PRICES = "bars/manual__*.parquet"  # below CACHE_DIR
 MANIFEST = "manifest.json"
 FORMAT = 1
 ENV_RETENTION = "FOLIOSIMLAB_BACKUP_RETENTION"
@@ -144,8 +147,8 @@ def _create(data_dir: Path, include_cache: bool, label: str) -> BackupInfo:
         _snapshot(source, snap)
         files: dict[str, Path] = {DB_FILENAME: snap}
         cache = data_dir / CACHE_DIR
-        if include_cache and cache.is_dir():
-            for p in sorted(cache.rglob("*")):
+        if cache.is_dir():
+            for p in sorted(cache.rglob("*") if include_cache else cache.glob(MANUAL_PRICES)):
                 if p.is_file():
                     files[f"{CACHE_DIR}/{p.relative_to(cache).as_posix()}"] = p
         manifest = {
@@ -154,6 +157,7 @@ def _create(data_dir: Path, include_cache: bool, label: str) -> BackupInfo:
             "schema_revision": _db_revision(snap),
             "created_at": stamp.isoformat(),
             "includes_cache": include_cache,
+            "includes_manual_prices": True,
             "files": {n: _sha256(p) for n, p in files.items()},
         }
         partial = Path(tmp) / "out.zip"
@@ -256,7 +260,9 @@ def restore_backup(engine: Engine, data_dir: Path, archive: Path) -> BackupInfo 
 
             pre = None
             if db_path(data_dir).is_file():
-                pre = _create(data_dir, include_cache=bool(cache_files), label="pre-restore")
+                pre = _create(
+                    data_dir, include_cache=manifest["includes_cache"], label="pre-restore"
+                )
             _snapshot(work / DB_FILENAME, db_path(data_dir))
             if manifest["includes_cache"]:
                 live = data_dir / CACHE_DIR
@@ -264,6 +270,13 @@ def restore_backup(engine: Engine, data_dir: Path, archive: Path) -> BackupInfo 
                     shutil.rmtree(live)
                 if (work / CACHE_DIR).is_dir():
                     shutil.move(str(work / CACHE_DIR), live)
+            elif manifest.get("includes_manual_prices"):  # older backups: keep what is there
+                for old in (data_dir / CACHE_DIR).glob(MANUAL_PRICES):
+                    old.unlink()
+                for new in (work / CACHE_DIR).glob(MANUAL_PRICES):
+                    dest = data_dir / CACHE_DIR / "bars" / new.name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(new), dest)
         engine.dispose()
         return pre
 

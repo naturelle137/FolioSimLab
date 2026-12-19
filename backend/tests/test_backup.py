@@ -293,6 +293,7 @@ def test_cli(
         ("v1.1.5", "0016"),
         ("v1.1.6", "0016"),
         ("v1.1.7", "0017"),
+        ("v1.1.8", "0017"),
     ],
 )
 def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: str) -> None:

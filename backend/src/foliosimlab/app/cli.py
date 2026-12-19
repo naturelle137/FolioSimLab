@@ -227,9 +227,94 @@ def build_parser() -> argparse.ArgumentParser:
     cf.add_argument("--version", type=int, default=None, help="config version (for version)")
     cf.add_argument("--decision", default=None, help="decision id to skip (for skip)")
     cf.add_argument("--risk-free", type=Decimal, default=Decimal(0))
+    inst = sub.add_parser("instruments", help="your own instruments and manual prices")
+    inst_sub = inst.add_subparsers(dest="instruments_command", required=True)
+    inst_sub.add_parser("list", help="list your instruments")
+    sg = inst_sub.add_parser("suggest", help="suggest Yahoo tickers for an ISIN")
+    sg.add_argument("isin")
+    ia = inst_sub.add_parser("add", help="add an instrument by ISIN")
+    ia.add_argument("--isin", required=True)
+    ia.add_argument("--name", required=True)
+    ia.add_argument("--type", choices=["equity", "etf"], required=True)
+    ia.add_argument(
+        "--fund-tax-type",
+        default=None,
+        help="ETFs: equity_fund, mixed_fund, real_estate_fund, foreign_real_estate_fund, "
+        "other_fund",
+    )
+    ia.add_argument("--dividend-country", default=None, help="shares: ISO code, e.g. US")
+    ia.add_argument("--ticker", default=None, help="Yahoo ticker of the EUR listing, e.g. X.DE")
+    ia.add_argument("--home-ticker", default=None, help="Yahoo ticker of the home listing")
+    ip = inst_sub.add_parser("price", help="set the EUR price of one day (no market data only)")
+    ip.add_argument("instrument")
+    ip.add_argument("day", type=date.fromisoformat, help="YYYY-MM-DD")
+    ip.add_argument("price", nargs="?", help="decimal point, e.g. 101.25")
+    ip.add_argument("--delete", action="store_true", help="remove the price of that day")
     sub.add_parser("mcp", help="start the MCP server over stdio")
     sub.add_parser("version", help="print the version")
     return parser
+
+
+def instruments_command(args: argparse.Namespace) -> int:
+    from foliosimlab.app import user_instruments as service
+    from foliosimlab.app.backup import migrate_with_backup
+    from foliosimlab.app.db import make_engine
+    from foliosimlab.app.paths import resolve_data_dir
+    from foliosimlab.data.instruments import InstrumentMaster
+    from foliosimlab.data.listings import Lookup, suggest
+    from foliosimlab.data.store import MarketStore
+    from foliosimlab.data.universe import isin_is_valid
+
+    data_dir = resolve_data_dir()
+    engine = make_engine(data_dir)
+    migrate_with_backup(engine, data_dir)
+    store = MarketStore(data_dir)
+    command = args.instruments_command
+    try:
+        if command == "list":
+            for i in InstrumentMaster(engine).list():
+                if i.user_added:
+                    print(f"{i.id}\t{i.name}\t{i.type.value}\t{i.tickers.get('yahoo', 'manual')}")
+        elif command == "suggest":
+            isin = args.isin.strip().upper()
+            if not isin_is_valid(isin):
+                raise service.InstrumentError("instrument.isin_invalid", isin)
+            found = suggest(isin, Lookup().search)
+            print(f"{found.name or '-'}\t{found.type or '-'}")
+            for kind, candidates in (("eur", found.listings), ("home", found.home)):
+                for c in candidates:
+                    print(f"{kind}\t{c.ticker}\t{c.exchange}\t{c.name}")
+        elif command == "add":
+            added = service.add(
+                engine,
+                store,
+                service.NewInstrument(
+                    args.isin,
+                    args.name,
+                    args.type,
+                    args.fund_tax_type,
+                    args.dividend_country,
+                    args.ticker,
+                    args.home_ticker,
+                ),
+                Lookup(),
+            )
+            start = added.instrument.data_from
+            print(f"added {added.instrument.id}: {added.bars} daily bars")
+            if start:
+                print(f"usable from {start}")
+            for warning in added.warnings:
+                print(f"warning: {warning}", file=sys.stderr)
+        elif args.delete:
+            service.delete_price(engine, store, args.instrument, args.day)
+        else:
+            if args.price is None:
+                raise service.InstrumentError("instrument.price_invalid", "no price given")
+            service.set_price(engine, store, args.instrument, args.day, args.price)
+    except (service.InstrumentError, ProviderError) as exc:
+        print(f"foliosimlab instruments: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def data_update() -> int:
@@ -244,7 +329,7 @@ def data_update() -> int:
     data_dir = resolve_data_dir()
     engine = make_engine(data_dir)
     migrate_with_backup(engine, data_dir)
-    market, fx = default_providers()
+    market, fx = default_providers(engine)
     progress = UpdateProgress()
     print(f"FolioSimLab: updating market data in {data_dir}", flush=True)
     update_all(engine, MarketStore(data_dir), market, fx, date.today(), progress=progress)
@@ -854,6 +939,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         from foliosimlab.app.desktop import run_desktop
 
         return run_desktop(static_dir=args.static_dir, port=args.port, headless=args.headless)
+    if args.command == "instruments":
+        return instruments_command(args)
     if args.command == "data":
         if args.data_command == "macro":
             return data_macro_fred(args.series) if args.source == "fred" else data_macro_ecb()

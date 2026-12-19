@@ -163,7 +163,7 @@ def test_starter_universe_is_well_formed() -> None:
     assert all(i.isin and isin_is_valid(i.isin) and "yahoo" in i.tickers for i in inst)
     etfs = [i for i in inst if i.type.value == "etf"]
     assert len(etfs) == 10 and all(i.fund_tax_type for i in etfs)
-    assert {i.currency for i in inst} == {"EUR", "USD", "CHF"}
+    assert {i.currency for i in inst} == {"EUR", "CHF"}
 
 
 def test_isin_check_digit() -> None:
@@ -196,13 +196,13 @@ def test_update_loads_universe_and_reports_partial_failures(tmp_path: Path) -> N
     fx = EcbFxProvider(fetch=lambda u: (FIX / "ecb_usd.csv").read_text() if "USD" in u else "")
     prog = update_all(engine, store, market, fx, date(2024, 1, 10), now=NOW)
     n = len(read_universe())
-    assert prog.state == "done" and prog.done == prog.total == n + 2  # USD, CHF
+    assert prog.state == "done" and prog.done == prog.total == n + 1  # CHF
     assert sorted(e.subject for e in prog.errors) == ["DE0007164600", "EUR/CHF"]
     rows = {r.instrument_id: r for r in data_status(engine, store, date(2024, 1, 10))}
     assert rows["DE0007164600"].state == "no_data" and rows["DE0007164600"].errors
     assert rows["US0378331005"].state == "ok" and rows["US0378331005"].last_bar == date(2024, 1, 5)
-    fxs = {f.quote: f for f in fx_status(store, ["USD", "CHF"], date(2024, 1, 10))}
-    assert fxs["USD"].state == "ok" and fxs["CHF"].state == "no_data"
+    fxs = {f.quote: f for f in fx_status(store, ["CHF"], date(2024, 1, 10))}
+    assert fxs["CHF"].state == "no_data"
     # second run is incremental: refetch only the tail (last bar 01-05 minus 7 days overlap)
     market.starts.clear()
     update_all(engine, store, market, fx, date(2024, 1, 10), now=NOW)
@@ -226,11 +226,11 @@ def test_update_api_runs_in_background_with_progress(tmp_path: Path) -> None:
         time.sleep(0.05)
     body = client.get("/api/data/update").json()
     n = len(read_universe())
-    assert body["state"] == "done" and body["done"] == body["total"] == n + 2
+    assert body["state"] == "done" and body["done"] == body["total"] == n + 1
     assert [e["subject"] for e in body["errors"]] == ["EUR/CHF"]  # fixture has USD only
     status = client.get("/api/data/status", params={"as_of": "2024-01-10"}).json()
     assert len(status["instruments"]) == n and "European Central Bank" in status["fx_attribution"]
-    assert {f["quote"]: f["state"] for f in status["fx"]} == {"CHF": "no_data", "USD": "ok"}
+    assert {f["quote"]: f["state"] for f in status["fx"]} == {"CHF": "no_data"}
 
 
 def test_update_api_rejects_concurrent_runs(tmp_path: Path) -> None:

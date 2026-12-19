@@ -42,6 +42,8 @@ class InstrumentStatusOut(BaseModel):
     staleness_days: int | None
     gaps: list[GapOut]
     errors: list[ErrorOut]
+    user_added: bool  # added by the user, not part of the starter universe
+    manual: bool  # some prices were typed in by the user
 
 
 class FxStatusOut(BaseModel):
