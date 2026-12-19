@@ -50,6 +50,8 @@ class StepContext:
     cost_basis: dict[str, Decimal] = field(default_factory=dict)  # open FIFO lots' cost
     # Point-in-time closes (split-adjusted, up to and including ``day``), oldest first.
     history: Callable[[str], list[tuple[date, Decimal]]] = lambda _iid: []  # noqa: E731
+    # False: a day simulated before #242, replayed with one order per buy (:func:`split_savings`).
+    split_orders: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +124,12 @@ def split_savings(
     ``deploy_threshold`` of the portfolio value, otherwise it stays in cash (also on days
     without an instalment, so that no leftover pays a minimum fee). Parts below
     ``min_order`` are not ordered separately.
+
+    Days before the portfolio's ``order_rules_from`` keep the earlier rule (no split, no
+    threshold; every order runs as savings plan on a day with an instalment).
     """
+    if not ctx.split_orders:
+        return [replace(p, savings_plan=ctx.savings_today > 0) for p in buys]
     planned = sum((p.amount or Decimal(0) for p in buys), Decimal(0))
     if planned <= 0:
         return []
@@ -176,5 +183,5 @@ class TargetWeightsStrategy(StrategyBase):
                         rationale=f"target weight {self.weights[i]}",
                     )
                 )
-        # No ``min_order`` / ``deploy_threshold`` keys here: any amount of other cash is ordered.
-        return split_savings(out, ctx, CENT, Decimal(0))
+        # No ``min_order`` / ``deploy_threshold`` keys in this spec: the defaults apply.
+        return split_savings(out, ctx)

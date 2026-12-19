@@ -21,7 +21,9 @@ function, `split_savings` in `strategy/base.py`:
   fee on the following day either. An instalment that could not be bought on
   its day (no price, guardrail, crisis pause) is other cash from then on.
 - A part below `min_order` is not ordered on its own.
-- `target_weights` has neither key: it orders any amount of other cash.
+- `target_weights` has neither key: the default values apply.
+- Days simulated before this rule keep one order per buy when a counterfactual
+  replays them (`order_rules_from`, `docs/architecture.md`).
 
 ## Input checks
 A strategy that could not work as written is rejected with 422 before anything

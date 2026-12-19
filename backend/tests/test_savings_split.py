@@ -5,10 +5,13 @@ from decimal import Decimal as D
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 
+from foliosimlab.app.ledger_service import encode_event
 from foliosimlab.core.events import Buy, Fee
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.config import SimConfig
+from foliosimlab.sim.counterfactual import Alternative, fork, run_counterfactual
 from foliosimlab.strategy.base import Proposal, Side, StepContext, split_savings
 from foliosimlab.strategy.crisis import rebalance_proposals
 from foliosimlab.strategy.factory import make_strategy
@@ -138,3 +141,67 @@ def test_guardrails_hold_for_both_parts_together(tmp_path: Path) -> None:
     assert w.ledger.state("p").cash == {"EUR": D("400.00")}
     strategy = next(d for d in list_decisions(w.engine, "p") if d.kind == "strategy")
     assert [p["execution"] for p in strategy.payload["proposals"]] == ["savings_plan", "order"]
+
+
+def test_counterfactual_keeps_the_order_rules_of_days_simulated_before_the_split(
+    tmp_path: Path,
+) -> None:
+    w = world(tmp_path, ("E",))
+    bars(w, "E", {START: "100.00", FEB: "110.00", MAR: "120.00"})
+    cfg = SimConfig(("E",), START, D("50000"), D("100"), 2, strategy=PASSIVE,
+                    broker_profile="direktbank")  # fmt: skip
+    w.sim.create("p", "t", cfg, NOW)
+    # As left by the version before #242: one savings-plan order on 01-02, no marker.
+    w.sim.store_order_rules_from("p", date.max)
+    w.sim.advance("p", START)
+    with w.sim.db.begin() as c:
+        c.execute(text("UPDATE sim_portfolio SET config=json_remove(config, '$.order_rules_from')"))
+    assert orders(w, START) == [("savings_plan", D("50100"), D("751.50"))]  # 1.5 %
+    assert w.sim.order_rules_from("p") == date(2024, 1, 3)
+
+    w.sim.advance("p")
+    assert w.sim.order_rules_from("p") == date(2024, 1, 3)  # stored
+    assert orders(w, FEB) == [("savings_plan", D("100"), D("1.50"))]
+
+    got = run_counterfactual(w.engine, w.store, "p", Alternative("replay"), START)
+    assert got["deltas"]["final_value"] == "0.00"
+    assert got["diverging_decisions"] == []
+    branch = fork(w.engine, w.store, "p", START, Alternative("replay"))
+    branch.sim.advance("p", branch.end)
+    assert [encode_event(e) for e in branch.sim.ledger.events("p")] == [
+        encode_event(e) for e in w.ledger.events("p")
+    ]
+    branch.engine.dispose()
+
+    # Skipping the start-day buy removes the whole recorded order.
+    did = next(d.id for d in list_decisions(w.engine, "p", START) if d.kind == "proposal")
+    got = run_counterfactual(w.engine, w.store, "p", Alternative("skip", decision_id=did))
+    first = [d for d in got["diverging_decisions"] if d["day"] == START.isoformat()]
+    assert [(d["path"], d["outcome"]) for d in first] == [
+        ("actual", "executed"),
+        ("counterfactual", "rejected"),
+    ]
+    branch = fork(w.engine, w.store, "p", START, Alternative("skip", decision_id=did))
+    branch.sim.advance("p", branch.end)
+    assert not [e for e in branch.sim.ledger.events("p")
+                if isinstance(e, Buy) and e.event_time.date() == START]  # fmt: skip
+    branch.engine.dispose()
+
+
+@pytest.mark.parametrize("profile", ["neobroker", "direktbank", "filialbank"])
+def test_target_weights_instalments_leave_no_rejected_orders(tmp_path: Path, profile: str) -> None:
+    ids = ("A", "B", "C")
+    w = world(tmp_path, ids)
+    days = [date(y, m, 4) for y in (2022, 2023) for m in range(1, 13)]
+    for n, iid in enumerate(ids):
+        bars(w, iid, {d: f"{17 + 13 * n + (i * (n + 3)) % 11}.37" for i, d in enumerate(days)})
+    weights = {"A": "0.5", "B": "0.3", "C": "0.2"}
+    cfg = SimConfig(ids, date(2022, 1, 1), D("0"), D("100"), 1,
+                    strategy={"kind": "target_weights", "weights": weights},
+                    broker_profile=profile)  # fmt: skip
+    w.sim.create("p", "t", cfg, NOW)
+    w.sim.advance("p")
+    proposals = [d for d in list_decisions(w.engine, "p") if d.kind == "proposal"]
+    assert proposals
+    assert [d.reason_key for d in proposals if d.outcome != "executed"] == []
+    assert {d.payload["execution"] for d in proposals} == {"savings_plan"}

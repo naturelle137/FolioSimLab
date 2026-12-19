@@ -65,7 +65,14 @@ from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, pars
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
 from foliosimlab.strategy.agents import Common
-from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
+from foliosimlab.strategy.base import (
+    MIN_ORDER,
+    Explanation,
+    Proposal,
+    Side,
+    StepContext,
+    Strategy,
+)
 from foliosimlab.strategy.crisis import (
     CrisisRules,
     Level,
@@ -92,6 +99,7 @@ Progress = Callable[[int, int], None]  # (days done, days total)
 # Key in ``sim_portfolio.config`` next to the creation config (ignored by ``SimConfig``).
 SPLIT_RULES_KEY = "split_rules_from"
 CREDIT_RULES_KEY = "credit_rules_from"
+ORDER_RULES_KEY = "order_rules_from"
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,27 +212,44 @@ class Simulator:
         """First day whose dividends credit foreign tax by § 32d Abs. 1 Satz 4 EStG.
 
         Days simulated before the #235 fix deducted the credit in full from the church-taxed
-        Kapitalertragsteuer; replaying them that way books no correction for the past. Stored
-        with the portfolio by the first ``advance``; until then it follows from the last
-        simulated day (none: ``date.min``).
+        Kapitalertragsteuer; replaying them that way books no correction for the past.
         """
+        return self._rules_from_day(portfolio_id, CREDIT_RULES_KEY)
+
+    def store_credit_rules_from(self, portfolio_id: str, day: date) -> None:
+        self._store_rules_from_day(portfolio_id, CREDIT_RULES_KEY, day)
+
+    def order_rules_from(self, portfolio_id: str) -> date:
+        """First day that splits buys into a savings-plan part and a normal order (#242).
+
+        Earlier days were simulated with one order per buy; a counterfactual replays them
+        that way, so that only the alternative itself makes a difference.
+        """
+        return self._rules_from_day(portfolio_id, ORDER_RULES_KEY)
+
+    def store_order_rules_from(self, portfolio_id: str, day: date) -> None:
+        self._store_rules_from_day(portfolio_id, ORDER_RULES_KEY, day)
+
+    def _rules_from_day(self, portfolio_id: str, key: str) -> date:
+        """The stored cutover ``key``; stored by the first ``advance``, until then it follows
+        from the last simulated day (none: ``date.min``)."""
         with self.db.connect() as c:
             r = c.execute(
                 text("SELECT config, last_day FROM sim_portfolio WHERE portfolio_id=:p"),
                 {"p": portfolio_id},
             ).one()
-        stored = json.loads(r[0]).get(CREDIT_RULES_KEY)
+        stored = json.loads(r[0]).get(key)
         if stored is not None:
             return date.fromisoformat(stored)
         return date.fromisoformat(r[1]) + timedelta(days=1) if r[1] else date.min
 
-    def store_credit_rules_from(self, portfolio_id: str, day: date) -> None:
+    def _store_rules_from_day(self, portfolio_id: str, key: str, day: date) -> None:
         with self.db.begin() as c:
             c.execute(
                 text(
                     "UPDATE sim_portfolio SET config=json_set(config, :k, :d) WHERE portfolio_id=:p"
                 ),
-                {"k": f"$.{CREDIT_RULES_KEY}", "d": day.isoformat(), "p": portfolio_id},
+                {"k": f"$.{key}", "d": day.isoformat(), "p": portfolio_id},
             )
 
     def withdrawal_shortfall(self, portfolio_id: str) -> bool:
@@ -331,6 +356,8 @@ class Simulator:
         self.store_split_rules_from(portfolio_id, rules_from)
         credit_from = self.credit_rules_from(portfolio_id)
         self.store_credit_rules_from(portfolio_id, credit_from)
+        split_orders_from = self.order_rules_from(portfolio_id)
+        self.store_order_rules_from(portfolio_id, split_orders_from)
         tax = TaxEngine(
             portfolio_id,
             instruments,
@@ -381,7 +408,7 @@ class Simulator:
                 in_force[v.version] = (vcfg, strategy, CrisisRules.parse(vcfg.strategy, strategy))
             vcfg, strategy, rules = in_force[v.version]
             step = _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
-                        v.version, crisis, rules, bases)  # fmt: skip
+                        v.version, crisis, rules, bases, day >= split_orders_from)  # fmt: skip
             n_events += len(step.run())
             prev = day
             n_days += 1
@@ -466,8 +493,10 @@ class _Day:
         crisis: CrisisState | None = None,
         rules: CrisisRules | None = None,
         bases: dict[int, Decimal] | None = None,
+        split_orders: bool = True,
     ) -> None:
         self.bases = {} if bases is None else bases
+        self.split_orders = split_orders
         self.sim, self.cfg, self.strategy = sim, cfg, strategy
         self.crisis = crisis or CrisisState(PortfolioIndex(), None, False)
         self.rules = rules
@@ -559,6 +588,7 @@ class _Day:
             {i: self.instruments[i].type.value for i in self.cfg.instruments},
             _cost_basis(self.w),
             self.history,
+            self.split_orders,
         )  # fmt: skip
         act = self._crisis(ctx, flow, unpriced_now)
         self.strategy.observe(ctx)
@@ -573,7 +603,8 @@ class _Day:
                     ctx,
                     weights,
                     self.rules.rebalance_band,
-                    common.min_order,
+                    # Before #242 the crisis rebalance used the default minimum order.
+                    common.min_order if ctx.split_orders else MIN_ORDER,
                     common.deploy_threshold,
                 )
             else:
