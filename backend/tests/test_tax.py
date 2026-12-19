@@ -1,6 +1,6 @@
 """Tax engine golden tests; every expected number is hand-computed in the comments."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 from typing import Any
 
@@ -312,16 +312,61 @@ def test_credit_waits_in_pot_inside_pauschbetrag() -> None:
     assert amounts(ev) == [("TaxPaid", "kapest", D("100.00")), ("TaxPaid", "soli", D("5.50"))]
 
 
-def test_credit_with_church_tax() -> None:
-    f = Feed(TaxProfile(church_tax_rate=D("0.09"), freistellungsauftrag_share=D(0)))
-    ev = _div(f, "US", "1000", "150")
-    # KapESt before credit 1000 * 0.25 / 1.0225 = 244.4987 -> 244.50; credit 150 -> 94.50
-    # Soli 94.50 * 5.5 % = 5.1975 -> 5.20; KiSt 94.50 * 9 % = 8.505 -> 8.50 (half-even)
-    assert amounts(ev) == [
-        ("TaxPaid", "kapest", D("94.50")),
-        ("TaxPaid", "soli", D("5.20")),
-        ("TaxPaid", "kist", D("8.50")),
+def _church(rate: str, share: str = "0") -> Feed:
+    return Feed(TaxProfile(church_tax_rate=D(rate), freistellungsauftrag_share=D(share)))
+
+
+def _taxes(kapest: str, soli: str, kist: str) -> list[tuple[str, str, D]]:
+    return [
+        ("TaxPaid", "kapest", D(kapest)),
+        ("TaxPaid", "soli", D(soli)),
+        ("TaxPaid", "kist", D(kist)),
     ]
+
+
+@pytest.mark.parametrize(
+    ("rate", "kapest", "soli", "kist"),
+    [
+        # § 32d Abs. 1 Satz 4: (e - 4q) / (4 + k) = (1000 - 4 * 150) / 4.09 = 97.7995 -> 97.80;
+        # Soli 5.5 % = 5.379 -> 5.38; KiSt 9 % = 8.802 -> 8.80
+        ("0.09", "97.80", "5.38", "8.80"),
+        # 400 / 4.08 = 98.0392 -> 98.04; Soli 5.3922 -> 5.39; KiSt 8 % = 7.8432 -> 7.84
+        ("0.08", "98.04", "5.39", "7.84"),
+    ],
+)
+def test_credit_with_church_tax(rate: str, kapest: str, soli: str, kist: str) -> None:
+    f = _church(rate)
+    assert amounts(_div(f, "US", "1000", "150")) == _taxes(kapest, soli, kist)
+    assert not f.engine.flags
+
+
+def test_credit_with_church_tax_over_several_dividends() -> None:
+    f = _church("0.09")
+    # e = 600, q = 90: 240 / 4.09 = 58.68; Soli 3.2274 -> 3.23; KiSt 5.2812 -> 5.28
+    assert amounts(_div(f, "US", "600", "90", month=3)) == _taxes("58.68", "3.23", "5.28")
+    # e = 1500, q = 225: 600 / 4.09 = 146.70; Soli 8.07; KiSt 13.20; booked: the differences
+    assert amounts(_div(f, "US", "900", "135", month=9)) == _taxes("88.02", "4.84", "7.92")
+
+
+def test_credit_larger_than_the_tax_with_partly_used_pauschbetrag() -> None:
+    f = _church("0.08", "1")  # Sparer-Pauschbetrag 1000 in 2024
+    assert _div(f, "US", "400", "60", month=2) == []  # 400 of 1000 used, q = 60 waits
+    # e = 1400 - 1000 = 400, q = 210: 400 - 840 < 0 -> no tax and no refund
+    assert _div(f, "US", "1000", "150", month=5) == []
+    assert (f.summ().kapest, f.summ().allowance_used) == (D("0"), D("1000"))
+    # e = 2400, q = 510: (2400 - 2040) / 4.08 = 88.235 -> 88.24; Soli 4.85; KiSt 7.06
+    assert amounts(_div(f, "US", "2000", "300", month=8)) == _taxes("88.24", "4.85", "7.06")
+
+
+def test_dividends_booked_before_the_cut_over_keep_the_full_credit() -> None:
+    f = _church("0.09")
+    f.engine.credit_rules_from = date(2024, 6, 2)  # 1 June was booked before the fix
+    # as booked: 1000 * 0.25 / 1.0225 = 244.50, less 150 = 94.50; 5.20; 8.50
+    assert amounts(_div(f, "US", "1000", "150", month=6)) == _taxes("94.50", "5.20", "8.50")
+    # The second dividend is credited by the statute: (0.25 * 2000 - 150) / 1.0225 = 342.298
+    # -> 342.30, less the booked 150 = 192.30; Soli 10.5765 -> 10.58; KiSt 17.307 -> 17.31.
+    # Booked on top of the first: 97.80, 5.38, 8.81 (the past 94.50 stays untouched)
+    assert amounts(_div(f, "US", "1000", "150", month=7)) == _taxes("97.80", "5.38", "8.81")
 
 
 def test_unknown_country_keeps_flag_and_gives_no_credit() -> None:

@@ -168,7 +168,7 @@ Example Claude Desktop `claude_desktop_config.json` (adjust the path):
 On Windows check the installation path, e.g. `C:\\Users\\<Name>\\AppData\\Local\\Programs\\FolioSimLab\\FolioSimLab.exe`, and double backslashes in JSON. On Linux use the AppImage or extracted `FolioSimLab` path. For Claude Code: `claude mcp add --transport stdio foliosimlab -- <path> mcp`. See [MCP details](mcp.md), including HTTP. Your assistant can then read portfolio data; enable HTTP only for trusted local programs.
 
 ## 9. Limitations
-Version 1.1.6 is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries), and configurable broker fees.
+Version 1.1.6 is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries; with church tax by the formula (e − 4q) / (4 + k) of § 32d(1) EStG), and configurable broker fees.
 
 Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.

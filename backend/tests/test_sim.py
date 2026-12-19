@@ -466,3 +466,48 @@ def test_new_portfolio_uses_the_corrected_rules_in_every_year(tmp_path: Path) ->
     w.sim.advance(pid, date(2022, 6, 4))
     w.sim.advance(pid)
     assert w.sim.split_rules_from(pid) == 0
+
+
+def test_resumed_run_books_no_correction_for_credit_booked_before_the_fix(tmp_path: Path) -> None:
+    w = world(tmp_path, ())
+    w.ledger.add_instrument(Instrument("U", InstrumentType.STOCK, "EUR", dividend_country="US"))
+    days = [date(2021, m, 4) for m in (1, 2, 3)]
+    bars(w, "U", {d: "10.00" for d in days})
+    for d in days[1:]:
+        action(w, "U", d, CorporateActionKind.DIVIDEND, "10.00")
+    cfg = SimConfig(
+        ("U",), date(2021, 1, 1), D("1500"), dividend_mode=DividendMode.PAYOUT,
+        church_tax_rate=D("0.09"), freistellungsauftrag_share=D("0"),
+        strategy={"kind": "target_weights", "weights": {"U": "1"}},
+    )  # fmt: skip
+    w.sim.create("p", "t", cfg, NOW)
+    # As left before the fix: February dividend booked with the full credit, no marker.
+    w.sim.store_credit_rules_from("p", date.max)
+    w.sim.advance("p", days[1])
+    with w.sim.db.begin() as c:
+        c.execute(
+            text("UPDATE sim_portfolio SET config=json_remove(config, '$.credit_rules_from')")
+        )
+    old = w.ledger.events("p")
+    # 149.9 sh * 10 = 1499 gross, 224.85 withheld: 1499 * 0.25 / 1.0225 = 366.50, less 224.85
+    assert [e.amount.amount for e in old if isinstance(e, TaxPaid)][0] == D("141.65")
+    assert w.sim.credit_rules_from("p") == date(2021, 2, 5)
+
+    w.sim.advance("p")
+    events = w.ledger.events("p")
+    assert events[: len(old)] == old
+    # Only March is new: cumulative (749.50 - 224.85) / 1.0225 = 513.11 (statute, second
+    # dividend) less the booked 224.85 = 288.26; booked 288.26 - 141.65 = 146.61. A
+    # correction of February would add 4.94 (booked 151.55 instead of 146.61).
+    new = [e for e in events[len(old) :] if isinstance(e, TaxPaid) and e.kind == "kapest"]
+    assert [e.amount.amount for e in new] == [D("146.61")]
+    assert w.sim.credit_rules_from("p") == date(2021, 2, 5)  # stored
+    state = w.ledger.state("p").to_dict()
+    assert w.ledger.rebuild("p").to_dict() == state
+    branch = fork(w.engine, w.store, "p", days[1], Alternative("replay"))
+    assert branch.sim.credit_rules_from("p") == date(2021, 2, 5)
+    branch.sim.advance("p", days[2])  # re-simulates the old February day and March
+    assert [encode_event(e) for e in branch.sim.ledger.events("p")] == [
+        encode_event(e) for e in events
+    ]
+    branch.engine.dispose()

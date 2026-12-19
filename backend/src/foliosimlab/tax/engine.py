@@ -31,9 +31,11 @@ right is kept, are not verified and flagged (``stock_merger_conditions_not_model
 
 Foreign withholding tax (§ 32d Abs. 5 EStG, § 43a Abs. 3 EStG): the withholding
 recorded on a stock dividend whose source country has a rule in
-``tax.withholding`` is credited up to the treaty rate and up to the German
-tax on that dividend; the credits accumulate in a per-year pot and reduce the
-cumulative Kapitalertragsteuer (Soli and church tax follow the reduced tax). A
+``tax.withholding`` is credited up to the treaty rate and at most 25 % of that
+dividend (§ 32d Abs. 5 Satz 1); the credits q accumulate in a per-year pot and
+enter the cumulative Kapitalertragsteuer (e - 4q) / (4 + k) (§ 32d Abs. 1
+Satz 4; Soli and church tax follow). With church tax k a credit of q therefore
+lowers the Kapitalertragsteuer by 4q / (4 + k), not by q. A
 credit that finds no tax (e.g. dividend inside the Sparer-Pauschbetrag) waits
 in the pot for later tax of the same year and lapses at the year end; the
 excess over the treaty rate is not refunded (flag ``withholding_refund_not_modelled``).
@@ -131,7 +133,9 @@ class _Year:
     rules: TaxYearRules
     stock: Decimal = ZERO  # net stock gains(+)/losses(-) this year
     other: Decimal = ZERO  # net other income after Teilfreistellung
-    credit: Decimal = ZERO  # creditable foreign withholding tax accumulated this year
+    credit: Decimal = ZERO  # creditable foreign withholding tax q of this year
+    # Credit deducted from the rounded tax: no church tax, or dividends booked before the #235 fix.
+    booked_credit: Decimal = ZERO
     paid: dict[str, Decimal] = field(
         default_factory=lambda: {"kapest": ZERO, "soli": ZERO, "kist": ZERO}
     )
@@ -145,9 +149,11 @@ class TaxEngine:
         profile: TaxProfile | None = None,
         fund_prices: FundPrices | None = None,
         split_rules_from: int = 0,  # earlier years: rebuilt as booked up to v1.1.5
+        credit_rules_from: date = date.min,  # earlier dividends: credit as booked before #235
     ) -> None:
         self.fund_prices = fund_prices
         self.split_rules_from = split_rules_from
+        self.credit_rules_from = credit_rules_from
         self._vorab_year: int | None = None  # last year whose Vorabpauschale is settled up to
         self._last_seq = 0
         self._taxed: dict[int, Decimal] = {}  # lot_id -> Vorabpauschale already taxed (§ 19 Abs. 1)
@@ -288,16 +294,24 @@ class TaxEngine:
             self.flags.append(f)
 
     def _credit_withholding(self, cur: _Year, e: DividendPaid) -> None:
-        """Add the creditable part of the withholding to the year's credit pot."""
+        """Add the creditable part of the withholding to the year's credit pot.
+
+        § 32d Abs. 5 Satz 1 EStG: at most 25 % foreign tax on the single dividend (and, by the
+        treaty, at most the treaty rate). The limit applies before the church tax reduction of
+        Abs. 1 Satz 4. Dividends before ``credit_rules_from`` were booked before the #235 fix,
+        which deducted the credit in full; they keep that so replay equals the ledger.
+        """
         rule = withholding_rule(self._inst(e.instrument_id).dividend_country, e.event_time.year)
         if rule is None or self._is_fund(e.instrument_id):
             self._flag(WITHHOLDING_CREDIT, e, e.instrument_id)
             return
         w, g = e.withholding.amount, e.gross.amount
-        k = self.profile.church_tax_rate
-        german_tax = round_cents(g * cur.rules.kapest_rate / (1 + cur.rules.kapest_rate * k))
-        cap = min(round_cents(g * rule.treaty_rate), german_tax)
-        cur.credit += min(w, cap)
+        credit = min(w, round_cents(g * min(rule.treaty_rate, cur.rules.kapest_rate)))
+        # Without church tax q is deducted after rounding, as always (same result by the law).
+        if e.event_time.date() < self.credit_rules_from or not self.profile.church_tax_rate:
+            cur.booked_credit += credit
+        else:
+            cur.credit += credit
         if w > rule.treaty_rate * g:
             self._flag(WITHHOLDING_REFUND, e, e.instrument_id)
 
@@ -430,6 +444,11 @@ class TaxEngine:
 
         § 20 Abs. 6 EStG: stock losses (Satz 4) offset only stock gains, other
         losses offset all positive capital income; unused losses carry forward.
+
+        § 32d Abs. 1 EStG: 25 % of the income (Satz 1), less the creditable foreign tax
+        (Satz 2), reduced by 25 % of the church tax on it (Satz 3), hence
+        (e - 4q) / (4 + k) (Satz 4) with e the income, q the credit and k the church tax
+        rate (Satz 5). Never below zero: unused credit causes no refund (Abs. 5 Satz 3).
         """
         assert cur is not None
         rules, p = cur.rules, self.profile
@@ -445,11 +464,12 @@ class TaxEngine:
         )  # § 20 Abs. 9 EStG
         used = min(taxable_before, allowance)
         base = taxable_before - used
-        # § 32d Abs. 1 Satz 3-4 EStG / § 43a Abs. 1 Satz 2: with church tax k the
-        # Steuer is e / (4 + k) (= 25 % * e / (1 + 25 % * k)); KiSt = k * Steuer.
+        # § 32d Abs. 1 Satz 4 EStG / § 43a Abs. 3 EStG: (e - 4q) / (4 + k), written as
+        # (25 % * e - q) / (1 + 25 % * k); KiSt = k * Steuer.
         k = p.church_tax_rate
-        kapest = round_cents(base * rules.kapest_rate / (1 + rules.kapest_rate * k))
-        kapest = max(kapest - cur.credit, ZERO)  # § 32d Abs. 5 / § 43a Abs. 3 EStG
+        reduced = max(base * rules.kapest_rate - cur.credit, ZERO)
+        kapest = round_cents(reduced / (1 + rules.kapest_rate * k))
+        kapest = max(kapest - cur.booked_credit, ZERO)
         soli = round_cents(kapest * rules.soli_rate)  # SolZG § 4
         kist = round_cents(kapest * k)
         s = YearSummary(
