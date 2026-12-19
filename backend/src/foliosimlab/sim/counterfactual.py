@@ -131,6 +131,8 @@ def fork(
     if last is None or not cfg.start_date <= fork_date <= last:
         raise CounterfactualError("counterfactual.fork_outside_history")
     versions = list_versions(engine, portfolio_id)
+    # Savings plans may have added instruments after the creation config.
+    universe = (*cfg.instruments, *plan_instruments(list_plan_versions(engine, portfolio_id)))
     skip = frozenset({_find_decision(engine, portfolio_id, alt.decision_id).id}
                      if alt.kind == "skip" and alt.decision_id else ())  # fmt: skip
 
@@ -186,7 +188,7 @@ def fork(
             if alt.kind == "strategy":  # user input; a recorded version replays as it is
                 master = InstrumentMaster(engine)
                 check_shape(strategy)
-                check_references(strategy, cfg.instruments, lambda i: master.get(i) is not None)
+                check_references(strategy, universe, lambda i: master.get(i) is not None)
             make_strategy(strategy)
             add_version(branch_engine, portfolio_id, fork_date, f"counterfactual: {reason}",
                         strategy, guards)  # fmt: skip
@@ -194,7 +196,6 @@ def fork(
             raise CounterfactualError(f"counterfactual.invalid_strategy:{exc}") from exc
     # Late bookings replay on the day the original made them, not on their ex-date.
     events = source.ledger.events(portfolio_id)
-    universe = (*cfg.instruments, *plan_instruments(list_plan_versions(engine, portfolio_id)))
     held = instrument_map(source.ledger, universe, events)
     book = source.action_book(portfolio_id, store)
     prices = ReplayStore(store.data_dir, load_basis(engine, portfolio_id))

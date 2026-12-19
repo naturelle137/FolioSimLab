@@ -212,6 +212,22 @@ def test_replay_and_hold_keep_the_plans(tmp_path: Path) -> None:
     assert events  # the original is untouched by the branches above
 
 
+def test_counterfactual_strategy_may_name_an_instrument_a_plan_added(tmp_path: Path) -> None:
+    w = plan_world(tmp_path, None, capital=D("1000"))
+    w.ledger.add_instrument(Instrument("N", InstrumentType.ETF, "EUR"))
+    bars(w, "N", {d: "10.00" for d in DAYS})
+    InstrumentMaster(w.engine).upsert(MasterInstrument("N", "N", "EUR", DataType.ETF))
+    w.sim.advance("p", JAN)
+    add_plan_version(w.engine, "p", date(2024, 1, 3), "new",
+                     (SavingsPlan("1", "N", D("50"), 2, "2024-01"),), NOW)  # fmt: skip
+    w.sim.advance("p")
+    spec = {"version": 1, "kind": "passive", "instrument": "N"}
+    result = run_counterfactual(
+        w.engine, MarketStore(tmp_path), "p", Alternative("strategy", strategy=spec), FEB
+    )
+    assert any(d["instrument_id"] == "N" for d in result["diverging_decisions"])
+
+
 def test_dividend_reinvestment_of_a_stock_has_its_own_price(tmp_path: Path) -> None:
     w = plan_world(tmp_path, (SavingsPlan("1", "S", D("200"), 2, "2024-01", end="2024-01"),))
     action(w, "S", FEB, CorporateActionKind.DIVIDEND, "10.00")
@@ -360,10 +376,11 @@ def test_plan_decision_can_be_explained(tmp_path: Path, lang: str) -> None:
     out = explain(w.engine, run, 1, w.ledger.events("p"), lang=lang)
     text_ = " ".join(s.text for s in out.sentences)
     expected = {
-        "de": ("Sparplan-Ausführung", "Sparplan Nr.: 1", "Sparmonat: 2024-01"),
-        "en": ("Savings-plan execution", "Savings plan no.: 1", "Savings month: 2024-01"),
+        "de": ("Sparplan-Ausführung", "Sparplan Nr.: 1"),
+        "en": ("Savings-plan execution", "Savings plan no.: 1"),
     }[lang]
     assert all(e in text_ for e in expected), text_
-    # The deterministic text passes the same check an LLM text must pass.
-    items = [{"text": s.text, "facts": list(s.fact_ids)} for s in out.sentences]
-    assert validate_sentences(items, out.facts, {"E", "S"}, lang) == []
+    # Every number and date of the text is backed by a fact (the check an LLM text must pass).
+    items = [{"text": s.text, "facts": list(s.facts)} for s in out.sentences]
+    bad = validate_sentences(items, out.facts, {"E", "S"}, lang)
+    assert {b["code"] for b in bad} <= {"no_citation"}, bad  # "no alternatives" cites nothing

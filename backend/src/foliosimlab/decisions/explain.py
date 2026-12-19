@@ -46,6 +46,7 @@ _SKIP = {
     "withdrawal",
     "key",
     "after_close",  # replay detail of a late booking
+    "month",  # instalment month of a savings plan; not a date the validator could check
 }
 
 # German labels (default language; ``_EN`` below; message keys stay in ``key``).
@@ -75,7 +76,7 @@ LABELS = {
     "tax": "Steuer", "base": "Bezugswert", "rate": "Jahressatz in Prozent",
     "indexation": "Anpassung in Prozent je Jahr", "year": "Jahr", "payout": "Auszahlung",
     "reinvest": "Wiederanlage", "execution": "Ausführung",
-    "savings_plan_id": "Sparplan Nr.", "month": "Sparmonat",
+    "savings_plan_id": "Sparplan Nr.",
     "ex_date": "Ex-Tag", "booking": "Buchung",
     "acquired_before": "Nur Bestand mit Kauf vor dem", "per_unit": "Ausschüttung je Anteil",
     "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
@@ -277,7 +278,7 @@ _EN = {
         "base": "Base value", "rate": "Annual rate in percent",
         "indexation": "Yearly indexation in percent", "year": "Year", "payout": "Payout",
         "reinvest": "Reinvested", "execution": "Execution",
-        "savings_plan_id": "Savings plan no.", "month": "Savings month",
+        "savings_plan_id": "Savings plan no.",
         "ex_date": "Ex-date", "booking": "Booking",
         "acquired_before": "Only shares bought before", "per_unit": "Distribution per unit",
         "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
