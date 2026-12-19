@@ -7,7 +7,9 @@ found it. ``ReplayStore`` then shows each replayed day only what its run had see
 are only ever appended.
 
 A close is keyed ``"<provider>|<day>"`` and holds ``[from, close]`` pairs; an empty ``from``
-means "there since the instrument was first observed".
+means "there since the instrument was first observed". Late actions booked without a new
+clock day are runs of their own: their ``from`` is ``"<day>#<batch>"``, which sorts after the
+day's regular run and before the next day.
 """
 
 from __future__ import annotations
@@ -28,6 +30,11 @@ from foliosimlab.data.store import CachedMarketStore, MarketStore
 Basis = dict[str, dict[str, list[list[str]]]]  # instrument -> close key -> [from, close]
 
 
+def _run(day: date, batch: int) -> str:
+    """The ``from`` of a run: ``batch`` > 0 numbers the late bookings after ``day``."""
+    return f"{day.isoformat()}#{batch:06d}" if batch else day.isoformat()
+
+
 def load(engine: Engine, portfolio_id: str) -> Basis:
     with engine.connect() as c:
         rows = c.execute(
@@ -44,17 +51,18 @@ def observe(
     instrument_ids: Iterable[str],
     basis: Basis,
     first_day: date,
+    batch: int = 0,
 ) -> None:
     """Add the closes ``store`` holds now to ``basis`` and save what changed.
 
     ``first_day``: the first clock day of the run; only closes of an instrument seen for the
-    first time are recorded as always known.
+    first time are recorded as always known. ``batch``: see :func:`_run`.
     """
     changed: dict[str, str] = {}
     for iid in sorted(set(instrument_ids)):
         new = iid not in basis
         closes = basis.setdefault(iid, {})
-        since = "" if new else first_day.isoformat()
+        since = "" if new else _run(first_day, batch)
         dirty = new
         for bar in store.bars(iid):
             seen = closes.setdefault(f"{bar.provider}|{bar.day.isoformat()}", [])
@@ -87,27 +95,27 @@ class ReplayStore(CachedMarketStore):
     def __init__(self, data_dir: Path, basis: Basis) -> None:
         super().__init__(data_dir)
         self.basis = basis
-        self.day = date.min
+        self.run = _run(date.min, 0)
         self._changes = sorted(
             {f for closes in basis.values() for seen in closes.values() for f, _ in seen if f}
         )
         self._views: dict[str, list[tuple[Bar, int]]] = {}
 
-    def set_day(self, day: date) -> bool:
-        """Show the data of ``day``'s run; True if that differs from the previous day's."""
-        before = bisect_right(self._changes, self.day.isoformat())
-        self.day = day
-        if bisect_right(self._changes, day.isoformat()) == before:
+    def set_day(self, day: date, batch: int = 0) -> bool:
+        """Show the data of that run; True if it differs from the previous one's."""
+        before = bisect_right(self._changes, self.run)
+        self.run = _run(day, batch)
+        if bisect_right(self._changes, self.run) == before:
             return False
         self._views.clear()
         self._daily.clear()
         return True
 
-    def _known(self, bar: Bar, closes: dict[str, list[list[str]]], day: date) -> Bar | None:
-        """``bar`` as known on ``day``, or ``None`` if no run had found it by then."""
+    def _known(self, bar: Bar, closes: dict[str, list[list[str]]], run: str) -> Bar | None:
+        """``bar`` as known in ``run``, or ``None`` if no run had found it by then."""
         value = None
         for since, close in closes.get(f"{bar.provider}|{bar.day.isoformat()}", ()):
-            if since <= day.isoformat():
+            if since <= run:
                 value = Decimal(close)
         if value is None:
             return None
@@ -121,7 +129,7 @@ class ReplayStore(CachedMarketStore):
             self._views[instrument_id] = [
                 (known, fetched)
                 for bar, fetched in super()._series(instrument_id)
-                if (known := self._known(bar, closes, self.day)) is not None
+                if (known := self._known(bar, closes, self.run)) is not None
             ]
         return self._views[instrument_id]
 
@@ -131,6 +139,8 @@ class ReplayStore(CachedMarketStore):
         bars = (b for b, _ in super()._series(instrument_id))
         return list(
             dict.fromkeys(
-                b.day for b in bars if closes is None or self._known(b, closes, b.day) is not None
+                b.day
+                for b in bars
+                if closes is None or self._known(b, closes, _run(b.day, 0)) is not None
             )
         )

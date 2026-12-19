@@ -16,10 +16,10 @@ from sqlalchemy import Engine, text
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.core.events import Sell
 from foliosimlab.core.instruments import Instrument, InstrumentType
-from foliosimlab.data.ports import Bar, CorporateAction
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
-from foliosimlab.sim.config import SimConfig, WithdrawalPlan
+from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalPlan
 from foliosimlab.sim.counterfactual import Alternative, fork
 from test_late_actions import DAYS, ETF, EX, STOCK, Env, Provider
 from test_sim import NOW, bars, world
@@ -45,10 +45,10 @@ class Prices(Provider):
         return super().corporate_actions(instrument_id, start, end) if self.split else []
 
 
-def env(path: Path, split: bool = False) -> Env:
+def env(path: Path, split: bool = False, mode: DividendMode = DividendMode.REINVEST) -> Env:
     e = Env(path, Prices(split))
     cfg = SimConfig(
-        (ETF, STOCK), date(2024, 1, 2), D("10000"),
+        (ETF, STOCK), date(2024, 1, 2), D("10000"), dividend_mode=mode,
         strategy={"kind": "target_weights", "weights": {ETF: "0.5", STOCK: "0.5"}},
         withdrawal=WithdrawalPlan.from_dict(
             {"mode": "fixed", "amount": "1000", "start": "2024-01", "day": 4}
@@ -102,6 +102,27 @@ def test_replay_equals_the_ledger_after_a_late_price(
     assert e.update(date(2024, 1, 8)) == "ok"
     # The carried 100 EUR did not fund the withdrawal on 01-04; it was paid on 01-05.
     assert sells(e) and {d for d, _, _ in sells(e)} == {date(2024, 1, 5)}
+    assert_replays(e, DAYS[:4])
+
+
+@pytest.mark.parametrize("mode", [DividendMode.REINVEST, DividendMode.PAYOUT])
+def test_replay_reads_the_prices_of_each_same_day_booking(
+    tmp_path: Path, mode: DividendMode
+) -> None:
+    """Two late dividends without a new day, a corrected close in between (#241, #246)."""
+    e = env(tmp_path, mode=mode)
+    assert isinstance(e.provider, Prices)
+    assert e.update(EX) == "ok"
+    for iid, correction in ((STOCK, "8"), (ETF, "90")):
+        e.provider.closes[(iid, EX)] = correction
+        assert e.update(EX) == "ok"  # fetches the correction; no new day
+        MarketStore(tmp_path).write_actions(
+            [CorporateAction(iid, EX, CorporateActionKind.DIVIDEND, D("20"), "csv", f"c:{iid}")],
+            NOW,
+        )
+        assert e.sim().advance("p").events > 0
+    assert_replays(e, DAYS[:3])
+    assert e.update(date(2024, 1, 5)) == "ok"
     assert_replays(e, DAYS[:4])
 
 

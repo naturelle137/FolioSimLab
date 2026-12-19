@@ -183,9 +183,12 @@ def fork(
     # Late bookings replay on the day the original made them, not on their ex-date.
     events = source.ledger.events(portfolio_id)
     held = instrument_map(source.ledger, cfg.instruments, events)
-    days = source.action_book(portfolio_id, store).booking_days(held, last)
+    book = source.action_book(portfolio_id, store)
     prices = ReplayStore(store.data_dir, load_basis(engine, portfolio_id))
-    sim = Simulator(ledger, store, branch_engine, skip, InstrumentMaster(engine), days, prices)
+    sim = Simulator(
+        ledger, store, branch_engine, skip, InstrumentMaster(engine),
+        book.booking_days(held, last), book.booked_after_close, prices,
+    )  # fmt: skip
     return Branch(branch_engine, ledger, sim, portfolio_id, fork_date, last)
 
 
