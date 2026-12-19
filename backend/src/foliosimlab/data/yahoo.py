@@ -11,16 +11,20 @@ to 6 decimals (Yahoo delivers binary floats; their noise digits are not data), v
 whole shares, ``adj_factor`` to 8. ``adj_factor = Adj Close / raw close`` covers splits and
 dividends (Yahoo's ``Adj Close`` is split-adjusted already, so it is not scaled back), so it is
 1 for an instrument without either.
+
+A day is only delivered once its exchange session is over (:func:`finished_rows`); Yahoo's row
+for a running session holds the latest price, not a close.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
-from datetime import date, timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from foliosimlab.data.ports import (
     Bar,
@@ -34,6 +38,11 @@ from foliosimlab.data.ports import (
 PROVIDER_ID = "yahoo"
 RATE_LIMIT_PER_MINUTE = 30
 RETRYABLE = frozenset({"data.error.network", "data.error.rate_limited"})
+# Closing auction plus Yahoo's quote delay. Xetra: session ends 17:30, close available by
+# 17:55, before the default update at 18:00.
+SESSION_END_MARGIN = timedelta(minutes=25)
+# UTC-12 is the last time zone to finish a calendar day.
+_LAST_ZONE_OFFSET = timedelta(hours=12)
 D = Decimal
 _P4, _P6, _P8, _P0 = D("0.0001"), D("0.000001"), D("0.00000001"), D(1)
 
@@ -48,6 +57,9 @@ class YahooRow:
     volume: Decimal | None
     dividend: Decimal  # 0 if none
     split: Decimal  # 0 if none, else new shares per old share
+    exchange_tz: str | None = None  # IANA name from the response metadata
+    session_end: datetime | None = None  # end of this day's regular session, if Yahoo says so
+    priced: bool = True  # False: the row only announces a dividend or split, close is 0
 
 
 History = Callable[[str, date, date], list[YahooRow]]
@@ -57,6 +69,68 @@ def _dec(value: Any, quantum: Decimal) -> Decimal:
     return D(repr(float(value))).quantize(quantum, rounding=ROUND_HALF_EVEN)
 
 
+def _session(meta: dict[str, Any]) -> tuple[str | None, datetime | None]:
+    """Exchange time zone and end of the current regular session from the chart metadata."""
+    period = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+    end = period.get("end")
+    aware = isinstance(end, datetime) and end.tzinfo is not None
+    return meta.get("exchangeTimezoneName"), end if aware else None
+
+
+def _session_over(row: YahooRow, now: datetime) -> bool:
+    """Whether ``row`` holds a close. Judged by the exchange's clock; in doubt: no.
+
+    Today's row (exchange date) needs the session end from the metadata. Without a usable
+    time zone a day counts as over once it has ended everywhere.
+    """
+    try:
+        zone = ZoneInfo(row.exchange_tz) if row.exchange_tz else None
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = None
+    if zone is None:
+        return row.day < (now.astimezone(UTC) - _LAST_ZONE_OFFSET).date()
+    today = now.astimezone(zone).date()
+    if row.day != today:
+        return row.day < today
+    return row.session_end is not None and now >= row.session_end + SESSION_END_MARGIN
+
+
+def finished_rows(rows: Iterable[YahooRow], now: datetime) -> list[YahooRow]:
+    """The days whose session is over, as Yahoo would deliver them without the later ones.
+
+    Yahoo already restates earlier rows for a split or dividend of a running day. That is
+    undone, so that action and price arrive together with the finished day:
+
+    * split ``s``: close, adjusted close and dividend are multiplied by ``s`` and volume is
+      divided by it;
+    * dividend: the last finished day's ``Adj Close / Close`` holds exactly the pending
+      dividend factor (1 if Yahoo has not applied it), which is divided out of all days.
+    """
+    ordered = sorted(rows, key=lambda r: r.day)
+    cut = next((i for i, r in enumerate(ordered) if not _session_over(r, now)), len(ordered))
+    done = [r for r in ordered[:cut] if r.priced]
+    pending = ordered[cut:]
+    if not done or not pending:
+        return done
+    split = D(1)
+    for r in pending:
+        if r.split > 0:
+            split *= r.split
+    dividend = D(1)
+    if any(r.dividend > 0 for r in pending) and done[-1].adj_close > 0:
+        dividend = done[-1].adj_close / done[-1].close
+    return [
+        replace(
+            r,
+            close=r.close * split,
+            adj_close=r.adj_close * split / dividend,
+            volume=None if r.volume is None else r.volume / split,
+            dividend=r.dividend * split,
+        )
+        for r in done
+    ]
+
+
 def yfinance_history(ticker: str, start: date, end: date) -> list[YahooRow]:
     """Default backend: one ``yfinance`` request. Translates failures to ``ProviderError``."""
     import pandas as pd
@@ -64,7 +138,8 @@ def yfinance_history(ticker: str, start: date, end: date) -> list[YahooRow]:
     from yfinance.exceptions import YFRateLimitError
 
     try:
-        df = yf.Ticker(ticker).history(
+        handle = yf.Ticker(ticker)
+        df = handle.history(
             start=start.isoformat(),
             end=(end + timedelta(days=1)).isoformat(),  # yfinance end is exclusive
             auto_adjust=False,
@@ -78,18 +153,32 @@ def yfinance_history(ticker: str, start: date, end: date) -> list[YahooRow]:
         if "delisted" in text or "No data found" in text or "Not Found" in text:
             raise ProviderError("data.error.no_data", f"{ticker}: {text}") from exc
         raise ProviderError("data.error.network", f"{ticker}: {text}") from exc
+    try:
+        exchange_tz, session_end = _session(handle.get_history_metadata())
+    except Exception:  # no metadata: finished_rows falls back to the strict rule
+        exchange_tz, session_end = None, None
     rows = []
     for ts, r in df.iterrows():
-        if pd.isna(r["Close"]) or pd.isna(r["Adj Close"]):
+        dividend = r.get("Dividends", 0)
+        split = r.get("Stock Splits", 0)
+        dividend = 0 if pd.isna(dividend) else dividend
+        split = 0 if pd.isna(split) else split
+        priced = not (pd.isna(r["Close"]) or pd.isna(r["Adj Close"]))
+        if not priced and not (dividend or split):
             continue
         rows.append(
             YahooRow(
                 day=ts.date(),
-                close=_dec(r["Close"], _P8),
-                adj_close=_dec(r["Adj Close"], _P8),
+                close=_dec(r["Close"], _P8) if priced else D(0),
+                adj_close=_dec(r["Adj Close"], _P8) if priced else D(0),
                 volume=None if pd.isna(r["Volume"]) else _dec(r["Volume"], _P0),
-                dividend=_dec(r.get("Dividends", 0) or 0, _P8),
-                split=_dec(r.get("Stock Splits", 0) or 0, _P8),
+                dividend=_dec(dividend, _P8),
+                split=_dec(split, _P8),
+                priced=priced,
+                exchange_tz=exchange_tz,
+                session_end=session_end
+                if session_end is not None and session_end.date() == ts.date()
+                else None,
             )
         )
     return rows
@@ -108,6 +197,7 @@ class YahooProvider:
         rate_limit_per_minute: int = RATE_LIMIT_PER_MINUTE,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.tickers = tickers
         self.currencies = currencies or {}
@@ -117,6 +207,7 @@ class YahooProvider:
         self._min_interval = 60.0 / rate_limit_per_minute
         self._sleep = sleep
         self._clock = clock
+        self._now = now  # timezone-aware; decides which sessions are over
         self._last_request: float | None = None
         self._memo: tuple[tuple[str, date, date], list[YahooRow]] | None = None
 
@@ -154,6 +245,7 @@ class YahooProvider:
             raise ProviderError("data.error.unknown_instrument", instrument_id)
         for attempt in range(1, self._max_attempts + 1):
             self._throttle()
+            asked = self._now()  # the answer is as of the request, not of its arrival
             try:
                 rows = self._history(ticker, start, end)
                 break
@@ -163,6 +255,7 @@ class YahooProvider:
                 self._sleep(self._backoff * 2 ** (attempt - 1))
         if not rows:
             raise ProviderError("data.error.no_data", f"{ticker} {start}..{end}")
+        rows = finished_rows(rows, asked)  # may be empty: the day is not over, not an error
         self._memo = (key, rows)
         return rows
 
