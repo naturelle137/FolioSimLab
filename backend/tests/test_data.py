@@ -229,6 +229,7 @@ class FakeYahoo(YahooProvider):
         self.requests: list[tuple[date, date]] = []
         self.missing: set[date] = set()
         self.fail_full = False
+        self.broken: set[date] = set()  # delivered with a zero close
 
     def _rows_for(self, ticker: str, start: date, end: date) -> list[YahooRow]:
         self.requests.append((start, end))
@@ -249,6 +250,8 @@ class FakeYahoo(YahooProvider):
                 if i < self.dividend[0]:
                     adj = close * (1 - self.dividend[1] / close)
                 dividend = self.dividend[1] if i == self.dividend[0] else D(0)
+            if day in self.broken:
+                close = adj = D(0)
             rows.append(YahooRow(day, close, adj, D(1000), dividend, split))
         return rows
 
@@ -381,6 +384,33 @@ def test_truncated_full_refetch_is_retried(tmp_path: Path) -> None:
     assert update(engine, store, fake) == 2
     assert_no_jump(store)
     assert store.factors_synced("yahoo", "X") == day(43)
+
+
+def test_permanently_shorter_history_stops_the_full_refetch(tmp_path: Path) -> None:
+    engine, store = setup(tmp_path)
+    fake = FakeYahoo(41)
+    update(engine, store, fake)
+    fake.split, fake.days = (41, D(2)), 43
+    fake.missing = {day(i) for i in range(20)}  # the provider no longer has these days
+    assert update(engine, store, fake) == 2
+    fake.days = 44
+    assert update(engine, store, fake) == 2  # tried once more: it could have been a hiccup
+    fake.days = 45
+    assert update(engine, store, fake) == 1  # same answer twice: this is all there is
+    assert_no_jump(store)
+
+
+def test_full_refetch_keeps_dropped_rows_in_the_quality_report(tmp_path: Path) -> None:
+    engine, store = setup(tmp_path)
+    fake = FakeYahoo(41)
+    update(engine, store, fake)
+    fake.split, fake.days, fake.broken = (41, D(2)), 43, {day(40)}
+    now = datetime(2024, 2, 12, 22, tzinfo=UTC)
+    fake._memo = None
+    report = refresh(fake, store, engine, "X", day(33), day(42), now)
+    assert [(i.key, i.day) for i in report.issues] == [
+        ("data.quality.non_positive_price", day(40).isoformat())
+    ]
 
 
 def test_update_all_uses_the_refresh(tmp_path: Path) -> None:

@@ -26,6 +26,10 @@ close, volume and fetch time stay, so valuations and simulations do not change. 
 Yahoo no longer returns is rescaled like the next later day. If a request fails, nothing is
 written for that instrument, the data error is shown and the next update tries again.
 
+A full answer that starts more than 5 days after the first cached bar is applied, but asked
+for once more with the next update. If that one starts no later, Yahoo simply has no older
+data and the refetch counts as done, so it does not repeat with every update.
+
 Without a factor on every bar (e.g. CSV data without `adj_factor`), projection benchmark and
 optimiser use price returns: raw closes divided by the recorded splits, one per ex-date.
 
