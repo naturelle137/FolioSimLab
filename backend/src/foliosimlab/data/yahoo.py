@@ -13,11 +13,14 @@ dividends (Yahoo's ``Adj Close`` is split-adjusted already, so it is not scaled 
 1 for an instrument without either.
 
 A day is only delivered once its exchange session is over (:func:`finished_rows`); Yahoo's row
-for a running session holds the latest price, not a close.
+for a running session holds the latest price, not a close. Yahoo sometimes leaves the close of
+a finished day empty; the newest row then takes the price from the chart metadata
+(:func:`_metadata_close`).
 """
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -60,6 +63,7 @@ class YahooRow:
     exchange_tz: str | None = None  # IANA name from the response metadata
     session_end: datetime | None = None  # end of this day's regular session, if Yahoo says so
     priced: bool = True  # False: the row only announces a dividend or split, close is 0
+    from_metadata: bool = False  # True: close taken from the metadata, the row had none
 
 
 History = Callable[[str, date, date], list[YahooRow]]
@@ -75,6 +79,23 @@ def _session(meta: dict[str, Any]) -> tuple[str | None, datetime | None]:
     end = period.get("end")
     aware = isinstance(end, datetime) and end.tzinfo is not None
     return meta.get("exchangeTimezoneName"), end if aware else None
+
+
+def _metadata_close(meta: dict[str, Any], day: date, zone: str | None) -> Decimal | None:
+    """``regularMarketPrice`` if ``regularMarketTime`` falls on ``day`` at the exchange.
+
+    Whether that session is over is decided by :func:`finished_rows`, like for any row.
+    """
+    price, at = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
+    if not isinstance(price, int | float) or not (math.isfinite(price) and price > 0):
+        return None
+    if not isinstance(at, datetime) or at.tzinfo is None or zone is None:
+        return None
+    try:
+        traded = at.astimezone(ZoneInfo(zone)).date()
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+    return _dec(price, _P8) if traded == day else None
 
 
 def _session_over(row: YahooRow, now: datetime) -> bool:
@@ -153,10 +174,13 @@ def yfinance_history(ticker: str, start: date, end: date) -> list[YahooRow]:
         if "delisted" in text or "No data found" in text or "Not Found" in text:
             raise ProviderError("data.error.no_data", f"{ticker}: {text}") from exc
         raise ProviderError("data.error.network", f"{ticker}: {text}") from exc
+    meta: dict[str, Any] = {}
     try:
-        exchange_tz, session_end = _session(handle.get_history_metadata())
+        meta = handle.get_history_metadata()
+        exchange_tz, session_end = _session(meta)
     except Exception:  # no metadata: finished_rows falls back to the strict rule
         exchange_tz, session_end = None, None
+    newest = max((ts.date() for ts in df.index), default=None)
     rows = []
     for ts, r in df.iterrows():
         dividend = r.get("Dividends", 0)
@@ -164,17 +188,27 @@ def yfinance_history(ticker: str, start: date, end: date) -> list[YahooRow]:
         dividend = 0 if pd.isna(dividend) else dividend
         split = 0 if pd.isna(split) else split
         priced = not (pd.isna(r["Close"]) or pd.isna(r["Adj Close"]))
+        close = adj_close = D(0)
+        from_metadata = False
+        if priced:
+            close, adj_close = _dec(r["Close"], _P8), _dec(r["Adj Close"], _P8)
+        elif pd.isna(r["Close"]) and ts.date() == newest:
+            last = _metadata_close(meta, ts.date(), exchange_tz)
+            if last is not None:  # no later split or dividend exists: adjusted = close
+                close = adj_close = last
+                priced = from_metadata = True
         if not priced and not (dividend or split):
             continue
         rows.append(
             YahooRow(
                 day=ts.date(),
-                close=_dec(r["Close"], _P8) if priced else D(0),
-                adj_close=_dec(r["Adj Close"], _P8) if priced else D(0),
+                close=close,
+                adj_close=adj_close,
                 volume=None if pd.isna(r["Volume"]) else _dec(r["Volume"], _P0),
                 dividend=_dec(dividend, _P8),
                 split=_dec(split, _P8),
                 priced=priced,
+                from_metadata=from_metadata,
                 exchange_tz=exchange_tz,
                 session_end=session_end
                 if session_end is not None and session_end.date() == ts.date()
@@ -280,7 +314,8 @@ class YahooProvider:
             raw = (r.close * f).quantize(_P4, rounding=ROUND_HALF_EVEN)
             adj = (r.adj_close / raw).quantize(_P8, rounding=ROUND_HALF_EVEN) if raw else None
             vol = None if r.volume is None else (r.volume / f).quantize(_P0, ROUND_HALF_EVEN)
-            out.append(Bar(instrument_id, r.day, raw, adj, vol, PROVIDER_ID, f"{ref}:{r.day}"))
+            source = f"{ref}:{r.day}" + (":regularMarketPrice" if r.from_metadata else "")
+            out.append(Bar(instrument_id, r.day, raw, adj, vol, PROVIDER_ID, source))
         return out
 
     def corporate_actions(

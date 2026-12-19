@@ -61,6 +61,21 @@ the close. A run before the close is not an error. This covers updates from now 
 were already simulated with an intraday price are not recalculated. CSV imports are stored as
 supplied; they are expected to hold closing prices.
 
+### Finished day without a close
+Yahoo can leave `close` and `adjclose` of a finished day empty for hours or longer (seen for
+Xetra and Euronext instruments) while the chart metadata already holds the price. The adapter
+then takes `regularMarketPrice` as that day's close, only if
+
+* it is the newest row of the response,
+* `regularMarketTime`, in the exchange's time zone, falls on the row's day, and
+* the session is over by the rule above.
+
+The adjusted close of that day equals the close; a split or dividend on the day arrives with it.
+The bar's source reference ends in `:regularMarketPrice`. Once Yahoo fills the row, the 7-day
+overlap replaces the bar; days already simulated keep the price they read. Otherwise the day
+stays missing: older rows without a close are never filled, and open, high, low, previous
+close or estimates are never used.
+
 ## ECB FX (`data/ecb.py`)
 ECB Data Portal, dataflow `EXR` (daily euro reference rates, units of foreign currency per
 EUR). Only `EUR/<ccy>` is modelled; other pairs raise `data.error.fx_pair_not_modelled`.
