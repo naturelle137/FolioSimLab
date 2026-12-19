@@ -94,7 +94,24 @@ def main(exe: str) -> int:
             ):
                 status, body = get(base + path)
                 assert status == 200 and check(json.loads(body)), f"{path}: {body}"
-            print("smoke ok: health + frontend + first-run API flow")
+            # Package resources are bundled: adding a starter-universe instrument reads
+            # data/universe/starter.yaml and must answer "exists" (409), never 500.
+            req = urllib.request.Request(
+                base + "api/instruments",
+                data=json.dumps(
+                    {"isin": "DE0007164600", "name": "SAP", "type": "equity", "ticker": "SAP.DE",
+                     "dividend_country": "DE"}
+                ).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(req, timeout=30)
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 409, f"api/instruments: {exc.code} (package data missing?)"
+            else:
+                raise AssertionError("api/instruments accepted a starter-universe instrument")
+            print("smoke ok: health + frontend + first-run API flow + package data")
         finally:
             proc.terminate()  # SIGTERM on POSIX (clean shutdown); hard stop on Windows
             try:

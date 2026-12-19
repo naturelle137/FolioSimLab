@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 root = Path(SPECPATH).parent
 backend = root / "backend"
@@ -20,6 +20,8 @@ datas = [
     (str(root / "packaging" / "build" / "THIRD_PARTY_LICENSES.txt"), "."),
     (str(root / "LICENSE"), "."),
 ]
+# Package resources read at runtime (starter universe, research/macro/LLM YAML).
+datas += collect_data_files("foliosimlab")
 hidden = collect_submodules("uvicorn") + collect_submodules("foliosimlab") + ["sqlalchemy.dialects.sqlite"]
 if sys.platform in ("win32", "darwin"):
     hidden += collect_submodules("webview")
