@@ -76,6 +76,7 @@ from foliosimlab.sim.actions import ActionBook, Key, action_ref
 from foliosimlab.sim.clock import Clock, savings_due_date, savings_key
 from foliosimlab.sim.config import (
     DividendMode,
+    SavingsPlan,
     SimConfig,
     SimNotModelled,
     WithdrawalMode,
@@ -83,7 +84,16 @@ from foliosimlab.sim.config import (
 )
 from foliosimlab.sim.opening import price_at
 from foliosimlab.sim.received import instrument_map
-from foliosimlab.sim.versions import insert_initial, list_versions, version_for
+from foliosimlab.sim.versions import (
+    PlanVersion,
+    add_plan_version,
+    insert_initial,
+    list_plan_versions,
+    list_versions,
+    plan_instruments,
+    plan_version_for,
+    version_for,
+)
 from foliosimlab.strategy.agents import Common
 from foliosimlab.strategy.base import (
     MIN_ORDER,
@@ -193,11 +203,16 @@ class Simulator:
                 {"p": portfolio_id, "cfg": json.dumps(config.to_dict(), sort_keys=True)},
             )
             insert_initial(c, portfolio_id, config, created_at or datetime.now(UTC))
+        if config.savings_plans is not None:
+            add_plan_version(self.db, portfolio_id, config.start_date, "initial",
+                             config.savings_plans, created_at)  # fmt: skip
 
     def config(self, portfolio_id: str) -> SimConfig:
-        """The current configuration: the creation config with the latest version applied."""
+        """The current configuration: the creation config with the latest versions applied."""
         base = self.base_config(portfolio_id)
-        return list_versions(self.db, portfolio_id)[-1].apply(base)
+        cfg = list_versions(self.db, portfolio_id)[-1].apply(base)
+        plans = list_plan_versions(self.db, portfolio_id)
+        return with_plans(cfg, plans, plans[-1] if plans else None)
 
     def base_config(self, portfolio_id: str) -> SimConfig:
         """The creation config (version 1); versions override strategy and guardrails."""
@@ -302,9 +317,10 @@ class Simulator:
         return dict(json.loads(config).get("legacy_currencies", {}))
 
     def _instruments(
-        self, portfolio_id: str, cfg: SimConfig, history: list[LedgerEvent]
+        self, portfolio_id: str, cfg: SimConfig, history: list[LedgerEvent], later: dict[str, date]
     ) -> dict[str, Instrument]:
-        instruments = instrument_map(self.ledger, cfg.instruments, history)
+        """``later``: the instruments the savings plans add to those of ``cfg``."""
+        instruments = instrument_map(self.ledger, (*cfg.instruments, *later), history)
         for iid, currency in self.legacy_currencies(portfolio_id).items():
             if iid in instruments:
                 instruments[iid] = replace(instruments[iid], currency=currency)
@@ -344,11 +360,12 @@ class Simulator:
         """Clock days the next ``advance`` will walk, as far as today's holdings tell."""
         cfg, last = self.config(portfolio_id), self.last_day(portfolio_id)
         history = self.ledger.events(portfolio_id)
-        instruments = self._instruments(portfolio_id, cfg, history)
+        later = plan_instruments(list_plan_versions(self.db, portfolio_id))
+        instruments = self._instruments(portfolio_id, cfg, history, later)
         base = self.ledger.get_portfolio(portfolio_id).base_currency
         store = store or self.store
         book = self.action_book(portfolio_id, store)
-        clock = self._clock(store, cfg, instruments, base, book, to)
+        clock = self._clock(store, cfg, instruments, base, book, to, later)
         after = last if last else cfg.start_date - timedelta(days=1)
         return clock.known_days(after, self.ledger.state(portfolio_id).positions())
 
@@ -360,6 +377,7 @@ class Simulator:
         base: str,
         book: ActionBook,
         to: date | None,
+        later: Mapping[str, date] | None = None,
     ) -> Clock:
         def accepts(iid: str, a: CorporateAction, held: Decimal) -> bool:
             return self._check_action(a, instruments[iid], held, base)[1] is None
@@ -367,7 +385,7 @@ class Simulator:
         def due(iid: str, after: date) -> list[tuple[CorporateAction, date]]:
             return book.due(iid, after, to or date.max)
 
-        return Clock(store, cfg.instruments, accepts, due, to)
+        return Clock(store, cfg.instruments, accepts, due, to, later)
 
     def _check_action(
         self, a: CorporateAction, parent: Instrument, held: Decimal, base: str
@@ -428,7 +446,9 @@ class Simulator:
             self.replay_prices.set_day((last or cfg.start_date) + timedelta(days=bool(last)))
         portfolio = self.ledger.get_portfolio(portfolio_id)
         history = self.ledger.events(portfolio_id)
-        instruments = self._instruments(portfolio_id, cfg, history)
+        plan_versions = list_plan_versions(self.db, portfolio_id)
+        later = plan_instruments(plan_versions)
+        instruments = self._instruments(portfolio_id, cfg, history, later)
         rules_from = self.split_rules_from(portfolio_id)
         self.store_split_rules_from(portfolio_id, rules_from)
         credit_from = self.credit_rules_from(portfolio_id)
@@ -481,7 +501,7 @@ class Simulator:
             outcome == "skipped",
         )  # fmt: skip
         prev = last if last else cfg.start_date - timedelta(days=1)
-        clock = self._clock(self.reads, cfg, instruments, portfolio.base_currency, book, to)
+        clock = self._clock(self.reads, cfg, instruments, portfolio.base_currency, book, to, later)
         n_days = n_events = 0
 
         def open_day(day: date, prev: date) -> _Day:
@@ -491,9 +511,11 @@ class Simulator:
                 strategy = make_strategy(vcfg.strategy)
                 in_force[v.version] = (vcfg, strategy, CrisisRules.parse(vcfg.strategy, strategy))
             vcfg, strategy, rules = in_force[v.version]
+            plans = plan_version_for(plan_versions, day)
+            vcfg = with_plans(vcfg, plan_versions, plans)
             return _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
                         v.version, crisis, rules, bases, day >= split_orders_from,
-                        book)  # fmt: skip
+                        book, plans)  # fmt: skip
 
         day = clock.next_day(prev, working.positions())
         # What this run can read, stored before its first day is (crash-safe).
@@ -555,6 +577,22 @@ class Simulator:
     ) -> AdvanceResult:
         """A historical run is an ``advance`` to ``end``; continuation is the same call later."""
         return self.advance(portfolio_id, end, progress)
+
+
+def with_plans(
+    cfg: SimConfig, versions: list[PlanVersion], version: PlanVersion | None
+) -> SimConfig:
+    """``cfg`` with the savings plans of ``version`` (``None``: unchanged).
+
+    The instruments of all versions join the universe, so that whatever a plan bought stays
+    priced and handled after the plan is gone.
+    """
+    if version is None:
+        return cfg
+    instruments = tuple(dict.fromkeys((*cfg.instruments, *plan_instruments(versions))))
+    return replace(
+        cfg, instruments=instruments, savings_amount=Decimal(0), savings_plans=version.plans
+    )
 
 
 def external_flow(e: LedgerEvent) -> Decimal | None:
@@ -638,7 +676,12 @@ class _Day:
         bases: dict[int, Decimal] | None = None,
         split_orders: bool = True,
         book: ActionBook | None = None,
+        plans: PlanVersion | None = None,
     ) -> None:
+        self.plans = plans
+        # Instalments of per-instrument plans booked today, not yet ordered.
+        self.instalments: list[tuple[SavingsPlan, str, date]] = []
+        self.reserved = Decimal(0)  # their cash, which a withdrawal of the day leaves alone
         self.book = book or ActionBook(portfolio.id, sim.reads, [], [], date.min)
         self.bases = {} if bases is None else bases
         self.split_orders = split_orders
@@ -765,40 +808,45 @@ class _Day:
         self._withdrawals()
         flow = self._net_flow()
         values, unpriced_now = self.values()
-        ctx = StepContext(
-            self.day,
-            self.cash(),
-            savings_today,
-            self.w.positions(),
-            values,
-            {i: (r.close if (r := self.price(i)).status is AsOfStatus.OK else None)
-             for i in self.cfg.instruments},
-            self.prev if self.prev >= self.cfg.start_date else None,
-            {i: self.instruments[i].type.value for i in self.cfg.instruments},
-            _cost_basis(self.w),
-            self.history,
-            self.split_orders,
-            frozenset(self.locked),
-        )  # fmt: skip
+
+        def context() -> StepContext:
+            return StepContext(
+                self.day,
+                self.cash(),
+                savings_today,
+                self.w.positions(),
+                values,
+                {i: (r.close if (r := self.price(i)).status is AsOfStatus.OK else None)
+                 for i in self.cfg.instruments},
+                self.prev if self.prev >= self.cfg.start_date else None,
+                {i: self.instruments[i].type.value for i in self.cfg.instruments},
+                _cost_basis(self.w),
+                self.history,
+                self.split_orders,
+                frozenset(self.locked),
+            )  # fmt: skip
+
+        ctx = context()
         act = self._crisis(ctx, flow, unpriced_now)
+        pause = act and self.rules is not None and self.rules.act != "rebalance"
+        if self.instalments:
+            self._savings_orders(pause)
+            values, _ = self.values()
+            ctx = context()  # the strategy sees the portfolio after the plans bought
         self.strategy.observe(ctx)
         proposals = self.strategy.propose()
         parent = self._strategy_decision(self.strategy.explain(), proposals, ctx)
-        pause = False
-        if act and self.rules is not None:
-            if self.rules.act == "rebalance":
-                weights: dict[str, Decimal] = self.strategy.weights  # type: ignore[attr-defined]
-                common = Common.parse(self.cfg.strategy)
-                proposals = rebalance_proposals(
-                    ctx,
-                    weights,
-                    self.rules.rebalance_band,
-                    # Before #242 the crisis rebalance used the default minimum order.
-                    common.min_order if ctx.split_orders else MIN_ORDER,
-                    common.deploy_threshold,
-                )
-            else:
-                pause = True
+        if act and self.rules is not None and not pause:
+            weights: dict[str, Decimal] = self.strategy.weights  # type: ignore[attr-defined]
+            common = Common.parse(self.cfg.strategy)
+            proposals = rebalance_proposals(
+                ctx,
+                weights,
+                self.rules.rebalance_band,
+                # Before #242 the crisis rebalance used the default minimum order.
+                common.min_order if ctx.split_orders else MIN_ORDER,
+                common.deploy_threshold,
+            )
         for p in proposals:
             if p.side is not Side.HOLD:
                 self._order(p, "proposal", parent,
@@ -1011,7 +1059,9 @@ class _Day:
                 )  # fmt: skip
             )
         self.done.add(START_CAPITAL)
-        if cfg.savings_amount > 0:
+        if self.plans is not None:
+            self._plan_deposits(self.plans)
+        elif cfg.savings_amount > 0:
             y, m = cfg.start_date.year, cfg.start_date.month
             while (y, m) <= (self.day.year, self.day.month):
                 due = savings_due_date(y, m, cfg.savings_day)
@@ -1029,6 +1079,42 @@ class _Day:
                     savings_today += cfg.savings_amount
                 y, m = (y + 1, 1) if m == 12 else (y, m + 1)
         return savings_today
+
+    def _plan_deposits(self, version: PlanVersion) -> None:
+        """Pay in every due instalment of the plans in force, catching up like ``savings_amount``.
+
+        A version pays only what falls due from its first day on: earlier months belonged to
+        the version before it (or to nobody, for a plan added later). A month already paid by
+        the single ``savings_amount`` the plans replaced is not paid again.
+        """
+        since = max(self.cfg.start_date, version.effective_from)
+        for plan in version.plans:
+            y, m = since.year, since.month
+            while (y, m) <= (self.day.year, self.day.month):
+                due = savings_due_date(y, m, plan.day)
+                key = f"savings:{plan.id}:{y:04d}-{m:02d}"
+                open_month = key not in self.done and savings_key(due) not in self.done
+                if since <= due <= self.day and open_month and plan.pays_in(y, m):
+                    self.emit(Deposit(portfolio_id=self.pid, event_time=self.at,
+                                      amount=Money(plan.amount, self.base),
+                                      causation_id=key))  # fmt: skip
+                    self.done.add(key)
+                    self.instalments.append((plan, key, due))
+                    self.reserved += plan.amount
+                y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+    def _savings_orders(self, pause: bool) -> None:
+        """Buy each instalment's instrument under savings-plan fee conditions."""
+        self.reserved = Decimal(0)
+        for plan, key, due in self.instalments:
+            self._order(
+                Proposal(plan.instrument_id, Side.BUY, amount=plan.amount,
+                         rationale="savings plan", savings_plan=True),
+                "savings_plan",
+                blocked="crisis_pause" if pause else None,
+                extra={"savings_plan_id": plan.id, "month": f"{due.year:04d}-{due.month:02d}"},
+                cause=key,
+            )  # fmt: skip
 
     # -- withdrawal plan -------------------------------------------------------
     def _withdrawals(self) -> None:
@@ -1099,7 +1185,7 @@ class _Day:
 
     def _withdraw(self, key: str, amount: Decimal, extra: dict[str, object]) -> bool:
         """Book one withdrawal; False if a missing price stopped the step (nothing booked)."""
-        cash0 = self.cash()
+        cash0 = self.cash() - self.reserved
         sales: list[tuple[str, Decimal]] = []
         reason = "withdrawal_from_cash"
         shortfall = False
@@ -1145,7 +1231,7 @@ class _Day:
             self._record(did, "withdrawal_sale", "executed", None, rec)
             keys = ("instrument_id", "quantity", "price", "value", "fee", "data_ref")
             done_sales.append({k: str(rec[k]) for k in keys})
-        paid = min(amount, self.cash())
+        paid = min(amount, self.cash() - self.reserved)
         did = self._decision_id()
         if paid > 0:
             self.emit(Withdrawal(portfolio_id=self.pid, event_time=self.at,
@@ -1174,7 +1260,7 @@ class _Day:
         price = r.close
         ref = f"bar:{r.provider}:{iid}:{r.bar_date}"
         value = round_cents(qty * price)
-        fee = self.fees.fee(value)
+        fee = self.fees.fee(value, stock=self._is_stock(iid))
         taxes = self.emit(Sell(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
                                quantity=qty, price=price, currency=self.base, decision_id=did,
                                data_ref=ref, causation_id=cause))  # fmt: skip
@@ -1197,7 +1283,7 @@ class _Day:
         try:
             for iid, qty in sales:
                 self._sell(iid, qty, "dry-run")
-            return self.cash()
+            return self.cash() - self.reserved
         finally:
             self.w, self.tax, self.events, self.decisions = w, tax, events, decisions
 
@@ -1211,7 +1297,7 @@ class _Day:
         """
         values = {i: round_cents(q * (self.price(i).close or Decimal(0))) for i, q in held.items()}
         total = sum(values.values(), Decimal(0))
-        target = amount - self.cash()
+        target = amount - (self.cash() - self.reserved)
         for _ in range(MAX_GROSS_UP_ROUNDS):
             frac = min(target / total, Decimal(1))
             sales = [
@@ -1434,8 +1520,17 @@ class _Day:
             return "guardrail_min_cash"
         return None
 
+    def _is_stock(self, iid: str) -> bool:
+        return self.instruments[iid].type is InstrumentType.STOCK
+
     def _order(
-        self, p: Proposal, kind: str, parent: str | None = None, blocked: str | None = None
+        self,
+        p: Proposal,
+        kind: str,
+        parent: str | None = None,
+        blocked: str | None = None,
+        extra: dict[str, str] | None = None,
+        cause: str | None = None,
     ) -> None:
         """Guardrails, execution at the raw close, fee; every outcome is a decision record."""
         did = self._decision_id()
@@ -1443,6 +1538,7 @@ class _Day:
             "instrument_id": p.instrument_id, "side": p.side.value, "rationale": p.rationale,
             "amount": None if p.amount is None else str(p.amount),
             "quantity": None if p.quantity is None else str(p.quantity),
+            **(extra or {}),
         }  # fmt: skip
         if p.side is Side.BUY:
             base["execution"] = _execution(p)
@@ -1475,7 +1571,12 @@ class _Day:
                 return reject("invalid_order")
             if amount > cash:
                 return reject("insufficient_cash")
-            fee = self.fees.fee(amount, savings_plan=p.savings_plan)
+            fee = self.fees.fee(
+                amount,
+                savings_plan=p.savings_plan,
+                stock=self._is_stock(iid),
+                reinvest=kind == "dividend_reinvest",
+            )
             qty = ((amount - fee) / price).quantize(QTY, rounding=ROUND_DOWN)
             if qty <= 0:
                 return reject("amount_too_small")
@@ -1488,6 +1589,7 @@ class _Day:
             order: LedgerEvent = Buy(
                 portfolio_id=self.pid, event_time=self.at, instrument_id=iid, quantity=qty,
                 price=price, currency=self.base, decision_id=did, data_ref=ref,
+                causation_id=cause,
             )  # fmt: skip
         else:
             qty = p.quantity if p.quantity is not None else Decimal(0)
@@ -1496,7 +1598,7 @@ class _Day:
             if qty > self.w.position(iid):
                 return reject("guardrail_no_short")
             value = round_cents(qty * price)
-            fee = self.fees.fee(value)
+            fee = self.fees.fee(value, stock=self._is_stock(iid))
             if cash + value - fee < 0:
                 return reject("insufficient_cash")
             cap = self.cfg.max_monthly_turnover
@@ -1519,6 +1621,7 @@ class _Day:
                     instrument_id=iid,
                     decision_id=did,
                     data_ref=ref,
+                    causation_id=cause,
                 )  # fmt: skip
             )
         self._record(did, kind, "executed", None,

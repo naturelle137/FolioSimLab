@@ -47,12 +47,22 @@ from foliosimlab.sim.basis import ReplayStore
 from foliosimlab.sim.basis import load as load_basis
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.received import instrument_map
-from foliosimlab.sim.versions import add_version, list_versions, version_for
+from foliosimlab.sim.versions import (
+    add_version,
+    list_plan_versions,
+    list_versions,
+    plan_instruments,
+    version_for,
+)
 from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.strategy.inputs import check_references, check_shape
 
 KINDS = ("replay", "hold", "strategy", "version", "skip")
-ORDER_KINDS = ("proposal", "dividend_reinvest")  # decision kinds that move money into/out of assets
+ORDER_KINDS = (
+    "proposal",
+    "dividend_reinvest",
+    "savings_plan",
+)  # decision kinds that move money into/out of assets
 
 
 class CounterfactualError(ValueError):
@@ -121,6 +131,8 @@ def fork(
     if last is None or not cfg.start_date <= fork_date <= last:
         raise CounterfactualError("counterfactual.fork_outside_history")
     versions = list_versions(engine, portfolio_id)
+    # Savings plans may have added instruments after the creation config.
+    universe = (*cfg.instruments, *plan_instruments(list_plan_versions(engine, portfolio_id)))
     skip = frozenset({_find_decision(engine, portfolio_id, alt.decision_id).id}
                      if alt.kind == "skip" and alt.decision_id else ())  # fmt: skip
 
@@ -140,6 +152,8 @@ def fork(
         keep = "1=1" if alt.kind in ("replay", "skip") else "effective_from<:d"
         _copy(src, dst, "strategy_config_version", f"portfolio_id=:p AND {keep}", day)
         _copy(src, dst, "sim_portfolio", "portfolio_id=:p", p)
+        # The plans are the investor's cashflows: every alternative keeps all their versions.
+        _copy(src, dst, "savings_plan_version", "portfolio_id=:p", p)
         dst.execute(
             text("UPDATE sim_portfolio SET last_day=(SELECT MAX(day) FROM valuation_snapshot "
                  "WHERE portfolio_id=:p) WHERE portfolio_id=:p"),
@@ -174,7 +188,7 @@ def fork(
             if alt.kind == "strategy":  # user input; a recorded version replays as it is
                 master = InstrumentMaster(engine)
                 check_shape(strategy)
-                check_references(strategy, cfg.instruments, lambda i: master.get(i) is not None)
+                check_references(strategy, universe, lambda i: master.get(i) is not None)
             make_strategy(strategy)
             add_version(branch_engine, portfolio_id, fork_date, f"counterfactual: {reason}",
                         strategy, guards)  # fmt: skip
@@ -182,7 +196,7 @@ def fork(
             raise CounterfactualError(f"counterfactual.invalid_strategy:{exc}") from exc
     # Late bookings replay on the day the original made them, not on their ex-date.
     events = source.ledger.events(portfolio_id)
-    held = instrument_map(source.ledger, cfg.instruments, events)
+    held = instrument_map(source.ledger, universe, events)
     book = source.action_book(portfolio_id, store)
     prices = ReplayStore(store.data_dir, load_basis(engine, portfolio_id))
     sim = Simulator(

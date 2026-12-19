@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
-from decimal import Decimal, DecimalException
+from decimal import ROUND_DOWN, Decimal, DecimalException
 from typing import Any
 
 from foliosimlab.core.events import (
@@ -38,7 +39,9 @@ from foliosimlab.research.benchmarks import (
     BenchmarkRegistry,
     Registration,
 )
-from foliosimlab.sim.config import GUARDRAIL_FIELDS, SimConfig
+from foliosimlab.sim.config import GUARDRAIL_FIELDS, SavingsPlan, SimConfig
+
+CENT = Decimal("0.01")
 
 
 def benchmark_config(
@@ -47,9 +50,15 @@ def benchmark_config(
     """Sim config of a registered benchmark with the costs, taxes and cashflows of ``base``."""
     reg = registry.verify(ref, configured_at)
     d = reg.definition
+    plans = base.savings_plans
     cfg = SimConfig.from_dict(
         {
             **base.to_dict(),
+            **(
+                {}
+                if plans is None
+                else {"savings_plans": [p.to_dict() for p in redirect_plans(plans, d.weights)]}
+            ),
             **dict.fromkeys(GUARDRAIL_FIELDS),  # a benchmark is not subject to guardrails
             "instruments": list(d.instruments),
             "opening_positions": [],  # a benchmark starts with the depot's value in cash
@@ -57,6 +66,29 @@ def benchmark_config(
         }
     )
     return cfg, reg
+
+
+def redirect_plans(
+    plans: Sequence[SavingsPlan], weights: Mapping[str, Decimal]
+) -> tuple[SavingsPlan, ...]:
+    """The same instalments on the same days, invested in a benchmark's instruments.
+
+    Each amount is split by the benchmark weights (cents rounded down, the last instrument
+    takes the rest); a part below one cent is left out.
+    """
+    out: list[SavingsPlan] = []
+    targets = sorted(weights.items())
+    total = sum(weights.values(), Decimal(0))
+    for plan in plans:
+        rest = plan.amount
+        for n, (iid, weight) in enumerate(targets):
+            last = n == len(targets) - 1
+            share = rest if last else (plan.amount * weight / total).quantize(CENT, ROUND_DOWN)
+            rest -= share
+            if share > 0:
+                pid = plan.id if len(targets) == 1 else f"{plan.id}{n:03d}"
+                out.append(replace(plan, id=pid, instrument_id=iid, amount=share))
+    return tuple(out)
 
 
 DELTA_KEYS = ("twr", "xirr", "max_drawdown", "taxes", "fees", "dividends")

@@ -11,6 +11,8 @@ interface TaxProfile { church_tax_rate: string; joint: boolean; freistellungsauf
 interface FeeProfile {
   id: string; name: string; flat: string; percent: string; minimum: string; maximum: string | null
   savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean
+  venue_fee: string; stock_savings_plan_flat: string | null; stock_savings_plan_percent: string | null
+  stock_reinvest_flat: string | null; stock_reinvest_percent: string | null
 }
 interface Storage { data_dir: string; portable: boolean; portable_flag: string }
 
@@ -46,7 +48,12 @@ const storage = ref<Storage | null>(null)
 const loadError = ref(false)
 const loaded = ref(false) // forms stay disabled until stored values arrived (no overwrite race)
 
-const FEE_FIELDS = ['flat', 'percent', 'minimum', 'maximum', 'savings_plan_flat', 'savings_plan_percent'] as const
+const FEE_FIELDS = [
+  'flat', 'percent', 'minimum', 'maximum', 'venue_fee', 'savings_plan_flat', 'savings_plan_percent',
+  'stock_savings_plan_flat', 'stock_savings_plan_percent', 'stock_reinvest_flat', 'stock_reinvest_percent',
+] as const
+// Unset (null) is a meaning of its own for these: no maximum, or no separate price.
+const OPTIONAL_FEE_FIELDS = ['maximum', 'stock_savings_plan_flat', 'stock_savings_plan_percent', 'stock_reinvest_flat', 'stock_reinvest_percent'] as const
 
 onMounted(async () => {
   try {
@@ -173,6 +180,7 @@ function addProfile() {
   editing.value = {
     id: '', name: '', flat: '0', percent: '0', minimum: '0', maximum: null,
     savings_plan_flat: '0', savings_plan_percent: '0', free_savings_plans: false, is_example: false, isNew: true,
+    venue_fee: '0', stock_savings_plan_flat: null, stock_savings_plan_percent: null, stock_reinvest_flat: null, stock_reinvest_percent: null,
   }
 }
 function slug(name: string): string {
@@ -186,7 +194,8 @@ async function saveFee() {
     feeMsg.value = { ok: false, text: t('settings.invalid') }
     return
   }
-  const body = { ...e, maximum: e.maximum === '' ? null : e.maximum }
+  const body = { ...e }
+  for (const f of OPTIONAL_FEE_FIELDS) if (body[f] === '') body[f] = null
   try {
     const saved = await apiSend<FeeProfile>('PUT', `/settings/fee-profiles/${id}`, body)
     const i = fees.value.findIndex((p) => p.id === saved.id)

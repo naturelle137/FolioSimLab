@@ -13,12 +13,14 @@ migrated after an automatic backup; existing rows are not changed. Older app ver
 cannot open the data directory afterwards. v1.1.8 keeps schema 0017 (v1.1.7 is a tested
 matrix entry), so a v1.1.7 data directory opens unchanged.
 
-The version after v1.1.8 uses schema 0018, which adds the columns `data_from` and
-`user_added` to the instrument master (additive; v1.1.8 is a tested matrix entry). Data is
-migrated after an automatic backup. With the first data update, the US equities of the
-starter universe switch from their USD to their EUR listing: cached USD prices are moved to
-`market/retired/` (not deleted), and portfolios created earlier keep treating these
-instruments as foreign, so they continue and replay unchanged.
+The version after v1.1.8 uses schema 0019. Schema 0018 adds the table `savings_plan_version`
+and schema 0019 the columns `data_from` and `user_added` of the instrument master (both additive;
+v1.1.8 is a tested matrix entry). Data is migrated after an automatic backup. No plan version is
+written for existing portfolios: they keep saving by the savings amount of their setup. With the
+first data update, the US equities of the starter universe switch from their USD to their EUR
+listing: cached USD prices are moved to `market/retired/` (not deleted), and portfolios created
+earlier keep treating these instruments as foreign, so they continue and replay unchanged and
+cannot add them to a savings plan.
 
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves

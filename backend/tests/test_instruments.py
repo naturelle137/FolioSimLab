@@ -342,6 +342,19 @@ def test_manual_prices_are_validated_and_marked(tmp_path: Path) -> None:
     assert exc.value.key == "instrument.has_market_data"
 
 
+def test_readding_with_a_ticker_retires_the_manual_prices(tmp_path: Path) -> None:
+    engine, store, _, lookup = _setup(tmp_path)
+    user_instruments.add(engine, store, _new(ticker=None, home_ticker=None), lookup, _fx())
+    gap = TODAY  # the market has no bar for today: a manual one would fill it
+    user_instruments.set_price(engine, store, ISIN, gap, "1")
+
+    added = user_instruments.add(engine, store, _new(), lookup, _fx())
+
+    assert added.warnings == ["instrument.warning.manual_retired"]
+    assert store.bars(ISIN) and {b.provider for b in store.bars(ISIN)} == {"yahoo"}
+    assert list((tmp_path / "market" / "retired").rglob(f"manual__{ISIN}.parquet"))
+
+
 def test_manual_prices_are_in_every_backup_and_restored(tmp_path: Path) -> None:
     engine, store, _, lookup = _setup(tmp_path)
     plain = _new(isin=MANUAL_ISIN, ticker=None, home_ticker=None, dividend_country="DE")
@@ -518,6 +531,19 @@ def test_usd_data_is_retired_and_old_portfolios_stay_as_they_were(tmp_path: Path
     assert new.id not in LedgerService(engine).state(old).positions()
     detail = client.get(f"/api/portfolios/{old}").json()
     assert [n["instrument_id"] for n in detail["not_simulatable"]] == [new.id]
+    # a savings plan on the legacy share would only be rejected: refused on save, with a reason
+    url = f"/api/portfolios/{old}/savings-plans"
+    plan = {"instrument_id": new.id, "amount": "100", "day": 1, "start": "2000-01"}
+    r = client.post(url, json={"reason": "r", "plans": [plan]})
+    assert (r.status_code, r.json()["detail"]) == (
+        422,
+        f"sim.savings_plan_legacy_currency:{new.id}",
+    )
+    assert client.get(url).json()["versions"] == []
+    ok = client.post(url, json={"reason": "r", "plans": [{**plan, "instrument_id": sap.id}]})
+    assert ok.status_code == 201, ok.text
+    sim.advance(old, days[-1])  # the plan instruments keep the legacy override
+    assert new.id not in LedgerService(engine).state(old).positions()
     # a new portfolio buys the EUR listing
     fresh = "new"
     sim.create(fresh, "new", cfg)

@@ -126,6 +126,7 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
     _seed(d, "p1", "7.00")
     before = _replay(d, "p1")
     with engine.begin() as c:  # pretend the DB is one revision behind
+        c.execute(text("DROP TABLE savings_plan_version"))
         c.execute(text("DROP TABLE sim_price_basis"))
         c.execute(text("DROP TABLE decision_explanation"))
         c.execute(text("DROP TABLE fact"))
@@ -160,6 +161,7 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
 
     # automatic backup before a migration on startup
     with engine.begin() as c:
+        c.execute(text("DROP TABLE savings_plan_version"))
         c.execute(text("DROP TABLE sim_price_basis"))
         c.execute(text("DROP TABLE decision_explanation"))
         c.execute(text("DROP TABLE fact"))
@@ -298,6 +300,7 @@ def test_cli(
         ("v1.1.6", "0016"),
         ("v1.1.7", "0017"),
         ("v1.1.8", "0017"),
+        ("main-after-261", "0018"),  # unreleased main with savings plan versions
     ],
 )
 def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: str) -> None:

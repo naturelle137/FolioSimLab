@@ -174,6 +174,10 @@ def add(
     adopt_listing(engine, store, old, inst)
     if old is not None and (old.tickers != inst.tickers or old.data_from != inst.data_from):
         store.retire(inst.id, ["yahoo"])
+    if "yahoo" in inst.tickers and store.bars(inst.id, MANUAL):
+        # Left in place they would fill the gaps of the market data and could not be deleted.
+        store.retire(inst.id, [MANUAL])
+        warnings.append("instrument.warning.manual_retired")
     InstrumentMaster(engine).upsert(inst)
     bars = 0
     if "yahoo" in inst.tickers:
