@@ -320,6 +320,12 @@ a later day is divided by the split ratio, so it matches that day's share count;
 after the ex-date is not adjusted. A split booked late is not applied to the days before its
 booking (`unbooked_splits`): their quantity does not count it yet.
 
+Snapshots stored by v1.2.0 and older are not rewritten. `api/performance.py` detects the
+wrong ones on reading (`sim.opening.StoredSplitCheck`, #273): the latest close is older than
+the day, a split booked in the ledger lies in between, and the stored positions value equals
+the valuation with the unadjusted close and not the current one. Positions not tradable were
+always adjusted. Days whose value matches neither (market data changed) are not flagged.
+
 ## Tax and fee engine v1 (`tax/`)
 - `rules.py`: `rules_for(year)` — rules versioned per tax year (2009–2027;
   later years reuse the latest rules and are flagged). 25 % KapESt, 5.5 %
