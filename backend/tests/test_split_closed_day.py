@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import text
 
 from foliosimlab.core.events import Split, TransferIn
 from foliosimlab.data.ports import CorporateActionKind
@@ -128,3 +129,124 @@ def test_split_known_after_the_closed_day(app: App) -> None:
     assert set(values(app, pid).values()) == {"3570.00"}
     assert values(app, pid, "net_liquidation_value")["03-02"] == before["03-02"]
     assert_replays(app, pid)
+
+
+# Stored days of v1.2.0 and older (#273): the quantity counted the split, the close did not.
+# 500 EUR cash, 7 BBB = 70 EUR: 6570.00 stored is 200 CCC * 30 + 570, correct is 3570.00.
+FLAG = "performance.split_closed_day_value"
+
+
+def store_value(app: App, pid: str, day: date, total: str) -> None:
+    """Overwrite a snapshot with what an earlier version stored (500 EUR of it is cash)."""
+    cents = int(D(total) * 100)
+    with app.app.state.engine.begin() as c:
+        c.execute(
+            text(
+                "UPDATE valuation_snapshot SET total_cents=:t, positions_cents=:t - cash_cents "
+                "WHERE portfolio_id=:p AND day=:d"
+            ),
+            {"t": cents, "p": pid, "d": day.isoformat()},
+        )
+
+
+def marked(app: App, pid: str) -> dict[str, list[str]]:
+    return {
+        v["day"][-5:]: [i["instrument_id"] for i in v["split_closed_day_instruments"]]
+        for v in app.get(f"{pid}/performance")["valuations"]
+        if FLAG in v["flags"]
+    }
+
+
+@pytest.mark.parametrize(
+    "ccc,ex,ratio,wrong,days",
+    [
+        pytest.param(
+            {MAR[0]: "30", MAR[2]: "15"}, MAR[1], "2", "6570.00", [MAR[1]], id="closed-ex-date"
+        ),
+        pytest.param(
+            {MAR[0]: "30", MAR[2]: "60"}, MAR[1], "0.5", "2070.00", [MAR[1]], id="reverse"
+        ),
+        pytest.param(
+            {MAR[0]: "30", MAR[3]: "15"}, MAR[1], "2", "6570.00", MAR[1:3], id="two-closed-days"
+        ),
+        pytest.param(
+            {date(2021, 2, 26): "30", MAR[2]: "15"},
+            MAR[0],
+            "2",
+            "6570.00",
+            MAR[:2],
+            id="ex-date-is-start",
+        ),
+    ],
+)
+def test_stored_wrong_value_is_marked(
+    app: App, ccc: dict[date, str], ex: date, ratio: str, wrong: str, days: list[date]
+) -> None:
+    pid = depot(app, ccc, ex, ratio)
+    app.run(pid)
+    assert marked(app, pid) == {}  # this version stored 3570.00
+    for d in days:
+        store_value(app, pid, d, wrong)
+    events = app.ledger.events(pid)
+    assert marked(app, pid) == {d.isoformat()[-5:]: ["CCC"] for d in days}
+    # Reading changes nothing: the stored value stays, the ledger too.
+    assert values(app, pid)[days[0].isoformat()[-5:]] == wrong
+    assert app.ledger.events(pid) == events
+
+
+def test_marked_day_names_the_instrument(app: App) -> None:
+    pid = depot(app, {MAR[0]: "30", MAR[2]: "15"}, MAR[1], "2")
+    app.run(pid)
+    store_value(app, pid, MAR[1], "6570.00")
+    day = app.get(f"{pid}/performance")["valuations"][1]
+    assert day["split_closed_day_instruments"] == [
+        {"instrument_id": "CCC", "name": "Synthetic CCC"}
+    ]
+
+
+def test_value_matching_neither_is_not_marked(app: App) -> None:
+    """Market data changed since the day was stored."""
+    pid = depot(app, {MAR[0]: "30", MAR[2]: "15"}, MAR[1], "2")
+    app.run(pid)
+    store_value(app, pid, MAR[1], "6570.01")
+    assert marked(app, pid) == {}
+
+
+def test_split_with_a_bar_on_the_ex_date_is_never_marked(app: App) -> None:
+    pid = depot(app, {MAR[0]: "30", MAR[1]: "15"}, MAR[1], "2")
+    app.run(pid)
+    store_value(app, pid, MAR[1], "6570.00")
+    assert marked(app, pid) == {}
+
+
+def test_stored_split_booked_late(app: App) -> None:
+    app.bars("CCC", {MAR[0]: "30"})
+    pid = app.create(
+        start_capital="500",
+        opening_positions=[position("DE000SYNTH04"), position("DE000SYNTH02", "7")],
+    )
+    app.run(pid, MAR[1])  # the split is not known yet
+    app.action("CCC", MAR[1], CorporateActionKind.SPLIT, "2")
+    app.run(pid)  # booked on 3 March, which has no CCC bar either
+    # 2 March counts 100 shares, so a close of 30 is right whatever is stored.
+    store_value(app, pid, MAR[1], "6570.00")
+    store_value(app, pid, MAR[2], "6570.00")
+    assert marked(app, pid) == {"03-03": ["CCC"]}
+
+
+def test_position_not_tradable_was_always_adjusted(app: App) -> None:
+    pid = depot(app, {MAR[0]: "30", MAR[2]: "15"}, MAR[1], "2", tradable=False)
+    app.run(pid)
+    assert marked(app, pid) == {}
+    store_value(app, pid, MAR[1], "6570.00")
+    assert marked(app, pid) == {}
+
+
+def test_affected_position_next_to_one_not_tradable(app: App) -> None:
+    app.bars("CCC", {MAR[0]: "30", MAR[2]: "15"})
+    app.action("CCC", MAR[1], CorporateActionKind.SPLIT, "2")
+    other = position("DE000SYNTH02", "7", tradable=False, manual_price="10")
+    pid = app.create(start_capital="500", opening_positions=[position("DE000SYNTH04"), other])
+    app.run(pid)
+    store_value(app, pid, MAR[1], "6570.00")
+    assert marked(app, pid) == {"03-02": ["CCC"]}

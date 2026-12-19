@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from foliosimlab.core.events import LedgerEvent, Split, parse_ref
+from foliosimlab.core.money import round_cents
 from foliosimlab.data.ports import CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.sim.config import OpeningPosition, SimConfig
@@ -124,6 +125,88 @@ def price_at(
     if position is None:
         return replace(r, close=close)
     return AsOfResult(AsOfStatus.OK, day, r.bar_date, close, None, 0, r.provider)
+
+
+class StoredSplitCheck:
+    """Finds stored valuations that v1.2.0 and older got wrong for a split on a closed day (#273).
+
+    Those versions valued a tradable position at its unadjusted last close although the
+    quantity already counted a later split. Nothing stored is changed; one instance per
+    portfolio reads each instrument's splits once.
+    """
+
+    def __init__(self, store: MarketStore, cfg: SimConfig, max_staleness: int) -> None:
+        self.store, self.cfg, self.max_staleness = store, cfg, max_staleness
+        self._ex_dates: dict[str, list[date]] = {}
+
+    def _splits(self, instrument_id: str) -> list[date]:
+        if instrument_id not in self._ex_dates:
+            self._ex_dates[instrument_id] = [
+                a.ex_date
+                for a in effective_actions(self.store.corporate_actions(instrument_id, date.max))
+                if a.kind is CorporateActionKind.SPLIT and a.value > 0
+            ]
+        return self._ex_dates[instrument_id]
+
+    def affected(
+        self,
+        day: date,
+        positions: Mapping[str, Decimal],
+        booked: Collection[SplitKey],
+        stored_cents: int,
+    ) -> list[str]:
+        """Instruments that make the stored positions value of ``day`` wrong, else ``[]``.
+
+        ``positions``: the quantities of ``day``; ``booked``: the splits they count.
+        The stored value has to equal the old valuation and differ from the current one,
+        so a value that matches neither (market data changed since) is not reported.
+        """
+        locked = self.cfg.locked()  # those were split-adjusted by every version
+        old: dict[str, Decimal] = {}
+        for iid in positions:
+            if iid in locked or not any(ex <= day for ex in self._splits(iid)):
+                continue
+            r = self.store.price_as_of(iid, day, self.max_staleness)
+            if r.close is None or r.bar_date is None:
+                continue
+            if not any(r.bar_date < ex <= day for ex in self._splits(iid)):
+                continue
+            old[iid] = r.close
+            start = self.cfg.start_date
+            opening = any(p.instrument_id == iid for p in self.cfg.opening_positions)
+            if opening and r.bar_date < start:  # v1.2.0 already counted the splits before start
+                before = price_at(self.store, self.cfg, iid, day, self.max_staleness,
+                                  share_day=start - timedelta(days=1)).close  # fmt: skip
+                assert before is not None
+                old[iid] = before
+        if not old:
+            return []
+        unbooked = {
+            (iid, ex)
+            for iid in positions
+            for ex in self._splits(iid)
+            if ex >= self.cfg.start_date and (iid, ex) not in booked
+        }
+        now_total = old_total = Decimal(0)
+        wrong: list[str] = []
+        for iid, qty in positions.items():
+            close = price_at(
+                self.store,
+                self.cfg,
+                iid,
+                day,
+                self.max_staleness,
+                unbooked=() if iid in locked else unbooked,
+            ).close
+            if close is None:
+                return []
+            before = old.get(iid, close)
+            now_total += round_cents(qty * close)
+            old_total += round_cents(qty * before)
+            if before != close:
+                wrong.append(iid)
+        stored = Decimal(stored_cents).scaleb(-2)
+        return sorted(wrong) if stored == old_total != now_total else []
 
 
 def unbooked_splits(events: Iterable[LedgerEvent], day: date) -> set[SplitKey]:

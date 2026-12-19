@@ -280,6 +280,14 @@ received share already booked without the new shares are listed in the decision 
 not corrected. Portfolios simulated with version 1.1.6 or
 older get no late booking for ex-dates already simulated.
 
+**Wrong stored values from versions 1.2.0 and older:** if a split fell on a day without a
+price (exchange closed), these versions stored the portfolio value of that day with the old
+price and the new number of shares. Stored values are not recalculated. The portfolio page
+names the affected days and instruments: their stored value, the volatility and the maximum
+drawdown are distorted. A new portfolio with the same settings calculates these days
+correctly. If the market data has changed since and the stored value can no longer be
+reproduced, the day is not named.
+
 Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data (**No data**). macOS packages are not notarised and Windows packages are unsigned. The interface is available in German and English.
 
 ## 10. FAQ

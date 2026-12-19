@@ -21,7 +21,7 @@ interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string
 interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean; venue_fee?: string; stock_savings_plan_flat?: string; stock_savings_plan_percent?: string; stock_reinvest_flat?: string; stock_reinvest_percent?: string }
 interface Portfolio { portfolio_id: string; name: string; config: { start_date?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
-interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
+interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[]; split_closed_day_instruments?: { instrument_id: string; name: string }[] }[]; series: Point[] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Risk { status: 'ok' | 'empty' | 'incomplete'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
@@ -109,7 +109,13 @@ let timer: ReturnType<typeof setTimeout> | undefined
 const id = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
 const selected = computed(() => portfolios.value.find(p => p.portfolio_id === id.value))
 const metrics = computed(() => performance.value[id.value]?.metrics ?? {})
-const flags = computed(() => [...new Set(performance.value[id.value]?.valuations.flatMap(v => v.flags) ?? [])])
+// The stored split error gets its own notice with days and instruments (#273).
+const SPLIT_FLAG = 'performance.split_closed_day_value'
+const flags = computed(() => [...new Set(performance.value[id.value]?.valuations.flatMap(v => v.flags) ?? [])].filter(f => f !== SPLIT_FLAG))
+const splitDays = computed(() => (performance.value[id.value]?.valuations ?? []).filter(v => v.flags.includes(SPLIT_FLAG)).map(v => ({
+  day: v.day,
+  names: (v.split_closed_day_instruments ?? []).map(i => `${i.name} (${i.instrument_id})`).join(', '),
+})))
 const types = computed(() => [...new Set(journal.value.map(e => e.type))])
 const filtered = computed(() => journal.value.filter(e => !filter.value || e.type === filter.value))
 const { number, day: formatDay } = useFormat()
@@ -317,6 +323,22 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         >
           {{ s.text }}
         </p>
+        <div
+          v-if="splitDays.length"
+          class="error"
+          data-testid="split-closed-day"
+        >
+          <p>{{ $t('portfolio.splitClosedDay.title') }}</p>
+          <ul>
+            <li
+              v-for="d in splitDays"
+              :key="d.day"
+            >
+              {{ day(d.day) }}{{ punctuation.colon }} {{ d.names }}
+            </li>
+          </ul>
+          <p>{{ $t('portfolio.splitClosedDay.effect') }}</p>
+        </div>
         <p
           v-for="flag in flags"
           :key="flag"
