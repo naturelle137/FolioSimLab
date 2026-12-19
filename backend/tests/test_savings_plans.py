@@ -213,7 +213,8 @@ def test_switch_month_is_never_paid_twice(
     w.sim.advance("p", MAR20)
     paid = paid_in(w)
     assert [(k, a) for _, k, a in paid if k.endswith("2024-02")] == february
-    assert [(k, a) for _, k, a in paid if k.endswith("2024-03")] == [("savings:1:2024-03", D("200"))]
+    march = [(k, a) for _, k, a in paid if k.endswith("2024-03")]
+    assert march == [("savings:1:2024-03", D("200"))]
 
 
 def test_replay_and_hold_keep_the_plans(tmp_path: Path) -> None:
