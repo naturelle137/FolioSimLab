@@ -13,13 +13,14 @@ from foliosimlab.api.portfolios import _sim
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.optimise_service import run_optimise
 from foliosimlab.core.events import (
+    Fee,
     Sell,
     TaxPaid,
     TaxRefund,
 )
 from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.ledger import LedgerState
-from foliosimlab.core.money import round_cents
+from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
 from foliosimlab.data.store import AsOfStatus, MarketStore
@@ -33,7 +34,13 @@ from foliosimlab.sim.counterfactual import (
     run_counterfactual,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
-from foliosimlab.sim.opening import StoredSplitCheck, price_at, unbooked_splits
+from foliosimlab.sim.opening import (
+    SplitKey,
+    Splits,
+    StoredSplitCheck,
+    booked_splits,
+    price_at,
+)
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from foliosimlab.tax.rules import TEILFREISTELLUNG
@@ -75,6 +82,8 @@ def performance(
         sim.credit_rules_from(pid),
     )
     applied = 0
+    splits = Splits(store, cfg)
+    booked: set[SplitKey] = set()
     valuations: list[dict[str, Any]] = []
     split_days = StoredSplitCheck(store, cfg, MAX_STALENESS_DAYS).days(
         pid, ledger.get_portfolio(pid).allow_negative_cash, events, rows
@@ -87,6 +96,7 @@ def performance(
             e = events[applied]
             applied += 1
             state.apply(e)
+            booked |= booked_splits((e,))
             if tax is not None and not isinstance(e, TaxPaid | TaxRefund):
                 try:
                     tax.process(e)
@@ -99,6 +109,7 @@ def performance(
                 tax.start_day(day)
             except (TaxNotModelled, ValueError):
                 tax = None
+        wrong = split_days.get(day)
         net = None
         flags = []
         if row.unpriced:
@@ -111,18 +122,12 @@ def performance(
                 costs = Decimal(0)
                 stale = False
                 locked = False
+                unbooked = splits.uncounted(state.positions(), booked)
                 for iid, qty in sorted(state.positions().items()):
                     if iid in cfg.locked():  # cannot be sold: stays at its carrying value
                         locked = True
                         continue
-                    price = price_at(
-                        store,
-                        cfg,
-                        iid,
-                        day,
-                        MAX_STALENESS_DAYS,
-                        unbooked=unbooked_splits(events, day),
-                    )
+                    price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
                     if price.close is None:
                         raise ValueError("performance.price_missing")
                     stale = stale or price.status is AsOfStatus.STALE
@@ -134,8 +139,21 @@ def performance(
                         price=price.close,
                         currency=instruments[iid].currency,
                     )
-                    costs += cfg.fees().fee(round_cents(qty * price.close))
-                    for event in liquidation.process(sale):
+                    fee = cfg.fees().fee(round_cents(qty * price.close))
+                    costs += fee
+                    # As ``Simulator._sell``: the fee follows its sale and reduces the taxable
+                    # gain (§ 20 Abs. 4 Satz 1 EStG).
+                    booked_tax = liquidation.process(sale)
+                    if fee > 0:
+                        booked_tax += liquidation.process(
+                            Fee(
+                                portfolio_id=pid,
+                                event_time=at,
+                                amount=Money(fee, sale.currency),
+                                instrument_id=iid,
+                            )
+                        )
+                    for event in booked_tax:
                         if isinstance(event, TaxPaid):
                             costs += event.amount.amount
                         elif isinstance(event, TaxRefund):
@@ -145,10 +163,13 @@ def performance(
                     flags.append("performance.price_stale")
                 if locked:
                     flags.append("performance.not_tradable_not_liquidated")
-                net = str(Decimal(row.total_cents).scaleb(-2) - costs)
+                total = row.total_cents
+                if wrong:  # start from the correct value; the stored one stays as it is
+                    total += wrong.positions_cents - row.positions_cents
+                net = str(Decimal(total).scaleb(-2) - costs)
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]
-        if wrong := split_days.get(day):
+        if wrong:
             flags.append("performance.split_closed_day_value")
         valuations.append(
             {
@@ -277,9 +298,12 @@ def _withdrawal_tax(
         return None, ["tax_foreign_currency"]
     flags: list[str] = []
     weighted = total = Decimal(0)
+    unbooked = Splits(store, cfg).uncounted(
+        state.positions(), booked_splits(ledger.events(pid), day)
+    )
     for iid, qty in state.positions().items():
         inst = ledger.get_instrument(iid)
-        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS).close
+        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked).close
         if price is None:
             return None, ["performance.price_missing"]
         rate = Decimal(0)

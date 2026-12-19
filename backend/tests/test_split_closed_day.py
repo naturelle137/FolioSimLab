@@ -188,6 +188,7 @@ def test_stored_wrong_value_is_marked(
     pid = depot(app, ccc, ex, ratio)
     app.run(pid)
     assert marked(app, pid) == {}  # this version stored 3570.00
+    fresh = values(app, pid, "net_liquidation_value")
     for d in days:
         store_value(app, pid, d, wrong)
     events = app.ledger.events(pid)
@@ -195,6 +196,8 @@ def test_stored_wrong_value_is_marked(
     # Reading changes nothing: the stored value stays, the ledger too.
     assert values(app, pid)[days[0].isoformat()[-5:]] == wrong
     assert app.ledger.events(pid) == events
+    # The net liquidation value starts from the correct positions value (#279).
+    assert values(app, pid, "net_liquidation_value") == fresh
 
 
 def test_marked_day_names_the_instrument(app: App) -> None:
@@ -470,3 +473,59 @@ def test_comparison_names_an_affected_last_day_outside_the_period(app: App) -> N
     store_value(app, pid, MAR[2], "6570.00")
     agent = compare(app, pid, start="2021-03-01", end="2021-03-02")["report"]["agents"][0]
     assert [d["day"] for d in agent["split_closed_day"]] == ["2021-03-03"]
+
+
+# A split the quantities of a day do not count (#279).
+def shown(app: App, pid: str) -> dict[str, Any]:
+    """Every figure calculated from today's quantities and prices."""
+    optimise = app.client.post(
+        f"/api/portfolios/{pid}/optimise", json={"objective": "min_variance"}
+    )
+    projection = app.client.post(
+        f"/api/portfolios/{pid}/projection",
+        json={"target": "10000", "years": 2, "benchmark": "BBB", "tax_model": "gain_share"},
+    )
+    assert optimise.status_code == projection.status_code == 200, (optimise.text, projection.text)
+    assert optimise.json()["trades"]["status"] == projection.json()["status"] == "ok"
+    return {
+        "holdings": app.get(f"{pid}/holdings"),
+        "risk": app.get(f"{pid}/risk"),
+        "trades": optimise.json()["trades"],
+        "projection": projection.json(),
+        "net": values(app, pid, "net_liquidation_value"),
+    }
+
+
+@pytest.mark.parametrize("ratio,after,quantity", [("2", "15", "200"), ("0.5", "60", "50")])
+def test_split_brought_by_an_update_without_a_run(
+    app: App, ratio: str, after: str, quantity: str
+) -> None:
+    year = [START - timedelta(days=n) for n in range(300, 0, -1)]  # enough for a projection
+    app.bars("BBB", {d: str(10 + n % 3) for n, d in enumerate(year)})
+    app.bars("CCC", {**{d: str(30 + n % 2) for n, d in enumerate(year)}, MAR[0]: "30"})
+    pid = app.create(
+        start_capital="500",
+        opening_positions=[position("DE000SYNTH04"), position("DE000SYNTH02", "7")],
+    )
+    app.run(pid, MAR[1])  # CCC has no bar on 2 March
+    before = shown(app, pid)
+    app.action("CCC", MAR[1], CorporateActionKind.SPLIT, ratio)  # data update, no run
+    assert shown(app, pid) == before
+
+    app.bars("CCC", {MAR[2]: after})
+    app.run(pid)
+    held = {h["instrument_id"]: h for h in app.get(f"{pid}/holdings")}["CCC"]
+    assert (D(held["quantity"]), held["value"]) == (D(quantity), "3000.00")
+    assert values(app, pid, "net_liquidation_value") == {
+        d.isoformat()[-5:]: before["net"]["03-02"] for d in MAR
+    }
+
+
+def test_split_before_the_start_of_a_taken_over_depot(app: App) -> None:
+    """The quantity entered is already in new shares."""
+    pid = depot(app, {date(2021, 2, 26): "30", MAR[2]: "15"}, date(2021, 2, 27), "2")
+    app.run(pid, MAR[1])
+    held = {h["instrument_id"]: h["value"] for h in app.get(f"{pid}/holdings")}
+    assert held["CCC"] == "1500.00"
+    assert values(app, pid)["03-02"] == "2070.00"
+    assert marked(app, pid) == {}

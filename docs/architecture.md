@@ -317,14 +317,22 @@ restatements are later revisions.
 `sim/opening.py:price_at` is the one valuation price of a position (simulation, holdings, risk,
 net liquidation value, projection, optimiser). A close before a split's ex-date that is carried to
 a later day is divided by the split ratio, so it matches that day's share count; a close on or
-after the ex-date is not adjusted. A split booked late is not applied to the days before its
-booking (`unbooked_splits`): their quantity does not count it yet.
+after the ex-date is not adjusted.
+
+A split that the quantities of a day do not count is not applied either (`sim.opening.Splits`,
+the one rule for holdings, risk, optimiser, projection, net liquidation value and the stored-day
+check, #279): a split from the start date on without a split event up to that day (booked
+later, or brought by a data update and not booked yet). A split before the start date of a
+taken-over depot is already in its quantities. Purchases need a price of their day, so shares
+bought after an ex-date never get an earlier close. The simulator's replays use
+`ActionBook.unbooked_splits`.
 
 Snapshots stored by v1.2.0 and older are not rewritten. `api/performance.py` detects the
 wrong ones on reading (`sim.opening.StoredSplitCheck`, #273): the latest close is older than
 the day, a split booked in the ledger lies in between, and the stored positions value equals
 the valuation with the unadjusted close and not the current one. Positions not tradable were
 always adjusted. Days whose value matches neither (market data changed) are not flagged.
+On a flagged day the net liquidation value starts from the correct positions value (#279).
 
 The same check serves the other readers of stored totals (#275):
 - **Drawdown rule.** `Simulator._portfolio_index` rebuilds the time-weighted index with the
@@ -710,8 +718,10 @@ not investment advice.
 ## Performance API
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and
-selling all holdings at their as-of prices, applying the configured example
-fee profile. Tax model flags accompany the estimate; unavailable prices or
+selling all holdings at their as-of prices, applying the configured
+fee profile. Each hypothetical sale is followed by its fee through the tax engine, as
+`Simulator._sell` books a real one, so the fee reduces the taxable gain (§ 20 Abs. 4 Satz 1
+EStG). Tax model flags accompany the estimate; unavailable prices or
 unmodelled taxation leave the estimate unavailable. Returns use gross value,
 external deposits and withdrawals, with flows assumed at the end of each day.
 Any unpriced snapshot makes the return series unavailable. The optional annual

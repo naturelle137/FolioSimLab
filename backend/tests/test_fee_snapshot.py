@@ -104,11 +104,11 @@ def test_golden_liquidation_costs(tmp_path: Path) -> None:
     pid = backtest(c, {"start_capital": "1000", "broker_profile": "mein-broker"}, "2021-03-01")
     last = c.get(f"/api/portfolios/{pid}/performance").json()["valuations"][-1]
     # 99.65 sh * 20.00 = 1993.00. Sell fee 2.50 + 1.993 = 4.493 -> 4.49 (neobroker would be 1.00).
-    # The liquidation tax is computed on the sale itself (the sell fee is a separate cost):
-    # gain 1993.00 - cost 1000.00 (incl. buy fee 3.50) = 993.00; allowance 2021: 801.00;
-    # base 192.00: KapESt 25 % = 48.00, Soli 5.5 % = 2.64. Costs 4.49 + 48.00 + 2.64 = 55.13;
-    # net 1993.00 - 55.13 = 1937.87.
-    assert (last["value"], last["net_liquidation_value"]) == ("1993.00", "1937.87")
+    # The sell fee reduces the taxable gain (§ 20 Abs. 4 Satz 1 EStG):
+    # 1993.00 - 4.49 - cost 1000.00 (incl. buy fee 3.50) = 988.51; allowance 2021: 801.00;
+    # base 187.51: KapESt 25 % = 46.88, Soli 5.5 % = 2.58. Costs 4.49 + 46.88 + 2.58 = 53.95;
+    # net 1993.00 - 53.95 = 1939.05.
+    assert (last["value"], last["net_liquidation_value"]) == ("1993.00", "1939.05")
 
 
 def test_golden_withdrawal_sale_fee(tmp_path: Path) -> None:
