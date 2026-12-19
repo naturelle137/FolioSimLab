@@ -174,6 +174,21 @@ def test_late_hand_out_and_dividend_of_the_received_share_together(tmp_path: Pat
     assert full != ("received_share_dividends" in record.payload)
 
 
+def test_replay_of_a_hand_out_booked_before_a_same_day_split(tmp_path: Path) -> None:
+    """Both arrive after the last day, in separate runs: the split is not yet known to the first."""
+    w = portfolio(tmp_path)
+    w.sim.advance("p", DAYS[4])
+    for late_action in (make("T", EARLY, MERGER, "S"), make("S", LATER, SPLIT)):
+        w.store.write_actions([late_action], NOW)
+        w.sim.advance("p", DAYS[4])
+    (record,) = [d for d in list_decisions(w.engine, "p") if d.kind == "stock_merger"]
+    assert record.outcome == "executed"
+    branch = fork(w.engine, w.store, "p", DAYS[0], Alternative("replay"))
+    branch.sim.advance("p", branch.end)
+    assert branch.ledger.events("p") == w.ledger.events("p")
+    assert list_decisions(branch.engine, "p") == list_decisions(w.engine, "p")
+
+
 def test_replay_of_a_hand_out_booked_before_the_split_was_known(tmp_path: Path) -> None:
     """The split of the received share arrives after the late merger was booked."""
     w = portfolio(tmp_path)

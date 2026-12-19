@@ -184,7 +184,7 @@ def fork(
     book = source.action_book(portfolio_id, store)
     sim = Simulator(
         ledger, store, branch_engine, skip, InstrumentMaster(engine),
-        book.booking_days(held, last), frozenset(book.booked_after_close),
+        book.booking_days(held, last), book.booked_after_close,
     )  # fmt: skip
     return Branch(branch_engine, ledger, sim, portfolio_id, fork_date, last)
 

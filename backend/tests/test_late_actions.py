@@ -632,6 +632,36 @@ def test_action_imported_without_a_new_day(
     assert len({d.id for d in list_decisions(e.engine, "p")}) == records
 
 
+@pytest.mark.parametrize("mode", [DividendMode.REINVEST, DividendMode.PAYOUT])
+@pytest.mark.parametrize("order", [(STOCK, ETF), (ETF, STOCK)])
+def test_replay_keeps_the_order_of_late_bookings_of_one_day(
+    tmp_path: Path, order: tuple[str, str], mode: DividendMode
+) -> None:
+    """Two imports, two runs, no new day: the tax allowance goes to the first dividend."""
+    e = Env(tmp_path, Provider(split=False))
+    e.provider.corporate_actions = lambda *_: []  # type: ignore[method-assign]
+    e.create(mode)
+    e.update(date(2024, 1, 3))
+    e.update(EX)
+    for iid in order:
+        MarketStore(tmp_path).write_actions(
+            [CorporateAction(iid, EX, DIV, D("20"), "csv", f"c:{iid}")], NOW
+        )
+        assert e.sim().advance("p").events > 0
+    events = e.sim().ledger.events("p")
+    records = list_decisions(e.engine, "p")
+    assert [x.instrument_id for x in events if isinstance(x, DividendPaid)] == list(order)
+    for fork_day in (date(2024, 1, 2), EX):
+        branch = fork(e.engine, MarketStore(e.path), "p", fork_day, Alternative("replay"))
+        branch.sim.advance("p", branch.end)
+        assert branch.ledger.events("p") == events, fork_day
+        assert list_decisions(branch.engine, "p") == records, fork_day
+    # a replay of the replay's records keeps the batches too
+    again = fork(branch.engine, MarketStore(e.path), "p", EX, Alternative("replay"))
+    again.sim.advance("p", again.end)
+    assert again.ledger.events("p") == events
+
+
 def test_replay_with_sales_between_ex_date_and_a_late_split(tmp_path: Path) -> None:
     """Prices on time, only the action late: a withdrawal that sells in between replays alike."""
     e = Env(tmp_path, Provider(split=True))

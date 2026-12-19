@@ -361,7 +361,8 @@ restatements are later revisions.
   its ex-date was simulated is booked on the current clock day, with that day's tax. If the
   update brings no new clock day (same-day retry, weekend), `advance` books it on the last
   simulated day, after that day's orders, and renews that day's valuation snapshot; the
-  record's `after_close` makes a replay book it at the same point. It is
+  record's `after_close` numbers these runs per day, so a replay books the same batches in the
+  same order. It is
   *handled* once a ledger event or decision record names its instrument, ex-date and kind
   (`data_ref` `action:<provider>:<instrument>:<ex-date>:<kind>`), whatever the provider;
   rejected actions count. Entitlement follows the ex-date: units held before it, replayed

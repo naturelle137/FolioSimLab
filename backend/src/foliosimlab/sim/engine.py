@@ -134,14 +134,14 @@ class Simulator:
         skip_decisions: frozenset[str] = frozenset(),
         master: InstrumentMaster | None = None,
         action_days: Mapping[Key, date | None] | None = None,
-        after_close: frozenset[Key] = frozenset(),
+        after_close: Mapping[Key, int] | None = None,
     ) -> None:
         # Source of shares handed out by corporate actions. Scratch and branch databases have no
         # instrument master of their own; their callers pass the real one.
         self.master = master or InstrumentMaster(engine)
         self.skip_decisions = skip_decisions  # counterfactual: orders rejected as skipped
         self.action_days = action_days  # counterfactual: when the original booked each action
-        self.after_close = after_close  # counterfactual: those booked after the day's orders
+        self.after_close = after_close  # counterfactual: batch of those booked after the orders
         self.ledger = ledger
         self.store = store
         self.reads = store  # during ``advance``: a cached view of ``store``
@@ -459,14 +459,17 @@ class Simulator:
             recorded = step.run()
             book.add(recorded, step.decisions)
             n_events += len(recorded)
-            if book.closes_with_actions(day):
+            ordinal, flow = len(step.decisions), step._net_flow()
+            for batch in book.closing_batches(day):
                 late = open_day(day, day)
-                booked = late.close(len(step.decisions))
+                booked = late.close(batch, ordinal)
                 book.add(booked, late.decisions)
                 n_events += len(booked)
+                ordinal += len(late.decisions)
                 if booked:  # the day now ends with another value and cashflow
-                    crisis.index = before
-                    crisis.index.commit(late.total, step._net_flow() + late._net_flow())
+                    flow += late._net_flow()
+                    crisis.index = copy.copy(before)
+                    crisis.index.commit(late.total, flow)
             prev = day
             n_days += 1
             day = clock.next_day(prev, working.positions())
@@ -477,7 +480,9 @@ class Simulator:
         # it is booked on the last simulated day instead of waiting for the next one.
         if not n_days and last and (to is None or to >= last) and self.action_days is None:
             late = open_day(last, last)
-            booked = late.close(len(list_decisions(self.db, portfolio_id, last)))
+            recorded_today = list_decisions(self.db, portfolio_id, last)
+            batch = 1 + max((d.payload.get("after_close", 0) for d in recorded_today), default=0)
+            booked = late.close(batch, len(recorded_today))
             n_events += len(booked)
         return AdvanceResult(n_days, prev if n_days else last, n_events)
 
@@ -573,7 +578,7 @@ class _Day:
         self.fees: FeeProfile = cfg.fees()
         self.events: list[LedgerEvent] = []
         self.decisions: list[DecisionRecord] = []
-        self.closing = False  # late actions only, after the day's orders (:meth:`close`)
+        self.batch = 0  # > 0: late actions only, after the day's orders (:meth:`close`)
         self.ordinal = 0  # decision records the day already has
         self.total = Decimal(0)  # value at the end of ``close``
         self._px: dict[str, AsOfResult] = {}
@@ -702,9 +707,9 @@ class _Day:
         self.crisis.index.commit(cash + positions, flow)
         return recorded
 
-    def close(self, ordinal: int) -> list[LedgerEvent]:
+    def close(self, batch: int, ordinal: int) -> list[LedgerEvent]:
         """Book late actions on an already simulated day; revalue it if anything moved."""
-        self.closing, self.ordinal = True, ordinal
+        self.batch, self.ordinal = batch, ordinal
         self._corporate_actions()
         if not self.events and not self.decisions:
             return []
@@ -1070,7 +1075,7 @@ class _Day:
         # portfolio again can still have a late action for the time it was held.
         received = sorted(set(self.instruments) - set(self.cfg.instruments))
         for iid in (*self.cfg.instruments, *received):
-            for a, _ in self.book.due(iid, self.prev, self.day, self.closing):
+            for a, _ in self.book.due(iid, self.prev, self.day, self.batch):
                 ref = action_ref(a)
                 late = a.ex_date <= self.prev
                 held = self.book.entitled(a, self.events) if late else self.w.position(iid)
@@ -1085,8 +1090,8 @@ class _Day:
 
     def _late_info(self, a: CorporateAction) -> dict[str, object]:
         info: dict[str, object] = {"ex_date": a.ex_date.isoformat(), "booking": "late"}
-        if self.closing:
-            info["after_close"] = True
+        if self.batch:
+            info["after_close"] = self.batch
         return info
 
     def _split(self, iid: str, a: CorporateAction, ref: str, late: bool) -> None:
@@ -1136,7 +1141,7 @@ class _Day:
             if self.book.changed_since(a, self.events):
                 self._record(did, kind, "rejected", "late_action_position_changed", info)
                 return
-            if self.book.received_share_changed(a, self.day):
+            if self.book.received_share_changed(a, self.day, self.batch):
                 self._record(did, kind, "rejected", "late_action_received_share_changed", info)
                 return
         parent = self.instruments[iid]
