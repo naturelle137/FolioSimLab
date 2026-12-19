@@ -4,10 +4,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.9.0).
 
 ## [Unreleased]
-No schema change.
+
+## [1.1.7] - 2026-12-19
+Patch release (not a pre-release); tagged `v1.1.7`. Schema stays at revision 0016, so v1.1.6 (and older) data directories open unchanged; the upgrade matrix includes v1.1.6. No new features.
 
 ### Changed
 - Development: E2E screenshots are written to `test-results/` unless `E2E_SCREENSHOT_DIR` names a folder, so running the gate no longer rewrites committed images (#237). `E2E_SCREENSHOT_DIR` replaces `UPDATE_DOC_SCREENSHOTS`.
+- Version 1.1.7 (backend, packaging specs, installer script, guides, READMEs).
 
 ### Fixed
 - Savings-plan fees now apply to the savings instalment only (#242). Start capital and other cash invested on a savings day are a separate order with the normal fee (start capital 50,000 EUR plus 100 EUR instalment, "Direktbank" example profile: 61.40 EUR instead of 751.50 EUR). Cash other than the instalment is invested only from `min_order` and the `deploy_threshold` share of the portfolio value, also on days without an instalment; smaller amounts stay in cash (`target_weights` uses the default values). The decision log shows which order ran as savings plan. Days already simulated are not recalculated: fees booked before stay as they are, and counterfactuals replay those days with the earlier order rules. No schema change.
@@ -262,7 +265,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.6...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.7...HEAD
+[1.1.7]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.3...v1.1.4
