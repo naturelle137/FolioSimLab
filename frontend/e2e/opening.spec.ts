@@ -1,0 +1,111 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
+
+// Existing depot (#256): form, CSV import, field errors and the detail view. Mocked, synthetic data.
+const instrument = { instrument_id: 'SYN1', name: 'Synthetik ETF', isin: 'DE000SYNTH03', currency: 'EUR', simulatable: true, bar_count: 10, state: 'ok', gaps: [], errors: [], first_bar: '2024-01-02', last_bar: '2024-06-28', staleness_days: 0 }
+// No prices at all: only usable as a position that is not tradable.
+const delisted = { ...instrument, instrument_id: 'OLD', name: 'Synthetik Altwert', isin: 'DE000SYNTH09', bar_count: 0, state: 'no_data', first_bar: null, last_bar: null }
+const lot = { id: 1, acquired_at: '2023-12-31T00:00:00Z', quantity: '15', cost: '187.50', currency: 'EUR' }
+
+async function setup(page: Page, scheme: 'light' | 'dark', created: Record<string, unknown>[], job: Record<string, unknown> = {}) {
+  await page.emulateMedia({ colorScheme: scheme })
+  await page.route('**/api/**', async (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const json = (body: unknown, status = 200) => route.fulfill({ json: body, status })
+    if (path === '/api/opening-positions/csv') {
+      const { csv } = req.postDataJSON() as { csv: string }
+      if (!csv.startsWith('isin,')) return json({ detail: 'opening.csv_invalid:1:header' }, 422)
+      return json([{ isin: 'DE000SYNTH03', quantity: '123.456789', avg_cost: '71.20', acquired: '2019-04-01' }])
+    }
+    if (req.method() === 'POST' && path === '/api/portfolios') { created.push(req.postDataJSON()); return json({ portfolio_id: 'p' }, 201) }
+    if (path === '/api/portfolios/p/advance') return json({ job_id: 'j', state: 'failed', done_days: 0, total_days: 1, error: null, ...job }, 202)
+    const responses: Record<string, unknown> = {
+      '/api/settings/disclaimer': { accepted: true },
+      '/api/settings/onboarding': { status: 'done', step: 'welcome' },
+      '/api/settings/theme': { theme: scheme },
+      '/api/settings/tax-profile': { church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' },
+      '/api/data/status': { instruments: [instrument, delisted], fx: [], fx_attribution: '', as_of: '2024-06-28' },
+      '/api/portfolios': created.length ? [{ portfolio_id: 'p', name: 'Bestand', config: { strategy: { kind: 'passive' } }, last_day: null, total_value: null, unpriced_positions: 0 }] : [],
+      '/api/portfolios/p/performance': { metrics: {}, valuations: [{ day: '2024-06-28', value: '100', flags: ['opening_cost_basis_averaged', 'opening_position_not_tradable'] }], series: [] },
+      '/api/compare': { portfolios: [] },
+      '/api/portfolios/p/holdings': [{ instrument_id: 'OLD', quantity: '15', cost: '187.50', value: '0', pnl: '-187.50', weight: '0', price_status: 'ok', tradable: false, cost_basis_averaged: true, lots: [{ ...lot, acquired_unknown: true }] }],
+      '/api/portfolios/p/risk': { status: 'empty', as_of: null, unpriced: [] },
+      '/api/portfolios/p/journal': [{ sequence: 1, event_time: '2024-01-02T00:00:00Z', type: 'TransferIn', payload: { instrument_id: 'OLD', quantity: '15', cost: { amount: '187.50', currency: 'EUR' }, value: { amount: '0', currency: 'EUR' }, price: '0', acquired_on: null, tradable: false } }],
+      '/api/portfolios/p/decisions': [],
+    }
+    return json(responses[path] ?? {}, path in responses ? 200 : 404)
+  })
+}
+
+const csv = (content: string) => ({ name: 'depot.csv', mimeType: 'text/csv', buffer: Buffer.from(content) })
+
+async function noOverlap(page: Page, width: number) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const boxes = await page.locator('form .field, form button').evaluateAll((n) => n.map((e) => e.getBoundingClientRect().toJSON() as DOMRect))
+  for (const [i, a] of boxes.entries()) {
+    expect(a.left).toBeGreaterThanOrEqual(0)
+    expect(a.right).toBeLessThanOrEqual(width)
+    for (const b of boxes.slice(i + 1)) expect(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1).toBe(true)
+  }
+}
+
+for (const [width, scheme] of [[1440, 'light'], [390, 'light'], [320, 'light'], [1440, 'dark']] as const) {
+  test(`take over an existing depot at ${width}px (${scheme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const created: Record<string, unknown>[] = []
+    await setup(page, scheme, created)
+    await page.goto('/depots')
+    await page.getByLabel('Depotname').fill('Bestand')
+    await page.getByTestId('instrument-select').selectOption('SYN1')
+    await page.getByLabel('Startdatum').fill('2024-01-02')
+    await page.getByTestId('opening-enabled').check()
+    await expect(page.getByLabel('Zusätzliches Startkapital (€)')).toHaveValue('0')
+    await page.getByTestId('opening-csv').setInputFiles(csv('nonsense'))
+    await expect(page.getByRole('alert')).toContainText('Zeile 1: Kopfzeile')
+    await page.getByTestId('opening-csv').setInputFiles(csv('isin,quantity,avg_cost,acquired\n'))
+    await expect(page.locator('fieldset.position')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Weitere Position' }).click()
+    const second = page.locator('fieldset.position').nth(1)
+    await second.getByLabel('ISIN').fill('de000synth09')
+    await second.getByLabel('Anzahl').fill('15.1234567')
+    await second.getByLabel('Nicht handelbar').check()
+    await second.getByLabel('Manueller Kurs').fill('0')
+    await second.getByLabel('Kaufdatum').fill('2024-01-02')
+    await page.getByRole('button', { name: 'Depot erstellen' }).click()
+    await expect(second.getByRole('alert')).toHaveCount(3) // quantity, cost, date
+    expect(created).toHaveLength(0)
+    await noOverlap(page, width)
+    await second.getByLabel('Anzahl').fill('15')
+    await second.getByLabel('Durchschnittskosten').fill('12.50')
+    await second.getByLabel('Kaufdatum').fill('')
+    await noOverlap(page, width)
+    expect((await new AxeBuilder({ page }).include('form').analyze()).violations).toEqual([])
+    await page.screenshot({ path: shotPath(`form-${width}-${scheme}.png`), fullPage: true })
+    await page.getByRole('button', { name: 'Depot erstellen' }).click()
+    await expect(page.getByRole('link', { name: 'Bestand' })).toBeVisible()
+    expect((created[0] as { config: Record<string, unknown> }).config.opening_positions).toEqual([
+      { isin: 'DE000SYNTH03', quantity: '123.456789', avg_cost: '71.20', acquired: '2019-04-01', tradable: true, manual_price: null },
+      { isin: 'DE000SYNTH09', quantity: '15', avg_cost: '12.50', acquired: null, tradable: false, manual_price: '0' },
+    ])
+  })
+}
+
+for (const width of [1440, 390]) {
+  test(`existing depot detail at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await setup(page, 'light', [{}], { error: 'sim.opening_price_missing:OLD:2024-01-02' })
+    await page.goto('/depots/p')
+    await expect(page.getByTestId('not-tradable')).toHaveText('Nicht handelbar')
+    await expect(page.getByTestId('cost-averaged')).toHaveText('Durchschnittskosten')
+    await page.getByRole('row', { name: /OLD/ }).locator('summary').click()
+    await expect(page.locator('td details li')).toContainText('Kaufdatum unbekannt')
+    await expect(page.getByText('keine Einzelkäufe', { exact: false })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Depotübernahme' })).toBeVisible()
+    await page.getByRole('button', { name: 'Bis zu den neuesten Daten fortsetzen' }).click()
+    await expect(page.getByRole('status')).toContainText('Für OLD fehlt am 02.01.2024 ein aktueller Kurs')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: shotPath(`detail-${width}.png`), fullPage: true })
+  })
+}

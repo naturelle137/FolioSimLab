@@ -64,6 +64,7 @@ DISCLAIMER = "Descriptive statistics of a simulation; not investment advice."
 CONDITION_FIELDS = (
     "start_capital", "savings_amount", "savings_day", "dividend_mode", "reinvest_share",
     "broker_profile", "fee_profile", "church_tax_rate", "joint", "freistellungsauftrag_share",
+    "opening_positions",
 )  # fmt: skip
 METRIC_KEYS = ("twr", "xirr", "cagr", "volatility", "max_drawdown", "sharpe", "sortino",
                "turnover", "fees", "taxes", "dividends")  # fmt: skip
@@ -266,8 +267,13 @@ def build_comparison(
             counterfactual=_counterfactual(engine, store, p, fork, end, risk_free),
         )  # fmt: skip
         agents.append(entry)
-    capital = (ref_cfg.start_capital if start == ref_cfg.start_date or not agents[0]["start_value"]
-               else agents[0]["start_value"])  # fmt: skip
+    opening = bool(ref_cfg.opening_positions)
+    if opening and benchmarks and not agents[0]["start_value"]:
+        raise ComparisonError("comparison.no_history")  # no opening value to start from
+    # An existing depot: the benchmark starts with its whole value, not only the added cash.
+    capital = (agents[0]["start_value"]
+               if agents[0]["start_value"] and (opening or start != ref_cfg.start_date)
+               else ref_cfg.start_capital)  # fmt: skip
     bench = [
         _benchmark_entry(engine, store, registry, ref, ref_cfg, capital,
                          _Window(start, end, start), risk_free, now)
@@ -289,6 +295,7 @@ def build_comparison(
         "conditions": {
             "reference_portfolio": ref_id,
             "benchmark_capital": capital,
+            **({"benchmark_opening_as_cash": True} if opening and benchmarks else {}),
             "identical": not differences,
             "differences": differences,
         },
@@ -397,6 +404,8 @@ def render_markdown(report: dict[str, Any], lang: str = "de") -> str:
         f"## {labels['conditions']}", "",
         labels["identical"] if cond["identical"] else labels["differing"],
     ]  # fmt: skip
+    if cond.get("benchmark_opening_as_cash"):
+        parts.append(labels["openingAsCash"])
     parts += [f"- {d['portfolio_id']}: {d['field']}" for d in cond["differences"]]
     return "\n".join(parts) + "\n"
 
@@ -436,6 +445,9 @@ def render_html(report: dict[str, Any], lang: str = "de") -> str:
         f"<title>{esc(labels['title'])}</title><style>{_theme()} {style}</style></head>"
     )
     verdict = labels["identical"] if cond["identical"] else labels["differing"]
+    opening = (
+        f"<p>{esc(labels['openingAsCash'])}</p>" if cond.get("benchmark_opening_as_cash") else ""
+    )
     return (
         f"{head}<body><main><h1>{esc(labels['title'])}</h1>"
         f"<p>{esc(labels['period'])}: {esc(p['start'])} – {esc(p['end'])}</p>"
@@ -443,7 +455,7 @@ def render_html(report: dict[str, Any], lang: str = "de") -> str:
         + section(labels["metrics"], tbl(*_table(report, labels)))
         + section(labels["decisions"], tbl(*_decision_rows(report, labels)))
         + section(labels["decisionTypes"], tbl(*_type_rows(report, labels)))
-        + section(labels["conditions"], f"<p>{esc(verdict)}</p><ul>{notes}</ul>")
+        + section(labels["conditions"], f"<p>{esc(verdict)}</p><ul>{notes}</ul>{opening}")
         + "</main></body></html>"
     )
 

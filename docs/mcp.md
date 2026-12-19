@@ -38,6 +38,15 @@ can be simulated; `create_portfolio` and `run_backtest` with any other one fail 
 (`sim.instrument_not_in_portfolio:<id>`, `sim.instrument_unknown:<id>`,
 `sim.invalid_config`; see `docs/strategies.md`).
 
+## Existing depot
+
+`create_portfolio` and `run_backtest` take `opening_positions` in `config` (`isin`, `quantity`,
+`avg_cost` per share in EUR with fees, optional `acquired`, `tradable`, `manual_price`) or
+`opening_csv` (`isin,quantity,avg_cost[,acquired]`, see `docs/data-import.md`), not both.
+`instruments` may then be empty. Errors: `sim.isin_unknown:<isin>`,
+`opening.csv_invalid:<line>:<code>`; a missing price on the first day fails the job with
+`sim.opening_price_missing:<id>:<day>`.
+
 ## Counterfactuals
 
 `run_counterfactual(portfolio_id, alternative, fork_date?)` replays a portfolio from

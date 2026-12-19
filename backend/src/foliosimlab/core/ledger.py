@@ -20,7 +20,7 @@ only reduces cash: § 20 Abs. 9 EStG (Werbungskostenabzugsverbot).
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime, time
 from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from typing import Any
 
@@ -39,6 +39,7 @@ from foliosimlab.core.events import (
     StockMerger,
     TaxPaid,
     TaxRefund,
+    TransferIn,
     Withdrawal,
 )
 from foliosimlab.core.money import Money, round_cents
@@ -181,6 +182,9 @@ class LedgerState:
                 if g.amount < 0 or w.amount < 0 or g.amount - w.amount != n.amount:
                     raise LedgerError("dividend must satisfy gross - withholding == net >= 0")
                 credit(n)
+            case TransferIn():
+                lots.append(self._transfer_in(e))
+                lots.sort(key=lambda x: x.lot_id)
             case Buy():
                 self._check_trade(e.quantity, e.price)
                 cost = round_cents(e.quantity * e.price)
@@ -259,6 +263,23 @@ class LedgerState:
             left -= part
             realised[i] = replace(realised[i], proceeds=realised[i].proceeds - part)
         return True
+
+    @staticmethod
+    def _transfer_in(e: TransferIn) -> Lot:
+        """One lot per opening position. An unknown acquisition date counts as 31 December
+        of the year before the booking: before the start date, and held all year for the
+        Vorabpauschale (§ 18 Abs. 2 InvStG)."""
+        if e.quantity <= 0 or e.cost.amount < 0 or e.value.amount < 0:
+            raise LedgerError("opening position needs quantity > 0 and non-negative amounts")
+        if not (e.cost.is_cent_exact() and e.value.is_cent_exact()):
+            raise LedgerError("opening position amounts must be cent-exact")
+        day = e.acquired_on or date(e.event_time.year - 1, 12, 31)
+        if day > e.event_time.date():
+            raise LedgerError("acquisition date must not be after the booking")
+        acquired = datetime.combine(day, time(0), tzinfo=UTC)
+        return Lot(
+            e.sequence, e.instrument_id, acquired, e.quantity, e.cost.amount, e.cost.currency
+        )
 
     @staticmethod
     def _check_trade(quantity: Decimal, price: Decimal) -> None:

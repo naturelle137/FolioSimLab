@@ -247,6 +247,7 @@ class InstrumentStatus:
     last_bar: date | None = None
     bar_count: int = 0
     staleness_days: int | None = None
+    isin: str | None = None
     gaps: list[Gap] = field(default_factory=list)
     errors: list[ProviderErrorInfo] = field(default_factory=list)
     user_added: bool = False
@@ -273,7 +274,12 @@ def data_status(
     for inst in master.list():
         days = [d for d in store.bar_dates(inst.id) if d <= as_of]
         st = InstrumentStatus(
-            inst.id, inst.name, inst.currency, simulatable(inst.currency), "no_data"
+            inst.id,
+            inst.name,
+            inst.currency,
+            simulatable(inst.currency),
+            "no_data",
+            isin=inst.isin,
         )
         st.user_added = inst.user_added
         st.manual = inst.user_added and bool(store.bars(inst.id, MANUAL))

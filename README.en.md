@@ -17,6 +17,7 @@ explained; "do nothing" is a first-class option.
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
+- Take over an existing depot (ISIN, quantity, average cost; form, CSV, API, MCP), including positions that cannot be traded
 - German capital gains tax, saver's allowance, loss pots, partial exemption, broker fees, Vorabpauschale and foreign withholding tax
 - Metrics such as TWR, XIRR, CAGR, max drawdown, Sharpe
 - Automatic daily run (data update and continuation), backup and restore, optional Telegram notifications

@@ -1,7 +1,7 @@
 import { ApiError } from '@/api/client'
 
 /** An instrument of `/data/status`. `simulatable` is the backend's rule; never derive it here. */
-export interface Instrument { instrument_id: string; name: string; currency: string; simulatable: boolean; bar_count: number }
+export interface Instrument { instrument_id: string; name: string; currency: string; simulatable: boolean; bar_count: number; isin?: string | null }
 
 export const canSimulate = (i: Instrument) => i.simulatable !== false
 

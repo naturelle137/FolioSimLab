@@ -525,3 +525,38 @@ def test_usd_data_is_retired_and_old_portfolios_stay_as_they_were(tmp_path: Path
     assert LedgerService(engine).state(fresh).positions()[new.id] > 0
     load_universe(engine, store=store)  # running it again changes nothing
     assert store.bars(new.id) and sim.legacy_currencies(fresh) == {}
+
+
+def test_own_instruments_are_taken_over_as_opening_positions(tmp_path: Path) -> None:
+    client = _client(tmp_path, FakeMarket())
+    us = {"isin": ISIN, "name": "Synthetic Inc.", "type": "equity", "dividend_country": "US",
+          "ticker": "SYN.DE", "home_ticker": "SYN"}  # fmt: skip
+    own = {"isin": MANUAL_ISIN, "name": "Unlisted", "type": "equity", "dividend_country": "DE"}
+    for body in (us, own):
+        assert client.post("/api/instruments", json=body).status_code == 201
+    for day in _weekdays(START, TODAY - timedelta(1)):
+        url = f"/api/instruments/{MANUAL_ISIN}/prices"
+        assert client.post(url, json={"day": day.isoformat(), "price": "50"}).status_code == 204
+    config = {
+        "start_date": _weekdays(START, TODAY)[0].isoformat(),
+        "start_capital": "0",
+        "opening_positions": [
+            {"isin": isin, "quantity": "10", "avg_cost": "40"} for isin in (ISIN, MANUAL_ISIN)
+        ],
+    }
+    r = client.post("/api/portfolios", json={"name": "Depot", "config": config})
+    assert r.status_code == 201, r.text
+    pid = r.json()["portfolio_id"]
+    end = (TODAY - timedelta(1)).isoformat()
+    job = client.post(f"/api/portfolios/{pid}/advance", json={"to": end}).json()
+    for _ in range(600):
+        job = client.get(f"/api/jobs/{job['job_id']}").json()
+        if job["state"] != "running":
+            break
+        time.sleep(0.05)
+    assert job["state"] == "done", job
+    held = {h["instrument_id"]: h for h in client.get(f"/api/portfolios/{pid}/holdings").json()}
+    # by hand: 10 x 1.60 EUR dividend - 15 % US tax = 13.60, less 1 EUR order fee = 12.60
+    # reinvested; so 800 (10 x 80 EUR) + 12.60. The manual one: 10 x 50 EUR.
+    assert D(held[ISIN]["value"]) == D("812.60") and held[ISIN]["price_manual"] is False
+    assert D(held[MANUAL_ISIN]["value"]) == D(500) and held[MANUAL_ISIN]["price_manual"] is True
