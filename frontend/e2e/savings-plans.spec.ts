@@ -24,7 +24,7 @@ async function expectNoOverlap(row: Locator) {
 }
 const expectNoPageScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
-async function mock(page: Page, posted: { portfolios: unknown[]; versions: unknown[] }) {
+async function mock(page: Page, posted: { portfolios: unknown[]; versions: unknown[] }, saved = { savings_amount: '0', savings_day: 1, versions }) {
   await page.route('**/api/**', async (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname
@@ -38,7 +38,7 @@ async function mock(page: Page, posted: { portfolios: unknown[]; versions: unkno
       '/api/settings/fee-profiles': [],
       '/api/data/status': { instruments: [instrument('SYNETF', 'Synthetik ETF Welt mit langem Namen'), instrument('SYNAKT', 'Synthetik Aktie')] },
       '/api/portfolios': [portfolio],
-      '/api/portfolios/p/savings-plans': { savings_amount: '0', savings_day: 1, versions },
+      '/api/portfolios/p/savings-plans': saved,
       '/api/portfolios/p/performance': { metrics: {}, valuations: [], series: [] },
       '/api/compare': { portfolios: [] },
       '/api/portfolios/p/holdings': [],
@@ -118,5 +118,16 @@ for (const width of [1440, 390]) {
 
     await expect(card.getByRole('status')).toContainText('Gespeichert')
     expect(posted.versions).toEqual([{ reason: 'Rate erhöht', plans: [{ ...plan, amount: '200' }] }])
+  })
+
+  test(`replacing the single amount explains the switch month at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mock(page, { portfolios: [], versions: [] }, { savings_amount: '100', savings_day: 1, versions: [] })
+    await page.goto('/depots/p')
+    const card = page.getByTestId('savings-plans')
+    await card.getByRole('button', { name: 'Sparpläne ändern' }).click()
+    await expect(card.getByText('Im Umstellungsmonat zahlt kein Sparplan')).toBeVisible()
+    await expectNoPageScroll(page)
+    await card.screenshot({ path: shotPath(`replace-${width}.png`) })
   })
 }

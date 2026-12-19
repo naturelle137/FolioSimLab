@@ -406,7 +406,8 @@ restatements are later revisions.
   leaves the cash, which the strategy may then invest as a normal order.
 - Changes are immutable rows in `savings_plan_version` (separate from strategy versions, so a
   counterfactual keeps the investor's cashflows). A version pays only what falls due from its
-  `effective_from` (the day after `last_day`) on; ids are never reused. A version may add an
+  `effective_from` (the day after `last_day`) on; ids are never reused. A month already paid by the
+  single `savings_amount` (`savings:<YYYY-MM>`) is not paid again by a plan that replaces it. A version may add an
   instrument, which joins the universe and the clock from that day. A portfolio without rows
   behaves as before. A passive benchmark receives the same instalments, split by its weights.
 - Fee terms: `savings_plan_*`/`free_savings_plans` price ETF and fund plans;

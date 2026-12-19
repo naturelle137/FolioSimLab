@@ -1160,7 +1160,7 @@
     "initial": "beim Anlegen",
     "edit": "Sparpläne ändern",
     "versionNote": "Die Änderung wird als neue Version gespeichert und gilt ab dem nächsten Simulationsschritt. Bereits simulierte Tage bleiben unverändert.",
-    "replaceNote": "Sparpläne je Wertpapier ersetzen ab dem nächsten Simulationsschritt den bisherigen Sparbetrag. Bereits simulierte Tage bleiben unverändert.",
+    "replaceNote": "Sparpläne je Wertpapier ersetzen ab dem nächsten Simulationsschritt den bisherigen Sparbetrag. Bereits simulierte Tage bleiben unverändert. Im Umstellungsmonat zahlt kein Sparplan, wenn der bisherige Sparbetrag schon eingezahlt wurde. Liegt der Tag eines Sparplans vor dem ersten noch nicht simulierten Tag, führt er in diesem Monat nicht aus – auch wenn der bisherige Sparbetrag noch nicht eingezahlt war.",
     "reason": "Grund der Änderung",
     "save": "Neue Version speichern",
     "saved": "Gespeichert. Die Sparpläne gelten ab dem nächsten Simulationsschritt.",

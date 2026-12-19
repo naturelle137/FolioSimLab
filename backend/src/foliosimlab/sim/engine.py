@@ -1007,7 +1007,8 @@ class _Day:
         """Pay in every due instalment of the plans in force, catching up like ``savings_amount``.
 
         A version pays only what falls due from its first day on: earlier months belonged to
-        the version before it (or to nobody, for a plan added later).
+        the version before it (or to nobody, for a plan added later). A month already paid by
+        the single ``savings_amount`` the plans replaced is not paid again.
         """
         since = max(self.cfg.start_date, version.effective_from)
         for plan in version.plans:
@@ -1015,7 +1016,8 @@ class _Day:
             while (y, m) <= (self.day.year, self.day.month):
                 due = savings_due_date(y, m, plan.day)
                 key = f"savings:{plan.id}:{y:04d}-{m:02d}"
-                if since <= due <= self.day and key not in self.done and plan.pays_in(y, m):
+                open_month = key not in self.done and savings_key(due) not in self.done
+                if since <= due <= self.day and open_month and plan.pays_in(y, m):
                     self.emit(Deposit(portfolio_id=self.pid, event_time=self.at,
                                       amount=Money(plan.amount, self.base),
                                       causation_id=key))  # fmt: skip

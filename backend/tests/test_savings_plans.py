@@ -194,6 +194,28 @@ def test_legacy_savings_amount_is_replaced_only_from_the_new_version(tmp_path: P
     assert cfg.savings_amount == 0 and cfg.savings_plans is not None
 
 
+@pytest.mark.parametrize(
+    ("old_day", "new_day", "february"),
+    [
+        (2, 15, [("savings:2024-02", D("100"))]),  # booked under the old key: not paid again
+        (15, 1, []),  # old day not reached, new day before the version date: not saved
+        (15, 20, [("savings:1:2024-02", D("200"))]),  # still open: the plan pays it
+    ],
+)
+def test_switch_month_is_never_paid_twice(
+    tmp_path: Path, old_day: int, new_day: int, february: list[tuple[str, D]]
+) -> None:
+    w = plan_world(tmp_path, None, savings_amount=D("100"), savings_day=old_day,
+                   strategy={"kind": "passive", "instrument": "E"})  # fmt: skip
+    w.sim.advance("p", FEB)
+    add_plan_version(w.engine, "p", date(2024, 2, 3), "per instrument",
+                     (SavingsPlan("1", "S", D("200"), new_day, "2024-02"),), NOW)  # fmt: skip
+    w.sim.advance("p", MAR20)
+    paid = paid_in(w)
+    assert [(k, a) for _, k, a in paid if k.endswith("2024-02")] == february
+    assert [(k, a) for _, k, a in paid if k.endswith("2024-03")] == [("savings:1:2024-03", D("200"))]
+
+
 def test_replay_and_hold_keep_the_plans(tmp_path: Path) -> None:
     w = plan_world(tmp_path, capital=D("1000"), strategy={"kind": "passive", "instrument": "E"})
     w.sim.advance("p", FEB)

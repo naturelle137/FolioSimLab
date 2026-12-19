@@ -1160,7 +1160,7 @@
     "initial": "at creation",
     "edit": "Change savings plans",
     "versionNote": "The change is stored as a new version and applies from the next simulation step. Days already simulated stay as they are.",
-    "replaceNote": "From the next simulation step, separate savings plans per security replace the previous savings amount. Days already simulated stay as they are.",
+    "replaceNote": "From the next simulation step, separate savings plans per security replace the previous savings amount. Days already simulated stay as they are. In the month of the switch no plan pays if the previous savings amount was already paid in. A plan whose day is before the first day not yet simulated does not execute in that month – even if the previous amount had not been paid in yet.",
     "reason": "Reason for the change",
     "save": "Save new version",
     "saved": "Saved. The savings plans apply from the next simulation step.",
