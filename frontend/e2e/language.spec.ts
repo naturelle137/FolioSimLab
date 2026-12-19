@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import de from '../src/locales/de.json' with { type: 'json' }
 import en from '../src/locales/en.json' with { type: 'json' }
+import { shotPath } from './screenshot'
 
 // The API is mocked (synthetic data); the backend contract is covered by backend/tests/test_language.py.
-const SHOTS = '../docs/pr-artifacts/agent-8971-135-english-ui-complete-en-catalogue-and'
 
 type Tree = { [k: string]: string | Tree }
 const leaves = (t: Tree, p = ''): [string, string][] =>
@@ -81,7 +81,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await page.goto('/einstellungen')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(de.views.settings.title)
     await expect(page.locator('html')).toHaveAttribute('lang', 'de')
-    await page.screenshot({ path: `${SHOTS}/settings-de-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`settings-de-${width}.png`), fullPage: true })
 
     await page.getByTestId('language-select').selectOption('en')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.views.settings.title)
@@ -109,7 +109,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
       const text = await page.locator('body').innerText()
       expect(GERMAN.filter((s) => text.includes(s)), `German text in ${view}`).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `overflow in ${view}`).toBe(true)
-      await page.screenshot({ path: `${SHOTS}/${view}-en-${width}.png`, fullPage: true })
+      await page.screenshot({ path: shotPath(`${view}-en-${width}.png`), fullPage: true })
     }
     expect(warnings).toEqual([])
   })

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
-const shots = '../docs/pr-artifacts/agent-8739-78-monte-carlo-goal-projection'
 const months = 240
 const curve = (start: number, rate: number) => Array.from({ length: months + 1 }, (_, i) => (start * (1 + rate) ** i + 200 * i).toFixed(2))
 const projection = {
@@ -55,7 +55,7 @@ for (const width of [1440, 390]) {
     for (const b of [form, chart]) { expect(b!.x).toBeGreaterThanOrEqual(0); expect(b!.x + b!.width).toBeLessThanOrEqual(width) }
     const inputs = await panel.locator('input').evaluateAll(nodes => nodes.map(n => { const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }))
     for (const [i, a] of inputs.entries()) for (const b of inputs.slice(i + 1)) expect(a.right <= b.left + 1 || a.bottom <= b.top + 1 || b.right <= a.left + 1 || b.bottom <= a.top + 1).toBe(true)
-    await panel.screenshot({ path: `${shots}/projection-${width}.png` })
+    await panel.screenshot({ path: shotPath(`projection-${width}.png`) })
   })
 }
 
@@ -99,7 +99,7 @@ for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light']] 
     for (const [i, a] of inputs.entries()) for (const b of inputs.slice(i + 1)) expect(a.right <= b.left + 1 || a.bottom <= b.top + 1 || b.right <= a.left + 1 || b.bottom <= a.top + 1).toBe(true)
     const axe = await new AxeBuilder({ page }).include('[data-testid="projection"]').analyze()
     expect(axe.violations).toEqual([])
-    await panel.screenshot({ path: `${shots}-withdrawal/projection-withdrawal-${width}-${scheme}.png` })
+    await panel.screenshot({ path: shotPath(`projection-withdrawal-${width}-${scheme}.png`) })
   })
 }
 
@@ -128,6 +128,6 @@ for (const width of [1440, 390]) {
     for (const [i, a] of inputs.entries()) for (const b of inputs.slice(i + 1)) expect(a.right <= b.left + 1 || a.bottom <= b.top + 1 || b.right <= a.left + 1 || b.bottom <= a.top + 1).toBe(true)
     const axe = await new AxeBuilder({ page }).include('[data-testid="projection"]').analyze()
     expect(axe.violations).toEqual([])
-    await panel.screenshot({ path: `${shots}-tax/projection-tax-${width}.png` })
+    await panel.screenshot({ path: shotPath(`projection-tax-${width}.png`) })
   })
 }

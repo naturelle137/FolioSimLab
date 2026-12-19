@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // API mocked with synthetic data; the contract is covered by backend/tests/test_knowledge*.py.
-const SHOTS = '../docs/pr-artifacts/agent-8965-126-knowledge-view-documents-extraction-'
 const TEXT = 'Der Umsatz der Muster AG betrug EUR 1.234,5 Mio. im Geschäftsjahr 2023.'
 const QUOTE = 'EUR 1.234,5 Mio.'
 const SHA = 'c0ffee11'.repeat(8)
@@ -64,7 +64,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await page.goto('/wissen')
     await expect(page.getByRole('heading', { name: 'Wissen', level: 1 })).toBeVisible()
     await expect(page.getByText('Noch keine Dokumente')).toBeVisible()
-    await page.screenshot({ path: `${SHOTS}/empty-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`empty-${width}.png`), fullPage: true })
 
     // Import: a PDF is refused with a readable reason, then an HTML file is accepted.
     const form = page.getByRole('region', { name: 'Dokument importieren' })
@@ -109,7 +109,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
       }
     }
     await rows.nth(0).getByRole('button').click()
-    await page.screenshot({ path: `${SHOTS}/facts-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`facts-${width}.png`), fullPage: true })
   })
 
   test(`knowledge: extraction disabled with the LLM status (${name})`, async ({ page }) => {
@@ -125,6 +125,6 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await expect(page.getByTestId('extract-blocked')).toContainText('Nicht eingerichtet')
     await expect(page.getByRole('link', { name: 'Sprachmodell unter Einstellungen einrichten.' })).toBeVisible()
     expect(await noOverflow(page)).toBe(true)
-    await page.screenshot({ path: `${SHOTS}/llm-blocked-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`llm-blocked-${width}.png`), fullPage: true })
   })
 }

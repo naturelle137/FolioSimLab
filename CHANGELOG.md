@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 No schema change.
 
+### Changed
+- Development: E2E screenshots are written to `test-results/` unless `E2E_SCREENSHOT_DIR` names a folder, so running the gate no longer rewrites committed images (#237). `E2E_SCREENSHOT_DIR` replaces `UPDATE_DOC_SCREENSHOTS`.
+
 ### Fixed
 - Splits, dividends, spin-offs, mergers and delistings that arrive after their ex-date was already simulated (a failed provider call, a missing row, a later CSV import) are no longer lost (#241): they are booked once, on the current simulation day with that day's tax, for the shares held before the ex-date. The decision list names the original ex-date and that the booking is late. A late split or spin-off does not change shares bought since. Where the ledger cannot express a late action (e.g. a split after shares were sold, or after shares of the same instrument arrived through a merger or spin-off), it is rejected with a visible reason.
 - Effect on existing portfolios: nothing is booked for ex-dates up to the last day simulated before this version, so no surprise bookings appear; actions missed until then stay missed. Days already simulated are not recalculated.

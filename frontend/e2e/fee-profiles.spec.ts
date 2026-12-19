@@ -1,9 +1,9 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // Custom broker fee profiles (#187): create a profile in Settings, create a portfolio with it, simulate,
 // see the profile's values and the resulting fees. The API is mocked with synthetic data.
-const shots = '../docs/pr-artifacts/agent-9447-187'
 const instrument = { instrument_id: 'SYN1', name: 'Synthetik ETF', bar_count: 10, state: 'ok', gaps: [], errors: [], first_bar: '2020-01-01', last_bar: '2022-12-30', staleness_days: 0 }
 const example = (id: string, name: string, flat: string) => ({
   id, name, flat, percent: '0', minimum: '0', maximum: null, savings_plan_flat: '0',
@@ -77,7 +77,7 @@ for (const width of [1440, 390]) {
     await select.selectOption('mein-broker')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     expect((await new AxeBuilder({ page }).include('form').analyze()).violations).toEqual([])
-    await page.screenshot({ path: `${shots}/wizard-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`wizard-${width}.png`), fullPage: true })
     await page.getByRole('button', { name: 'Depot erstellen' }).click()
     await expect(page.getByRole('link', { name: 'Gebühren-Depot' })).toBeVisible()
     expect((created[0] as { config: { broker_profile: string } }).config.broker_profile).toBe('mein-broker')
@@ -93,6 +93,6 @@ for (const width of [1440, 390]) {
     await expect(journal).toContainText('3,50')
     await expect(page.getByText('{')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: `${shots}/detail-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`detail-${width}.png`), fullPage: true })
   })
 }

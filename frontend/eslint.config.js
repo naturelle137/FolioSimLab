@@ -24,4 +24,18 @@ export default tseslint.config(
       '@intlify/vue-i18n/no-missing-keys-in-other-files': 'off',
     },
   },
+  {
+    // E2E screenshots go through e2e/screenshot.ts, so that a gate run leaves docs/ untouched.
+    files: ['e2e/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...[
+          'Literal[value=/(^|\\u002F)docs(\\u002F|$)/]',
+          'TemplateElement[value.raw=/(^|\\u002F)docs(\\u002F|$)/]',
+          "CallExpression[callee.property.name='screenshot'] Property[key.name='path'][value.callee.name!='shotPath']",
+        ].map((selector) => ({ selector, message: 'Use shotPath() from e2e/screenshot.ts; specs never write to docs/.' })),
+      ],
+    },
+  },
 )

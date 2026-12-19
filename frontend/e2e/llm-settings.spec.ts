@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // API mocked with synthetic data; the contract is covered by backend/tests/test_llm.py.
-const SHOTS = '../docs/pr-artifacts/agent-8932-123-optional-local-llm-port-ollama-and-l'
 
 const models = ['qwen3:4b', 'qwen3:8b', 'phi4-mini:3.8b'].map((id) => ({
   id, license: id.startsWith('phi') ? 'MIT' : 'Apache-2.0', source_url: `https://huggingface.co/example/${id}`, installed: id === 'qwen3:4b',
@@ -70,6 +70,6 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(width)
     await section.scrollIntoViewIfNeeded()
-    await section.screenshot({ path: `${SHOTS}/llm-${width}.png` })
+    await section.screenshot({ path: shotPath(`llm-${width}.png`) })
   })
 }

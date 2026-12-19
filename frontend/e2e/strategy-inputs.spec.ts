@@ -2,9 +2,9 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import de from '../src/locales/de.json' with { type: 'json' }
 import en from '../src/locales/en.json' with { type: 'json' }
+import { shotPath } from './screenshot'
 
 // Synthetic data; the backend contract is covered by backend/tests/test_strategy_inputs.py.
-const SHOTS = '../docs/pr-artifacts/agent-9622-200-strategies-naming-instruments-outsid'
 const CATALOGUES = { de, en } as const
 type Lang = keyof typeof CATALOGUES
 
@@ -65,7 +65,7 @@ for (const width of [1440, 390]) {
         const box = (await alert.boundingBox())!
         expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width)
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-        await page.locator('section.card', { has: alert }).screenshot({ path: `${SHOTS}/${key === 'unknown_parameter' && name === 'benchmrk' ? 'unknown_crisis_parameter' : key}-${lang}-${width}.png` })
+        await page.locator('section.card', { has: alert }).screenshot({ path: shotPath(`${key === 'unknown_parameter' && name === 'benchmrk' ? 'unknown_crisis_parameter' : key}-${lang}-${width}.png`) })
       }
       expect(JSON.parse(state.sent!)).toEqual({ version: 1, kind: 'passive', instrument: 'SYN' })
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])

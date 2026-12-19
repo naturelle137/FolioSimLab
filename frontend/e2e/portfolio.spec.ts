@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
-const shots = '../docs/pr-artifacts/agent-8620-14-ui-portfolio-overview-comparison-and-'
 for (const width of [1440, 390]) {
   test(`portfolio journey at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -28,7 +28,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByText('Marktdaten sind unvollständig oder veraltet.')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Synthetisches Depot' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await page.screenshot({ path: `${shots}/overview-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`overview-${width}.png`), fullPage: true })
     await page.getByRole('link', { name: 'Synthetisches Depot' }).click()
     await expect(page.getByRole('heading', { name: 'Positionen' })).toBeVisible()
     await page.getByRole('row', { name: /SYN/ }).locator('summary').click()
@@ -49,7 +49,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByText('Steuerpflichtiger Verkauf vermieden')).toBeVisible()
     await expect(page.locator('pre')).toHaveCount(0)
     await expect(page.getByText('{')).toHaveCount(0)
-    await page.screenshot({ path: `${shots}/detail-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`detail-${width}.png`), fullPage: true })
   })
 }
 
@@ -106,7 +106,7 @@ for (const width of [1440, 390]) {
     const nav = (await page.locator('nav').boundingBox())!
     const main = (await page.locator('main').boundingBox())!
     expect(nav.y + nav.height <= main.y + 1 || nav.x + nav.width <= main.x + 1).toBe(true)
-    await page.screenshot({ path: `../docs/pr-artifacts/agent-8604-13/wizard-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`import/wizard-${width}.png`), fullPage: true })
     await page.getByRole('button', { name: 'Depot erstellen' }).click()
     await expect(page.getByText('Vergleich (Passiv)')).toBeVisible()
     expect(portfolios).toHaveLength(2)
@@ -114,6 +114,6 @@ for (const width of [1440, 390]) {
     expect(portfolios[0]!.config.church_tax_rate).toBe('0.09')
     await page.getByRole('link', { name: 'Übersicht', exact: true }).click()
     await expect(page.getByText('Vergleich (Hybrid)')).toBeVisible()
-    await page.screenshot({ path: `../docs/pr-artifacts/agent-8604-13/overview-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`import/overview-${width}.png`), fullPage: true })
   })
 }

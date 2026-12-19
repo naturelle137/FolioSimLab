@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // The API is mocked (synthetic data); the backend contract is covered by backend/tests/test_research_api.py.
-const SHOTS = '../docs/pr-artifacts/agent-8737-76-research-view-models-benchmarks-and-w'
 
 const model = {
   model_id: 'syn-ridge', version: 2, kind: 'ridge', status: 'champion', training_start: '2015-01-01',
@@ -60,12 +60,12 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width).toBeLessThanOrEqual(width)
     }
-    await page.screenshot({ path: `${SHOTS}/research-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`research-${width}.png`), fullPage: true })
 
     await page.unroute('**/api/**')
     await mockApi(page, true)
     await page.reload()
     await expect(page.getByText('Noch nichts registriert')).toBeVisible()
-    await page.screenshot({ path: `${SHOTS}/research-empty-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`research-empty-${width}.png`), fullPage: true })
   })
 }
