@@ -147,6 +147,8 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
         c.execute(text("DROP TABLE setting"))
         c.execute(text("ALTER TABLE instrument DROP COLUMN dividend_country"))
         c.execute(text("ALTER TABLE instruments DROP COLUMN dividend_country"))
+        c.execute(text("ALTER TABLE instruments DROP COLUMN data_from"))
+        c.execute(text("ALTER TABLE instruments DROP COLUMN user_added"))
         c.execute(text("UPDATE alembic_version SET version_num='0004'"))
     old = backup.create_backup(d)
     assert old.schema_revision == "0004"
@@ -179,6 +181,8 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
         c.execute(text("DROP TABLE setting"))
         c.execute(text("ALTER TABLE instrument DROP COLUMN dividend_country"))
         c.execute(text("ALTER TABLE instruments DROP COLUMN dividend_country"))
+        c.execute(text("ALTER TABLE instruments DROP COLUMN data_from"))
+        c.execute(text("ALTER TABLE instruments DROP COLUMN user_added"))
         c.execute(text("UPDATE alembic_version SET version_num='0004'"))
     create_app(d)
     names = [i.name for i in backup.list_backups(d)]

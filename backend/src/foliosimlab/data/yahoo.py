@@ -43,6 +43,7 @@ from foliosimlab.data.ports import (
     CorporateAction,
     CorporateActionKind,
     FxProvider,
+    FxRate,
     InstrumentRef,
     ProviderCapabilities,
     ProviderError,
@@ -269,6 +270,8 @@ class YahooProvider:
         self.data_from = data_from or {}
         self._fx = fx
         self._home_memo: tuple[tuple[str, date, date], list[YahooRow]] | None = None
+        # per currency: range asked and its rates, shared by all instruments of one run
+        self._fx_memo: dict[str, tuple[date, date, list[FxRate]]] = {}
 
     def capabilities(self) -> ProviderCapabilities:
         return ProviderCapabilities(
@@ -402,7 +405,7 @@ class YahooProvider:
         """Per day the latest ECB rate (units of ``currency`` per EUR) not after it."""
         if self._fx is None:
             raise ProviderError("data.error.fx_missing", f"EUR/{currency}: no FX provider")
-        rates = self._fx.rates("EUR", currency, min(days) - FX_LOOKBACK, max(days))
+        rates = self._fx_range(currency, min(days) - FX_LOOKBACK, max(days))
         out = {}
         for day in days:
             usable = [r for r in rates if day - FX_LOOKBACK <= r.day <= day and r.rate > 0]
@@ -411,6 +414,24 @@ class YahooProvider:
             best = max(usable, key=lambda r: r.day)
             out[day] = (best.day, best.rate)
         return out
+
+    def _fx_range(self, currency: str, start: date, end: date) -> list[FxRate]:
+        """ECB rates covering ``start``..``end``; one request serves many instruments."""
+        assert self._fx is not None
+        have = self._fx_memo.get(currency)
+        if have is not None:
+            if have[0] <= start and end <= have[1]:
+                return have[2]
+            start, end = min(start, have[0]), max(end, have[1])
+        try:
+            rates = self._fx.rates("EUR", currency, start, end)
+        except ProviderError as exc:
+            if exc.key not in RETRYABLE:
+                raise
+            self._sleep(self._backoff)
+            rates = self._fx.rates("EUR", currency, start, end)
+        self._fx_memo[currency] = (start, end, rates)
+        return rates
 
     def _home_actions(self, instrument_id: str, listing: list[YahooRow]) -> list[CorporateAction]:
         home = self._home_rows(instrument_id, listing)

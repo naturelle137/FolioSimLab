@@ -95,10 +95,35 @@ is not earlier than the fetch time, so `as_of` never shows it in the past. Each 
 appended atomically; a network failure leaves its data unchanged and exits non-zero. Licence:
 ECB reuse policy (reuse with attribution): "Source: European Central Bank".
 
+### EUR listings of foreign shares (#257)
+An instrument with a second ticker `yahoo_home` takes raw closes from the EUR listing and splits,
+dividends and the dividend part of `adj_factor` from the home listing. Reason: Yahoo converts the
+whole dividend history of a German listing with one current exchange rate (checked 2026-12-19:
+dividends of `APC.DE` are the US amounts divided by the same rate in 2010 as today, up to 35 %
+off). Each dividend is divided by the ECB reference rate (units per EUR) of its ex-date, or the
+last one of the 7 days before it, rounded half-even to 6 decimals; the source reference keeps
+amount, currency, rate date and rate. `GBp`, `ZAc` and `ILA` are divided by 100 first. A missing
+rate (`data.error.fx_missing`) or a home split of the last 30 days that the EUR listing does not
+show (`data.error.split_mismatch`) stops the update of that instrument; nothing is assumed.
+
+`data_from` is the first usable day of a listing; earlier days are not requested. For instruments
+a user adds it is derived from the comparison of EUR close and converted home close: the month
+after the last day that differs by more than 20 %. A difference in the last 90 days rejects the
+listing. Smaller errors and isolated wrong days within 20 % are not detected.
+
+A changed ticker or currency moves the cached files of the instrument to `market/retired/`.
+
+## Manual prices
+For a user's instrument without provider or CSV data: one EUR close per day, stored as provider
+`manual` (`market/bars/manual__<id>.parquet`, source reference `manual:<entry time>`), without
+`adj_factor`. Included in every backup.
+
 ## Starter universe (`data/universe/starter.yaml`)
 31 large caps (DE/EU/US) and 10 UCITS ETFs (world, ACWI, EM, Europe, dividend, bond) with
 ISIN (check digit validated in tests), Yahoo ticker, currency and fund tax type. Each Yahoo
-ticker was verified to return daily bars on 2026-12-11; tickers can change over time, in which
+ticker was verified to return daily bars on 2026-12-11 (EUR listings of the US shares on
+2026-12-19, with their `data_from` where the older history is wrong: NVIDIA, Microsoft,
+JPMorgan, Visa, Procter & Gamble; Exxon Mobil has no Xetra line at Yahoo and uses Vienna); tickers can change over time, in which
 case the status shows `data.error.no_data` for that instrument. The file holds identifiers only.
 
 ## SEC EDGAR fundamentals (`data/edgar.py`)

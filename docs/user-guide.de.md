@@ -125,6 +125,16 @@ Quellenangabe „European Central Bank, euro foreign exchange reference rates").
 Weitergabe der Daten oder von Auswertungen, die sie enthalten, ist nicht vorgesehen.
 Einzelheiten: [data-sources.md](data-sources.md).
 
+### US-Aktien in EUR
+Die US-Aktien des Startuniversums kommen mit ihrer Notierung in EUR (Xetra, Exxon Mobil: Wien). Dividenden und Splits stammen von der US-Börse; Dividenden werden mit dem EZB-Referenzkurs des Ex-Tags umgerechnet, die US-Quellensteuer wird wie bisher angerechnet. Bei einigen Titeln beginnen die Kurse erst später, weil Yahoos ältere Kurse der EUR-Notierung falsch sind oder fehlen: Microsoft ab 09/2010, JPMorgan ab 02/2012, Visa ab 05/2014, NVIDIA ab 05/2017, Exxon Mobil ab 06/2017, Procter & Gamble ab 07/2019.
+
+### Eigene Instrumente
+Unter **Daten → Instrument hinzufügen** legst du Aktien und ETFs per ISIN an (die Prüfziffer wird geprüft). „Ticker vorschlagen“ sucht bei Yahoo nach Notierungen; prüfe Name und Anteilsklasse selbst. Vor dem Speichern muss der Ticker Tageskurse in EUR liefern. Bei Aktien aus Ländern ohne Euro ist zusätzlich der Ticker der Heimatbörse nötig: Von dort stammen Dividenden und Splits, und die Kurse beider Plätze werden verglichen. Weicht die EUR-Notierung in älteren Jahren stark ab, beginnen die Kurse erst danach (Hinweis beim Speichern). ETFs brauchen die Fondsart für die Teilfreistellung. Schüttet ein in Deutschland notierter ETF in Fremdwährung aus, gib auch hier die Heimatbörse an, sonst sind die Dividendenbeträge ungenau. Ohne Heimatbörse findet kein Kursvergleich statt.
+
+**Ohne Marktdaten:** Lass den Ticker leer und erfasse unter **Kurse von Hand erfassen** Datum und Kurs in EUR (ohne Tausendertrennzeichen). Solche Kurse sind als „manuell“ gekennzeichnet. Gehandelt wird nur an Tagen mit Kurs; ist der letzte Kurs zu alt, ist die Position unbewertet. Dividenden und Splits gibt es für diese Instrumente nicht.
+
+Eigene Instrumente und manuelle Kurse liegen im Datenverzeichnis, bleiben bei Updates erhalten und sind in jeder Sicherung. Ein Instrument lässt sich durch erneutes Anlegen ändern, solange es kein Depot verwendet.
+
 ## 5. Depots anlegen
 Unter **Depots → Neues Depot**:
 
@@ -338,7 +348,7 @@ stillen Näherung):
 - Fondstypen außerhalb der erfassten Typen (ohne Teilfreistellung angesetzt)
 - Steuerregeln für Jahre, für die keine Regeln hinterlegt sind (fortgeschrieben, markiert)
 - Umrechnung mit Wechselkursen in Simulationen (geladene Kurse werden nicht angewendet)
-- **Instrumente in Fremdwährung:** Simulieren lassen sich nur Instrumente, die in EUR notieren. Alle anderen (z. B. die US- und Schweizer Aktien des Startuniversums) sind nur Daten: keine Währungsumrechnung, keine Orders, Bewertungen oder Dividenden. Beim Anlegen eines Depots sind sie ausgegraut; früher angelegte Depots laufen unverändert weiter und nennen sie auf ihrer Seite.
+- **Instrumente in Fremdwährung:** Simulieren lassen sich nur Instrumente, die in EUR notieren. Die US-Aktien des Startuniversums werden über ihre Notierung in EUR gehandelt (siehe Abschnitt 4). Andere (z. B. die Schweizer Aktien) sind nur Daten: keine Währungsumrechnung, keine Orders, Bewertungen oder Dividenden. Beim Anlegen eines Depots sind sie ausgegraut; früher angelegte Depots laufen unverändert weiter und nennen sie auf ihrer Seite, auch die, die vor der Umstellung eine US-Aktie in USD enthielten.
 - Andere Kapitalmaßnahmen als Aktiensplits, Spin-offs, Aktientausch (Fusion gegen Aktien, steuerneutral nach § 20 Abs. 4a EStG; Fonds und Fremdwährung werden markiert), Delistings und Barabfindungen (z. B. Bezugsrechte)
 
 **Steuer auf die Vorabpauschale ohne genug Cash:** Die Vorabpauschale bringt kein Geld

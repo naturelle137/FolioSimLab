@@ -192,6 +192,25 @@ def test_missing_rate_stops_the_update_and_pence_are_pounds() -> None:
     assert exc.value.key == "data.error.fx_missing"
 
 
+def test_one_rate_request_serves_all_instruments_and_a_timeout_is_retried() -> None:
+    a = date(2020, 3, 2)
+    eur = _rows("EUR", {a: "10"})
+    home = _rows("USD", {a: "12"}, dividends={a: "1"})
+    market = _provider(eur, home)
+    urls: list[str] = []
+
+    def fetch(url: str) -> str:
+        urls.append(url)
+        if len(urls) == 1:
+            raise ProviderError("data.error.network", "timed out")
+        return "KEY,TIME_PERIOD,OBS_VALUE\nk,2020-03-02,1.25\n"
+
+    market._fx, market._sleep = EcbFxProvider(fetch=fetch), lambda s: None
+    for _ in range(2):
+        assert [x.value for x in market.corporate_actions("X", a, a)] == [D("0.80")]
+    assert len(urls) == 2  # the retry, then from memory
+
+
 def test_data_from_cuts_off_the_unusable_years() -> None:
     a, b = date(2020, 3, 2), date(2020, 4, 1)
     eur = _rows("EUR", {a: "999", b: "10"})
@@ -462,7 +481,8 @@ def test_usd_data_is_retired_and_old_portfolios_stay_as_they_were(tmp_path: Path
         )
     # a portfolio created before #193 could name a USD instrument: recreate one
     from foliosimlab.app.instrument_registry import ledger_instrument, register
-    from foliosimlab.core.instruments import Instrument, InstrumentType as Kind
+    from foliosimlab.core.instruments import Instrument
+    from foliosimlab.core.instruments import InstrumentType as Kind
     from foliosimlab.sim.config import SimConfig
     from foliosimlab.sim.engine import Simulator
     from foliosimlab.tax.fees import EXAMPLE_PROFILES
