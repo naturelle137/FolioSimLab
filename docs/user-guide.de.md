@@ -391,6 +391,8 @@ Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. 
 `backup list` listet, `backup restore <Pfad-zum-ZIP>` stellt wieder her (mit Sicherung des
 Vorzustands).
 
+Wer den Datenordner stattdessen von Hand kopiert, schließt vorher die App und kopiert den ganzen Ordner: Während die App läuft und nach einem Absturz stehen neue Daten in `foliosimlab.sqlite-wal`.
+
 ## 8. MCP für KI-Assistenten
 FolioSimLab enthält einen MCP-Server, über den KI-Assistenten (z. B. Claude Desktop,
 Claude Code) deine Depots lesen, vergleichen und Simulationen anlegen können. Es gibt
