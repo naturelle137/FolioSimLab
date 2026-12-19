@@ -60,6 +60,7 @@ Non-EUR amounts raise :class:`TaxNotModelled` (no FX in v1).
 """
 
 from collections.abc import Callable
+from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
@@ -189,6 +190,22 @@ class TaxEngine:
         self._other_cf = ZERO
         self._cur: _Year | None = None
         self.summaries: list[YearSummary] = []  # closed years
+
+    def fork(self) -> "TaxEngine":
+        """An independent engine to try out events on; far cheaper than ``deepcopy``.
+
+        Copies what processing changes in place. Lots, realised lots, flags and summaries
+        are frozen, and ``LedgerState.apply`` replaces its containers, so those are shared.
+        """
+        other = copy(self)
+        other._state = copy(self._state)
+        other._locked = set(self._locked)
+        other._taxed, other._dist = dict(self._taxed), dict(self._dist)
+        other._received = dict(self._received)
+        other.flags, other.summaries = list(self.flags), list(self.summaries)
+        if self._cur is not None:
+            other._cur = replace(self._cur, paid=dict(self._cur.paid))
+        return other
 
     # -- queries ---------------------------------------------------------
     def flags_for(self, sequence: int) -> list[TaxFlag]:

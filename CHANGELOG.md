@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ### Fixed
 - Simulating many years no longer takes about a minute (#285): the database uses write-ahead logging and a simulated day no longer waits for the disk; comparison benchmarks and walk-forward folds use unsynced scratch databases. Results are unchanged. A power cut can now lose the last simulated days (never a part of a day); the next run simulates them again. Your own entries are saved as before. Where the drive does not support this, the previous mode is used. If you copy the data directory by hand, close the app first. No schema change.
+- The net liquidation value deducts the fee of the hypothetical sale from the taxable gain, as a real sale does (§ 20 Abs. 4 Satz 1 EStG), so it is slightly higher than before wherever tax is due or a loss is realised (#279).
+- On days that v1.2.0 and older stored wrong for a split on a closed day, the net liquidation value starts from the correct positions value (#279). The stored and displayed values stay.
+- A split that a data update brings before the next simulation run no longer divides the price of shares that are not split yet: holdings, risk, optimiser, projection and net liquidation value stay as they were until the run books it (#279).
 - Walk-forward CAGR and maximum drawdown no longer count deposits and withdrawals (savings, savings plans, withdrawals, paid-out dividends) as performance (#278), so the drawdown gate of strategy variants judges the strategy. Report version 5; reports without external flows keep their figures. A variant evaluation stored before this fix is not adoptable for a portfolio with such flows: evaluate again (`variants.evaluation_outdated`). No schema change.
 
 ## [1.2.1] - 2026-12-19

@@ -293,14 +293,15 @@ def test_split_up_to_the_first_bar_does_not_change_the_start_price(
 # One equity fund, start capital 1,000,000, weight 0.9: 8,999.99 shares at 100 (cost
 # 900,000.00 with the 1.00 fee). Close 110 from October 2023; the allowance is 1,000.
 #
-# 2023-12-29, sold in 2023: gain 989,998.90 - 900,000 = 89,998.90, TF 30 % -> 62,999.23,
-# less allowance 61,999.23: KapESt 15,499.81 + Soli 852.49 = 16,352.30, fee 1.00.
-# Net: 1,089,998.90 - 16,353.30 = 1,073,645.60.
+# 2023-12-29, sold in 2023: gain 989,998.90 - sale fee 1.00 (§ 20 Abs. 4 Satz 1 EStG)
+# - 900,000 = 89,997.90, TF 30 % -> 62,998.53, less allowance 61,998.53:
+# KapESt 15,499.63 + Soli 852.48 = 16,352.11, fee 1.00.
+# Net: 1,089,998.90 - 16,353.11 = 1,073,645.79.
 # 2024-01-01, booked: Vorabpauschale 899,999 * 1.785 % = 16,064.98, TF 30 % -> 11,245.49,
 # less allowance 10,245.49: KapESt 2,561.37 + Soli 140.88 = 2,702.25.
-# Sold in 2024: gain 89,998.90 - 16,064.98 = 73,933.92, TF 30 % -> 51,753.74, no allowance
-# left; year total 62,999.23 as above, so 16,352.30 - 2,702.25 = 13,650.05 is still due.
-# Net: (1,089,998.90 - 2,702.25) - 13,650.05 - 1.00 = 1,073,645.60, the same.
+# Sold in 2024: gain 89,997.90 - 16,064.98 = 73,932.92, TF 30 % -> 51,753.04, no allowance
+# left; year total 62,998.53 as above, so 16,352.11 - 2,702.25 = 13,649.86 is still due.
+# Net: (1,089,998.90 - 2,702.25) - 13,649.86 - 1.00 = 1,073,645.79, the same.
 
 
 def held_fund(
@@ -345,15 +346,15 @@ def net(data_dir: Path, *days: str) -> list[D]:
 def test_liquidation_value_is_continuous_across_the_year_change(tmp_path: Path) -> None:
     held_fund(tmp_path, date(2024, 1, 5))
     days = ("2023-01-02", "2023-12-29", "2024-01-01", "2024-01-05")
-    assert net(tmp_path, *days) == [D("999998.00")] + [D("1073645.60")] * 3
+    assert net(tmp_path, *days) == [D("999998.00")] + [D("1073645.79")] * 3
 
 
 def test_liquidation_value_across_the_year_change_with_church_tax(tmp_path: Path) -> None:
-    # k = 9 %: KapESt = base * 25 % / 1.0225. Sold in 2023: 15,158.74 + Soli 833.73 +
-    # KiSt 1,364.29 = 17,356.76, fee 1.00; net 1,089,998.90 - 17,357.76 = 1,072,641.14.
+    # k = 9 %: KapESt = base * 25 % / 1.0225. Sold in 2023: 15,158.56 + Soli 833.72 +
+    # KiSt 1,364.27 = 17,356.55, fee 1.00; net 1,089,998.90 - 17,357.55 = 1,072,641.35.
     # Booked 2024: 2,505.01 + 137.78 + 225.45 = 2,868.24, credited against the same total.
     held_fund(tmp_path, date(2024, 1, 2), church_tax_rate=D("0.09"))
-    assert net(tmp_path, "2023-12-29", "2024-01-01") == [D("1072641.14")] * 2
+    assert net(tmp_path, "2023-12-29", "2024-01-01") == [D("1072641.35")] * 2
 
 
 def test_liquidation_value_with_a_dividend_early_in_the_new_year(tmp_path: Path) -> None:
@@ -361,7 +362,7 @@ def test_liquidation_value_with_a_dividend_early_in_the_new_year(tmp_path: Path)
     # The net dividend 733.84 is paid out the same day, so the value stays where it was.
     held_fund(tmp_path, date(2024, 1, 5), dividend=True)
     days = ("2023-12-29", "2024-01-02", "2024-01-03", "2024-01-05")
-    assert net(tmp_path, *days) == [D("1073645.60")] * 4
+    assert net(tmp_path, *days) == [D("1073645.79")] * 4
 
 
 def test_liquidation_value_with_a_savings_plan_early_in_the_new_year(tmp_path: Path) -> None:
@@ -375,19 +376,21 @@ def test_liquidation_value_with_a_savings_plan_early_in_the_new_year(tmp_path: P
 
 def test_liquidation_value_across_two_year_changes_without_events(tmp_path: Path) -> None:
     # Close 120 from July 2024. 2024-12-31: the 2024 allowance went to the 2023
-    # Vorabpauschale, so the whole sale is taxed. Gain 1,079,998.80 - 900,000 - 16,064.98,
-    # TF -> 114,753.67; year 125,999.16 - 1,000: 31,249.79 + 1,718.74 = 32,968.53, less
-    # 2,702.25 paid, fee 1.00; net 1,177,296.55 - 30,267.28 = 1,147,029.27.
+    # Vorabpauschale, so the whole sale is taxed. Gain 1,079,998.80 - fee 1.00 - 900,000
+    # - 16,064.98, TF -> 114,752.97; year 125,998.46 - 1,000: 31,249.62 + 1,718.73 =
+    # 32,968.35, less 2,702.25 paid, fee 1.00; net 1,177,296.55 - 30,267.10 = 1,147,029.45.
     # 2025-01-01 books 2,666.20 for 2024 (989,998.90 * 1.603 % = 15,869.68, TF -> 11,108.78,
     # less allowance: 2,527.20 + 139.00). That part of the gain is now sheltered by the new
-    # year's allowance: the value is higher by 1,000 * 25 % * 1.055 = 263.75, and only that.
+    # year's allowance. Sold in 2025: taxable 103,644.20 + 11,108.78 - 1,000 = 113,752.98:
+    # 28,438.24 + 1,564.10 = 30,002.34, less 2,666.20 paid; net 1,174,630.35 - 27,336.14 - 1.00
+    # = 1,147,293.21 (higher by the allowance's 263.75, plus 0.01 cent rounding).
     held_fund(tmp_path, date(2025, 1, 3))
     days = ("2024-01-01", "2024-12-31", "2025-01-01", "2025-01-03")
     assert net(tmp_path, *days) == [
-        D("1073645.60"),
-        D("1147029.27"),
-        D("1147293.02"),
-        D("1147293.02"),
+        D("1073645.79"),
+        D("1147029.45"),
+        D("1147293.21"),
+        D("1147293.21"),
     ]
 
 
