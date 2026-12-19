@@ -91,7 +91,6 @@ onMounted(load)
     <p
       v-if="failed"
       class="error"
-      role="status"
     >
       {{ $t('savingsPlans.loadFailed') }}
     </p>

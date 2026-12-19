@@ -9,6 +9,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import text
 from sqlalchemy.exc import DatabaseError
 
@@ -274,7 +275,13 @@ def test_profiles_without_the_new_terms_price_and_snapshot_as_before() -> None:
     ],
 )  # fmt: skip
 def test_invalid_plans_are_rejected(bad: dict[str, Any]) -> None:
-    base = {"id": "1", "instrument_id": "E", "amount": D("10"), "day": 1, "start": "2024-01"}
+    base: dict[str, Any] = {
+        "id": "1",
+        "instrument_id": "E",
+        "amount": D("10"),
+        "day": 1,
+        "start": "2024-01",
+    }
     with pytest.raises(ValueError):
         SavingsPlan(**(base | bad))
 
@@ -334,7 +341,11 @@ def test_rest_versions_ids_universe_and_rejections(tmp_path: Path) -> None:
     old = v1["plans"][0]
     assert (old["id"], old["instrument_id"]) == ("1", "E")
     new = {"instrument_id": "S", "amount": "25.50", "start": "2024-03", "pause_start": "2024-05"}
-    post = lambda plans, reason="r": client.post(url, json={"reason": reason, "plans": plans})  # noqa: E731
+
+    def post(plans: list[dict[str, Any]], reason: str = "r") -> Response:
+        r: Response = client.post(url, json={"reason": reason, "plans": plans})
+        return r
+
     r = post([old, new])
     assert r.status_code == 201, r.text
     assert [p["id"] for p in r.json()["plans"]] == ["1", "2"]
@@ -345,7 +356,9 @@ def test_rest_versions_ids_universe_and_rejections(tmp_path: Path) -> None:
     third = post([old, {**new, "instrument_id": "F"}]).json()
     assert [p["id"] for p in third["plans"]] == ["1", "3"]
 
-    detail = lambda r: r.json()["detail"]  # noqa: E731
+    def detail(r: Response) -> str:
+        return str(r.json()["detail"])
+
     assert detail(post(third["plans"])) == "sim.config_unchanged"
     assert detail(post([{**old, "id": "9"}])) == "sim.savings_plan_unknown:9"
     assert detail(post([old, old])).startswith("sim.invalid_config")
