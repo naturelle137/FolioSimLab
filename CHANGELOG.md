@@ -4,23 +4,28 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.9.0).
 
 ## [Unreleased]
-Schema 0019 (additive: table `savings_plan_version` in 0018, instrument master columns `data_from`, `user_added` in 0019): data directories are migrated on first start after an automatic backup; older app versions cannot open them afterwards.
+
+## [1.2.0] - 2026-12-19
+Feature release (not a pre-release); tagged `v1.2.0`. Simulation only, not investment advice. Schema 0019 (additive: table `savings_plan_version` in 0018, instrument master columns `data_from`, `user_added` in 0019): data directories of v1.1.8 and older are migrated on first start after an automatic backup, and older app versions cannot open them afterwards. The upgrade matrix includes v1.1.8.
 
 ### Added
+- Take over an existing depot (#256): ISIN, quantity, average cost per share and optional acquisition date as the starting holdings of a portfolio, by form, CSV, REST or MCP. The take-over value is an external inflow (no performance), each position is one tax lot at the average cost, and positions marked not tradable are held but never traded.
 - Own instruments by ISIN (#257): name, share or ETF with fund tax type, dividend country and Yahoo ticker, in the UI (**Data**), CLI (`foliosimlab instruments`) and REST (`/api/instruments`). Tickers are suggested and must return daily EUR prices before saving. Foreign shares need their home listing for splits and dividends.
 - Manual prices (date and EUR price) for instruments without market data, marked as manual in the data status and holdings; they are part of every backup. Giving such an instrument a ticker later moves its manual prices to `market/retired/`.
+- Savings plans per instrument (#258): several plans per portfolio with instalment, day, first and optional last month and a pause; later changes are stored as a new version. Journal and decisions name the plan that executed.
+- Broker fee profiles (#258): separate savings-plan fees for ETFs and stocks, an optional venue fee per single order and an own price for reinvesting stock dividends. Existing portfolios keep their fees.
+- User guides: running FolioSimLab as a background service on Linux, Windows and macOS.
 
 ### Changed
+- Version 1.2.0 (backend, packaging specs, installer script, guides, READMEs, screenshots).
 - The US shares of the starter universe are traded in EUR through their European listing (Xetra, Exxon Mobil: Vienna); splits and dividends come from the US listing, dividends converted at the ECB rate of the ex-date, US withholding tax credited as before. The first data update moves their cached USD prices to `market/retired/`. Portfolios created earlier keep treating them as foreign, continue unchanged and reject them in savings plans with a reason.
 - Prices of some of these shares start later, where Yahoo's history of the EUR listing is wrong or missing: Microsoft 09/2010, JPMorgan 02/2012, Visa 05/2014, NVIDIA 05/2017, Exxon Mobil 06/2017, Procter & Gamble 07/2019.
 
 ### Fixed
+- Installed apps can update market data and add own instruments again (#268): the packages lacked the YAML files with the starter universe, macro series and research and model settings, so both failed.
 - Taking over an existing depot no longer stops when one exchange is closed on the first day (#264): the position is valued at its latest close of the 5 days before, and the opening decision and the portfolio page name that price date. No later price is used.
 - A take-over that cannot be booked because there is no trading day from the start date on now fails with a visible reason instead of finishing without booking anything (#264).
 - The packaged app's `serve` command shows the UI again instead of `{"detail":"Not Found"}`: without `--static-dir` it serves the bundled frontend, like `desktop` (#259). `FOLIOSIMLAB_STATIC_DIR` now also overrides the bundled frontend for `desktop`.
-
-### Added
-- User guides: running FolioSimLab as a background service on Linux, Windows and macOS.
 
 ## [1.1.8] - 2026-12-19
 Patch release (not a pre-release); tagged `v1.1.8`. Schema unchanged at 0017: v1.1.7 data directories open as they are. The upgrade matrix includes v1.1.7. No new features.
@@ -293,7 +298,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.8...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.8...v1.2.0
 [1.1.8]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.5...v1.1.6

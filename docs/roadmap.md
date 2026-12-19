@@ -140,6 +140,14 @@ unchanged). The latest finished trading day of Xetra and Euronext instruments
 arrives with its closing price when Yahoo leaves the daily close empty. See
 `CHANGELOG.md`.
 
+## v1.2.0 — Real depot
+Released 2026-12-19. Take over an existing depot as opening positions, add own
+instruments by ISIN (with manual prices where there is no market data), trade the US
+shares of the starter universe in EUR, and set savings plans per instrument with a
+pause and separate ETF and stock fees. Schema 0019 (additive): v1.1.8 and older data
+is migrated after an automatic backup, and older app versions cannot open it
+afterwards. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

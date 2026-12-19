@@ -441,7 +441,7 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
             NotSimulatableOut(
                 instrument_id=iid,
                 name=m.name if m else iid,
-                currency=ledger.get_instrument(iid).currency,
+                currency=legacy.get(iid, ledger.get_instrument(iid).currency),
             )
         )
     with request.app.state.engine.connect() as c:
