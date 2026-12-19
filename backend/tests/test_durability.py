@@ -194,14 +194,16 @@ def test_killed_advance_leaves_complete_days_and_resumes_identically(
         assert resumed[table] == expected[table], table
 
 
-def _paused_run(w: World, pid: str, at: int) -> tuple[threading.Thread, threading.Event, list[Any]]:
-    """``advance`` in a thread that signals day ``at`` and then keeps writing."""
-    reached = threading.Event()
+def _running(w: World, pid: str, at: int) -> tuple[threading.Thread, threading.Event, list[Any]]:
+    """``advance`` in a thread, returned at day ``at``; it cannot end before the event is set."""
+    reached, release = threading.Event(), threading.Event()
     errors: list[Any] = []
 
     def progress(done: int, total: int) -> None:
         if done == at:
             reached.set()
+        if done == 30:
+            release.wait(timeout=60)
         time.sleep(0.01)
 
     def run() -> None:
@@ -213,15 +215,16 @@ def _paused_run(w: World, pid: str, at: int) -> tuple[threading.Thread, threadin
     t = threading.Thread(target=run)
     t.start()
     assert reached.wait(timeout=60)
-    return t, reached, errors
+    return t, release, errors
 
 
 def test_backup_taken_while_a_run_is_writing_is_consistent(tmp_path: Path) -> None:
     live = tmp_path / "live"
     w, pid = three_years(live)
-    t, _, errors = _paused_run(w, pid, 10)
+    t, release, errors = _running(w, pid, 10)
     info = backup.create_backup(live)
     assert t.is_alive()  # the run was still writing
+    release.set()
     t.join()
     assert not errors
 
@@ -235,7 +238,7 @@ def test_backup_taken_while_a_run_is_writing_is_consistent(tmp_path: Path) -> No
     ledger = LedgerService(engine)
     sim = Simulator(ledger, MarketStore(live), engine)
     days = [r[1] for r in _rows(engine)["valuation_snapshot"]]
-    assert 10 <= len(days) < 36
+    assert 10 <= len(days) <= 30
     assert sim.last_day(pid) == date.fromisoformat(days[-1])
     _assert_replay_matches(ledger, pid)
     sim.advance(pid)
@@ -263,14 +266,16 @@ def test_api_writes_during_a_running_simulation_succeed(tmp_path: Path) -> None:
     w, pid = three_years(tmp_path)
     app = create_app(tmp_path)
     client = TestClient(app)
-    t, _, errors = _paused_run(w, pid, 2)
+    t, release, errors = _running(w, pid, 2)
     writes = 0
     while t.is_alive():
-        r = client.put("/api/settings/disclaimer", json={"accepted": True})
+        r = client.put("/api/settings/theme", json={"theme": "light"})
         assert r.status_code == 200, r.text
         writes += 1
+        if writes == 20:
+            release.set()
     t.join()
-    assert not errors and writes > 1
+    assert not errors and writes >= 20
 
 
 def test_clean_exit_leaves_one_plain_to_open_file(tmp_path: Path) -> None:
