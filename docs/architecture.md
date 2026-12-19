@@ -574,6 +574,15 @@ original `last_day`. Market data is shared read-only (as-of queries); the origin
 only read. Replaying the original versions reproduces the original ledger, decisions and
 snapshots exactly (the engine is deterministic; tested).
 
+Prices (`sim/basis.py`, #246): the market cache is not point-in-time, so every `advance` stores
+in `sim_price_basis` (migration 0017, per portfolio and instrument) each close it could read,
+with the first clock day of the first run that read it; corrected closes are appended. All
+alternatives read through `ReplayStore`: a replayed day sees only what its run had seen, so a
+price that arrived late, or a correction, does not reach back, and the tax state is rebuilt
+where a later run did so. Portfolios simulated up to version 1.1.6 have no record of what was
+read then: for those days the replay uses the cache as it is now and can differ from the
+ledger if a price arrived late. Recording starts with their next simulated day.
+
 Alternatives: `replay`; `hold` (do nothing: strategy `hold` from the fork, savings and
 dividends still follow the portfolio configuration); `strategy` (a strategy spec);
 `version` (strategy and guardrails of a recorded config version); `skip` (the original path

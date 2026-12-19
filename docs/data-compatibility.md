@@ -7,6 +7,9 @@ v0.5.0-alpha (0013), v0.6.0-alpha and v0.7.0-alpha (0014), and v0.8.0-alpha
 (0016). The upgrade matrix builds each released schema and checks ledger replay
 and backup/restore. v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4, v1.1.5 and v1.1.6 keep schema 0016 (v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4 and v1.1.5 are tested matrix entries), so a v0.8.0-alpha, v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4 or v1.1.5 data directory opens unchanged.
 
+Schema 0017 adds the table `sim_price_basis` (additive; see the counterfactual engine in
+[architecture](architecture.md)). Existing data is not changed.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision
