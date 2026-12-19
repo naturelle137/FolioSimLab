@@ -70,6 +70,8 @@ LABELS = {
     "ex_date": "Ex-Tag", "booking": "Buchung",
     "acquired_before": "Nur Bestand mit Kauf vor dem", "per_unit": "Ausschüttung je Anteil",
     "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
+    "received_share_dividends": "Ohne diese Anteile gebuchte Dividenden des erhaltenen "
+    "Anteils (Ex-Tage)",
 }  # fmt: skip
 KINDS = {
     "strategy": "Strategieentscheidung", "proposal": "Vorschlag", "dividend": "Dividende",
@@ -145,6 +147,9 @@ REASONS = {
     "verkauft oder umgetauscht, nicht nachbuchbar",
     "late_action_position_changed": "Kapitalmaßnahme erst nach dem Ex-Tag bekannt: Bestand "
     "seither verändert, nicht nachbuchbar",
+    "late_action_received_share_changed": "Kapitalmaßnahme erst nach dem Ex-Tag bekannt: Der "
+    "erhaltene Anteil wurde seither durch Split oder andere Kapitalmaßnahme verändert, nicht "
+    "nachbuchbar",
 }  # fmt: skip
 STRATEGIES = {
     "passive": "Passiv", "core_satellite": "Kern und Satelliten", "hybrid": "Hybrid",
@@ -259,6 +264,8 @@ _EN = {
         "ex_date": "Ex-date", "booking": "Booking",
         "acquired_before": "Only shares bought before", "per_unit": "Distribution per unit",
         "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
+        "received_share_dividends": "Dividends of the received share booked without these "
+        "shares (ex-dates)",
     },
     "KINDS": {
         "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
@@ -334,6 +341,9 @@ _EN = {
         "exchanged since, cannot be booked",
         "late_action_position_changed": "Corporate action known only after its ex-date: "
         "position changed since, cannot be booked",
+        "late_action_received_share_changed": "Corporate action known only after its ex-date: "
+        "the received share has since been changed by a split or another corporate action, "
+        "cannot be booked",
     },
     "STRATEGIES": {
         "passive": "Passive", "core_satellite": "Core and satellites", "hybrid": "Hybrid",

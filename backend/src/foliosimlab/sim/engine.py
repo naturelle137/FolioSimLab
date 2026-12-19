@@ -1045,7 +1045,7 @@ class _Day:
             if self.book.changed_since(a, self.events):
                 self._record(did, "split", "rejected", "late_split_position_changed", info)
                 return
-            if paid := self.book.dividends_from(a):
+            if paid := self.book.dividends_from(iid, a.ex_date):
                 info["unadjusted_dividends"] = ", ".join(d.isoformat() for d in paid)
         num, den = a.value.as_integer_ratio()
         self.emit(
@@ -1083,6 +1083,9 @@ class _Day:
             if self.book.changed_since(a, self.events):
                 self._record(did, kind, "rejected", "late_action_position_changed", info)
                 return
+            if self.book.received_share_changed(a, self.day):
+                self._record(did, kind, "rejected", "late_action_received_share_changed", info)
+                return
         parent = self.instruments[iid]
         received, refusal = self.sim._check_action(a, parent, self.w.position(iid), self.base)
         if refusal is not None:
@@ -1112,6 +1115,13 @@ class _Day:
             ev = CashMerger(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
                             cash_per_share=a.value, currency=self.base,
                             decision_id=did, data_ref=ref)  # fmt: skip
+        # Dividends of the received share that were booked before these shares arrived.
+        if (
+            late
+            and child is not None
+            and (paid := self.book.dividends_from(child, a.ex_date, self.events))
+        ):
+            info["received_share_dividends"] = ", ".join(d.isoformat() for d in paid)
         self.emit(ev)
         self._record(did, kind, "executed", None, info)
 

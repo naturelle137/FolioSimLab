@@ -274,6 +274,7 @@
   "portfolio": {
     "lateBooking": "Booked late, ex-date {date}",
     "lateKnown": "Known late, ex-date {date}",
+    "lateUncorrected": "Dividends already booked were not corrected (ex-dates: {dates}).",
     "withdrawals": {
       "title": "Withdrawals per year",
       "disclaimer": "Simulation, not investment advice: taxes follow the simulation's model, without guarantee.",
@@ -452,6 +453,7 @@
     "reasons": {
       "late_split_position_changed": "Split known only after its ex-date: holding changed since by a sale, exchange, merger or spin-off, cannot be booked",
       "late_action_position_changed": "Corporate action known only after its ex-date: position changed since, cannot be booked",
+      "late_action_received_share_changed": "Corporate action known only after its ex-date: the received share has since been changed by a split or another corporate action, cannot be booked",
       "no_price_today": "No price available today",
       "taxable_sell_avoided": "Taxable sale avoided",
       "advantage_below_hurdle": "Advantage below the hurdle",
@@ -488,6 +490,7 @@
       "acquired_before": "Only shares bought before",
       "per_unit": "Distribution per unit",
       "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
+      "received_share_dividends": "Dividends of the received share booked without these shares (ex-dates)",
       "amount": "Amount",
       "quantity": "Quantity",
       "instrument": "Instrument",

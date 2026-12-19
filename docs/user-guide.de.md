@@ -343,7 +343,11 @@ andere Kapitalmaßnahme die App erst, nachdem der Ex-Tag schon simuliert wurde, 
 einmal am aktuellen Simulationstag nachgebucht (Steuer dieses Tages), für den Bestand vor
 dem Ex-Tag. Die Entscheidungsliste nennt den Ex-Tag. Lässt sich das nicht korrekt buchen
 (z. B. ein Split nach einem Verkauf oder nachdem Aktien desselben Werts durch eine Fusion
-oder Abspaltung dazugekommen sind), wird die Maßnahme mit Grund abgelehnt. Bei Depots,
+oder Abspaltung dazugekommen sind), wird die Maßnahme mit Grund abgelehnt. Abgelehnt wird
+auch eine nachträgliche Fusion oder Abspaltung, wenn der erhaltene Anteil seit dem Ex-Tag
+einen Split oder eine andere Kapitalmaßnahme hatte. Bereits ohne die neuen Anteile gebuchte
+Dividenden des erhaltenen Anteils nennt die Entscheidungsliste; sie werden nicht
+korrigiert. Bei Depots,
 die mit Version 1.1.6 oder älter simuliert wurden, wird für bereits simulierte Ex-Tage
 nichts nachgebucht.
 

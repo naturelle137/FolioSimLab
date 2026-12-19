@@ -187,15 +187,37 @@ class ActionBook:
                 factor = factor * e.numerator / e.denominator
         return factor
 
-    def dividends_from(self, a: CorporateAction) -> list[date]:
-        """Ex-dates on or after that of ``a`` whose dividends were booked without it."""
+    def received_share_changed(self, a: CorporateAction, day: date) -> bool:
+        """Whether the share a late ``a`` hands out has had a split or another structural
+        action from its ex-date up to ``day``; the ratio of ``a`` counts units before it.
+
+        Reads the store, not only booked events: while the share was not held, such an action
+        caused no event. A replay skips actions that were not booked by ``day`` originally.
+        """
+        iid = a.child_instrument_id
+        if a.kind not in (CorporateActionKind.SPIN_OFF, CorporateActionKind.STOCK_MERGER):
+            return False
+        if iid is None:  # incomplete data, refused by the engine
+            return False
+        for x in self._actions(iid, day):
+            if x.kind is CorporateActionKind.DIVIDEND or x.ex_date < a.ex_date:
+                continue
+            booked = self.known.get((iid, x.ex_date, x.kind.value), date.min)
+            if booked is not None and booked <= day:
+                return True
+        return False
+
+    def dividends_from(
+        self, instrument_id: str, ex_date: date, today: Sequence[LedgerEvent] = ()
+    ) -> list[date]:
+        """Ex-dates from ``ex_date`` on whose dividends of ``instrument_id`` are booked."""
         return sorted(
             {
                 effective_day(e)
-                for e in self.events
+                for e in (*self.events, *today)
                 if isinstance(e, DividendPaid)
-                and e.instrument_id == a.instrument_id
-                and effective_day(e) >= a.ex_date
+                and e.instrument_id == instrument_id
+                and effective_day(e) >= ex_date
             }
         )
 

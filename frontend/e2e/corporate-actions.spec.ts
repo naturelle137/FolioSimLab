@@ -18,6 +18,8 @@ const decisions = [
   // Booked after the ex-date was already simulated (#241).
   late(6, 'split', 'executed', null),
   late(7, 'split', 'rejected', 'late_split_position_changed'),
+  late(8, 'spin_off', 'rejected', 'late_action_received_share_changed'),
+  { ...late(9, 'stock_merger', 'executed', null), payload: { instrument_id: 'ALT', booking: 'late', ex_date: '2024-02-01', received_share_dividends: '2024-02-02, 2024-02-03' } },
 ]
 const texts = {
   de: {
@@ -26,7 +28,7 @@ const texts = {
     kinds: ['Abspaltung', 'Aktientausch', 'Barabfindung', 'Delisting'],
     fields: ['Abgespaltenes Instrument', 'Anteil der Anschaffungskosten', 'Neues Instrument', 'Abrechnungskurs', 'Kapitalertragsteuer', '0,125', '12,5 %', '840400'],
     reason: 'Daten zur Abspaltung unvollständig',
-    late: ['Nachträglich gebucht, Ex-Tag 01.02.2024', 'Nachträglich bekannt, Ex-Tag 01.02.2024', 'Split erst nach dem Ex-Tag bekannt'],
+    late: ['Nachträglich gebucht, Ex-Tag 01.02.2024', 'Nachträglich bekannt, Ex-Tag 01.02.2024', 'Split erst nach dem Ex-Tag bekannt', 'Der erhaltene Anteil wurde seither', 'nicht korrigiert (Ex-Tage: 02.02.2024, 03.02.2024)'],
   },
   en: {
     journal: 'Transaction journal', decisions: 'Decisions', unknown: 'No details',
@@ -34,7 +36,7 @@ const texts = {
     kinds: ['Spin-off', 'Stock merger', 'Cash merger', 'Delisting'],
     fields: ['Spun-off instrument', 'Share of acquisition cost', 'New instrument', 'Settlement price', 'Capital gains tax', '0.125', '12.5%', '840400'],
     reason: 'Spin-off data incomplete',
-    late: ['Booked late, ex-date', 'Known late, ex-date', 'Split known only after its ex-date'],
+    late: ['Booked late, ex-date', 'Known late, ex-date', 'Split known only after its ex-date', 'the received share has since been changed', 'not corrected (ex-dates: '],
   },
 } as const
 

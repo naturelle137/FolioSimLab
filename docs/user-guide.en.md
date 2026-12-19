@@ -183,7 +183,10 @@ reaches the app after its ex-date was already simulated, it is booked once on th
 simulation day (with that day's tax) for the shares held before the ex-date. The decision
 list names the ex-date. Where this cannot be booked correctly (for example a split after a
 sale, or after shares of the same instrument arrived through a merger or spin-off), the
-action is rejected with a reason. Portfolios simulated with version 1.1.6 or
+action is rejected with a reason. A late merger or spin-off is also rejected if the received
+share has had a split or another corporate action since the ex-date. Dividends of the
+received share already booked without the new shares are listed in the decision list and are
+not corrected. Portfolios simulated with version 1.1.6 or
 older get no late booking for ex-dates already simulated.
 
 Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data (**No data**). macOS packages are not notarised and Windows packages are unsigned. The interface is available in German and English.

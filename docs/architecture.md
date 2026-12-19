@@ -371,9 +371,15 @@ restatements are later revisions.
   (`late_action_position_changed`; purchases do not block a spin-off). Shares received
   through a merger or spin-off into the instrument on or after the ex-date also reject
   both: their lots keep the older acquisition date, so `acquired_before` cannot exclude
-  them. A late fund distribution skips these lots for the Vorabpauschale. Every late booking
-  has a decision record with `ex_date` and `booking: late`; a late split also lists
-  dividends already booked without it. Valuations of days already simulated stay as they
+  them. A late merger or spin-off is rejected (`late_action_received_share_changed`) if the
+  share it hands out has a split, spin-off, merger or delisting in the market store from the
+  ex-date on: its ratio counts units before that action, also while the share was not held.
+  Dividends of the received share already booked without the new shares are listed on the
+  record (`received_share_dividends`) and not corrected. A replay ignores actions that were
+  not yet booked on that day. `tests/test_late_action_pairs.py` compares every pair of
+  actions with the on-time run. A late fund distribution skips lots received that way for the
+  Vorabpauschale. Every late booking has a decision record with `ex_date` and
+  `booking: late`; a late split also lists dividends already booked without it. Valuations of days already simulated stay as they
   are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their
   last day (`late_actions_from` in `sim_portfolio.config`, no schema change). The
   counterfactual replay books each action on the day the original did.
