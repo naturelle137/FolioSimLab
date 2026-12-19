@@ -251,9 +251,10 @@ def test_passive_buys_with_every_cashflow_and_holds_explicitly(tmp_path: Path) -
     w.sim.advance("p")
     buys = [e for e in w.ledger.events("p") if isinstance(e, Buy)]
     assert [b.quantity for b in buys] == [
-        D("110"),
-        D("10"),
-    ]  # 1100 on day one (capital + instalment), 100 on 02-01; no plan fee
+        D("10"),  # instalment 100 as savings plan (free)
+        D("99.9"),  # start capital 1000 as normal order, fee 1.00
+        D("10"),  # instalment on 02-01
+    ]
     strat = [d for d in list_decisions(w.engine, "p") if d.kind == "strategy"]
     assert [d.payload["rationale"]["key"] for d in strat] == [
         "strategy.passive.invest_cashflow"

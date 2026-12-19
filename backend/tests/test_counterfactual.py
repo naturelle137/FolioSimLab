@@ -145,12 +145,12 @@ def test_hold_keeps_savings_and_dividends(tmp_path: Path) -> None:
     b.sim.advance(pid, b.end)
     deposits = [e for e in b.ledger.events(pid) if type(e).__name__ == "Deposit"]
     assert len(deposits) == 37  # start capital + 36 instalments, as in the original
-    # Nothing is bought from 2022-01-04: 227.4 sh (see test_sim) -> 454.8 after the 2:1 split.
-    # 2023-06-04 dividend 454.8 * 2.00 = 909.60, inside the fresh 2023 allowance: no tax.
-    # Reinvested: fee 1.00, 908.60 / 5.00 = 181.72 sh -> 636.52. Cash: 24 instalments = 2400.
+    # Nothing is bought from 2022-01-04: 227.295 sh (see test_sim) -> 454.59 after the 2:1 split.
+    # 2023-06-04 dividend 454.59 * 2.00 = 909.18, inside the fresh 2023 allowance: no tax.
+    # Reinvested: fee 1.00, 908.18 / 5.00 = 181.636 sh -> 636.226. Cash: 24 instalments = 2400.
     div = [e for e in b.ledger.events(pid) if isinstance(e, DividendPaid)]
-    assert div[-1].gross.amount == D("909.60")
-    assert b.ledger.state(pid).positions() == {"S": D("636.52")}
+    assert div[-1].gross.amount == D("909.18")
+    assert b.ledger.state(pid).positions() == {"S": D("636.226")}
     assert b.ledger.state(pid).cash == {"EUR": D("2400.00")}
     b.engine.dispose()
 

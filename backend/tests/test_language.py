@@ -76,18 +76,18 @@ def test_english_explanation_template_and_validation(tmp_path: Path) -> None:
     sheet = build_fact_sheet(d, w.ledger.events(pid), {"S"}, "en")
     shown = {f.id: f.display for f in sheet}
     assert shown["decision.day"] == "2023-06-04"
-    assert shown["payload.amount"] == "1,434.09"  # same value as the German 1.434,09
-    assert shown["payload.quantity"] == "286.618"
+    assert shown["payload.amount"] == "1,433.78"  # same value as the German 1.433,78
+    assert shown["payload.quantity"] == "286.556"
     by_id = {f.id: f for f in sheet}
     sentences = template_sentences(d, sheet, "en")
     assert sentences[0].text.startswith("On 2023-06-04 an entry of type “Reinvestment”")
     assert sentences[0].key == "explain.tpl.header"
     for s in sentences:
         assert validate_text(s.text, [by_id[i] for i in s.facts], {"S"}, "en") == [], s.text
-    good = [{"text": "The amount was 1,434.09 on 4 June 2023.",
+    good = [{"text": "The amount was 1,433.78 on 4 June 2023.",
              "facts": ["payload.amount", "snapshot.S.bar_date"]}]  # fmt: skip
     assert validate_sentences(good, sheet, {"S"}, "en") == []
-    bad = [{"text": "The amount was 1,434.10.", "facts": ["payload.amount"]}]
+    bad = [{"text": "The amount was 1,433.79.", "facts": ["payload.amount"]}]
     assert {v["code"] for v in validate_sentences(bad, sheet, {"S"}, "en")} == {
         "number_not_in_facts"
     }
@@ -99,9 +99,9 @@ def test_english_llm_explanation_is_cached_per_language(tmp_path: Path) -> None:
     w, pid, ds = run(tmp_path)
     d = ds[reinvest(ds) - 1]
     seq, events = ds.index(d) + 1, w.ledger.events(pid)
-    de = [{"text": "Am 04.06.2023 wurden 286,618 Anteile S gekauft.",
+    de = [{"text": "Am 04.06.2023 wurden 286,556 Anteile S gekauft.",
            "facts": ["decision.day", "payload.quantity", "payload.instrument_id"]}]  # fmt: skip
-    en = [{"text": "On 2023-06-04, 286.618 units of S were bought.",
+    en = [{"text": "On 2023-06-04, 286.556 units of S were bought.",
            "facts": ["decision.day", "payload.quantity", "payload.instrument_id"]}]  # fmt: skip
     first = explain(w.engine, d, seq, events, provider=FakeProvider(de), model=MODEL)
     assert first.source == f"llm:{MODEL}" and first.to_dict()["disclaimer"].startswith(

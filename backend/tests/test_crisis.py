@@ -116,14 +116,19 @@ def test_act_pause_buys_keeps_cash_and_is_replayable(tmp_path: Path) -> None:
     assert levels == [(date(2021, 2, 4), "act"), (date(2021, 5, 4), "observe")]
     paused = [d for d in list_decisions(a.engine, pa)
               if d.kind == "proposal" and d.reason_key == "crisis_pause"]  # fmt: skip
-    assert [d.day for d in paused] == [date(2021, 2, 4), date(2021, 3, 4), date(2021, 4, 5)]
+    # Instalment part and other cash are separate orders from March on.
+    assert [(d.day.month, d.payload["execution"]) for d in paused] == [
+        (2, "savings_plan"),
+        (3, "savings_plan"), (3, "order"),
+        (4, "savings_plan"), (4, "order"),
+    ]  # fmt: skip
     assert all(d.outcome == "rejected" and d.payload["side"] == "buy" for d in paused)
     st = a.ledger.state(pa)
-    # 100 shares from January (the 100 savings instalment buys 10 shares for free, so 110),
-    # nothing bought in Feb-Apr: 3 instalments stay cash; the May instalment is invested.
+    # January: instalment (free plan, 10 sh) and start capital (fee 1.00) are two buys;
+    # nothing bought in Feb-Apr: 3 instalments stay cash; May invests the instalment and them.
     buys = [e for e in a.ledger.events(pa) if isinstance(e, Buy)]
-    assert [e.event_time.date() for e in buys] == [date(2021, 1, 4), date(2021, 5, 4)]
-    assert st.cash["EUR"] == D("0.00")  # May: 400 cash + 100 invested at 10
+    assert [e.event_time.date() for e in buys] == [date(2021, 1, 4)] * 2 + [date(2021, 5, 4)] * 2
+    assert st.cash["EUR"] == D("0.00")  # May: 100 as savings plan + 300 as normal order
     # Replay: stopping mid-crisis and continuing gives the same ledger and decisions;
     # the ledger rebuilds from its events.
     b, pb = monthly(tmp_path / "b", stop=date(2021, 3, 31))

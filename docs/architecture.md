@@ -357,6 +357,14 @@ restatements are later revisions.
   interpolated. Events, decision records (`decision`, append-only, reason keys
   `sim.reason.<key>`) and a `valuation_snapshot` are stored in one transaction
   per day (`LedgerService.record(..., within=...)`).
+- Fee conditions (`split_savings`, `strategy/base.py`; rules in
+  `docs/strategies.md`): only the instalment(s) booked that day are bought as
+  savings plan; other cash is a second order with its own `Fee`, so each fee
+  stays with its lot (§ 20 Abs. 4 EStG). Buy decision records carry
+  `execution` (`savings_plan` | `order`); older records have no such key. Days simulated
+  before #242 keep one order per buy on replay (`order_rules_from` in the
+  `sim_portfolio.config` JSON, written by the first `advance`, carried into counterfactual
+  forks), also for an alternative strategy that starts before that day.
 - Withdrawal plan (`SimConfig.withdrawal`: `amount` EUR/month > 0, `day` 1..31 clamped
   like savings, `start`/optional `end` as `YYYY-MM`; JSON in `sim_portfolio`, old configs
   without the key load unchanged, no schema change). On the due clock day, after

@@ -26,9 +26,18 @@ from datetime import date, timedelta
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
-from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, StrategyBase
+from foliosimlab.strategy.base import (
+    CENT,
+    DEPLOY_THRESHOLD,
+    MIN_ORDER,
+    Explanation,
+    Proposal,
+    Side,
+    StepContext,
+    StrategyBase,
+    split_savings,
+)
 
-CENT = Decimal("0.01")
 QTY = Decimal("0.000001")
 SIX = Decimal("0.000001")
 # KapESt 25 % (EStG § 32d (1)) + Solidaritätszuschlag 5.5 % of it (SolzG § 4): 26.375 %.
@@ -57,8 +66,8 @@ class Common:
     def parse(cls, spec: dict[str, Any]) -> Common:
         c = cls(
             _dec(spec.get("cash_reserve", "0"), "cash_reserve"),
-            _dec(spec.get("min_order", "1"), "min_order"),
-            _dec(spec.get("deploy_threshold", "0.01"), "deploy_threshold"),
+            _dec(spec.get("min_order", MIN_ORDER), "min_order"),
+            _dec(spec.get("deploy_threshold", DEPLOY_THRESHOLD), "deploy_threshold"),
         )
         if not Decimal(0) <= c.cash_reserve < Decimal(1):
             raise ValueError("cash_reserve must be within [0, 1)")
@@ -109,16 +118,8 @@ def buy_deficits(
         for iid, d in deficits.items():
             amount = (d * scale).quantize(CENT, rounding=ROUND_DOWN)
             if amount >= common.min_order:
-                out.append(
-                    Proposal(
-                        iid,
-                        Side.BUY,
-                        amount=amount,
-                        rationale="cashflow rebalancing",
-                        savings_plan=ctx.savings_today > 0,
-                    )  # fmt: skip
-                )
-    return out, skipped
+                out.append(Proposal(iid, Side.BUY, amount=amount, rationale="cashflow rebalancing"))
+    return split_savings(out, ctx, common.min_order, common.deploy_threshold), skipped
 
 
 def _hold(key: str, params: dict[str, Any], inputs: dict[str, Any],
@@ -173,15 +174,20 @@ class PassiveStrategy(_Agent):
         amount = _budget(ctx, self.common).quantize(CENT, rounding=ROUND_DOWN)
         if amount < self.common.min_order:
             return
+        buys = split_savings(
+            [Proposal(self.instrument, Side.BUY, amount=amount, rationale="invest cashflow")],
+            ctx,
+            self.common.min_order,
+            self.common.deploy_threshold,
+        )
+        if not buys:
+            return
+        amount = sum((p.amount or Decimal(0) for p in buys), Decimal(0))
         params: dict[str, Any] = {"instrument_id": self.instrument, "amount": amount}
         if ctx.prices.get(self.instrument) is None:
             self._set(*_hold("strategy.hold.no_price", params, _inputs(ctx), []))
             return
-        self._set(
-            [Proposal(self.instrument, Side.BUY, amount=amount, rationale="invest cashflow",
-                      savings_plan=ctx.savings_today > 0)],
-            Explanation("strategy.passive.invest_cashflow", params, _inputs(ctx), []),
-        )  # fmt: skip
+        self._set(buys, Explanation("strategy.passive.invest_cashflow", params, _inputs(ctx), []))
 
 
 class CoreSatelliteStrategy(_Agent):
@@ -220,7 +226,9 @@ class CoreSatelliteStrategy(_Agent):
             return
         total = _total(ctx)
         buys, alts = buy_deficits(ctx, self.weights, self.common)
-        bought = {p.instrument_id: p.amount or Decimal(0) for p in buys}
+        bought: dict[str, Decimal] = {}
+        for p in buys:
+            bought[p.instrument_id] = bought.get(p.instrument_id, Decimal(0)) + (p.amount or 0)
         sells: list[Proposal] = []
         for iid, w in sorted(self.weights.items()):
             after = ctx.values.get(iid, Decimal(0)) + bought.get(iid, Decimal(0))
