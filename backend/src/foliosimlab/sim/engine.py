@@ -65,6 +65,7 @@ from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
+from foliosimlab.sim import basis as price_basis
 from foliosimlab.sim.actions import ActionBook, Key, action_ref
 from foliosimlab.sim.clock import Clock, savings_due_date, savings_key
 from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, parse_month
@@ -135,6 +136,7 @@ class Simulator:
         master: InstrumentMaster | None = None,
         action_days: Mapping[Key, date | None] | None = None,
         after_close: Mapping[Key, int] | None = None,
+        replay_prices: price_basis.ReplayStore | None = None,
     ) -> None:
         # Source of shares handed out by corporate actions. Scratch and branch databases have no
         # instrument master of their own; their callers pass the real one.
@@ -142,6 +144,7 @@ class Simulator:
         self.skip_decisions = skip_decisions  # counterfactual: orders rejected as skipped
         self.action_days = action_days  # counterfactual: when the original booked each action
         self.after_close = after_close  # counterfactual: batch of those booked after the orders
+        self.replay_prices = replay_prices  # counterfactual: the prices the original runs saw
         self.ledger = ledger
         self.store = store
         self.reads = store  # during ``advance``: a cached view of ``store``
@@ -386,8 +389,10 @@ class Simulator:
         versions = list_versions(self.db, portfolio_id)
         last = self.last_day(portfolio_id)
         # Market data may have changed since the previous call: a new view for every run.
-        self.reads = self.store.cached()
+        self.reads = self.replay_prices or self.store.cached()
         self.bar_cache = {}
+        if self.replay_prices is not None:
+            self.replay_prices.set_day((last or cfg.start_date) + timedelta(days=bool(last)))
         portfolio = self.ledger.get_portfolio(portfolio_id)
         history = self.ledger.events(portfolio_id)
         instruments = instrument_map(self.ledger, cfg.instruments, history)
@@ -399,19 +404,25 @@ class Simulator:
         split_orders_from = self.order_rules_from(portfolio_id)
         self.store_order_rules_from(portfolio_id, split_orders_from)
         book = self.action_book(portfolio_id, self.reads)
-        tax = TaxEngine(
-            portfolio_id,
-            instruments,
-            cfg.tax_profile(),
-            fund_prices(self.reads, rules_from),
-            rules_from,
-            credit_from,
-        )
-        for e in history:  # rebuild the tax state by replay; its outputs are already booked
-            if not isinstance(e, TaxPaid | TaxRefund):
-                tax.process(e)
-        if last is not None:
-            tax.start_day(last)  # the Vorabpauschale due by ``last`` is already booked
+
+        def tax_state(events: list[LedgerEvent], until: date | None) -> TaxEngine:
+            """Rebuild by replay with the prices now readable; its outputs are already booked."""
+            tax = TaxEngine(
+                portfolio_id,
+                instruments,
+                cfg.tax_profile(),
+                fund_prices(self.reads, rules_from),
+                rules_from,
+                credit_from,
+            )
+            for e in events:
+                if not isinstance(e, TaxPaid | TaxRefund):
+                    tax.process(e)
+            if until is not None:
+                tax.start_day(until)  # the Vorabpauschale due by then is already booked
+            return tax
+
+        tax = tax_state(history, last)
         done = {
             e.causation_id
             for e in history
@@ -453,7 +464,16 @@ class Simulator:
                         book)  # fmt: skip
 
         day = clock.next_day(prev, working.positions())
+        # What this run can read, stored before its first day is (crash-safe).
+        basis = price_basis.load(self.db, portfolio_id)
+        if day is not None and self.replay_prices is None:
+            ids = {*instruments, *basis}
+            price_basis.observe(self.db, portfolio_id, self.reads, ids, basis, day)
         while day is not None:
+            if self.replay_prices is not None and self.replay_prices.set_day(day):
+                # The original started a run here: it rebuilt the tax state with new prices.
+                self.bar_cache = {}
+                tax = tax_state(self.ledger.events(portfolio_id), prev)
             before = copy.copy(crisis.index)
             step = open_day(day, prev)
             recorded = step.run()
@@ -461,6 +481,9 @@ class Simulator:
             n_events += len(recorded)
             ordinal, flow = len(step.decisions), step._net_flow()
             for batch in book.closing_batches(day):
+                if self.replay_prices is not None and self.replay_prices.set_day(day, batch):
+                    self.bar_cache = {}
+                    tax = tax_state(self.ledger.events(portfolio_id), day)
                 late = open_day(day, day)
                 booked = late.close(batch, ordinal)
                 book.add(booked, late.decisions)
@@ -476,14 +499,23 @@ class Simulator:
             if progress is not None:
                 rest = 0 if day is None else clock.count_after(prev, working.positions())
                 progress(n_days, n_days + rest)
+        if n_days and self.replay_prices is None:  # first read during the run (received shares)
+            unseen = self.reads.read_instruments() - basis.keys()
+            price_basis.observe(self.db, portfolio_id, self.reads, unseen, basis, prev)
         # An update can bring a late action without a new clock day (same-day retry, weekend):
         # it is booked on the last simulated day instead of waiting for the next one.
         if not n_days and last and (to is None or to >= last) and self.action_days is None:
-            late = open_day(last, last)
             recorded_today = list_decisions(self.db, portfolio_id, last)
             batch = 1 + max((d.payload.get("after_close", 0) for d in recorded_today), default=0)
+            basis = price_basis.load(self.db, portfolio_id)  # this run's prices, per batch
+            price_basis.observe(
+                self.db, portfolio_id, self.reads, {*instruments, *basis}, basis, last, batch
+            )
+            late = open_day(last, last)
             booked = late.close(batch, len(recorded_today))
             n_events += len(booked)
+            unseen = self.reads.read_instruments() - basis.keys()
+            price_basis.observe(self.db, portfolio_id, self.reads, unseen, basis, last, batch)
         return AdvanceResult(n_days, prev if n_days else last, n_events)
 
     def backtest(

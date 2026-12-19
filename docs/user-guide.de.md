@@ -179,7 +179,10 @@ Teil der Desktop-App ist. Das Ergebnis ist ein Rechenbeispiel, keine Anlageberat
 --alternative hold --fork-date JJJJ-MM-TT` rechnet das Depot ab dem Datum mit einem
 anderen Pfad neu (`hold` = nichts tun, `strategy` mit `--strategy Datei.yaml`, `version`
 mit `--version N`, `skip` mit `--decision <ID>` lässt eine ausgeführte Order aus). Kurse,
-Steuern, Gebühren und Einzahlungen bleiben wie im Original. Ausgegeben werden die
+Steuern, Gebühren und Einzahlungen bleiben wie im Original: Jeder Tag verwendet die Kurse,
+die bei seiner Simulation vorlagen, auch wenn ein Kurs erst später eingetroffen oder
+korrigiert worden ist. Für Tage, die mit Version 1.1.6 oder älter simuliert wurden, ist das
+nicht aufgezeichnet; ihre Nachrechnung kann abweichen, wenn ein Kurs verspätet kam. Ausgegeben werden die
 Unterschiede bei TWR, XIRR, maximalem Verlust, Steuern und Gebühren sowie die abweichenden
 Orders. Die echte Historie wird nicht verändert; das Ergebnis ist ein Rechenbeispiel, keine
 Anlageberatung.
