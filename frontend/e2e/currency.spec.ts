@@ -2,9 +2,9 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import de from '../src/locales/de.json' with { type: 'json' }
 import en from '../src/locales/en.json' with { type: 'json' }
+import { shotPath } from './screenshot'
 
 // Synthetic data; the backend contract is covered by backend/tests/test_simulatable.py.
-const SHOTS = '../docs/pr-artifacts/agent-9607-193-foreign-currency-instruments-can-be-'
 const CATALOGUES = { de, en } as const
 type Lang = keyof typeof CATALOGUES
 
@@ -93,7 +93,7 @@ for (const width of [1440, 390]) {
       await axe(page)
       await unfold(page)
       await selectsFit(page, 'main form')
-      await page.screenshot({ path: `${SHOTS}/form-${lang}-${width}.png`, fullPage: true })
+      await page.screenshot({ path: shotPath(`form-${lang}-${width}.png`), fullPage: true })
 
       await page.getByLabel(c.wizard.name).fill('Test')
       await page.getByTestId('instrument-select').selectOption('SYN-EUR')
@@ -115,7 +115,7 @@ for (const width of [1440, 390]) {
       await axe(page)
       await unfold(page)
       await selectsFit(page, '[data-testid="onboarding"]')
-      await page.screenshot({ path: `${SHOTS}/assistant-${lang}-${width}.png` })
+      await page.screenshot({ path: shotPath(`assistant-${lang}-${width}.png`) })
 
       await page.getByLabel(c.wizard.name).fill('Test')
       await page.getByTestId('instrument-select').selectOption('SYN-EUR')
@@ -135,7 +135,7 @@ for (const width of [1440, 390]) {
       await expect(page.getByTestId('onboarding-next')).toBeDisabled()
       await fits(page)
       await axe(page)
-      await page.screenshot({ path: `${SHOTS}/assistant-only-foreign-${lang}-${width}.png` })
+      await page.screenshot({ path: shotPath(`assistant-only-foreign-${lang}-${width}.png`) })
       await page.getByTestId('onboarding-skip').click()
       await expect(page.locator('main').getByTestId('no-choice')).toContainText(c.instrument.onlyForeign)
       await expect(page.locator('main form')).toHaveCount(0)
@@ -148,7 +148,7 @@ for (const width of [1440, 390]) {
       await expect(page.getByTestId('not-simulatable')).toHaveText(c.instrument.held.replace('{names}', 'Synthetic & Sons (US0000000002, USD)'))
       await fits(page)
       await axe(page)
-      await page.screenshot({ path: `${SHOTS}/detail-${lang}-${width}.png` })
+      await page.screenshot({ path: shotPath(`detail-${lang}-${width}.png`) })
     })
   }
 }

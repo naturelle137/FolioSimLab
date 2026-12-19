@@ -1,9 +1,9 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // Withdrawal plan UI (#169): setup form with field errors, plan summary/status and withdrawal journal rows.
 // The API is mocked with synthetic data (no network, no market data).
-const shots = '../docs/pr-artifacts/agent-9190-169'
 const instrument = { instrument_id: 'SYN1', name: 'Synthetik ETF', bar_count: 10, state: 'ok', gaps: [], errors: [], first_bar: '2020-01-01', last_bar: '2022-12-30', staleness_days: 0 }
 const plan = { mode: 'fixed', amount: '500.00', rate: null, indexation: null, day: 15, start: '2021-03', end: null }
 
@@ -79,7 +79,7 @@ for (const [width, scheme] of [[1440, 'light'], [390, 'light'], [1440, 'dark']] 
     const boxes = await page.locator('form .field').evaluateAll(n => n.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right } }))
     for (const [i, b] of boxes.entries()) { expect(b.left).toBeGreaterThanOrEqual(0); expect(b.right).toBeLessThanOrEqual(width); if (i) expect(b.top).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 1) }
     expect((await new AxeBuilder({ page }).include('form').analyze()).violations).toEqual([])
-    await page.screenshot({ path: `${shots}/form-${width}-${scheme}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`form-${width}-${scheme}.png`), fullPage: true })
     await page.getByRole('button', { name: 'Depot erstellen' }).click()
     await expect(page.getByRole('link', { name: 'Entnahme-Depot' })).toBeVisible()
     const config = (created[0] as { config: Record<string, unknown> }).config
@@ -128,7 +128,7 @@ for (const [width, scheme] of [[1440, 'light'], [390, 'light'], [1440, 'dark']] 
       await expect(page.getByRole('cell', { name: 'Steuerzahlung' })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
-      await page.screenshot({ path: `${shots}/detail-${width}-${scheme}.png`, fullPage: true })
+      await page.screenshot({ path: shotPath(`detail-${width}-${scheme}.png`), fullPage: true })
     })
   }
 }

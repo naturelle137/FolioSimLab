@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
-const shots = '../docs/pr-artifacts/agent-8952-125-natural-language-decision-explanatio'
 const facts = [
   { id: 'decision.day', kind: 'date', value: '2021-06-04', label: 'Tag', display: '04.06.2021' },
   { id: 'payload.quantity', kind: 'number', value: '160', label: 'Menge', display: '160' },
@@ -49,7 +49,7 @@ for (const width of [1440, 390]) {
       expect(r.left).toBeGreaterThanOrEqual(0)
       expect(r.right).toBeLessThanOrEqual(width)
       await box.scrollIntoViewIfNeeded()
-      await page.screenshot({ path: `${shots}/explanation-${name}-${width}.png`, fullPage: true })
+      await page.screenshot({ path: shotPath(`explanation-${name}-${width}.png`), fullPage: true })
     })
   }
 }

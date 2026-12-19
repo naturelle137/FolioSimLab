@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { chronos, linear } from '../tests/forecastFixture'
+import { shotPath } from './screenshot'
 
 // API mocked with a synthetic report; the contract is covered by backend/tests/test_research_api.py.
-const SHOTS = '../docs/pr-artifacts/agent-8915-113-forecast-view'
 
 for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]] as const) {
   test(`forecast view: intervals, coverage, gate, benchmark badge, empty state (${name})`, async ({ page }) => {
@@ -39,12 +39,12 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
       expect(b.y).toBeGreaterThanOrEqual(prevBottom - 1)
       prevBottom = b.y + b.height
     }
-    await view.screenshot({ path: `${SHOTS}/forecast-${width}.png` })
+    await view.screenshot({ path: shotPath(`forecast-${width}.png`) })
 
     empty = true
     await page.reload()
     await expect(page.getByTestId('forecast-empty')).toContainText('foliosimlab research forecast train')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    await page.getByTestId('forecast-view').screenshot({ path: `${SHOTS}/forecast-empty-${width}.png` })
+    await page.getByTestId('forecast-view').screenshot({ path: shotPath(`forecast-empty-${width}.png`) })
   })
 }

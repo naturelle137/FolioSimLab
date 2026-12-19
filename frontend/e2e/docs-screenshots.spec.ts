@@ -2,14 +2,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import de from '../src/locales/de.json' with { type: 'json' }
 import en from '../src/locales/en.json' with { type: 'json' }
 import { withdrawalReport } from './fixtures/withdrawal-report'
+import { shotPath } from './screenshot'
 
 // Screenshots of the English UI for docs/user-guide.en.md and README.en.md. The API is mocked with
-// the same synthetic data as behind the German screenshots; no real market data. Files are written
-// only on request, so the gate leaves the worktree clean:
-//   UPDATE_DOC_SCREENSHOTS=1 pnpm e2e docs-screenshots
-const WRITE = !!process.env.UPDATE_DOC_SCREENSHOTS
-const DOCS = '../docs/screenshots/en'
-const NARROW = '../docs/pr-artifacts/agent-9629-201-release-v1-1-3'
+// the same synthetic data as behind the German screenshots; no real market data. To update the
+// guide images (the 390 px set is only evidence, so it is filtered out):
+//   E2E_SCREENSHOT_DIR=../docs/screenshots pnpm e2e docs-screenshots -g "1440px|German"
+// (PowerShell: set $env:E2E_SCREENSHOT_DIR first.)
 
 const portfolio = { portfolio_id: 'p', name: 'Synthetic portfolio', config: { strategy: { kind: 'passive' }, fee_profile: { name: 'Neobroker', flat: '0', percent: '0', minimum: '0', maximum: null, savings_plan_flat: '0', savings_plan_percent: '0', free_savings_plans: true, is_example: true } }, last_day: '2021-06-04', total_value: '1600.00', unpriced_positions: 0 }
 const instrument = { instrument_id: 'SYN1', name: 'Synthetic World ETF', state: 'ok', first_bar: '2015-01-02', last_bar: '2026-12-10', bar_count: 2900, staleness_days: 1, gaps: [], errors: [] }
@@ -61,8 +60,8 @@ async function mockApi(page: Page) {
 async function shoot(page: Page, name: string, width: number, element?: Locator) {
   await expect(page.getByRole('navigation', { name: en.nav.label })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `overflow in ${name}`).toBe(true)
-  const path = width === 1440 ? `${DOCS}/${name}.png` : `${NARROW}/${name}-${width}.png`
-  const options = { ...(WRITE ? { path } : {}), animations: 'disabled' as const }
+  const file = width === 1440 ? `en/${name}.png` : `narrow/${name}-${width}.png`
+  const options = { path: shotPath(file, ''), animations: 'disabled' as const }
   if (element) await element.screenshot(options)
   else await page.screenshot({ ...options, fullPage: true })
 }
@@ -111,5 +110,5 @@ test('German withdrawal report screenshot for the German guide', async ({ page }
   await page.goto('/depots/p')
   const panel = page.getByTestId('withdrawals')
   await expect(panel.getByTestId('withdrawal-total')).toContainText(de.portfolio.withdrawals.total)
-  await panel.screenshot({ ...(WRITE ? { path: '../docs/screenshots/withdrawals.png' } : {}), animations: 'disabled' })
+  await panel.screenshot({ path: shotPath('withdrawals.png', ''), animations: 'disabled' })
 })

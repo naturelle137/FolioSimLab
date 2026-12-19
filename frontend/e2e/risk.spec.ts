@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
-const shots = '../docs/pr-artifacts/agent-8738-77-concentration-and-currency-risk-per-p'
 const risk = {
   status: 'ok', as_of: '2021-06-04', unpriced: [], total: '1000.00',
   top_n: { '1': '0.500000', '3': '1.000000', '5': '1.000000' }, herfindahl: '0.380000',
@@ -41,7 +41,7 @@ for (const width of [1440, 390]) {
       expect(t.right).toBeLessThanOrEqual(width)
       for (const o of tables.slice(i + 1)) expect(t.right <= o.left + 1 || t.bottom <= o.top + 1).toBe(true)
     }
-    await panel.screenshot({ path: `${shots}/risk-${width}.png` })
+    await panel.screenshot({ path: shotPath(`risk-${width}.png`) })
   })
 }
 
@@ -62,7 +62,6 @@ test('risk panel shows incomplete status without numbers', async ({ page }) => {
   await expect(page.getByTestId('risk').locator('table')).toHaveCount(0)
 })
 
-const shotsLt = '../docs/pr-artifacts/agent-8790-89-etf-look-through-from-imported-holdin'
 const lookThroughRisk = {
   ...risk, look_through: true, not_looked_through: ['SYN3'], inconsistent_holdings: [],
   currency: { EUR: '0.180000', GBP: '0.200000', USD: '0.440000', unknown: '0.160000' },
@@ -103,7 +102,7 @@ for (const width of [1440, 390]) {
       expect(t.right).toBeLessThanOrEqual(width)
       for (const o of boxes.slice(i + 1)) expect(t.right <= o.left + 1 || t.bottom <= o.top + 1).toBe(true)
     }
-    await panel.screenshot({ path: `${shotsLt}/look-through-${width}.png` })
+    await panel.screenshot({ path: shotPath(`look-through-${width}.png`) })
     await panel.getByTestId('look-through').uncheck()
     await expect(panel.locator('table')).toHaveCount(3)
   })

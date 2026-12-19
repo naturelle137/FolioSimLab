@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import de from '../src/locales/de.json' with { type: 'json' }
 import en from '../src/locales/en.json' with { type: 'json' }
+import { shotPath } from './screenshot'
 
 // The API is mocked with synthetic data (no network); the backend contract is covered by backend/tests/test_onboarding.py.
-const SHOTS = '../docs/pr-artifacts/agent-8987-138-first-run-onboarding-to-a-first-simu'
 const CATALOGUES = { de, en } as const
 type Lang = keyof typeof CATALOGUES
 
@@ -81,7 +81,7 @@ for (const [size, width, height] of [['1440', 1440, 900], ['390', 390, 844]] as 
       await page.setViewportSize({ width, height })
       const state = await mockApi(page, { language: lang })
       await page.goto('/')
-      const shot = (n: string) => page.screenshot({ path: `${SHOTS}/${n}-${lang}-${size}.png` })
+      const shot = (n: string) => page.screenshot({ path: shotPath(`${n}-${lang}-${size}.png`) })
 
       // 1 welcome: language and theme
       await expect(page.getByRole('dialog')).toBeVisible()
@@ -149,7 +149,7 @@ for (const [size, width, height] of [['1440', 1440, 900], ['390', 390, 844]] as 
       const hint = page.getByTestId('onboarding-hint')
       await expect(hint).toContainText(c.hint.data)
       expect(await overflow(page)).toBe(true)
-      await page.screenshot({ path: `${SHOTS}/5-empty-state-hint-${lang}-${size}.png`, fullPage: true })
+      await page.screenshot({ path: shotPath(`5-empty-state-hint-${lang}-${size}.png`), fullPage: true })
       await hint.getByRole('button', { name: c.hint.action }).click()
       await expect(page.getByRole('heading', { name: c.data.title })).toBeVisible() // resumed at the stored step
       await expectLayout(page, 'resumed')
@@ -167,7 +167,7 @@ test('settings: restart onboarding after it was finished', async ({ page }) => {
   await page.getByTestId('onboarding-restart').click()
   await expect(page.getByRole('heading', { name: de.onboarding.welcome.title })).toBeVisible()
   expect(state.onboarding).toEqual({ status: 'in_progress', step: 'welcome' })
-  await page.screenshot({ path: `${SHOTS}/6-settings-restart-de-1440.png` })
+  await page.screenshot({ path: shotPath(`6-settings-restart-de-1440.png`) })
 })
 
 test('the app stays usable when onboarding state cannot be read', async ({ page }) => {

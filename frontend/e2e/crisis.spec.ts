@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
-const shots = '../docs/pr-artifacts/agent-8792-91-crisis-rules-observe-review-act'
 const metric = (value: string, level: string | null) => ({ value, level })
 const entry = (id: string, day: string, level: string, previous: string, metrics: Record<string, { value: string; level: string | null }>, action: string | null = null) => ({
   id, day, outcome: level, reason_key: null, config_version: 1, level, previous_level: previous, action, metrics, unavailable: [], benchmark: 'SYN-BM',
@@ -50,7 +50,7 @@ for (const width of [1440, 390]) {
       expect(a.right).toBeLessThanOrEqual(width)
       if (i) expect(boxes[i - 1].bottom).toBeLessThanOrEqual(a.top + 1)
     }
-    await panel.screenshot({ path: `${shots}/crisis-${width}.png` })
+    await panel.screenshot({ path: shotPath(`crisis-${width}.png`) })
   })
 }
 

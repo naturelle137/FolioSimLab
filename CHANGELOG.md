@@ -6,6 +6,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 No schema change.
 
+### Changed
+- Development: E2E screenshots are written to `test-results/` unless `E2E_SCREENSHOT_DIR` names a folder, so running the gate no longer rewrites committed images (#237). `E2E_SCREENSHOT_DIR` replaces `UPDATE_DOC_SCREENSHOTS`.
+
 ### Fixed
 - Savings-plan fees now apply to the savings instalment only (#242). Start capital and other cash invested on a savings day are a separate order with the normal fee (start capital 50,000 EUR plus 100 EUR instalment, "Direktbank" example profile: 61.40 EUR instead of 751.50 EUR). Cash other than the instalment is invested only from `min_order` and the `deploy_threshold` share of the portfolio value, also on days without an instalment; smaller amounts stay in cash (`target_weights` uses the default values). The decision log shows which order ran as savings plan. Days already simulated are not recalculated: fees booked before stay as they are, and counterfactuals replay those days with the earlier order rules. No schema change.
 

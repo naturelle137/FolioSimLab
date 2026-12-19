@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
-const shots = '../docs/pr-artifacts/agent-8660-43-strategy-config-versioning-with-ui'
 const guard = { max_position_weight: '0.5', max_single_stock_weight: null, max_direct_stock_allocation: null, min_cash_weight: null, max_monthly_turnover: null }
 
 for (const width of [1440, 390]) {
@@ -40,7 +40,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('tab', { name: 'Strategie' }).click()
     await expect(page.getByText('Version 1, gültig ab 01.01.2021')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Versionsverlauf' })).toBeVisible()
-    await page.screenshot({ path: `${shots}/strategy-before-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`strategy-before-${width}.png`), fullPage: true })
 
     await page.getByLabel('Grund der Änderung').fill('ablehnen')
     await page.getByRole('button', { name: 'Neue Version speichern' }).click()
@@ -71,7 +71,7 @@ for (const width of [1440, 390]) {
       expect(sections[i]!.right).toBeLessThanOrEqual(width)
       if (i) expect(sections[i]!.top).toBeGreaterThanOrEqual(sections[i - 1]!.bottom)
     }
-    await page.screenshot({ path: `${shots}/strategy-version-2-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`strategy-version-2-${width}.png`), fullPage: true })
 
     await page.getByRole('tab', { name: 'Überblick' }).click()
     await expect(page.getByText('Konfiguration v2')).toBeVisible()

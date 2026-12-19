@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // WCAG 2.2 AA gate (#137): axe on every route and dialog in light and hc-dark. The API is mocked with
 // synthetic data (no network, no market data); see docs/accessibility.md.
@@ -100,8 +101,7 @@ for (const theme of THEMES) {
   })
 }
 
-// Keyboard-only walk (WCAG 2.1.1, 2.1.2, 2.4.3, 2.4.7). Screenshots: docs/pr-artifacts/agent-9008-137-wcag-2-2-aa-audit/.
-const SHOTS = '../docs/pr-artifacts/agent-9008-137-wcag-2-2-aa-audit'
+// Keyboard-only walk (WCAG 2.1.1, 2.1.2, 2.4.3, 2.4.7). Screenshots: see ./screenshot.ts.
 
 test('disclaimer: focus is trapped, Escape does not dismiss, accepting closes it', async ({ page }) => {
   await mockApi(page, { theme: 'light', disclaimer: false })
@@ -227,19 +227,19 @@ test('keyboard walk screenshots', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByTestId('onboarding')).toBeVisible()
     await page.keyboard.press('Tab')
-    await page.screenshot({ path: `${SHOTS}/onboarding-focus-${width}.png` })
+    await page.screenshot({ path: shotPath(`onboarding-focus-${width}.png`) })
     await mockApi(page, { theme: 'light' }) // later routes win: the setup is finished from here on
     await page.goto('/depots/p')
     await page.getByRole('tab', { name: 'Überblick' }).focus()
     await page.keyboard.press('ArrowRight')
-    await page.screenshot({ path: `${SHOTS}/tabs-focus-${width}.png` })
+    await page.screenshot({ path: shotPath(`tabs-focus-${width}.png`) })
     await page.keyboard.press('ArrowLeft')
     await page.getByTestId('chart-data').locator('summary').focus()
     await page.keyboard.press('Enter')
-    await page.screenshot({ path: `${SHOTS}/chart-table-${width}.png` })
+    await page.screenshot({ path: shotPath(`chart-table-${width}.png`) })
     await page.goto('/')
     await expect(page.locator('main h1')).toBeVisible()
     await page.keyboard.press('Tab')
-    await page.screenshot({ path: `${SHOTS}/skip-link-${width}.png` })
+    await page.screenshot({ path: shotPath(`skip-link-${width}.png`) })
   }
 })
