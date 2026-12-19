@@ -5,10 +5,12 @@ CLI commands. Supported starting points are all released schemas: v0.1.0
 (revision 0008), v0.2.0-alpha (0011), v0.3.0-alpha (0012), v0.4.0-alpha and
 v0.5.0-alpha (0013), v0.6.0-alpha and v0.7.0-alpha (0014), and v0.8.0-alpha
 (0016). The upgrade matrix builds each released schema and checks ledger replay
-and backup/restore. v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4, v1.1.5 and v1.1.6 keep schema 0016 (v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4 and v1.1.5 are tested matrix entries), so a v0.8.0-alpha, v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4 or v1.1.5 data directory opens unchanged.
+and backup/restore. v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4, v1.1.5 and v1.1.6 use schema 0016 (v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4, v1.1.5 and v1.1.6 are tested matrix entries), so among these versions a v0.8.0-alpha, v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4, v1.1.5 or v1.1.6 data directory opens unchanged.
 
-Schema 0017 adds the table `sim_price_basis` (additive; see the counterfactual engine in
-[architecture](architecture.md)). Existing data is not changed.
+v1.1.7 uses schema 0017, which adds the table `sim_price_basis` (additive; see the
+counterfactual engine in [architecture](architecture.md)). Data from v1.1.6 and older is
+migrated after an automatic backup; existing rows are not changed. Older app versions
+cannot open the data directory afterwards.
 
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves

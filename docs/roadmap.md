@@ -126,6 +126,14 @@ unchanged). The net liquidation value is right after the turn of the year, share
 splits count exactly once in the Vorabpauschale and price history, and adjusted
 prices no longer jump at splits and dividends. See `CHANGELOG.md`.
 
+## v1.1.7 — Patch
+Released 2026-12-19 (schema 0017, additive; v1.1.6 data is migrated after an
+automatic backup). Foreign withholding tax is credited correctly with church tax,
+only closing prices are stored, late corporate actions are booked once,
+savings-plan fees apply to the instalment only, counterfactuals use the prices
+each simulated day had and a simulation no longer stops when the Vorabpauschale
+tax exceeds free cash. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

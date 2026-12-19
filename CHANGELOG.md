@@ -4,10 +4,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.9.0).
 
 ## [Unreleased]
-Schema 0017 (additive: table `sim_price_basis`).
+
+## [1.1.7] - 2026-12-19
+Patch release (not a pre-release); tagged `v1.1.7`. Schema 0017 (additive: table `sim_price_basis`, #246): v1.1.6 (and older) data directories are migrated on first start after an automatic backup, and older app versions cannot open them afterwards. The upgrade matrix includes v1.1.6. No new features.
 
 ### Changed
 - Development: E2E screenshots are written to `test-results/` unless `E2E_SCREENSHOT_DIR` names a folder, so running the gate no longer rewrites committed images (#237). `E2E_SCREENSHOT_DIR` replaces `UPDATE_DOC_SCREENSHOTS`.
+- Version 1.1.7 (backend, packaging specs, installer script, guides, READMEs).
 
 ### Fixed
 - A simulation no longer stops with an error when the tax on the Vorabpauschale is larger than the free cash (#249). As § 44 Abs. 1 Satz 7 and Abs. 1b EStG require the investor to provide the shortfall, exactly the missing amount is booked as a deposit from outside (not a return); nothing is sold. The portfolio page and the decision list show it. Portfolios that stopped there can simply be advanced again. No schema change.
@@ -264,7 +267,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.6...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.7...HEAD
+[1.1.7]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.3...v1.1.4
