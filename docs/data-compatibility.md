@@ -10,7 +10,8 @@ and backup/restore. v0.9.0, v1.0.0, v1.1.0, v1.1.1, v1.1.2, v1.1.3, v1.1.4, v1.1
 v1.1.7 uses schema 0017, which adds the table `sim_price_basis` (additive; see the
 counterfactual engine in [architecture](architecture.md)). Data from v1.1.6 and older is
 migrated after an automatic backup; existing rows are not changed. Older app versions
-cannot open the data directory afterwards.
+cannot open the data directory afterwards. v1.1.8 keeps schema 0017 (v1.1.7 is a tested
+matrix entry), so a v1.1.7 data directory opens unchanged.
 
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves

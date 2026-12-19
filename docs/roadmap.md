@@ -134,6 +134,12 @@ savings-plan fees apply to the instalment only, counterfactuals use the prices
 each simulated day had and a simulation no longer stops when the Vorabpauschale
 tax exceeds free cash. See `CHANGELOG.md`.
 
+## v1.1.8 — Patch
+Released 2026-12-19 (schema unchanged at revision 0017; v1.1.7 data opens
+unchanged). The latest finished trading day of Xetra and Euronext instruments
+arrives with its closing price when Yahoo leaves the daily close empty. See
+`CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

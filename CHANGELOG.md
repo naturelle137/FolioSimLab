@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-19
+Patch release (not a pre-release); tagged `v1.1.8`. Schema unchanged at 0017: v1.1.7 data directories open as they are. The upgrade matrix includes v1.1.7. No new features.
+
+### Changed
+- Version 1.1.8 (backend, packaging specs, installer script, guides, READMEs).
+
 ### Fixed
 - The latest finished trading day is no longer missing when Yahoo leaves its close empty, as seen for Xetra and Euronext instruments (#252): the newest row then takes `regularMarketPrice` from Yahoo's chart metadata, if it was traded on that day and the session is over; the bar's source reference ends in `:regularMarketPrice`. Older rows without a close stay missing; no price is estimated. No schema change.
 
@@ -270,7 +276,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.7...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.8...HEAD
+[1.1.8]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.4...v1.1.5
