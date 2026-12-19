@@ -358,7 +358,10 @@ restatements are later revisions.
   `sim.reason.<key>`) and a `valuation_snapshot` are stored in one transaction
   per day (`LedgerService.record(..., within=...)`).
 - Late corporate actions (`sim/actions.py`, #241): an action that reaches the store after
-  its ex-date was simulated is booked on the current clock day, with that day's tax. It is
+  its ex-date was simulated is booked on the current clock day, with that day's tax. If the
+  update brings no new clock day (same-day retry, weekend), `advance` books it on the last
+  simulated day, after that day's orders, and renews that day's valuation snapshot; the
+  record's `after_close` makes a replay book it at the same point. It is
   *handled* once a ledger event or decision record names its instrument, ex-date and kind
   (`data_ref` `action:<provider>:<instrument>:<ex-date>:<kind>`), whatever the provider;
   rejected actions count. Entitlement follows the ex-date: units held before it, replayed
@@ -379,8 +382,8 @@ restatements are later revisions.
   not yet booked on that day. `tests/test_late_action_pairs.py` compares every pair of
   actions with the on-time run. A late fund distribution skips lots received that way for the
   Vorabpauschale. Every late booking has a decision record with `ex_date` and
-  `booking: late`; a late split also lists dividends already booked without it. Valuations of days already simulated stay as they
-  are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their
+  `booking: late`; a late split also lists dividends already booked without it. Apart from
+  that last day, valuations of days already simulated stay as they are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their
   last day (`late_actions_from` in `sim_portfolio.config`, no schema change). The
   counterfactual replay books each action on the day the original did.
 - Fee conditions (`split_savings`, `strategy/base.py`; rules in

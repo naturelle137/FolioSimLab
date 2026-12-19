@@ -38,7 +38,15 @@ _INSTRUMENT_KEYS = {
     "core", "sell", "buy", "benchmark", "held",
 }  # fmt: skip
 # Internal references and versions: never facts (the header states the configuration version).
-_SKIP = {"data_refs", "data_ref", "strategy_decision", "strategy_version", "withdrawal", "key"}
+_SKIP = {
+    "data_refs",
+    "data_ref",
+    "strategy_decision",
+    "strategy_version",
+    "withdrawal",
+    "key",
+    "after_close",  # replay detail of a late booking
+}
 
 # German labels (default language; ``_EN`` below; message keys stay in ``key``).
 LABELS = {

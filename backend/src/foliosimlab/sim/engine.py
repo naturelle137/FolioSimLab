@@ -20,7 +20,8 @@ Rules and assumptions (documented in ``docs/architecture.md``):
   * An action that arrives after its ex-date was simulated is booked once, on the
     current clock day with that day's tax, for the units held before the ex-date
     (``sim.actions``). A late split or spin-off leaves later purchases alone; where the
-    ledger cannot express a late action it is rejected with a reason.
+    ledger cannot express a late action it is rejected with a reason. Without a new clock
+    day it is booked on the last simulated day, after that day's orders.
   * Fractional quantities down to 1e-6 (savings plans); amounts round down.
   * Providers deliver dividends gross. Foreign withholding is derived from the
     instrument's source country (``tax.withholding``); stocks of unknown country and
@@ -133,12 +134,14 @@ class Simulator:
         skip_decisions: frozenset[str] = frozenset(),
         master: InstrumentMaster | None = None,
         action_days: Mapping[Key, date | None] | None = None,
+        after_close: frozenset[Key] = frozenset(),
     ) -> None:
         # Source of shares handed out by corporate actions. Scratch and branch databases have no
         # instrument master of their own; their callers pass the real one.
         self.master = master or InstrumentMaster(engine)
         self.skip_decisions = skip_decisions  # counterfactual: orders rejected as skipped
         self.action_days = action_days  # counterfactual: when the original booked each action
+        self.after_close = after_close  # counterfactual: those booked after the day's orders
         self.ledger = ledger
         self.store = store
         self.reads = store  # during ``advance``: a cached view of ``store``
@@ -279,6 +282,7 @@ class Simulator:
             list_decisions(self.db, portfolio_id),
             max(self.late_actions_from(portfolio_id), self.base_config(portfolio_id).start_date),
             self.action_days,
+            self.after_close,
         )
 
     def withdrawal_shortfall(self, portfolio_id: str) -> bool:
@@ -436,26 +440,45 @@ class Simulator:
         prev = last if last else cfg.start_date - timedelta(days=1)
         clock = self._clock(self.reads, cfg, instruments, portfolio.base_currency, book, to)
         n_days = n_events = 0
-        day = clock.next_day(prev, working.positions())
-        while day is not None:
+
+        def open_day(day: date, prev: date) -> _Day:
             v = version_for(versions, day)
             if v.version not in in_force:
                 vcfg = v.apply(cfg)
                 strategy = make_strategy(vcfg.strategy)
                 in_force[v.version] = (vcfg, strategy, CrisisRules.parse(vcfg.strategy, strategy))
             vcfg, strategy, rules = in_force[v.version]
-            step = _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
+            return _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
                         v.version, crisis, rules, bases, day >= split_orders_from,
                         book)  # fmt: skip
+
+        day = clock.next_day(prev, working.positions())
+        while day is not None:
+            before = copy.copy(crisis.index)
+            step = open_day(day, prev)
             recorded = step.run()
             book.add(recorded, step.decisions)
             n_events += len(recorded)
+            if book.closes_with_actions(day):
+                late = open_day(day, day)
+                booked = late.close(len(step.decisions))
+                book.add(booked, late.decisions)
+                n_events += len(booked)
+                if booked:  # the day now ends with another value and cashflow
+                    crisis.index = before
+                    crisis.index.commit(late.total, step._net_flow() + late._net_flow())
             prev = day
             n_days += 1
             day = clock.next_day(prev, working.positions())
             if progress is not None:
                 rest = 0 if day is None else clock.count_after(prev, working.positions())
                 progress(n_days, n_days + rest)
+        # An update can bring a late action without a new clock day (same-day retry, weekend):
+        # it is booked on the last simulated day instead of waiting for the next one.
+        if not n_days and last and (to is None or to >= last) and self.action_days is None:
+            late = open_day(last, last)
+            booked = late.close(len(list_decisions(self.db, portfolio_id, last)))
+            n_events += len(booked)
         return AdvanceResult(n_days, prev if n_days else last, n_events)
 
     def backtest(
@@ -550,6 +573,9 @@ class _Day:
         self.fees: FeeProfile = cfg.fees()
         self.events: list[LedgerEvent] = []
         self.decisions: list[DecisionRecord] = []
+        self.closing = False  # late actions only, after the day's orders (:meth:`close`)
+        self.ordinal = 0  # decision records the day already has
+        self.total = Decimal(0)  # value at the end of ``close``
         self._px: dict[str, AsOfResult] = {}
 
     # -- bookkeeping ---------------------------------------------------------
@@ -570,7 +596,7 @@ class _Day:
         return out
 
     def _decision_id(self) -> str:
-        return f"{self.pid}:{self.day.isoformat()}:{len(self.decisions) + 1}"
+        return f"{self.pid}:{self.day.isoformat()}:{self.ordinal + len(self.decisions) + 1}"
 
     def _record(
         self, did: str, kind: str, outcome: str, reason: str | None, payload: dict[str, object]
@@ -580,7 +606,7 @@ class _Day:
                 did,
                 self.pid,
                 self.day,
-                len(self.decisions) + 1,
+                self.ordinal + len(self.decisions) + 1,
                 kind,
                 self.strategy.ref,
                 outcome,
@@ -675,6 +701,30 @@ class _Day:
         recorded = self.sim.ledger.record(self.events, within=store)
         self.crisis.index.commit(cash + positions, flow)
         return recorded
+
+    def close(self, ordinal: int) -> list[LedgerEvent]:
+        """Book late actions on an already simulated day; revalue it if anything moved."""
+        self.closing, self.ordinal = True, ordinal
+        self._corporate_actions()
+        if not self.events and not self.decisions:
+            return []
+        values, unpriced = self.values()
+        positions = sum(values.values(), Decimal(0))
+        cash = self.cash()
+        self.total = cash + positions
+
+        def store(c: Connection) -> None:
+            insert_decisions(c, self.decisions)
+            if self.events:
+                c.execute(
+                    text("UPDATE valuation_snapshot SET cash_cents=:c, positions_cents=:v, "
+                         "total_cents=:t, unpriced=:u WHERE portfolio_id=:p AND day=:d"),
+                    {"p": self.pid, "d": self.day.isoformat(), "c": int(cash.scaleb(2)),
+                     "v": int(positions.scaleb(2)), "t": int(self.total.scaleb(2)),
+                     "u": unpriced},
+                )  # fmt: skip
+
+        return self.sim.ledger.record(self.events, within=store)
 
     def _net_flow(self) -> Decimal:
         """Deposits minus withdrawals booked today (no flow follows the strategy step)."""
@@ -1020,7 +1070,7 @@ class _Day:
         # portfolio again can still have a late action for the time it was held.
         received = sorted(set(self.instruments) - set(self.cfg.instruments))
         for iid in (*self.cfg.instruments, *received):
-            for a, _ in self.book.due(iid, self.prev, self.day):
+            for a, _ in self.book.due(iid, self.prev, self.day, self.closing):
                 ref = action_ref(a)
                 late = a.ex_date <= self.prev
                 held = self.book.entitled(a, self.events) if late else self.w.position(iid)
@@ -1034,7 +1084,10 @@ class _Day:
                     self._structural(iid, a, ref, late)
 
     def _late_info(self, a: CorporateAction) -> dict[str, object]:
-        return {"ex_date": a.ex_date.isoformat(), "booking": "late"}
+        info: dict[str, object] = {"ex_date": a.ex_date.isoformat(), "booking": "late"}
+        if self.closing:
+            info["after_close"] = True
+        return info
 
     def _split(self, iid: str, a: CorporateAction, ref: str, late: bool) -> None:
         """A split on time is just the event; a late one also gets a decision record."""
