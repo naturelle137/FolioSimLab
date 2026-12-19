@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { withdrawalReport as report } from './fixtures/withdrawal-report'
+import { shotPath } from './screenshot'
 
-const shots = '../docs/pr-artifacts/agent-9629-201-release-v1-1-3'
 async function open(page: import('@playwright/test').Page, withdrawals: unknown) {
   const portfolio = { portfolio_id: 'p', name: 'Synthetisches Depot', config: { strategy: { kind: 'passive' } }, last_day: '2025-01-03', total_value: '700.00', unpriced_positions: 0 }
   await page.route('**/api/**', async route => {
@@ -44,7 +44,7 @@ for (const width of [1440, 390]) {
     const box = await panel.locator('.table-wrap').evaluate(n => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right } })
     expect(box.left).toBeGreaterThanOrEqual(0)
     expect(box.right).toBeLessThanOrEqual(width)
-    await panel.screenshot({ path: `${shots}/withdrawals-${width}.png` })
+    await panel.screenshot({ path: shotPath(`withdrawals-${width}.png`) })
   })
 }
 test('withdrawal report empty state without a plan', async ({ page }) => {

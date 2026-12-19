@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]] as const) {
   test(`shell renders without overflow (${name})`, async ({ page }) => {
@@ -11,6 +12,6 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     const nav = await page.locator('nav').boundingBox()
     const main = await page.locator('main').boundingBox()
     expect(nav && main && (nav.y + nav.height <= main.y + 1 || nav.x + nav.width <= main.x + 1)).toBe(true)
-    await page.screenshot({ path: `../docs/pr-artifacts/agent-8546-2-foundation-frontend-scaffold-with-i18n/shell-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`shell-${width}.png`), fullPage: true })
   })
 }

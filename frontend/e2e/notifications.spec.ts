@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { shotPath } from './screenshot'
 
 // The API is mocked (synthetic data); the backend contract is covered by backend/tests/test_notifications.py.
-const SHOTS = '../docs/pr-artifacts/agent-8656-42-telegram-notifications-opt-in'
 
 async function mockApi(page: Page) {
   const s = {
@@ -60,7 +60,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(width)
     await section.scrollIntoViewIfNeeded()
-    await page.screenshot({ path: `${SHOTS}/notifications-${width}.png`, fullPage: true })
+    await page.screenshot({ path: shotPath(`notifications-${width}.png`), fullPage: true })
 
     s.testStatus = 502
     await section.getByRole('button', { name: 'Testnachricht senden' }).click()
