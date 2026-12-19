@@ -79,6 +79,7 @@ KINDS = {
     "delisting": "Delisting", "cash_merger": "Barabfindung", "stock_merger": "Aktientausch",
     "withdrawal": "Entnahme", "withdrawal_sale": "Verkauf zur Entnahme",
     "withdrawal_base": "Bezugswert der Entnahme", "split": "Aktiensplit",
+    "tax_shortfall": "Nachschuss für die Steuer",
 }  # fmt: skip
 OUTCOMES = {
     "hold": "Halten", "decided": "Entschieden", "executed": "Ausgeführt", "rejected": "Abgelehnt",
@@ -102,6 +103,8 @@ RATIONALES = {
     "strategy.hybrid.hold": "Positionen halten.",
     "strategy.hybrid.invest": "Kapital gemäß Bewertung investieren.",
     "strategy.hybrid.switch": "Positionen aufgrund höherer Bewertung wechseln.",
+    "tax.rationale.vorabpauschale_shortfall": "Das Cash deckte die Steuer auf die "
+    "Vorabpauschale nicht; der fehlende Betrag wurde eingezahlt.",
     "crisis.rationale.observe": "Beobachten: Schwelle erreicht, nur protokolliert.",
     "crisis.rationale.review": "Prüfen: höhere Schwelle erreicht, kein Handel.",
     "crisis.rationale.act": "Handeln: höchste Schwelle erreicht, die Regel der Strategie "
@@ -115,6 +118,7 @@ RATIONALES = {
     "wurde verkauft und der Rest entnommen.",
 }  # fmt: skip
 REASONS = {
+    "vorabpauschale_shortfall": "Cash reichte nicht für die Steuer auf die Vorabpauschale",
     "no_price_today": "Heute kein Kurs verfügbar",
     "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",
     "advantage_below_hurdle": "Vorteil unterhalb der Hürde",
@@ -273,7 +277,7 @@ _EN = {
         "withdrawal": "Withdrawal", "withdrawal_sale": "Sale to fund a withdrawal",
         "withdrawal_base": "Withdrawal base value",
         "delisting": "Delisting", "cash_merger": "Cash merger", "stock_merger": "Stock merger",
-        "split": "Stock split",
+        "split": "Stock split", "tax_shortfall": "Payment to cover tax",
     },
     "OUTCOMES": {
         "hold": "Hold", "decided": "Decided", "executed": "Executed", "rejected": "Rejected",
@@ -297,6 +301,8 @@ _EN = {
         "strategy.hybrid.hold": "Hold positions.",
         "strategy.hybrid.invest": "Invest capital according to the valuation.",
         "strategy.hybrid.switch": "Switch positions because of a higher valuation.",
+        "tax.rationale.vorabpauschale_shortfall": "Cash did not cover the tax on the advance "
+        "lump sum; the missing amount was paid in.",
         "crisis.rationale.observe": "Observe: threshold reached, logged only.",
         "crisis.rationale.review": "Review: higher threshold reached, no trade.",
         "crisis.rationale.act": "Act: highest threshold reached, the strategy's rule is applied.",
@@ -312,6 +318,7 @@ _EN = {
         "amount_too_small": "Amount too small for an order",
         "guardrail_max_position_weight": "Guardrail: position limit exceeded",
         "guardrail_max_stock_weight": "Guardrail: single-stock limit exceeded",
+        "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum",
         "no_price_today": "No price available today",
         "taxable_sell_avoided": "Taxable sale avoided",
         "advantage_below_hurdle": "Advantage below the hurdle",

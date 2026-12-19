@@ -482,7 +482,8 @@
       "child_instrument_unknown": "Spun-off instrument unknown",
       "stock_merger_data_incomplete": "Stock merger data incomplete",
       "new_instrument_unknown": "New instrument unknown",
-      "instrument_type_not_modelled": "Instrument type not modelled"
+      "instrument_type_not_modelled": "Instrument type not modelled",
+      "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum"
     },
     "fields": {
       "ex_date": "Ex-date",
@@ -549,7 +550,8 @@
       "spin_off": "Spin-off",
       "stock_merger": "Stock merger",
       "cash_merger": "Cash merger",
-      "delisting": "Delisting"
+      "delisting": "Delisting",
+      "tax_shortfall": "Payment to cover tax"
     },
     "outcomes": {
       "hold": "Hold",
@@ -634,7 +636,8 @@
       "kist": "Church tax",
       "tax": "Tax"
     },
-    "corporateAction": "Corporate action from the market data applied."
+    "corporateAction": "Corporate action from the market data applied.",
+    "taxShortfall": "Tax on the advance lump sum (Vorabpauschale) {year}: {tax} due, {cash} cash available. {amount} was paid in as a deposit, nothing was sold (§ 44 para. 1 sentence 7 and para. 1b EStG). It counts as an inflow, not as a return."
   },
   "strategy": {
     "hold": {
@@ -913,7 +916,8 @@
       "spin_off": "Spin-off",
       "stock_merger": "Stock merger",
       "cash_merger": "Cash merger",
-      "delisting": "Delisting"
+      "delisting": "Delisting",
+      "tax_shortfall": "Payment to cover tax"
     },
     "outcomes": {
       "hold": "did nothing",
@@ -1103,6 +1107,11 @@
         "skipped": "Setup was skipped and can be resumed.",
         "done": "Setup is finished."
       }
+    }
+  },
+  "tax": {
+    "rationale": {
+      "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum; the missing amount was paid in."
     }
   }
 }
