@@ -27,7 +27,13 @@ def reason_codes() -> set[str]:
     )
     found = {m for p in patterns for m in re.findall(p, ENGINE + STRATEGIES)}
     # names that match the patterns but are not reason codes
-    return found - {"withdrawal_base", "withdrawal_sale", "price_status", "price_date", "crisis_rebalance"}
+    return found - {
+        "withdrawal_base",
+        "withdrawal_sale",
+        "price_status",
+        "price_date",
+        "crisis_rebalance",
+    }
 
 
 def rationales() -> set[str]:
