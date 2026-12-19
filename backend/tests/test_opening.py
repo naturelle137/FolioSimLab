@@ -1,6 +1,7 @@
 """Opening positions of an existing depot (#256); expected values are hand-computed."""
 
 import asyncio
+import json
 import time
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
@@ -9,6 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.app.server import create_app
@@ -263,6 +265,114 @@ def test_counterfactual_replay_reproduces_the_opening(app: App) -> None:
     out = run_counterfactual(engine, store, pid, Alternative("replay"), START)
     assert out["actual"] == out["counterfactual"]
     assert out["diverging_decisions"] == []
+
+
+def split_calendar(app: App, earlier: dict[date, str]) -> str:
+    """AAA's exchange is closed on the start day, BBB's is open (#264)."""
+    app.instrument("CCC", "DE000SYNTH04")
+    app.bars("CCC", {**earlier, date(2021, 3, 2): "33"})
+    return app.create(
+        start_capital="500",
+        opening_positions=[position("DE000SYNTH04"), position("DE000SYNTH02", "7")],
+    )
+
+
+def opening_info(app: App, pid: str) -> dict[str, Any]:
+    with app.app.state.engine.connect() as c:
+        rows = c.execute(text("SELECT payload FROM decision WHERE portfolio_id=:p AND "
+                              "kind='opening'"), {"p": pid}).scalars().all()  # fmt: skip
+    return {p["instrument_id"]: p for p in map(json.loads, rows)}
+
+
+def test_exchange_closed_on_the_first_day_uses_the_earlier_close(app: App) -> None:
+    pid = split_calendar(app, {date(2021, 2, 26): "30"})
+    app.run(pid)
+    ccc, bbb = [e for e in app.ledger.events(pid) if isinstance(e, TransferIn)]
+    assert (ccc.value.amount, ccc.price, ccc.data_ref) == (
+        D("3000.00"),
+        D(30),
+        "bar:t:CCC:2021-02-26",
+    )
+    assert ccc.event_time.date() == START
+    assert bbb.value.amount == D("70.00")
+    info = opening_info(app, pid)
+    assert (info["CCC"]["price_date"], info["BBB"]["price_date"]) == ("2021-02-26", "2021-03-01")
+    # 100 * 30 + 7 * 10 + 500 = 3570; next day CCC closes at 33.
+    values = [v["value"] for v in app.get(f"{pid}/performance")["valuations"]]
+    assert values[:2] == ["3570.00", "3870.00"]
+    assert app.ledger.rebuild(pid).to_dict() == app.ledger.state(pid).to_dict()
+    sheet = app.client.get(f"/api/portfolios/{pid}/decisions/1/explanation")
+    assert "Kursdatum" in sheet.text
+
+    # The start day's bar arriving later does not change what a replay books.
+    app.bars("CCC", {START: "99"})
+    out = run_counterfactual(
+        app.app.state.engine, app.store, pid, Alternative("replay"), date(2021, 4, 1)
+    )
+    assert out["actual"] == out["counterfactual"]
+    assert out["diverging_decisions"] == []
+
+
+@pytest.mark.parametrize("bar_day,booked", [(date(2021, 2, 24), True), (date(2021, 2, 23), False)])
+def test_earlier_close_is_limited_by_staleness(app: App, bar_day: date, booked: bool) -> None:
+    pid = split_calendar(app, {bar_day: "30"})
+    job = app.advance(pid)
+    assert job["state"] == ("done" if booked else "failed"), job
+    assert bool(app.ledger.events(pid)) is booked
+
+
+def test_position_without_an_earlier_close_stops_and_uses_no_later_price(app: App) -> None:
+    pid = split_calendar(app, {})  # CCC trades from 2 March only
+    job = app.advance(pid)
+    assert job["state"] == "failed"
+    assert "sim.opening_price_missing:CCC:2021-03-01" in job["error"]
+    assert app.ledger.events(pid) == []
+
+
+def test_split_between_the_earlier_close_and_the_start_date(app: App) -> None:
+    # The quantity held at the start already counts the split: 100 * 30 / 2.
+    app.action("CCC", date(2021, 2, 26), CorporateActionKind.SPLIT, "2")
+    pid = split_calendar(app, {date(2021, 2, 25): "30"})
+    app.run(pid, START)
+    ccc = next(e for e in app.ledger.events(pid) if isinstance(e, TransferIn))
+    assert (ccc.price, ccc.value.amount, ccc.quantity) == (D(15), D("1500.00"), D(100))
+    assert app.get(f"{pid}/performance")["valuations"][0]["value"] == "2070.00"
+
+
+@pytest.mark.parametrize("bars", [{}, {date(2021, 2, 26): "30"}])
+def test_no_trading_day_fails_visibly_until_data_arrives(app: App, bars: dict[date, str]) -> None:
+    app.instrument("CCC", "DE000SYNTH04")
+    app.bars("CCC", bars)
+    pid = app.create(opening_positions=[position("DE000SYNTH04")])
+    job = app.advance(pid)
+    assert job["state"] == "failed", job
+    assert job["error"] == "sim.opening_no_trading_day:2021-03-01"
+    assert app.ledger.events(pid) == [] and app.get(pid)["last_day"] is None
+    app.bars("CCC", {START: "31"})
+    app.run(pid)
+    assert app.ledger.events(pid)[0].value.amount == D("3100.00")  # type: ignore[attr-defined]
+
+
+def test_depot_of_a_position_without_any_bars_is_never_done_empty(app: App) -> None:
+    app.instrument("GONE", "DE000SYNTH09")
+    pid = app.create(
+        opening_positions=[position("DE000SYNTH09", tradable=False, manual_price="2.5")]
+    )
+    job = app.advance(pid)
+    assert (job["state"], job["error"]) == ("failed", "sim.opening_no_trading_day:2021-03-01")
+
+
+@pytest.mark.parametrize("today,status", [(date(2021, 2, 1), "ok"), (date(2021, 3, 2), "failed")])
+def test_scheduler_reports_a_future_start_as_waiting(
+    app: App, tmp_path: Path, today: date, status: str
+) -> None:
+    app.instrument("GONE", "DE000SYNTH09")
+    app.create(opening_positions=[position("DE000SYNTH09", tradable=False, manual_price="1")])
+    scheduler = app.app.state.scheduler
+    scheduler.clock = lambda: datetime.combine(today, datetime.min.time(), UTC)
+    detail: dict[str, Any] = {"portfolios": []}
+    scheduler._advance_all(detail)
+    assert [p["status"] for p in detail["portfolios"]] == [status]
 
 
 def test_benchmark_starts_with_the_depot_value_in_cash(app: App, tmp_path: Path) -> None:

@@ -14,7 +14,9 @@ Rules and assumptions (documented in ``docs/architecture.md``):
   * Events of a day carry the day's date at 00:00 UTC as ``event_time``.
   * Opening positions of an existing depot are booked as ``TransferIn`` on the first clock
     day, before start capital, actions and orders; their market value there is an external
-    inflow. A tradable position without a current price stops the step, nothing is booked.
+    inflow. A position of a tradable instrument is valued at the close of that day, else at the
+    latest earlier one within ``MAX_STALENESS_DAYS``; without one the step stops, nothing is
+    booked. A run without any clock day fails instead of ending without the opening.
   * Tax on the Vorabpauschale that cash does not cover is paid in by the investor
     (§ 44 Abs. 1 Satz 7, Abs. 1b EStG) and recorded as a ``tax_shortfall`` decision.
   * A split is applied before the dividends of the same ex-date, so a dividend
@@ -553,6 +555,9 @@ class Simulator:
             if progress is not None:
                 rest = 0 if day is None else clock.count_after(prev, working.positions())
                 progress(n_days, n_days + rest)
+        if not n_days and not last and cfg.opening_positions and OPENING not in done:
+            # Never end as done without the opening: no clock day exists to book it on.
+            raise SimNotModelled(f"sim.opening_no_trading_day:{cfg.start_date}")
         if n_days and self.replay_prices is None:  # first read during the run (received shares)
             unseen = self.reads.read_instruments() - basis.keys()
             price_basis.observe(self.db, portfolio_id, self.reads, unseen, basis, prev)
@@ -1012,7 +1017,7 @@ class _Day:
             return
         for p in positions:  # check all before booking any
             r = self.price(p.instrument_id)
-            if r.close is None or r.status is not AsOfStatus.OK:
+            if r.close is None:  # nothing on the day or recent enough before it
                 raise SimNotModelled(f"sim.opening_price_missing:{p.instrument_id}:{self.day}")
         for p in positions:
             r = self.price(p.instrument_id)
@@ -1041,6 +1046,8 @@ class _Day:
                 "instrument_id": p.instrument_id, "quantity": str(p.quantity), "cost": str(cost),
                 "value": str(value), "price": str(r.close), "as_of": self.day.isoformat(),
             }  # fmt: skip
+            if r.bar_date is not None:  # none: the user's manual price
+                info["price_date"] = r.bar_date.isoformat()
             if ref is not None:
                 info["data_ref"] = ref
             self._record(did, "opening", "executed", None, info)

@@ -698,7 +698,10 @@
     "acquiredUnknown": "Kaufdatum unbekannt",
     "yes": "Ja",
     "no": "Nein",
-    "openingPriceMissing": "Übernahme nicht möglich: Für {id} fehlt am {date} ein aktueller Kurs. Kursdaten laden, ein späteres Startdatum wählen oder die Position als nicht handelbar anlegen."
+    "openingPriceMissing": "Übernahme nicht möglich: Für {id} gibt es weder am {date} noch kurz davor (höchstens 5 Tage) einen Kurs. Kursdaten laden, ein anderes Startdatum wählen oder die Position als nicht handelbar anlegen.",
+    "openingNoTradingDay": "Es wurde nichts gebucht: Ab dem {date} enthalten die Kursdaten dieses Depots keinen Handelstag. Kursdaten laden oder das Depot neu anlegen – mit früherem Startdatum oder zusätzlich mit einem Instrument mit Kursdaten.",
+    "openingValued": "{id}: übernommen mit {value}, Kurs vom {date}.",
+    "openingValuedManual": "{id}: übernommen mit {value}, manueller Kurs."
   },
   "strategy": {
     "hold": {

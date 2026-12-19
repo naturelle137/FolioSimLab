@@ -181,10 +181,19 @@ async function load() {
     }
   } catch { failed.value = true } finally { loading.value = false }
 }
+/** The price date a take-over was valued with; a manual price has neither date nor bar. */
+const openingPrice = (d: Decision) => {
+  if (d.kind !== 'opening') return ''
+  const date = d.payload.price_date ?? String(d.payload.data_ref ?? '').split(':').at(-1)
+  const values = { id: String(d.payload.instrument_id), value: money(String(d.payload.value)) }
+  return date ? t('portfolio.openingValued', { ...values, date: day(String(date)) }) : t('portfolio.openingValuedManual', values)
+}
 // A take-over without a price names the instrument and day; other failures stay generic.
 const jobError = computed(() => {
   const missing = /sim\.opening_price_missing:(.+):(\d{4}-\d{2}-\d{2})/.exec(job.value?.error ?? '')
-  return missing ? t('portfolio.openingPriceMissing', { id: missing[1], date: day(missing[2]!) }) : t('portfolio.failed')
+  if (missing) return t('portfolio.openingPriceMissing', { id: missing[1], date: day(missing[2]!) })
+  const noDay = /sim\.opening_no_trading_day:(\d{4}-\d{2}-\d{2})/.exec(job.value?.error ?? '')
+  return noDay ? t('portfolio.openingNoTradingDay', { date: day(noDay[1]!) }) : t('portfolio.failed')
 })
 const cell = (v: unknown) => v === null || v === undefined ? '–' : number(v as string | number)
 const chartData = computed(() => {
@@ -586,6 +595,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         >
           <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p v-if="rationale(d)">
             {{ rationale(d) }}
+          </p><p
+            v-if="openingPrice(d)"
+            data-testid="opening-price"
+          >
+            {{ openingPrice(d) }}
           </p><p v-if="d.payload.booking === 'late'">
             {{ $t(d.outcome === 'executed' ? 'portfolio.lateBooking' : 'portfolio.lateKnown', { date: day(String(d.payload.ex_date)) }) }}
           </p><p

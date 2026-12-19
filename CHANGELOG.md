@@ -15,6 +15,8 @@ Schema 0019 (additive: table `savings_plan_version` in 0018, instrument master c
 - Prices of some of these shares start later, where Yahoo's history of the EUR listing is wrong or missing: Microsoft 09/2010, JPMorgan 02/2012, Visa 05/2014, NVIDIA 05/2017, Exxon Mobil 06/2017, Procter & Gamble 07/2019.
 
 ### Fixed
+- Taking over an existing depot no longer stops when one exchange is closed on the first day (#264): the position is valued at its latest close of the 5 days before, and the opening decision and the portfolio page name that price date. No later price is used.
+- A take-over that cannot be booked because there is no trading day from the start date on now fails with a visible reason instead of finishing without booking anything (#264).
 - The packaged app's `serve` command shows the UI again instead of `{"detail":"Not Found"}`: without `--static-dir` it serves the bundled frontend, like `desktop` (#259). `FOLIOSIMLAB_STATIC_DIR` now also overrides the bundled frontend for `desktop`.
 
 ### Added
