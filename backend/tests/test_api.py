@@ -1,7 +1,9 @@
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from foliosimlab import __version__
@@ -85,3 +87,28 @@ def test_list_simulation_portfolios(tmp_path: Path) -> None:
     assert [(p["portfolio_id"], p["name"]) for p in response.json()] == [
         (created["portfolio_id"], "Test")
     ]
+
+
+@pytest.mark.parametrize("source", ["bundle", "env", "flag"])
+def test_serve_frontend_precedence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    """``serve`` in a packaged app: ``--static-dir``, then the env var, then the bundled UI."""
+    for name in ("bundle", "env", "flag"):
+        web = tmp_path / name / "web"
+        web.mkdir(parents=True)
+        (web / "index.html").write_text(name)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "bundle"), raising=False)
+    monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path / "d"))
+    monkeypatch.delenv("FOLIOSIMLAB_STATIC_DIR", raising=False)
+    if source != "bundle":
+        monkeypatch.setenv("FOLIOSIMLAB_STATIC_DIR", str(tmp_path / "env" / "web"))
+    argv = ["serve", "--port", "8765"]
+    if source == "flag":
+        argv += ["--static-dir", str(tmp_path / "flag" / "web")]
+    served: list[str] = []
+    monkeypatch.setattr(
+        uvicorn, "run", lambda app, **_: served.append(TestClient(app).get("/").text)
+    )
+    assert main(argv) == 0
+    assert served == [source]

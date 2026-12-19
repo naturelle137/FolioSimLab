@@ -70,12 +70,6 @@ class InstanceLock:
         self._fh = None
 
 
-def default_static_dir() -> Path | None:
-    """Built frontend inside a PyInstaller bundle (``<bundle>/web``), else ``None``."""
-    root = getattr(sys, "_MEIPASS", None)
-    return Path(root) / "web" if root else None
-
-
 def read_running_url(data_dir: Path) -> str | None:
     try:
         info = json.loads((data_dir / INFO_NAME).read_text())
@@ -137,7 +131,6 @@ def run_desktop(
             webbrowser.open(url)
         return 0
     try:
-        static_dir = default_static_dir() if static_dir is None else static_dir
         app = create_app(data_dir=data_dir, static_dir=static_dir)
         port = free_port() if port is None else port
         server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=port, log_level="info"))

@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- The packaged app's `serve` command shows the UI again instead of `{"detail":"Not Found"}`: without `--static-dir` it serves the bundled frontend, like `desktop` (#259). `FOLIOSIMLAB_STATIC_DIR` now also overrides the bundled frontend for `desktop`.
+
+### Added
+- User guides: running FolioSimLab as a background service on Linux, Windows and macOS.
+
 ## [1.1.8] - 2026-12-19
 Patch release (not a pre-release); tagged `v1.1.8`. Schema unchanged at 0017: v1.1.7 data directories open as they are. The upgrade matrix includes v1.1.7. No new features.
 
