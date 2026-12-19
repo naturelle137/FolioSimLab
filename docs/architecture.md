@@ -286,13 +286,15 @@ restatements are later revisions.
   and orders: quantity, `cost` = quantity × average cost (cents half-even), `value` = quantity ×
   price of that day. It creates one FIFO lot and moves no cash. An unknown acquisition date
   counts as 31 December of the year before the booking. The price of a tradable position is the
-  close of that day, else (exchange closed) the latest earlier one within 5 days, divided by
-  splits between it and the start date; never a later one. The decision names it
+  close of that day, else (exchange closed) the latest earlier one within 5 days; never a later
+  one. It is restated per share as held before the start date, because a split from the start
+  date on is applied to the quantity right after. The decision names it
   (`price_date`). Without such a close the step stops
   (`sim.opening_price_missing:<id>:<day>`); nothing is booked.
 - A run that has no clock day at all from the start date on (no bars, or only earlier ones)
   fails with `sim.opening_no_trading_day:<start>` instead of ending as done; a later run with
-  data books the opening. The scheduler reports a start date of today or later as waiting.
+  data books the opening. The scheduler reports this as waiting until 5 days after the start date
+  (weekends and holidays; there is no exchange calendar), afterwards as failed.
   Quantities are those held before the start date's corporate actions.
 - `value` is an external inflow in TWR, XIRR and the crisis index: the take-over is not
   performance, and unrealised gains from before it are not part of the returns.
@@ -310,6 +312,13 @@ restatements are later revisions.
   prices gets `vorabpauschale_not_modelled` instead of stopping the run.
 - Benchmarks in the comparison report start with the depot's value in cash (no latent gains).
   Strategy-variant evaluation is refused (`variants.opening_positions_not_modelled`).
+
+## Carried-forward closes and splits (#270)
+`sim/opening.py:price_at` is the one valuation price of a position (simulation, holdings, risk,
+net liquidation value, projection, optimiser). A close before a split's ex-date that is carried to
+a later day is divided by the split ratio, so it matches that day's share count; a close on or
+after the ex-date is not adjusted. A split booked late is not applied to the days before its
+booking (`unbooked_splits`): their quantity does not count it yet.
 
 ## Tax and fee engine v1 (`tax/`)
 - `rules.py`: `rules_for(year)` — rules versioned per tax year (2009–2027;
