@@ -110,7 +110,7 @@ def test_variant_better_only_in_sample_is_rejected(tmp_path: Path) -> None:
 
 def test_variant_better_out_of_sample_is_adopted_as_new_version(tmp_path: Path) -> None:
     engine, store, registry = setup(tmp_path, FLAT)
-    cfg = CONFIG.replace('"weights.AAA": ["0.6"]', '"weights.BBB": ["0.5", "0.9", "0.95"]')
+    cfg = CONFIG.replace('"weights.AAA": ["0.6"]', '"weights.BBB": ["0.2", "0.9", "0.95"]')
     before_versions = list_versions(engine, "main")
     ledger = LedgerService(engine)
     events_before = ledger.events("main")

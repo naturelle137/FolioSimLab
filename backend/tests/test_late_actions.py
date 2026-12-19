@@ -510,8 +510,10 @@ def test_late_fund_distribution_counts_for_lots_held_before(
     w.sim.advance("p")
     tax = TaxEngine("p", {"F": w.ledger.get_instrument("F")})
     tax.run([e for e in w.ledger.events("p") if type(e).__name__ not in ("TaxPaid", "TaxRefund")])
-    first_lot = w.ledger.state("p").lots[0].lot_id
-    assert tax._dist == {first_lot: D(1)}
+    ex = date(ex_year, 12, 15) if flagged else date(2024, 1, 15)
+    # Start capital and instalment are separate lots (#242).
+    before = [x.lot_id for x in w.ledger.state("p").lots if x.acquired_at.date() < ex]
+    assert before and tax._dist == dict.fromkeys(before, D(1))
     assert bool(tax.flags_with(LATE_DISTRIBUTION)) is flagged
 
 

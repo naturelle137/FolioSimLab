@@ -60,7 +60,7 @@ def test_fact_sheet_golden(tmp_path: Path) -> None:
     d = ds[reinvest(ds) - 1]
     sheet = build_fact_sheet(d, w.ledger.events(pid), {"S"})
     shown = {f.id: f.display for f in sheet}
-    # Net dividend 1.589,60 - 155,51 tax = 1.434,09; fee 1,00; 1.433,09 / 5,00 = 286,618 sh.
+    # Net dividend 1.589,18 - 155,40 tax = 1.433,78; fee 1,00; 1.432,78 / 5,00 = 286,556 sh.
     assert shown == {
         "decision.day": "04.06.2023",
         "decision.kind": "Wiederanlage",
@@ -68,19 +68,20 @@ def test_fact_sheet_golden(tmp_path: Path) -> None:
         "decision.strategy": "Zielgewicht",
         "decision.config_version": "1",
         "payload.rationale.key": "Dividende wieder anlegen",
-        "payload.amount": "1.434,09",
+        "payload.amount": "1.433,78",
+        "payload.execution": "Einzelorder",
         "payload.fee": "1,00",
         "payload.instrument_id": "S",
         "payload.price": "5,00",
-        "payload.quantity": "286,618",
+        "payload.quantity": "286,556",
         "payload.side": "Kauf",
-        "payload.value": "1.433,09",
+        "payload.value": "1.432,78",
         "snapshot.S.bar_date": "04.06.2023",
-        "effect.68.Buy.instrument_id": "S",
-        "effect.68.Buy.price": "5,00",
-        "effect.68.Buy.quantity": "286,618",
-        "effect.69.Fee.amount": "1,00",
-        "effect.69.Fee.instrument_id": "S",
+        "effect.70.Buy.instrument_id": "S",
+        "effect.70.Buy.price": "5,00",
+        "effect.70.Buy.quantity": "286,556",
+        "effect.71.Fee.amount": "1,00",
+        "effect.71.Fee.instrument_id": "S",
     }
 
 
@@ -89,7 +90,7 @@ def test_dividend_decision_carries_tax_effects(tmp_path: Path) -> None:
     d = [x for x in ds if x.kind == "dividend" and x.day.year == 2023][0]
     shown = {f.id: f.display for f in build_fact_sheet(d, w.ledger.events(pid), {"S"})}
     taxes = {v for k, v in shown.items() if ".TaxPaid.amount" in k}
-    assert taxes == {"147,40", "8,11"}  # KapESt 25 % of 589,60; Soli 5,5 % = 8,107 -> 8,11
+    assert taxes == {"147,30", "8,10"}  # KapESt 25 % of 589,18 -> 147,30; Soli 8,10
 
 
 def test_template_is_valid_against_its_own_facts_for_every_decision(tmp_path: Path) -> None:
@@ -111,7 +112,7 @@ def sheet_of(tmp_path: Path) -> tuple[World, str, list[DecisionRecord], Decision
 
 def test_validator_accepts_german_formatting(tmp_path: Path) -> None:
     *_, sheet = sheet_of(tmp_path)
-    ok = [{"text": "Am 04.06.2023 wurden 286,618 Anteile S für 1.433,09 gekauft, Gebühr 1,00.",
+    ok = [{"text": "Am 04.06.2023 wurden 286,556 Anteile S für 1.432,78 gekauft, Gebühr 1,00.",
            "facts": ["decision.day", "payload.quantity", "payload.value", "payload.fee",
                      "payload.instrument_id"]}]  # fmt: skip
     assert validate_sentences(ok, sheet, {"S"}) == []
@@ -123,11 +124,11 @@ def test_validator_accepts_german_formatting(tmp_path: Path) -> None:
     ("text_", "code"),
     [
         ("Es wurden 287 Anteile S gekauft.", "number_not_in_facts"),  # extra number
-        ("Es wurden 286.618 Anteile S gekauft.", "number_not_in_facts"),  # English format
-        ("Am 05.06.2023 wurden 286,618 Anteile S gekauft.", "date_not_in_facts"),  # wrong date
-        ("Am 4. Juli 2023 wurden 286,618 Anteile S gekauft.", "date_not_in_facts"),
-        ("Es wurden 286,618 Anteile XYZ gekauft.", "instrument_not_in_facts"),  # unknown ticker
-        ("Es wurden 286,618 Anteile SAP gekauft.", "instrument_not_in_facts"),
+        ("Es wurden 286.556 Anteile S gekauft.", "number_not_in_facts"),  # English format
+        ("Am 05.06.2023 wurden 286,556 Anteile S gekauft.", "date_not_in_facts"),  # wrong date
+        ("Am 4. Juli 2023 wurden 286,556 Anteile S gekauft.", "date_not_in_facts"),
+        ("Es wurden 286,556 Anteile XYZ gekauft.", "instrument_not_in_facts"),  # unknown ticker
+        ("Es wurden 286,556 Anteile SAP gekauft.", "instrument_not_in_facts"),
     ],
 )
 def test_validator_rejects_invented_content(tmp_path: Path, text_: str, code: str) -> None:
@@ -159,7 +160,7 @@ def seq_rows(w: World) -> int:
 def test_llm_explanation_cached_and_decision_untouched(tmp_path: Path) -> None:
     w, pid, ds, d, _ = sheet_of(tmp_path)
     seq = ds.index(d) + 1
-    good = [{"text": "Am 04.06.2023 wurden 286,618 Anteile S gekauft.",
+    good = [{"text": "Am 04.06.2023 wurden 286,556 Anteile S gekauft.",
              "facts": ["decision.day", "payload.quantity", "payload.instrument_id"]}]  # fmt: skip
     p = FakeProvider(good)
     events = w.ledger.events(pid)
@@ -220,7 +221,7 @@ def test_api_and_mcp_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         client.get(f"/api/portfolios/{pid}/decisions/{len(ds) + 1}/explanation").status_code == 404
     )
 
-    good = [{"text": "Gekauft wurden 286,618 Anteile S.",
+    good = [{"text": "Gekauft wurden 286,556 Anteile S.",
              "facts": ["payload.quantity", "payload.instrument_id"]}]  # fmt: skip
     fake = FakeProvider(good)
     monkeypatch.setattr("foliosimlab.llm.status.make_provider", lambda cfg: fake)
@@ -228,7 +229,7 @@ def test_api_and_mcp_endpoints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert put.status_code == 200
     body = client.get(url).json()
     assert body["source"] == f"llm:{MODEL}"
-    assert body["sentences"][0]["text"] == "Gekauft wurden 286,618 Anteile S."
+    assert body["sentences"][0]["text"] == "Gekauft wurden 286,556 Anteile S."
     assert client.get(url).json()["cached"] is True
 
     from foliosimlab.mcp.server import make_mcp

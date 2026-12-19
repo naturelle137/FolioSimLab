@@ -35,6 +35,10 @@ const rationale = (d: Decision) => {
   // Corporate actions come from the market data, so no strategy rationale exists for them.
   return CORPORATE_ACTIONS.includes(d.kind) && d.outcome === 'executed' ? t('portfolio.corporateAction') : ''
 }
+// Buys record whether they ran under savings-plan conditions (older records do not).
+const execution = (d: Decision) => d.payload.execution === 'savings_plan' || d.payload.execution === 'order'
+  ? t(`portfolio.execution.${d.payload.execution}`, { amount: money(String(d.payload.amount)) })
+  : ''
 const fieldLabel = (key: string) => te(`portfolio.fields.${key}`) ? t(`portfolio.fields.${key}`) : key
 const fieldValue = (key: string, v: unknown): string => {
   if (v == null) return '–'
@@ -521,6 +525,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             {{ rationale(d) }}
           </p><p v-if="d.payload.booking === 'late'">
             {{ $t(d.outcome === 'executed' ? 'portfolio.lateBooking' : 'portfolio.lateKnown', { date: day(String(d.payload.ex_date)) }) }}
+          </p><p
+            v-if="execution(d)"
+            data-testid="execution"
+          >
+            {{ execution(d) }}
           </p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
             {{ $t('portfolio.noAlternatives') }}
           </p><ul v-else>

@@ -403,6 +403,10 @@
     "decisions": "Decisions",
     "twr": "TWR:",
     "xirr": "XIRR:",
+    "execution": {
+      "savings_plan": "Execution: savings plan, {amount}",
+      "order": "Execution: single order, {amount}"
+    },
     "lastDecision": "Last decision",
     "unknown": "No information",
     "alternatives": "Alternatives considered",

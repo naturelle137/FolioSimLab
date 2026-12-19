@@ -404,6 +404,10 @@
     "twr": "TWR:",
     "xirr": "XIRR:",
     "lastDecision": "Letzte Entscheidung",
+    "execution": {
+      "savings_plan": "Ausführung: Sparplan, {amount}",
+      "order": "Ausführung: Einzelorder, {amount}"
+    },
     "unknown": "Keine Angaben",
     "alternatives": "Geprüfte Alternativen",
     "strategies": {

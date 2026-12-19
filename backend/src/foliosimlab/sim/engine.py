@@ -69,7 +69,15 @@ from foliosimlab.sim.clock import Clock, savings_due_date, savings_key
 from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, parse_month
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
-from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
+from foliosimlab.strategy.agents import Common
+from foliosimlab.strategy.base import (
+    MIN_ORDER,
+    Explanation,
+    Proposal,
+    Side,
+    StepContext,
+    Strategy,
+)
 from foliosimlab.strategy.crisis import (
     CrisisRules,
     Level,
@@ -97,6 +105,7 @@ Progress = Callable[[int, int], None]  # (days done, days total)
 SPLIT_RULES_KEY = "split_rules_from"
 CREDIT_RULES_KEY = "credit_rules_from"
 LATE_ACTIONS_KEY = "late_actions_from"
+ORDER_RULES_KEY = "order_rules_from"
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,14 +220,12 @@ class Simulator:
         """First day whose dividends credit foreign tax by § 32d Abs. 1 Satz 4 EStG.
 
         Days simulated before the #235 fix deducted the credit in full from the church-taxed
-        Kapitalertragsteuer; replaying them that way books no correction for the past. Stored
-        with the portfolio by the first ``advance``; until then it follows from the last
-        simulated day (none: ``date.min``).
+        Kapitalertragsteuer; replaying them that way books no correction for the past.
         """
-        return self._rules_date(portfolio_id, CREDIT_RULES_KEY)
+        return self._rules_from_day(portfolio_id, CREDIT_RULES_KEY)
 
     def store_credit_rules_from(self, portfolio_id: str, day: date) -> None:
-        self._store_rules_date(portfolio_id, CREDIT_RULES_KEY, day)
+        self._store_rules_from_day(portfolio_id, CREDIT_RULES_KEY, day)
 
     def late_actions_from(self, portfolio_id: str) -> date:
         """First ex-date of a corporate action that may be booked after it was simulated.
@@ -226,12 +233,25 @@ class Simulator:
         Versions before #241 dropped such actions; none of them is booked now for an ex-date
         up to the last day simulated then. Stored like :meth:`credit_rules_from`.
         """
-        return self._rules_date(portfolio_id, LATE_ACTIONS_KEY)
+        return self._rules_from_day(portfolio_id, LATE_ACTIONS_KEY)
 
     def store_late_actions_from(self, portfolio_id: str, day: date) -> None:
-        self._store_rules_date(portfolio_id, LATE_ACTIONS_KEY, day)
+        self._store_rules_from_day(portfolio_id, LATE_ACTIONS_KEY, day)
 
-    def _rules_date(self, portfolio_id: str, key: str) -> date:
+    def order_rules_from(self, portfolio_id: str) -> date:
+        """First day that splits buys into a savings-plan part and a normal order (#242).
+
+        Earlier days were simulated with one order per buy; a counterfactual replays them
+        that way, so that only the alternative itself makes a difference.
+        """
+        return self._rules_from_day(portfolio_id, ORDER_RULES_KEY)
+
+    def store_order_rules_from(self, portfolio_id: str, day: date) -> None:
+        self._store_rules_from_day(portfolio_id, ORDER_RULES_KEY, day)
+
+    def _rules_from_day(self, portfolio_id: str, key: str) -> date:
+        """The stored cutover ``key``; stored by the first ``advance``, until then it follows
+        from the last simulated day (none: ``date.min``)."""
         with self.db.connect() as c:
             r = c.execute(
                 text("SELECT config, last_day FROM sim_portfolio WHERE portfolio_id=:p"),
@@ -242,7 +262,7 @@ class Simulator:
             return date.fromisoformat(stored)
         return date.fromisoformat(r[1]) + timedelta(days=1) if r[1] else date.min
 
-    def _store_rules_date(self, portfolio_id: str, key: str, day: date) -> None:
+    def _store_rules_from_day(self, portfolio_id: str, key: str, day: date) -> None:
         with self.db.begin() as c:
             c.execute(
                 text(
@@ -372,6 +392,8 @@ class Simulator:
         credit_from = self.credit_rules_from(portfolio_id)
         self.store_credit_rules_from(portfolio_id, credit_from)
         self.store_late_actions_from(portfolio_id, self.late_actions_from(portfolio_id))
+        split_orders_from = self.order_rules_from(portfolio_id)
+        self.store_order_rules_from(portfolio_id, split_orders_from)
         book = self.action_book(portfolio_id, self.reads)
         tax = TaxEngine(
             portfolio_id,
@@ -423,7 +445,8 @@ class Simulator:
                 in_force[v.version] = (vcfg, strategy, CrisisRules.parse(vcfg.strategy, strategy))
             vcfg, strategy, rules = in_force[v.version]
             step = _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
-                        v.version, crisis, rules, bases, book)  # fmt: skip
+                        v.version, crisis, rules, bases, day >= split_orders_from,
+                        book)  # fmt: skip
             recorded = step.run()
             book.add(recorded, step.decisions)
             n_events += len(recorded)
@@ -476,6 +499,11 @@ def _cost_basis(w: LedgerState) -> dict[str, Decimal]:
     return out
 
 
+def _execution(p: Proposal) -> str:
+    """Stored on buy orders: under which fee conditions the order ran."""
+    return "savings_plan" if p.savings_plan else "order"
+
+
 def _jsonable(v: Any) -> Any:
     if isinstance(v, dict):
         return {str(k): _jsonable(x) for k, x in v.items()}
@@ -505,10 +533,12 @@ class _Day:
         crisis: CrisisState | None = None,
         rules: CrisisRules | None = None,
         bases: dict[int, Decimal] | None = None,
+        split_orders: bool = True,
         book: ActionBook | None = None,
     ) -> None:
         self.book = book or ActionBook(portfolio.id, sim.reads, [], [], date.min)
         self.bases = {} if bases is None else bases
+        self.split_orders = split_orders
         self.sim, self.cfg, self.strategy = sim, cfg, strategy
         self.crisis = crisis or CrisisState(PortfolioIndex(), None, False)
         self.rules = rules
@@ -600,6 +630,7 @@ class _Day:
             {i: self.instruments[i].type.value for i in self.cfg.instruments},
             _cost_basis(self.w),
             self.history,
+            self.split_orders,
         )  # fmt: skip
         act = self._crisis(ctx, flow, unpriced_now)
         self.strategy.observe(ctx)
@@ -609,7 +640,15 @@ class _Day:
         if act and self.rules is not None:
             if self.rules.act == "rebalance":
                 weights: dict[str, Decimal] = self.strategy.weights  # type: ignore[attr-defined]
-                proposals = rebalance_proposals(ctx, weights, self.rules.rebalance_band)
+                common = Common.parse(self.cfg.strategy)
+                proposals = rebalance_proposals(
+                    ctx,
+                    weights,
+                    self.rules.rebalance_band,
+                    # Before #242 the crisis rebalance used the default minimum order.
+                    common.min_order if ctx.split_orders else MIN_ORDER,
+                    common.deploy_threshold,
+                )
             else:
                 pause = True
         for p in proposals:
@@ -719,7 +758,8 @@ class _Day:
             "inputs": ex.inputs,
             "proposals": [
                 {"instrument_id": p.instrument_id, "side": p.side.value, "amount": p.amount,
-                 "quantity": p.quantity, "rationale": p.rationale}
+                 "quantity": p.quantity, "rationale": p.rationale,
+                 **({"execution": _execution(p)} if p.side is Side.BUY else {})}
                 for p in proposals
             ],
             "alternatives": ex.alternatives,
@@ -1181,6 +1221,8 @@ class _Day:
             "amount": None if p.amount is None else str(p.amount),
             "quantity": None if p.quantity is None else str(p.quantity),
         }  # fmt: skip
+        if p.side is Side.BUY:
+            base["execution"] = _execution(p)
         if parent is not None:
             base["strategy_decision"] = parent
 
