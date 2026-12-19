@@ -41,9 +41,7 @@ def row(
 
 
 def provider(rows: list[YahooRow], now: datetime) -> YahooProvider:
-    return YahooProvider(
-        {"X": "X"}, history=lambda *_: rows, sleep=lambda _: None, now=lambda: now
-    )
+    return YahooProvider({"X": "X"}, history=lambda *_: rows, sleep=lambda _: None, now=lambda: now)
 
 
 def days(rows: list[YahooRow], now: datetime) -> list[date]:
