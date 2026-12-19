@@ -13,6 +13,10 @@ migrated after an automatic backup; existing rows are not changed. Older app ver
 cannot open the data directory afterwards. v1.1.8 keeps schema 0017 (v1.1.7 is a tested
 matrix entry), so a v1.1.7 data directory opens unchanged.
 
+The release after v1.1.8 uses schema 0018, which adds the table `savings_plan_version` (additive).
+No row is written for existing portfolios: they keep saving by the savings amount of their setup.
+v1.1.8 data is migrated after an automatic backup.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision

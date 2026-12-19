@@ -9,6 +9,11 @@ month, days with a savings instalment, days with idle cash above the
 threshold. Hard guardrails live in the portfolio setup, not here.
 
 ## Savings instalment and other cash
+
+This section is about the portfolio's single savings amount, which the strategy allocates.
+Savings plans per instrument (#258, `docs/architecture.md`) buy their instrument themselves,
+before the strategy acts; for the strategy a day has no instalment then, so whatever cash it
+spends is a normal order.
 Every buy a strategy (or the crisis rule `rebalance`) plans goes through one
 function, `split_savings` in `strategy/base.py`:
 

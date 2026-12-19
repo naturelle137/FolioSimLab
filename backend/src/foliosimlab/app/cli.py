@@ -605,7 +605,7 @@ def strategy_variants(args: argparse.Namespace) -> int:
         registry = BenchmarkRegistry(engine)
         registered = registry.get(cfg.benchmark)
         ids = set(
-            Simulator(LedgerService(engine), store, engine).base_config(args.portfolio).instruments
+            Simulator(LedgerService(engine), store, engine).config(args.portfolio).instruments
         )
         ids |= set(registered.definition.instruments if registered else ())
         instruments = _load_instruments(engine, ids, announced_instruments(store, ids))

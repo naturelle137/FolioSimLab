@@ -30,6 +30,7 @@ from foliosimlab.sim.config import (
     DividendMode,
     Execution,
     OpeningPosition,
+    SavingsPlan,
     SimConfig,
     SimNotModelled,
     WithdrawalMode,
@@ -37,7 +38,16 @@ from foliosimlab.sim.config import (
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.opening import OpeningCsvError, parse_opening_csv, price_at
-from foliosimlab.sim.versions import ConfigVersion, add_version, diff, guardrails_of, list_versions
+from foliosimlab.sim.versions import (
+    ConfigVersion,
+    PlanVersion,
+    add_plan_version,
+    add_version,
+    diff,
+    guardrails_of,
+    list_plan_versions,
+    list_versions,
+)
 from foliosimlab.strategy.crisis import CrisisRules
 from foliosimlab.strategy.factory import parse_strategy_yaml
 from foliosimlab.strategy.inputs import (
@@ -59,6 +69,20 @@ class WithdrawalIn(BaseModel):
     day: int = 1
     start: str  # YYYY-MM
     end: str | None = None
+
+
+class SavingsPlanIn(BaseModel):
+    id: str | None = None  # an existing plan; None: a new one
+    instrument_id: str
+    amount: Decimal  # EUR per month
+    day: int = 1
+    start: str  # YYYY-MM
+    end: str | None = None
+    pause_start: str | None = None  # YYYY-MM, no instalments from here ...
+    pause_end: str | None = None  # ... to here (None: until changed)
+
+    def to_plan(self, plan_id: str) -> SavingsPlan:
+        return SavingsPlan(**{**self.model_dump(), "id": plan_id})
 
 
 class OpeningIn(BaseModel):
@@ -93,6 +117,8 @@ class ConfigIn(BaseModel):
     min_cash_weight: Decimal | None = None
     max_monthly_turnover: Decimal | None = None
     withdrawal: WithdrawalIn | None = None  # monthly withdrawal plan (fixed, percent, indexed)
+    # Plans per instrument, numbered "1".. in this order; they exclude ``savings_amount``.
+    savings_plans: list[SavingsPlanIn] = []
     # Existing depot taken over at ``start_date``: a list, or CSV text
     # ``isin,quantity,avg_cost[,acquired]`` (not both).
     opening_positions: list[OpeningIn] = []
@@ -109,6 +135,8 @@ class ConfigIn(BaseModel):
         yaml_text = d.pop("strategy_yaml")
         if yaml_text is not None:
             d["strategy"] = parse_strategy_yaml(yaml_text)
+        plans = tuple(p.to_plan(str(n)) for n, p in enumerate(self.savings_plans, 1))
+        d["savings_plans"] = plans or None
         del d["opening_csv"]
         d["opening_positions"] = opening
         d["instruments"] = tuple(
@@ -455,6 +483,7 @@ def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
             "event_time": e.event_time.isoformat(),
             "type": type(e).__name__,
             "payload": encode_event(e),
+            "causation_id": e.causation_id,  # names the savings plan of a plan's bookings
         }
         for e in LedgerService(request.app.state.engine).events(pid)
     ]
@@ -678,3 +707,81 @@ def create_strategy_version(request: Request, pid: str, body: VersionIn) -> Vers
     effective = cfg.start_date if last is None else last + timedelta(days=1)
     return _out(add_version(request.app.state.engine, pid, effective, body.reason.strip(),
                             strategy, new_guards))  # fmt: skip
+
+
+class PlanVersionOut(BaseModel):
+    version: int
+    effective_from: date
+    created_at: str
+    reason: str
+    plans: list[dict[str, Any]]
+
+
+class SavingsPlansOut(BaseModel):
+    # What a portfolio without plan versions saves (allocated by its strategy).
+    savings_amount: str
+    savings_day: int
+    versions: list[PlanVersionOut]
+
+
+class PlanVersionIn(BaseModel):
+    """``plans`` replaces the whole set; an empty list stops saving."""
+
+    reason: str = Field(min_length=1)
+    plans: list[SavingsPlanIn]
+
+
+def _plan_out(v: PlanVersion) -> PlanVersionOut:
+    return PlanVersionOut(version=v.version, effective_from=v.effective_from,
+                          created_at=v.created_at, reason=v.reason,
+                          plans=[p.to_dict() for p in v.plans])  # fmt: skip
+
+
+@router.get("/api/portfolios/{pid}/savings-plans")
+def get_savings_plans(request: Request, pid: str) -> SavingsPlansOut:
+    base = _known(request, pid).base_config(pid)
+    return SavingsPlansOut(
+        savings_amount=str(base.savings_amount),
+        savings_day=base.savings_day,
+        versions=[_plan_out(v) for v in list_plan_versions(request.app.state.engine, pid)],
+    )
+
+
+@router.post("/api/portfolios/{pid}/savings-plans", status_code=201)
+def create_plan_version(request: Request, pid: str, body: PlanVersionIn) -> PlanVersionOut:
+    """Append a version effective from the next simulation step; earlier versions stay."""
+    sim = _known(request, pid)
+    engine = request.app.state.engine
+    jobs: Jobs = request.app.state.jobs
+    with jobs.lock:
+        if any(j.portfolio_id == pid and j.state == "running" for j in jobs.by_id.values()):
+            raise HTTPException(409, "sim.job_running")
+    reason = body.reason.strip()
+    if not reason:
+        raise HTTPException(422, "sim.invalid_config:reason must not be blank")
+    versions = list_plan_versions(engine, pid)
+    base = sim.base_config(pid)
+    known = {p.id for v in versions for p in v.plans}
+    number = max((int(i) for i in known), default=0)
+    plans: list[SavingsPlan] = []
+    try:
+        for item in body.plans:
+            if item.id is None:
+                number += 1
+                plans.append(item.to_plan(str(number)))
+            elif item.id in known:
+                plans.append(item.to_plan(item.id))
+            else:
+                raise HTTPException(422, f"sim.savings_plan_unknown:{item.id}")
+        if len({p.id for p in plans}) != len(plans):
+            raise ValueError("savings plan ids must be unique")
+    except ValueError as exc:
+        raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
+    current = versions[-1].plans if versions else None
+    stops_nothing = current is None and not plans and base.savings_amount == 0
+    if stops_nothing or current == tuple(plans):
+        raise HTTPException(422, "sim.config_unchanged")
+    _sync_instruments(request, list(dict.fromkeys(p.instrument_id for p in plans)))
+    last = sim.last_day(pid)
+    effective = base.start_date if last is None else last + timedelta(days=1)
+    return _plan_out(add_plan_version(engine, pid, effective, reason, tuple(plans)))

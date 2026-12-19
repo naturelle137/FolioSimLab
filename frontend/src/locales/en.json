@@ -87,11 +87,16 @@
       "percent": "Share of order value (0.0025 = 0.25 %)",
       "minimum": "Minimum fee (€)",
       "maximum": "Maximum fee (€)",
-      "savings_plan_flat": "Savings plan: flat fee (€)",
-      "savings_plan_percent": "Savings plan: share of value",
-      "free_savings_plans": "Free savings plans",
+      "savings_plan_flat": "ETF/fund savings plan: flat fee (€)",
+      "savings_plan_percent": "ETF/fund savings plan: share of volume",
+      "free_savings_plans": "Savings plans (ETF/fund) free of charge",
       "edit": "Edit",
-      "add": "Add profile"
+      "add": "Add profile",
+      "venue_fee": "Venue fee per single order (€)",
+      "stock_savings_plan_flat": "Stock savings plan: flat fee (€, empty = like ETF/fund)",
+      "stock_savings_plan_percent": "Stock savings plan: share of volume (empty = like ETF/fund)",
+      "stock_reinvest_flat": "Stock dividend reinvestment: flat fee (€, empty = like single order)",
+      "stock_reinvest_percent": "Stock dividend reinvestment: share of volume (empty = like single order)"
     },
     "storage": {
       "title": "Data storage",
@@ -449,7 +454,8 @@
       "switch_higher_score": "Switch to a higher-ranked holding.",
       "crisis_rebalance": "Crisis rule: return to the target weights.",
       "dividend_reinvestment": "Reinvest the dividend.",
-      "target_weight": "Buy towards the target weight of {weight}."
+      "target_weight": "Buy towards the target weight of {weight}.",
+      "savings_plan": "Execute the savings plan."
     },
     "reasons": {
       "late_split_position_changed": "Split known only after its ex-date: holding changed since by a sale, exchange, merger or spin-off, cannot be booked",
@@ -522,6 +528,8 @@
       "withholding": "Withholding tax",
       "net": "Net",
       "kind": "Tax type",
+      "savings_plan_id": "Savings plan no.",
+      "month": "Savings month",
       "cost": "Acquisition cost",
       "value": "Value at take-over",
       "acquired_on": "Acquired on",
@@ -559,6 +567,7 @@
       "cash_merger": "Cash merger",
       "delisting": "Delisting",
       "tax_shortfall": "Payment to cover tax",
+      "savings_plan": "Savings-plan execution",
       "opening": "Taken over from existing depot"
     },
     "outcomes": {
@@ -643,7 +652,10 @@
       "maximum": ", maximum {maximum}",
       "savings": "Savings plan: {flat} + {percent}",
       "savingsFree": "Savings plans free of charge",
-      "summary": "{name}: {order}{max}; {plan}"
+      "summary": "{name}: {order}{max}; {plan}",
+      "stockSavings": "stock savings plan: {flat} + {percent}",
+      "reinvest": "stock dividend reinvestment: {flat} + {percent}",
+      "venue": "venue fee: {fee} per single order"
     },
     "taxKinds": {
       "kapest": "Capital gains tax",
@@ -1136,6 +1148,59 @@
   "tax": {
     "rationale": {
       "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum; the missing amount was paid in."
+    }
+  },
+  "savingsPlans": {
+    "title": "Savings plans",
+    "perInstrument": "Separate savings plan per security",
+    "number": "Savings plan {id}",
+    "new": "New savings plan (row {n})",
+    "instrument": "Savings plan instrument",
+    "amount": "Instalment (€)",
+    "day": "Execution day of the month",
+    "start": "First execution month",
+    "end": "Last execution month (optional)",
+    "pause_start": "Pause from (optional)",
+    "pause_end": "Pause until (optional)",
+    "add": "Add savings plan",
+    "remove": "Remove savings plan",
+    "wizardNote": "Each savings plan pays in its instalment and buys its instrument with it on savings-plan terms. The strategy manages the starting capital and other cash. Paused months are not caught up.",
+    "undivided": "A savings amount of {amount} on day {day}, which the strategy spreads over the instruments.",
+    "none": "No savings plan.",
+    "summary": "{instrument}: {amount} on day {day}",
+    "period": "{start} to {end}",
+    "periodOpen": "from {start}",
+    "pause": "paused {start} to {end}",
+    "pauseOpen": "paused from {start} (no end)",
+    "states": {
+      "upcoming": "not started",
+      "active": "active",
+      "paused": "paused",
+      "ended": "ended"
+    },
+    "since": "Version {version}, effective from {date}. Status as of the simulation.",
+    "history": "Earlier versions",
+    "versionLine": "Version {version} from {date}: {reason}",
+    "initial": "at creation",
+    "edit": "Change savings plans",
+    "versionNote": "The change is stored as a new version and applies from the next simulation step. Days already simulated stay as they are.",
+    "replaceNote": "From the next simulation step, separate savings plans per security replace the previous savings amount. Days already simulated stay as they are. In the month of the switch no plan pays if the previous savings amount was already paid in. A plan whose day is before the first day not yet simulated does not execute in that month – even if the previous amount had not been paid in yet.",
+    "reason": "Reason for the change",
+    "save": "Save new version",
+    "saved": "Saved. The savings plans apply from the next simulation step.",
+    "loadFailed": "Savings plans could not be loaded.",
+    "saveFailed": "Savings plans could not be saved. Check your input and try again.",
+    "unchanged": "Nothing changed.",
+    "running": "Savings plans cannot be changed while a simulation is running.",
+    "errors": {
+      "instrument": "Choose an instrument.",
+      "amount": "Enter an amount greater than 0 with at most two decimals.",
+      "day": "Enter a day from 1 to 31.",
+      "month": "Enter a month (YYYY-MM).",
+      "end": "The last month must not be before the first.",
+      "pauseStart": "Enter from when the pause applies.",
+      "pauseEnd": "The pause must not end before it starts.",
+      "reason": "Enter a reason."
     }
   },
   "opening": {

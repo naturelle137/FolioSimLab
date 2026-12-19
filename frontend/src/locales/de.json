@@ -87,11 +87,16 @@
       "percent": "Anteil am Ordervolumen (0,0025 = 0,25 %)",
       "minimum": "Mindestgebühr (€)",
       "maximum": "Höchstgebühr (€)",
-      "savings_plan_flat": "Sparplan: Fixgebühr (€)",
-      "savings_plan_percent": "Sparplan: Anteil am Volumen",
-      "free_savings_plans": "Sparpläne kostenlos",
+      "savings_plan_flat": "Sparplan ETF/Fonds: Fixgebühr (€)",
+      "savings_plan_percent": "Sparplan ETF/Fonds: Anteil am Volumen",
+      "free_savings_plans": "Sparpläne (ETF/Fonds) kostenlos",
       "edit": "Bearbeiten",
-      "add": "Profil hinzufügen"
+      "add": "Profil hinzufügen",
+      "venue_fee": "Handelsplatzgebühr je Einzelorder (€)",
+      "stock_savings_plan_flat": "Sparplan Aktien: Fixgebühr (€, leer = wie ETF/Fonds)",
+      "stock_savings_plan_percent": "Sparplan Aktien: Anteil am Volumen (leer = wie ETF/Fonds)",
+      "stock_reinvest_flat": "Wiederanlage Aktiendividende: Fixgebühr (€, leer = wie Einzelorder)",
+      "stock_reinvest_percent": "Wiederanlage Aktiendividende: Anteil am Volumen (leer = wie Einzelorder)"
     },
     "storage": {
       "title": "Datenspeicher",
@@ -449,7 +454,8 @@
       "switch_higher_score": "Wechsel in einen höher bewerteten Titel.",
       "crisis_rebalance": "Krisenregel: Rückführung auf Zielgewichte.",
       "dividend_reinvestment": "Dividende wieder anlegen.",
-      "target_weight": "Auf Zielgewicht {weight} zukaufen."
+      "target_weight": "Auf Zielgewicht {weight} zukaufen.",
+      "savings_plan": "Sparplan ausführen."
     },
     "reasons": {
       "late_split_position_changed": "Split erst nach dem Ex-Tag bekannt: Bestand seither durch Verkauf, Umtausch, Fusion oder Abspaltung verändert, nicht nachbuchbar",
@@ -522,6 +528,8 @@
       "withholding": "Quellensteuer",
       "net": "Netto",
       "kind": "Steuerart",
+      "savings_plan_id": "Sparplan Nr.",
+      "month": "Sparmonat",
       "cost": "Anschaffungskosten",
       "value": "Wert bei Übernahme",
       "acquired_on": "Kaufdatum",
@@ -559,6 +567,7 @@
       "cash_merger": "Barabfindung",
       "delisting": "Delisting",
       "tax_shortfall": "Nachschuss für die Steuer",
+      "savings_plan": "Sparplan-Ausführung",
       "opening": "Übernahme aus Bestandsdepot"
     },
     "outcomes": {
@@ -643,7 +652,10 @@
       "maximum": ", höchstens {maximum}",
       "savings": "Sparplan: {flat} + {percent}",
       "savingsFree": "Sparpläne gebührenfrei",
-      "summary": "{name}: {order}{max}; {plan}"
+      "summary": "{name}: {order}{max}; {plan}",
+      "stockSavings": "Aktien-Sparplan: {flat} + {percent}",
+      "reinvest": "Wiederanlage Aktiendividende: {flat} + {percent}",
+      "venue": "Handelsplatzgebühr: {fee} je Einzelorder"
     },
     "taxKinds": {
       "kapest": "Kapitalertragsteuer",
@@ -1136,6 +1148,59 @@
   "tax": {
     "rationale": {
       "vorabpauschale_shortfall": "Das Cash deckte die Steuer auf die Vorabpauschale nicht; der fehlende Betrag wurde eingezahlt."
+    }
+  },
+  "savingsPlans": {
+    "title": "Sparpläne",
+    "perInstrument": "Sparpläne je Wertpapier",
+    "number": "Sparplan {id}",
+    "new": "Neuer Sparplan (Zeile {n})",
+    "instrument": "Instrument des Sparplans",
+    "amount": "Rate (€)",
+    "day": "Ausführungstag im Monat",
+    "start": "Erster Ausführungsmonat",
+    "end": "Letzter Ausführungsmonat (optional)",
+    "pause_start": "Pause ab (optional)",
+    "pause_end": "Pause bis (optional)",
+    "add": "Sparplan hinzufügen",
+    "remove": "Sparplan entfernen",
+    "wizardNote": "Jeder Sparplan zahlt seine Rate ein und kauft damit sein Instrument zu Sparplan-Konditionen. Startkapital und übriges Cash verwaltet die Strategie. Pausierte Monate werden nicht nachgeholt.",
+    "undivided": "Ein Sparbetrag von {amount} am Tag {day}, den die Strategie auf die Instrumente verteilt.",
+    "none": "Kein Sparplan.",
+    "summary": "{instrument}: {amount} am Tag {day}",
+    "period": "{start} bis {end}",
+    "periodOpen": "ab {start}",
+    "pause": "Pause {start} bis {end}",
+    "pauseOpen": "Pause ab {start} (ohne Ende)",
+    "states": {
+      "upcoming": "noch nicht begonnen",
+      "active": "läuft",
+      "paused": "pausiert",
+      "ended": "beendet"
+    },
+    "since": "Version {version}, gültig ab {date}. Status zum Stand der Simulation.",
+    "history": "Frühere Versionen",
+    "versionLine": "Version {version} ab {date}: {reason}",
+    "initial": "beim Anlegen",
+    "edit": "Sparpläne ändern",
+    "versionNote": "Die Änderung wird als neue Version gespeichert und gilt ab dem nächsten Simulationsschritt. Bereits simulierte Tage bleiben unverändert.",
+    "replaceNote": "Sparpläne je Wertpapier ersetzen ab dem nächsten Simulationsschritt den bisherigen Sparbetrag. Bereits simulierte Tage bleiben unverändert. Im Umstellungsmonat zahlt kein Sparplan, wenn der bisherige Sparbetrag schon eingezahlt wurde. Liegt der Tag eines Sparplans vor dem ersten noch nicht simulierten Tag, führt er in diesem Monat nicht aus – auch wenn der bisherige Sparbetrag noch nicht eingezahlt war.",
+    "reason": "Grund der Änderung",
+    "save": "Neue Version speichern",
+    "saved": "Gespeichert. Die Sparpläne gelten ab dem nächsten Simulationsschritt.",
+    "loadFailed": "Sparpläne konnten nicht geladen werden.",
+    "saveFailed": "Sparpläne konnten nicht gespeichert werden. Bitte Eingaben prüfen und erneut versuchen.",
+    "unchanged": "Nichts geändert.",
+    "running": "Während eine Simulation läuft, können die Sparpläne nicht geändert werden.",
+    "errors": {
+      "instrument": "Bitte ein Instrument wählen.",
+      "amount": "Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben.",
+      "day": "Bitte einen Tag von 1 bis 31 eingeben.",
+      "month": "Bitte einen Monat angeben (JJJJ-MM).",
+      "end": "Der letzte Monat darf nicht vor dem ersten liegen.",
+      "pauseStart": "Bitte angeben, ab wann die Pause gilt.",
+      "pauseEnd": "Das Pausenende darf nicht vor dem Beginn liegen.",
+      "reason": "Bitte einen Grund angeben."
     }
   },
   "opening": {

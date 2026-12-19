@@ -18,7 +18,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
 - Bestehendes Depot übernehmen (ISIN, Anzahl, Durchschnittskosten; Formular, CSV, API, MCP), auch mit nicht handelbaren Positionen
-- Deutsche Abgeltungsteuer, Sparer-Pauschbetrag, Verlusttöpfe, Teilfreistellung, Brokergebühren, Vorabpauschale und ausländische Quellensteuer
+- Deutsche Abgeltungsteuer, Sparer-Pauschbetrag, Verlusttöpfe, Teilfreistellung, Brokergebühren (Sparpläne für ETFs und Aktien getrennt), Vorabpauschale und ausländische Quellensteuer
 - Kennzahlen wie TWR, XIRR, CAGR, maximaler Drawdown, Sharpe
 - Automatischer Tageslauf (Datenupdate und Fortführung), Datensicherung und Wiederherstellung, optionale Telegram-Benachrichtigungen
 - Optionale Update-Prüfung (standardmäßig aus): höchstens einmal täglich eine anonyme Anfrage an die GitHub-Releases-API (`api.github.com`), nur ein Hinweis, nichts wird automatisch geladen oder installiert
@@ -33,6 +33,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Vergleichsberichte: alle simulierten Depots und passiven Benchmarks im selben Zeitraum nach Kosten und Steuern, Export als Markdown/HTML
 - Portfolio-Optimierung (minimale Varianz, Mittelwert-Varianz) als reiner Vorschlag, ohne Orders (optional: `optimise`)
 - ESEF/iXBRL-Import (Arelle) und Wissensansicht: Dokumente, Volltextsuche, Fakten mit Quellenzitat; Entscheidungserklärungen mit festem Textbaustein als Rückfall
+- Mehrere Sparpläne je Depot: Instrument, Rate, Tag, Startmonat, Pause und Ende, später als neue Version änderbar
 - Entnahmeplanung (Simulation): fester Betrag, Prozent des Depotwerts oder indexierter Betrag, finanziert durch anteilige Verkäufe nach Gebühren und deutscher Steuer; Jahresbericht der Entnahmen; Monte-Carlo-Projektion mit Reichweite, Erfolgswahrscheinlichkeit und optionaler Steuer auf Entnahmen
 - MCP-Server für KI-Assistenten
 - Oberfläche auf Deutsch und Englisch (Sprachumschaltung); Designs hell, dunkel, Hochkontrast (hell und dunkel) und System; WCAG 2.2 AA (axe-Prüfung); Einrichtung beim ersten Start; Daten bleiben bei Updates erhalten (automatische Sicherung vor der Migration)

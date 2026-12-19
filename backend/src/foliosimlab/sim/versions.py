@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
-from foliosimlab.sim.config import GUARDRAIL_FIELDS, SimConfig
+from foliosimlab.sim.config import GUARDRAIL_FIELDS, SavingsPlan, SimConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,3 +108,66 @@ def diff(old: ConfigVersion, new: ConfigVersion) -> list[dict[str, Any]]:
             if a.get(key) != b.get(key):
                 out.append({"section": section, "key": key, "old": a.get(key), "new": b.get(key)})
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class PlanVersion:
+    """The savings plans in force from ``effective_from``; an empty tuple stops saving.
+
+    Versions are separate from the strategy versions: the plans are the investor's cashflows,
+    which a counterfactual strategy keeps. A portfolio without any version saves by its
+    creation config's ``savings_amount``.
+    """
+
+    version: int
+    effective_from: date
+    created_at: str
+    reason: str
+    plans: tuple[SavingsPlan, ...]
+
+
+def list_plan_versions(engine: Engine, portfolio_id: str) -> list[PlanVersion]:
+    with engine.connect() as c:
+        rows = c.execute(
+            text("SELECT * FROM savings_plan_version WHERE portfolio_id=:p ORDER BY version"),
+            {"p": portfolio_id},
+        ).all()
+    return [
+        PlanVersion(r.version, date.fromisoformat(r.effective_from), r.created_at, r.reason,
+                    tuple(SavingsPlan.from_dict(p) for p in json.loads(r.plans)))
+        for r in rows
+    ]  # fmt: skip
+
+
+def plan_version_for(versions: list[PlanVersion], day: date) -> PlanVersion | None:
+    """The plans in force on ``day``; ``None``: none yet (the creation config applies)."""
+    return max(
+        (v for v in versions if v.effective_from <= day), key=lambda v: v.version, default=None
+    )
+
+
+def plan_instruments(versions: list[PlanVersion]) -> dict[str, date]:
+    """Each instrument any version buys, with the first day it may be bought."""
+    out: dict[str, date] = {}
+    for v in versions:
+        for p in v.plans:
+            out[p.instrument_id] = min(v.effective_from, out.get(p.instrument_id, date.max))
+    return out
+
+
+def add_plan_version(
+    engine: Engine, portfolio_id: str, effective_from: date, reason: str,
+    plans: tuple[SavingsPlan, ...], created_at: datetime | None = None,
+) -> PlanVersion:  # fmt: skip
+    now = created_at or datetime.now(UTC)
+    with engine.begin() as c:  # one transaction: the number is allocated and stored together
+        n = c.execute(
+            text("SELECT COALESCE(MAX(version),0) FROM savings_plan_version WHERE portfolio_id=:p"),
+            {"p": portfolio_id},
+        ).scalar_one() + 1  # fmt: skip
+        c.execute(
+            text("INSERT INTO savings_plan_version VALUES (:p,:v,:e,:c,:r,:s)"),
+            {"p": portfolio_id, "v": n, "e": effective_from.isoformat(), "c": now.isoformat(),
+             "r": reason, "s": json.dumps([p.to_dict() for p in plans], sort_keys=True)},
+        )  # fmt: skip
+    return PlanVersion(n, effective_from, now.isoformat(), reason, plans)

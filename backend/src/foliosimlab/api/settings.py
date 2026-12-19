@@ -167,6 +167,11 @@ class FeeProfileIn(BaseModel):
     savings_plan_flat: Money = Decimal(0)
     savings_plan_percent: Rate = Decimal(0)
     free_savings_plans: bool = False
+    stock_savings_plan_flat: Money | None = None
+    stock_savings_plan_percent: Rate | None = None
+    venue_fee: Money = Decimal(0)
+    stock_reinvest_flat: Money | None = None
+    stock_reinvest_percent: Rate | None = None
 
     @field_validator("name")
     @classmethod

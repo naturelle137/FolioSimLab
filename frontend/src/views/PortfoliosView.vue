@@ -6,6 +6,8 @@ import OpeningPositions from '@/components/OpeningPositions.vue'
 import { openingConfig, openingErrors, openingRow } from '@/opening'
 import { apiGet, apiSend } from '@/api/client'
 import OnboardingHint from '@/components/OnboardingHint.vue'
+import SavingsPlanEditor from '@/components/SavingsPlanEditor.vue'
+import { planPayload, planRow, plansValid, type PlanRow } from '@/savingsPlans'
 import { canSimulate, currencyRejected, type Instrument } from '@/instruments'
 
 interface Portfolio { portfolio_id: string; name: string }
@@ -54,6 +56,12 @@ const withdrawalConfig = () => {
     indexation: w.mode === 'indexed' ? w.indexation : null, day: w.day, start: w.start, end: w.end || null } }
 }
 const showErrors = ref(false)
+const perInstrument = ref(false) // savings plans per instrument instead of one amount
+const plans = ref<PlanRow[]>([])
+const startMonth = computed(() => form.value.start_date.slice(0, 7))
+function togglePlans() {
+  if (perInstrument.value && !plans.value.length) plans.value = [planRow({ instrument_id: form.value.instrument, start: startMonth.value, day: form.value.savings_day || 1 })]
+}
 const error = ref('')
 const saving = ref(false)
 const created = ref<string[]>([])
@@ -80,6 +88,7 @@ const openingInvalid = () => existing.value && openingErrors(opening.value, allI
 async function submit() {
   showErrors.value = true
   if (Object.keys(wdErrors.value).length || openingInvalid()) return
+  if (perInstrument.value && !plansValid(plans.value)) return
   saving.value = true
   error.value = ''
   const f = form.value
@@ -95,8 +104,8 @@ async function submit() {
       if (created.value.includes(strategy)) continue
       const name = f.comparison ? `${f.name} (${t(`wizard.${strategy}`)})` : f.name
       await apiSend('POST', '/portfolios', { name, config: {
-        instruments: [f.instrument, ...satellites], start_date: f.start_date, start_capital: f.start_capital,
-        savings_amount: f.savings_amount, savings_day: f.savings_day, dividend_mode: f.dividend_mode,
+        instruments: [...new Set([f.instrument, ...satellites, ...(perInstrument.value ? plans.value.map((p) => p.instrument_id) : [])])], start_date: f.start_date, start_capital: f.start_capital,
+        ...(perInstrument.value ? { savings_plans: planPayload(plans.value) } : { savings_amount: f.savings_amount, savings_day: f.savings_day }), dividend_mode: f.dividend_mode,
         reinvest_share: f.reinvest_share, broker_profile: f.broker_profile, ...tax.value, ...withdrawalConfig(),
         ...(existing.value ? { opening_positions: openingConfig(opening.value) } : {}),
         strategy: strategy === 'hold' ? { kind: 'hold' } : strategy === 'target_weights'
@@ -208,20 +217,37 @@ async function submit() {
           pattern="[0-9]+([.][0-9]{1,2})?"
           required
         ></label>
-        <label class="field">{{ $t('wizard.savings') }}<input
-          v-model="form.savings_amount"
-          type="text"
-          inputmode="decimal"
-          pattern="[0-9]+([.][0-9]{1,2})?"
-          required
-        ></label>
-        <label class="field">{{ $t('wizard.savingsDay') }}<input
-          v-model.number="form.savings_day"
-          type="number"
-          min="1"
-          max="31"
-          required
-        ></label>
+        <label class="field check"><input
+          v-model="perInstrument"
+          type="checkbox"
+          data-testid="per-instrument"
+          @change="togglePlans"
+        >{{ $t('savingsPlans.perInstrument') }}</label>
+        <template v-if="perInstrument">
+          <p>{{ $t('savingsPlans.wizardNote') }}</p>
+          <SavingsPlanEditor
+            v-model="plans"
+            :instruments="instruments"
+            :show-errors="showErrors"
+            :start-month="startMonth"
+          />
+        </template>
+        <template v-else>
+          <label class="field">{{ $t('wizard.savings') }}<input
+            v-model="form.savings_amount"
+            type="text"
+            inputmode="decimal"
+            pattern="[0-9]+([.][0-9]{1,2})?"
+            required
+          ></label>
+          <label class="field">{{ $t('wizard.savingsDay') }}<input
+            v-model.number="form.savings_day"
+            type="number"
+            min="1"
+            max="31"
+            required
+          ></label>
+        </template>
         <label class="field check"><input
           v-model="wd.enabled"
           type="checkbox"

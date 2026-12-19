@@ -49,10 +49,15 @@ class Clock:
         accepts: Accepts,
         due: Due,
         until: date | None = None,
+        later: Mapping[str, date] | None = None,
     ) -> None:
+        """``later``: instruments that tick from a given day on (added by a savings plan)."""
         self.store, self.accepts, self.due, self.until = store, accepts, due, until
         self.configured = frozenset(configured)
-        self.days = trading_days(store, self.configured, None, until)
+        days = set(trading_days(store, self.configured, None, until))
+        for iid, since in (later or {}).items():
+            days.update(d for d in trading_days(store, [iid], None, until) if d >= since)
+        self.days = sorted(days)
         self._bars: dict[str, list[date]] = {}
         self._merged: dict[frozenset[tuple[str, date]], list[date]] = {}
 

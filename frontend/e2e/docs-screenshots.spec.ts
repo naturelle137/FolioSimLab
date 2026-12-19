@@ -49,6 +49,7 @@ async function mockApi(page: Page) {
     'GET /api/portfolios/p/decisions': [{ id: '1', config_version: 1, day: '2021-06-04', kind: 'strategy', outcome: 'hold', reason_key: 'taxable_sell_avoided', payload: { alternatives: [{ action: 'sell', instrument_id: 'SYN', excess: '12.5', reason_key: 'taxable_sell_avoided' }] } }],
     'GET /api/portfolios/p/withdrawals': withdrawalReport,
     'GET /api/portfolios/p/risk': risk,
+    'GET /api/portfolios/p/savings-plans': { savings_amount: '100', savings_day: 1, versions: [] },
   }
   await page.route('**/api/**', async (route) => {
     const req = route.request()
