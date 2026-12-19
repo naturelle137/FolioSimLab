@@ -1,6 +1,5 @@
 """Performance derived from immutable ledger events and valuation snapshots."""
 
-from copy import deepcopy
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any, Literal
@@ -118,7 +117,7 @@ def performance(
             flags = ["performance.liquidation_not_modelled"]
         else:
             try:
-                liquidation = deepcopy(tax)  # the hypothetical sale must not change ``tax``
+                liquidation = tax.fork()  # the hypothetical sale must not change ``tax``
                 costs = Decimal(0)
                 stale = False
                 locked = False
