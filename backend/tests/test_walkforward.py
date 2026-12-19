@@ -1,6 +1,7 @@
 """Walk-forward splits (hand-checked on a synthetic calendar) and an end-to-end run."""
 
 import json
+from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -10,10 +11,12 @@ from hypothesis import strategies as st
 
 from foliosimlab.app import cli
 from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.perf import metrics
 from foliosimlab.research import benchmarks
 from foliosimlab.research.walkforward import (
     Mode,
     SplitSpec,
+    _metrics,
     make_folds,
     parse_spec,
     report_json,
@@ -23,6 +26,7 @@ from wf_support import (
     BENCH_YAML,
     CONFIG,
     INSTRUMENTS,
+    constant_bars,
     load_bars,
     make_registry,
 )
@@ -111,6 +115,80 @@ def test_two_folds_end_to_end_and_reproducible(tmp_path: Path) -> None:
     assert run_walkforward(other, store, INSTRUMENTS, reg)["config_hash"] != a["config_hash"]
 
 
+FREE_FEES = (
+    'name: free, flat: "0", percent: "0", minimum: "0", savings_plan_flat: "0",'
+    ' savings_plan_percent: "0", free_savings_plans: true'
+)
+FLOWS_CONFIG = """
+sim:
+  instruments: [AAA, BBB]
+  start_capital: 1000
+  fee_profile: {FREE}
+  strategy: {kind: target_weights, weights: {AAA: "0.05", BBB: "0.05"}}
+  FLOWS
+benchmark: {id: bbb, version: 1}
+configured_at: "2024-04-01T00:00:00+00:00"
+splits: {mode: expanding, train_size: 30, test_size: 20, purge: 2, embargo: 1}
+"""
+
+
+@pytest.mark.parametrize(
+    "flows",
+    [
+        "savings_amount: 300\n  savings_day: 20",
+        'savings_plans: [{id: "1", instrument_id: AAA, amount: "50", day: 5, start: "2024-01"},'
+        ' {id: "2", instrument_id: BBB, amount: "70", day: 20, start: "2024-01"}]',
+        'withdrawal: {amount: "100", day: 5, start: "2024-02"}',
+    ],
+    ids=["savings", "savings-plans", "withdrawal"],
+)
+def test_external_flows_are_not_performance(tmp_path: Path, flows: str) -> None:
+    store = constant_bars(tmp_path / "data", {"AAA": [D(100)] * 90, "BBB": [D(50)] * 90})
+    spec = parse_spec(FLOWS_CONFIG.replace("FLOWS", flows).replace("FREE", FREE_FEES))
+    report = run_walkforward(spec, store, INSTRUMENTS, make_registry(tmp_path / "reg"))
+    assert report["report_version"] == 5 and len(report["folds"]) == 3
+    for fold in report["folds"]:
+        for key in ("strategy", "benchmark"):
+            m = fold[key]["metrics"]
+            assert D(m["cagr"]) == D(m["max_drawdown"]) == D(m["twr"]) == 0, (key, fold["index"])
+    assert D(report["aggregate"]["cagr"]["mean"]) == 0
+
+
+def test_drawdown_of_a_fall_on_a_deposit_day_is_flow_neutral(tmp_path: Path) -> None:
+    # Fold from 2024-01-31: 1000 EUR buy 10 AAA at 100. On 2024-02-05 AAA falls to 80 and 500 EUR
+    # are paid in: value 800 + 500 = 1300, return (1300 - 500) / 1000 - 1 = -20 %. Then flat.
+    closes = [D(100)] * 35 + [D(80)] * 15
+    store = constant_bars(tmp_path / "data", {"AAA": closes, "BBB": [D(50)] * 50})
+    config = """
+sim:
+  instruments: [AAA, BBB]
+  start_capital: 1000
+  savings_amount: 500
+  savings_day: 5
+  fee_profile: {FREE}
+  strategy: {kind: target_weights, weights: {AAA: "1"}}
+benchmark: {id: bbb, version: 1}
+configured_at: "2024-04-01T00:00:00+00:00"
+splits: {mode: expanding, train_size: 30, test_size: 20}
+"""
+    spec = parse_spec(config.replace("FREE", FREE_FEES))
+    report = run_walkforward(spec, store, INSTRUMENTS, make_registry(tmp_path / "reg"))
+    (fold,) = report["folds"]
+    m = fold["strategy"]["metrics"]
+    assert fold["test_start"] == "2024-01-31" and D(m["twr"]) == D("-0.2")
+    assert D(m["max_drawdown"]) == D("-0.2")  # the raw value only ever rose: it showed 0
+    # 2024-01-31 .. 2024-02-19 is 19 days: 0.8 ** (365 / 19) - 1
+    assert D(m["cagr"]) == (D("0.8") ** (D(365) / 19) - 1).quantize(D("0.0000000001"))
+
+
+def test_metrics_without_flows_equal_those_of_the_value_series() -> None:
+    values = ["1000", "1013.37", "987.01", "987.01", "1101.99"]
+    series = [(date(2024, 1, 1 + n), D(v)) for n, v in enumerate(values)]
+    m = _metrics(series, [])
+    assert m["cagr"] == str(metrics.cagr(series))
+    assert m["max_drawdown"] == str(metrics.max_drawdown(series)[0])
+
+
 def test_missing_instrument_and_short_calendar(tmp_path: Path) -> None:
     store = load_bars(tmp_path)
     reg = make_registry(tmp_path / "reg")
@@ -174,7 +252,7 @@ def test_report_references_snapshot_and_is_reproducible(tmp_path: Path) -> None:
     b = run_walkforward(parse_spec(_with_snapshot(sid)), store, INSTRUMENTS, reg)
     assert report_json(a) == report_json(b)
     feats = [{"name": "ret_1m", "version": 1}, {"name": "vol_60d", "version": 1}]
-    assert a["report_version"] == 4
+    assert a["report_version"] == 5
     assert a["feature_snapshot"] == {"snapshot_id": sid, "features": feats}
     assert all(f["snapshot_id"] == sid and f["features"] == feats for f in a["folds"])
     assert a["spec"]["feature_snapshot"] == sid

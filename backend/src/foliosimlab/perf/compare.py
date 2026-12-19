@@ -4,28 +4,24 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import datetime
-from decimal import ROUND_DOWN, Decimal, DecimalException
+from datetime import date, datetime
+from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 from foliosimlab.core.events import (
     Buy,
-    Deposit,
     DividendPaid,
     Fee,
     LedgerEvent,
     Sell,
     TaxPaid,
     TaxRefund,
-    TransferIn,
-    Withdrawal,
 )
 from foliosimlab.core.money import round_cents
 from foliosimlab.perf.metrics import (
     Series,
-    cagr,
     daily_returns,
-    max_drawdown,
+    index_growth,
     sharpe,
     sortino,
     turnover,
@@ -40,6 +36,7 @@ from foliosimlab.research.benchmarks import (
     Registration,
 )
 from foliosimlab.sim.config import GUARDRAIL_FIELDS, SavingsPlan, SimConfig
+from foliosimlab.sim.engine import external_flow
 
 CENT = Decimal("0.01")
 
@@ -94,6 +91,11 @@ def redirect_plans(
 DELTA_KEYS = ("twr", "xirr", "max_drawdown", "taxes", "fees", "dividends")
 
 
+def external_flows(events: Sequence[LedgerEvent]) -> list[tuple[date, Decimal]]:
+    """Dated external flows; opening positions flow in at their market value: not a return."""
+    return [(e.event_time.date(), v) for e in events if (v := external_flow(e)) is not None]
+
+
 def portfolio_metrics(
     series: Series, events: Sequence[LedgerEvent], risk_free: Decimal = Decimal(0)
 ) -> tuple[dict[str, Any], list[tuple[Any, Decimal]]]:
@@ -101,23 +103,10 @@ def portfolio_metrics(
 
     An empty ``series`` (e.g. an unpriced observation) yields ``None`` metrics.
     """
-    flows = [  # opening positions flow in at their market value: not a return
-        (
-            e.event_time.date(),
-            e.value.amount
-            if isinstance(e, TransferIn)
-            else e.amount.amount * (1 if isinstance(e, Deposit) else -1),
-        )
-        for e in events
-        if isinstance(e, Deposit | Withdrawal | TransferIn)
-    ]
+    flows = external_flows(events)
     returns = [r for _, r in daily_returns(series, flows)]
     index = twr_index(series, flows)
-    drawdown, underwater = max_drawdown(index)
-    try:
-        annual_growth = cagr(index)
-    except DecimalException:
-        annual_growth = None
+    annual_growth, drawdown, underwater = index_growth(index)
     metrics: dict[str, Any] = {
         "twr": twr(series, flows),
         "xirr": xirr(series, flows),

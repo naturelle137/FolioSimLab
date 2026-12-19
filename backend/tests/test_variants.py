@@ -16,16 +16,19 @@ from sqlalchemy.exc import DatabaseError
 
 from foliosimlab.app import cli
 from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.app.language import set_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.data.instruments import Instrument as Master
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import Bar, InstrumentType
 from foliosimlab.data.store import MarketStore
+from foliosimlab.perf import metrics as perf_metrics
+from foliosimlab.research import walkforward
 from foliosimlab.research.benchmarks import BenchmarkRegistry
 from foliosimlab.research.gates import register_gates
-from foliosimlab.sim.config import SimConfig
+from foliosimlab.sim.config import DividendMode, SavingsPlan, SimConfig, WithdrawalPlan
 from foliosimlab.sim.engine import Simulator
-from foliosimlab.sim.versions import list_versions
+from foliosimlab.sim.versions import add_plan_version, list_versions
 from foliosimlab.strategy.variants import (
     VariantError,
     adopt_variant,
@@ -33,8 +36,10 @@ from foliosimlab.strategy.variants import (
     list_variant_decisions,
     parse_variants,
 )
+from foliosimlab.tax.fees import FeeProfile
 from wf_support import BENCH_YAML, INSTRUMENTS, make_registry
 
+walkforward_metrics = walkforward._metrics
 START = date(2024, 1, 1)
 DAYS = 130
 CONFIG = """
@@ -55,7 +60,9 @@ def prices(aaa_daily: list[D]) -> dict[str, list[D]]:
     return out
 
 
-def setup(tmp: Path, aaa_daily: list[D]) -> tuple[Engine, MarketStore, BenchmarkRegistry]:
+def setup(
+    tmp: Path, aaa_daily: list[D], **cashflows: Any
+) -> tuple[Engine, MarketStore, BenchmarkRegistry]:
     registry = make_registry(tmp, BENCH_YAML)
     engine = make_engine(tmp)
     store = MarketStore(tmp)
@@ -70,7 +77,8 @@ def setup(tmp: Path, aaa_daily: list[D]) -> tuple[Engine, MarketStore, Benchmark
         ledger.add_instrument(inst)
     sim = Simulator(ledger, store, engine)
     sim.create(
-        "main", "main", SimConfig(("AAA", "BBB"), START, D(1000), strategy=CHAMPION),
+        "main", "main",
+        SimConfig(("AAA", "BBB"), START, D(1000), strategy=CHAMPION, **cashflows),
         datetime(2024, 1, 1, tzinfo=UTC),
     )  # fmt: skip
     sim.advance("main", START + timedelta(days=DAYS - 1))
@@ -196,3 +204,132 @@ def test_cli_evaluate_and_adopt(
     assert "version 2" in capsys.readouterr().out
     assert cli.main(["strategy", "variants", "adopt", "--portfolio", "main",
                      "--evaluation", "nope", "--variant", vid]) == 1  # fmt: skip
+
+
+# AAA rises 1 % a day with one fall of 20 % on 2024-03-05, the day the savings are paid in.
+ONE_FALL = [D("-0.2") if i == 64 else D("0.01") for i in range(DAYS)]
+SAVINGS = {"savings_amount": D(300), "savings_day": 5}
+FREE_FEES = FeeProfile("free", free_savings_plans=True)
+WITHDRAWAL = {"withdrawal": WithdrawalPlan(D(50), day=5, start="2024-02")}
+ALL_GATES = {"min_folds": True, "rank_ic": True, "turnover": True, "drawdown": True}
+
+
+def _distorted_metrics(series: Any, flows: Any) -> dict[str, str | None]:
+    """The calculation up to report version 4: drawdown of the raw value series."""
+    out = walkforward_metrics(series, flows)
+    out["max_drawdown"] = str(perf_metrics.max_drawdown(series)[0])
+    return out
+
+
+def _judged(tmp: Path, cashflows: dict[str, Any]) -> dict[str, Any]:
+    engine, store, registry = setup(tmp, ONE_FALL, fee_profile=FREE_FEES, **cashflows)
+    (v,) = run(engine, store, registry)["variants"]
+    return dict(v)
+
+
+@pytest.mark.parametrize(
+    "cashflows", [{}, SAVINGS, WITHDRAWAL], ids=["none", "savings", "withdrawal"]
+)
+def test_gates_judge_the_same_with_and_without_external_flows(
+    tmp_path: Path, cashflows: dict[str, Any]
+) -> None:
+    v = _judged(tmp_path, cashflows)
+    assert v["gates"] == {**ALL_GATES, "drawdown": False} and not v["passed"]
+
+
+def test_old_calculation_passed_a_variant_that_now_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The deposit on the day of the fall hid it from the drawdown of the value series.
+    monkeypatch.setattr(walkforward, "_metrics", _distorted_metrics)
+    old = _judged(tmp_path, SAVINGS)
+    assert old["gates"] == ALL_GATES and old["passed"]
+
+
+def _store_old_evaluation(engine: Engine) -> None:
+    """An evaluation as stored before the fix: a passing, selected variant, no report version."""
+    result = {
+        "portfolio_id": "main",
+        "base_version": 1,
+        "gate": {"version": 2, "hash": "0" * 64},
+        "multiple_testing": {"n_trials": 1},
+        "variants": [
+            {"id": "v1", "passed": True, "selected": True, "gates": ALL_GATES,
+             "strategy": {"kind": "target_weights", "weights": {"BBB": "0.5"}},
+             "guardrails": {}},
+        ],
+    }  # fmt: skip
+    with engine.begin() as c:
+        c.execute(
+            text("INSERT INTO variant_evaluation VALUES ('old','main',1,'t',2,'h',1,:r)"),
+            {"r": json.dumps(result)},
+        )
+
+
+PLAN = SavingsPlan("1", "BBB", D(25), 5, "2024-01")
+
+
+@pytest.mark.parametrize(
+    "cashflows",
+    [
+        SAVINGS,
+        {"savings_plans": (PLAN,)},
+        WITHDRAWAL,
+        {"dividend_mode": DividendMode.PAYOUT},
+        {"dividend_mode": DividendMode.SPLIT, "reinvest_share": D("0.5")},
+    ],
+    ids=["savings", "savings-plans", "withdrawal", "payout", "split"],
+)
+def test_old_evaluation_of_a_portfolio_with_external_flows_is_refused(
+    tmp_path: Path, cashflows: dict[str, Any]
+) -> None:
+    engine, store, _ = setup(tmp_path, FLAT, **cashflows)
+    _store_old_evaluation(engine)
+    with pytest.raises(VariantError, match="variants.evaluation_outdated"):
+        adopt_variant(engine, store, "main", "old", "v1")
+    assert len(list_versions(engine, "main")) == 1
+    assert list_variant_decisions(engine, "main") == []
+
+
+def test_old_evaluation_is_refused_after_the_savings_plan_was_removed(tmp_path: Path) -> None:
+    engine, store, _ = setup(tmp_path, FLAT, savings_plans=(PLAN,))
+    _store_old_evaluation(engine)
+    add_plan_version(engine, "main", START + timedelta(days=DAYS), "stop saving", ())
+    with pytest.raises(VariantError, match="variants.evaluation_outdated"):
+        adopt_variant(engine, store, "main", "old", "v1")
+
+
+def test_old_evaluation_without_external_flows_is_still_adoptable(tmp_path: Path) -> None:
+    engine, store, _ = setup(tmp_path, FLAT)
+    _store_old_evaluation(engine)
+    assert adopt_variant(engine, store, "main", "old", "v1")["version"] == 2
+
+
+def test_new_evaluation_of_a_portfolio_with_savings_is_adoptable(tmp_path: Path) -> None:
+    engine, store, registry = setup(tmp_path, FLAT, savings_amount=D(50), savings_day=5)
+    cfg = CONFIG.replace('"weights.AAA": ["0.6"]', '"weights.BBB": ["0.5"]')
+    result = run(engine, store, registry, cfg)
+    assert result["report_version"] == 5
+    (v,) = result["variants"]
+    assert adopt_variant(engine, store, "main", result["id"], v["id"])["version"] == 2
+
+
+@pytest.mark.parametrize(
+    ("lang", "words"),
+    [("de", "neu auswerten"), ("en", "evaluate the variants again")],
+)
+def test_cli_explains_an_outdated_evaluation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    lang: str,
+    words: str,
+) -> None:
+    engine, _, _ = setup(tmp_path, FLAT, **SAVINGS)
+    _store_old_evaluation(engine)
+    set_language(engine, lang)
+    monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path))
+    assert cli.main(["strategy", "variants", "adopt", "--portfolio", "main",
+                     "--evaluation", "old", "--variant", "v1"]) == 1  # fmt: skip
+    err = capsys.readouterr().err
+    assert "variants.evaluation_outdated: " in err and words in err

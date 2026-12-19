@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- Walk-forward CAGR and maximum drawdown no longer count deposits and withdrawals (savings, savings plans, withdrawals, paid-out dividends) as performance (#278), so the drawdown gate of strategy variants judges the strategy. Report version 5; reports without external flows keep their figures. A variant evaluation stored before this fix is not adoptable for a portfolio with such flows: evaluate again (`variants.evaluation_outdated`). No schema change.
+
 ## [1.2.1] - 2026-12-19
 Patch release (not a pre-release); tagged `v1.2.1`. Simulation only, not investment advice. Schema unchanged at 0019: v1.2.0 data directories open as they are. The upgrade matrix includes v1.2.0. No new features.
 

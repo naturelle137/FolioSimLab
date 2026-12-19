@@ -205,8 +205,12 @@ allein die vorab festgelegten Freigaberegeln; die Kennzahlen innerhalb der Stich
 der Information. Eine bestandene Variante übernimmt `foliosimlab strategy variants adopt
 --portfolio <ID> --evaluation <Auswertung> --variant <Variante>` als neue Strategieversion ab
 dem nächsten Simulationsschritt; frühere Versionen und das Journal bleiben unverändert.
-Ablehnungen und die Zahl der getesteten Varianten (Mehrfachtest) werden festgehalten. Das
-Ergebnis ist ein Rechenbeispiel, keine Anlageberatung.
+Ablehnungen und die Zahl der getesteten Varianten (Mehrfachtest) werden festgehalten. Ein- und
+Auszahlungen zählen bei der Regel zum maximalen Verlust nicht mit. Eine ältere Auswertung (ohne
+`report_version` im Ergebnis) lässt sich für ein Portfolio mit Sparrate, Sparplänen, Entnahmeplan oder
+ausgezahlten Dividenden nicht übernehmen (`variants.evaluation_outdated`): Sie hat diese
+Zahlungen als Kursbewegung gezählt. Dann `evaluate` neu ausführen. Das Ergebnis ist ein
+Rechenbeispiel, keine Anlageberatung.
 
 
 Das Buchungsjournal ist unveränderlich: Der Depotzustand lässt sich jederzeit aus den
@@ -536,6 +540,11 @@ Optional begrenzen `calendar_start` und `calendar_end` den Zeitraum; `purge` und
 ```sh
 foliosimlab research walkforward --config walkforward.yaml --output report.json
 ```
+
+CAGR und maximaler Verlust je Testfenster rechnen wie TWR, Volatilität und Sharpe ohne Ein- und
+Auszahlungen (Sparrate, Sparpläne, Entnahmen, ausgezahlte Dividenden): Sie werden aus der
+zeitgewichteten Rendite bestimmt (Berichtsversion 5). Berichte früherer Versionen mit solchen
+Zahlungen zeigen verzerrte Werte für CAGR und maximalen Verlust; bitte neu rechnen.
 
 Ohne `--output` erscheint der JSON-Bericht im Terminal. Ein fehlender oder veränderter
 Snapshot sowie ein nicht registrierter, veränderter oder zu spät registrierter Benchmark

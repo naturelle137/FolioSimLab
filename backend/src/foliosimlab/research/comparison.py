@@ -339,7 +339,7 @@ def build_comparison(
 # -- export ---------------------------------------------------------------------------------------
 
 
-def _asset(*parts: str) -> str:
+def asset_text(*parts: str) -> str:
     """A packaged frontend asset (German labels, light theme); the source tree in development."""
     assets = files("foliosimlab.research").joinpath("report_assets")
     if not assets.is_dir():
@@ -348,7 +348,7 @@ def _asset(*parts: str) -> str:
 
 
 def _labels(lang: str = "de") -> dict[str, Any]:
-    labels: dict[str, Any] = json.loads(_asset("locales", f"{_lang(lang)}.json"))["comparison"]
+    labels: dict[str, Any] = json.loads(asset_text("locales", f"{_lang(lang)}.json"))["comparison"]
     return labels
 
 
@@ -357,7 +357,7 @@ def _lang(lang: str) -> str:
 
 
 def _theme() -> str:
-    return _asset("theme", "light.css")
+    return asset_text("theme", "light.css")
 
 
 def _table(report: dict[str, Any], labels: dict[str, Any]) -> tuple[list[str], list[list[str]]]:

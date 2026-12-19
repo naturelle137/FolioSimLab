@@ -1325,5 +1325,8 @@
       "acquired": "The acquisition date must be before the start date."
     },
     "positionNamed": "Position {n} · {name}"
+  },
+  "variants": {
+    "evaluation_outdated": "This evaluation was made with an earlier calculation that counted deposits and withdrawals as price movement. Please evaluate the variants again."
   }
 }
