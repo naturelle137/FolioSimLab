@@ -59,6 +59,7 @@ class YahooRow:
     split: Decimal  # 0 if none, else new shares per old share
     exchange_tz: str | None = None  # IANA name from the response metadata
     session_end: datetime | None = None  # end of this day's regular session, if Yahoo says so
+    priced: bool = True  # False: the row only announces a dividend or split, close is 0
 
 
 History = Callable[[str, date, date], list[YahooRow]]
@@ -107,8 +108,7 @@ def finished_rows(rows: Iterable[YahooRow], now: datetime) -> list[YahooRow]:
     """
     ordered = sorted(rows, key=lambda r: r.day)
     cut = next((i for i, r in enumerate(ordered) if not _session_over(r, now)), len(ordered))
-    # a row without a price only announces an action
-    done = [r for r in ordered[:cut] if r.close > 0]
+    done = [r for r in ordered[:cut] if r.priced]
     pending = ordered[cut:]
     if not done or not pending:
         return done
@@ -174,6 +174,7 @@ def yfinance_history(ticker: str, start: date, end: date) -> list[YahooRow]:
                 volume=None if pd.isna(r["Volume"]) else _dec(r["Volume"], _P0),
                 dividend=_dec(dividend, _P8),
                 split=_dec(split, _P8),
+                priced=priced,
                 exchange_tz=exchange_tz,
                 session_end=session_end
                 if session_end is not None and session_end.date() == ts.date()
