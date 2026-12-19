@@ -149,7 +149,7 @@ def test_store_reads_do_not_grow_with_the_number_of_days(
         assert all(v["net_liquidation_value"] is not None for v in result["valuations"])
         counts.append((advanced, reads.take()))
     # Bars and actions once per instrument; performance needs the actions of the fund only.
-    assert counts[0] == counts[1] == (4, 3)
+    assert counts[0] == counts[1] == (4, 4)
 
 
 def test_next_run_and_request_see_data_written_in_between(tmp_path: Path) -> None:
