@@ -4,11 +4,15 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.9.0).
 
 ## [Unreleased]
-No schema change.
 
 ### Fixed
 - With church tax, foreign withholding tax is now credited as § 32d Abs. 1 Satz 4 EStG defines it, (e - 4q) / (4 + k): a credit q lowers the Kapitalertragsteuer by 4q / (4 + k), not by q (#235). Before, too little tax was withheld (dividend 1000 EUR, 150 EUR US withholding, 9 % church tax, no allowance: 108.20 EUR instead of 111.98 EUR). Results without church tax are unchanged.
 - Effect on existing portfolios: days already simulated are not recalculated and no correction is booked; their dividends keep the full credit, also in the performance view and in counterfactuals. Dividends from the next simulated day on use the statutory formula. No schema change.
+
+## [1.1.6] - 2026-12-19
+Patch release (not a pre-release); tagged `v1.1.6`. Schema stays at revision 0016, so v1.1.5 (and older) data directories open unchanged; the upgrade matrix includes v1.1.5. No new features.
+
+### Fixed
 - Yahoo `adj_factor` now includes splits; before, it only reflected dividends, so adjusted prices jumped at every split (#228).
 - Splits and dividends no longer leave artificial jumps in the adjusted prices used by the projection, the optimiser and the research features (#228): after a split or dividend the update fetches that instrument's history again and renews the stored adjustment factors; existing caches are healed by the next update. Raw closes are unchanged; no schema change.
 - If the provider permanently delivers less history than is cached, the full refetch after a split or dividend no longer repeats with every update (#228).
@@ -16,6 +20,9 @@ No schema change.
 - A share split is now applied exactly once in the Vorabpauschale and in the prices strategies and crisis rules see (#227): distributions recorded before a split are restated on the new units (§ 18 InvStG); a split reported by two data providers no longer halves the year's start value or the price history twice; a split on or before the year's first price no longer reduces that start value. The dividend yield feature counts a dividend reported by two providers once.
 - Effect on existing portfolios: days already simulated are not recalculated and booked tax is not corrected, so an affected Vorabpauschale that was too low stays as booked. For years already settled, a resumed run (and the performance view and counterfactuals) keeps the old calculation, so a later sale deducts what was actually taxed (§ 19 Abs. 1 InvStG). Later years use the corrected one. Strategy decisions from the next simulated day on see the corrected price history.
 - The liquidation value no longer deducts the tax on the Vorabpauschale a second time after the turn of the year, until the first booking of the new year (#226). It is calculated on request, so existing portfolios show the corrected value without re-simulation. No schema change.
+
+### Changed
+- Version 1.1.6 (backend, packaging specs, installer script, guides, READMEs).
 
 ## [1.1.5] - 2026-12-18
 Patch release (not a pre-release); tagged `v1.1.5`. Schema stays at revision 0016, so v1.1.4 (and older) data directories open unchanged; the upgrade matrix includes v1.1.4. No new features.
@@ -247,7 +254,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.6...HEAD
+[1.1.6]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.2...v1.1.3
