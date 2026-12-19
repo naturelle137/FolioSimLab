@@ -109,7 +109,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole('cell', { name: 'Depotübernahme' })).toBeVisible()
     await expect(page.getByTestId('opening-price')).toHaveText(['SYN1: übernommen mit 450,00 €, Kurs vom 29.12.2023.', 'OLD: übernommen mit 450,00 €, manueller Kurs.'])
     await page.getByRole('button', { name: 'Bis zu den neuesten Daten fortsetzen' }).click()
-    await expect(page.getByRole('status')).toContainText('Für OLD fehlt am 02.01.2024 ein aktueller Kurs')
+    await expect(page.getByRole('status')).toContainText('Für OLD gibt es weder am 02.01.2024 noch kurz davor')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: shotPath(`detail-${width}.png`), fullPage: true })
   })
