@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, DecimalException
 
 Series = Sequence[tuple[date, Decimal]]
 Flows = Sequence[tuple[date, Decimal]]
@@ -194,6 +194,20 @@ def max_drawdown(series: Series) -> tuple[Decimal, int]:
             depth = min(depth, v / peak - 1)
         longest = max(longest, (d - peak_d).days)
     return _q(depth), longest
+
+
+def index_growth(index: Series) -> tuple[Decimal | None, Decimal, int]:
+    """``(cagr, max_drawdown, time_under_water_days)`` of a :func:`twr_index`.
+
+    Deposits and withdrawals are not performance, so CAGR and drawdown of a portfolio with
+    external flows are read from the index, never from its value series. ``cagr`` is ``None``
+    where it is undefined or too large to represent (a short span with a large gain).
+    """
+    try:
+        growth = cagr(index)
+    except DecimalException:
+        growth = None
+    return (growth, *max_drawdown(index))
 
 
 def sharpe(returns: Sequence[Decimal], risk_free: Decimal = Decimal(0)) -> Decimal | None:

@@ -1325,5 +1325,8 @@
       "acquired": "Das Kaufdatum muss vor dem Startdatum liegen."
     },
     "positionNamed": "Position {n} · {name}"
+  },
+  "variants": {
+    "evaluation_outdated": "Diese Auswertung wurde mit einer früheren Berechnung erstellt, die Ein- und Auszahlungen als Kursbewegung zählte. Bitte die Varianten neu auswerten."
   }
 }

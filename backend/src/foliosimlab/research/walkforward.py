@@ -47,11 +47,11 @@ from sqlalchemy import text
 
 from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.ledger_service import LedgerService
-from foliosimlab.core.events import Buy, Deposit, Sell, Withdrawal
+from foliosimlab.core.events import Buy, Sell
 from foliosimlab.core.instruments import Instrument
 from foliosimlab.data.store import MarketStore
 from foliosimlab.perf import metrics
-from foliosimlab.perf.compare import benchmark_config
+from foliosimlab.perf.compare import benchmark_config, external_flows
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 from foliosimlab.research.features import verify_snapshot
 from foliosimlab.sim.clock import trading_days
@@ -60,7 +60,7 @@ from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.received import announced_instruments
 
 CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
-REPORT_VERSION = 4
+REPORT_VERSION = 5
 
 
 class Mode(StrEnum):
@@ -287,11 +287,7 @@ def _run_portfolio(
             )
         ).all()
     ledger_events = ledger.events("p")
-    flows = [
-        (e.event_time.date(), e.amount.amount if isinstance(e, Deposit) else -e.amount.amount)
-        for e in ledger_events
-        if isinstance(e, Deposit | Withdrawal)
-    ]
+    flows = external_flows(ledger_events)
     engine.dispose()
     if any(r.unpriced for r in rows):
         return {"status": "unpriced_positions", "metrics": None}
@@ -311,11 +307,12 @@ METRIC_NAMES = ("twr", "cagr", "volatility", "max_drawdown", "sharpe")
 
 def _metrics(series: metrics.Series, flows: metrics.Flows) -> dict[str, str | None]:
     rets = [r for _, r in metrics.daily_returns(series, flows)]
+    growth, drawdown, _ = metrics.index_growth(metrics.twr_index(series, flows))
     return {
         "twr": _dec(metrics.twr(series, flows)),
-        "cagr": _dec(metrics.cagr(series)),
+        "cagr": _dec(growth),
         "volatility": _dec(metrics.volatility(rets)),
-        "max_drawdown": _dec(metrics.max_drawdown(series)[0]),
+        "max_drawdown": _dec(drawdown),
         "sharpe": _dec(metrics.sharpe(rets)),
     }
 

@@ -662,6 +662,18 @@ def _load_instruments(
     return instruments
 
 
+def _variant_message(engine: Engine, reason: str) -> str:
+    """The text of a ``variants.<reason>`` key in the UI language."""
+    import json
+
+    from foliosimlab.app.language import get_language
+    from foliosimlab.research.comparison import asset_text
+
+    return str(
+        json.loads(asset_text("locales", f"{get_language(engine)}.json"))["variants"][reason]
+    )
+
+
 def strategy_variants(args: argparse.Namespace) -> int:
     from foliosimlab.app.db import make_engine, run_migrations
     from foliosimlab.app.ledger_service import LedgerService
@@ -696,7 +708,10 @@ def strategy_variants(args: argparse.Namespace) -> int:
         instruments = _load_instruments(engine, ids, announced_instruments(store, ids))
         result = evaluate_variants(engine, store, instruments, registry, args.portfolio, cfg)
     except (OSError, ValueError, KeyError) as exc:  # VariantError is a ValueError
-        print(f"foliosimlab strategy: {exc}", file=sys.stderr)
+        message = str(exc)
+        if message == "variants.evaluation_outdated":
+            message += f": {_variant_message(engine, 'evaluation_outdated')}"
+        print(f"foliosimlab strategy: {message}", file=sys.stderr)
         return 1
     text = report_json(result)
     if args.output is None:

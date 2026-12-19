@@ -42,7 +42,9 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   turnover, costs, taxes, net liquidation value, benchmark comparison.
 - `research/` — reproducible research runs. `walkforward.py`: expanding/rolling
   split generator with purge and embargo, runner over the `sim` engine per fold
-  (clock bounded to the fold), per-fold `perf` metrics, aggregate report with
+  (clock bounded to the fold), per-fold `perf` metrics (CAGR and drawdown from the TWR
+  index via `perf.metrics.index_growth`, shared with `perf/compare.py`, so external flows
+  are never performance; report version 5), aggregate report with
   config hash and benchmark id/version/hash fixed before any result. CLI:
   `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
   `benchmarks.py` + `benchmarks.yaml`: benchmark registry. Definitions (id, version,
@@ -68,6 +70,9 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   (`sim/versions.py`, effective the day after `last_day`) whose reason cites evaluation
   and gate; ledger and earlier versions stay untouched. Evaluations and adopt/reject
   decisions are immutable rows (migration 0014, `variant_evaluation`, `variant_decision`).
+  The result carries the walk-forward `report_version`; an evaluation without it (made before
+  version 5) is refused for a portfolio with external flows (`variants.evaluation_outdated`),
+  because its drawdown gate judged distorted values.
 - `research/conformal.py` — conformalised quantile regression (Romano et al. 2019) on a
   calibration window carved from the end of each walk-forward training segment
   (`split_calibration`, purged by the label horizon; `assert_disjoint` refuses any overlap
