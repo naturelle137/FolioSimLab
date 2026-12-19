@@ -4,12 +4,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.9.0).
 
 ## [Unreleased]
-No schema change.
+Schema 0017 (additive: table `sim_price_basis`).
 
 ### Changed
 - Development: E2E screenshots are written to `test-results/` unless `E2E_SCREENSHOT_DIR` names a folder, so running the gate no longer rewrites committed images (#237). `E2E_SCREENSHOT_DIR` replaces `UPDATE_DOC_SCREENSHOTS`.
 
 ### Fixed
+- Counterfactuals use, for every simulated day, the prices that were available when it was simulated (#246). Before, a price that arrived afterwards (failed provider call, late row) or a later correction reached back into the replay, which then traded on other days or prices than the portfolio. Portfolios simulated with version 1.1.6 or older have no record of what was read: for those days the replay still uses the cache as it is now; recording starts with their next simulated day.
 - Savings-plan fees now apply to the savings instalment only (#242). Start capital and other cash invested on a savings day are a separate order with the normal fee (start capital 50,000 EUR plus 100 EUR instalment, "Direktbank" example profile: 61.40 EUR instead of 751.50 EUR). Cash other than the instalment is invested only from `min_order` and the `deploy_threshold` share of the portfolio value, also on days without an instalment; smaller amounts stay in cash (`target_weights` uses the default values). The decision log shows which order ran as savings plan. Days already simulated are not recalculated: fees booked before stay as they are, and counterfactuals replay those days with the earlier order rules. No schema change.
 - Splits, dividends, spin-offs, mergers and delistings that arrive after their ex-date was already simulated (a failed provider call, a missing row, a later CSV import) are no longer lost (#241): they are booked once, on the current simulation day with that day's tax, for the shares held before the ex-date. The decision list names the original ex-date and that the booking is late. A late split or spin-off does not change shares bought since. Where the ledger cannot express a late action (e.g. a split after shares were sold, or after shares of the same instrument arrived through a merger or spin-off), it is rejected with a visible reason. The same applies to a late merger or spin-off whose received share has had a split or another corporate action since its ex-date; dividends of the received share booked without the new shares are listed on the decision and not corrected.
 - Effect on existing portfolios: nothing is booked for ex-dates up to the last day simulated before this version, so no surprise bookings appear; actions missed until then stay missed. Days already simulated are not recalculated.
