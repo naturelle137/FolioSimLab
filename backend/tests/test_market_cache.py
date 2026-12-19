@@ -15,9 +15,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from foliosimlab.app.server import create_app
-from foliosimlab.core.events import LedgerEvent, Sell, SpinOff, TaxPaid, TaxRefund
+from foliosimlab.core.events import Fee, LedgerEvent, Sell, SpinOff, TaxPaid, TaxRefund
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
-from foliosimlab.core.money import round_cents
+from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.sim.config import DividendMode, SimConfig
@@ -195,10 +195,17 @@ def replayed(w: World, data_dir: Path, pid: str) -> list[tuple[str | None, list[
                 if price.close is None:
                     raise ValueError("price")
                 stale = stale or price.status is AsOfStatus.STALE
-                costs += cfg.fees().fee(round_cents(qty * price.close))
+                fee = cfg.fees().fee(round_cents(qty * price.close))
+                costs += fee
                 sale = Sell(portfolio_id=pid, event_time=at, instrument_id=iid, quantity=qty,
                             price=price.close, currency="EUR")  # fmt: skip
-                for t in tax.process(sale):
+                booked = tax.process(sale)
+                if fee > 0:
+                    money = Money(fee, "EUR")
+                    booked += tax.process(
+                        Fee(portfolio_id=pid, event_time=at, amount=money, instrument_id=iid)
+                    )
+                for t in booked:
                     if isinstance(t, TaxPaid):
                         costs += t.amount.amount
                     elif isinstance(t, TaxRefund):

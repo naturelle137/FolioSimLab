@@ -25,7 +25,7 @@ from foliosimlab.perf.optimise import (
 )
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
-from foliosimlab.sim.opening import price_at, unbooked_splits
+from foliosimlab.sim.opening import Splits, booked_splits, price_at
 
 NOT_MODELLED = ["taxes", "fees", "fx", "liquidity"]
 MAX_GAP_DAYS = 7  # longer holes in the shared price dates are missing data, not a holiday
@@ -109,7 +109,7 @@ def _trades(
     state = ledger.state(pid, datetime.combine(day, time.max, UTC))
     held = state.positions()
     values: dict[str, Decimal] = {}
-    unbooked = unbooked_splits(ledger.events(pid), day)
+    unbooked = Splits(store, cfg).uncounted(held, booked_splits(ledger.events(pid), day))
     for iid in sorted(target):
         quantity = held.get(iid, Decimal(0))
         if quantity == 0:

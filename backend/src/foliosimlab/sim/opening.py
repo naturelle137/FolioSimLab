@@ -109,7 +109,7 @@ def price_at(
     The price is per share as held on ``share_day`` (default: ``day``): a close carried over a
     split's ex-date (the exchange was closed) is divided by the ratio, a close on or after
     the ex-date already is in the new shares. ``unbooked``: splits the quantity being valued
-    does not count (see :func:`unbooked_splits`).
+    does not count (see :class:`Splits`).
     Nothing else is invented: without either, the position is unpriced.
     """
     share_day = share_day or day
@@ -144,19 +144,18 @@ class SnapshotRow(Protocol):
     unpriced: int
 
 
-class StoredSplitCheck:
-    """Finds stored valuations that v1.2.0 and older got wrong for a split on a closed day (#273).
+class Splits:
+    """Which splits the quantities of a day do not count.
 
-    Those versions valued a tradable position at its unadjusted last close although the
-    quantity already counted a later split. Nothing stored is changed; one instance per
-    portfolio reads each instrument's splits once.
+    The one rule for every valuation on request. A close carried over such a split's
+    ex-date must not be divided by its ratio. One instance reads each instrument's splits once.
     """
 
-    def __init__(self, store: MarketStore, cfg: SimConfig, max_staleness: int) -> None:
-        self.store, self.cfg, self.max_staleness = store, cfg, max_staleness
+    def __init__(self, store: MarketStore, cfg: SimConfig) -> None:
+        self.store, self.start = store, cfg.start_date
         self._ex_dates: dict[str, list[date]] = {}
 
-    def _splits(self, instrument_id: str) -> list[date]:
+    def ex_dates(self, instrument_id: str) -> list[date]:
         if instrument_id not in self._ex_dates:
             self._ex_dates[instrument_id] = [
                 a.ex_date
@@ -164,6 +163,48 @@ class StoredSplitCheck:
                 if a.kind is CorporateActionKind.SPLIT and a.value > 0
             ]
         return self._ex_dates[instrument_id]
+
+    def uncounted(
+        self, instrument_ids: Iterable[str], booked: Collection[SplitKey]
+    ) -> set[SplitKey]:
+        """The splits of ``instrument_ids`` that are not in ``booked``: booked later, or not
+        booked yet. A split before the start date is never one of them: the quantity of a
+        taken-over position already is per share as held then.
+
+        Splits after the day are included; :func:`price_at` ignores them. Shares bought after
+        an ex-date need no exception: a purchase needs a price of its day, so no close from
+        before the split is carried to them.
+        """
+        return {
+            (iid, ex)
+            for iid in instrument_ids
+            for ex in self.ex_dates(iid)
+            if ex >= self.start and (iid, ex) not in booked
+        }
+
+
+def booked_splits(events: Iterable[LedgerEvent], day: date | None = None) -> set[SplitKey]:
+    """The splits booked by ``events`` up to ``day`` (default: all of them)."""
+    out: set[SplitKey] = set()
+    for e in events:
+        if not isinstance(e, Split) or (day is not None and e.event_time.date() > day):
+            continue
+        if ref := parse_ref(e.data_ref):
+            out.add((e.instrument_id, ref[1]))
+    return out
+
+
+class StoredSplitCheck:
+    """Finds stored valuations that v1.2.0 and older got wrong for a split on a closed day (#273).
+
+    Those versions valued a tradable position at its unadjusted last close although the
+    quantity already counted a later split. Nothing stored is changed; one instance per
+    portfolio.
+    """
+
+    def __init__(self, store: MarketStore, cfg: SimConfig, max_staleness: int) -> None:
+        self.store, self.cfg, self.max_staleness = store, cfg, max_staleness
+        self.splits = Splits(store, cfg)
 
     def days(
         self,
@@ -187,8 +228,7 @@ class StoredSplitCheck:
                 e = events[applied]
                 applied += 1
                 state.apply(e)
-                if isinstance(e, Split) and (ref := parse_ref(e.data_ref)):
-                    booked.add((e.instrument_id, ref[1]))
+                booked |= booked_splits((e,))
             if not row.unpriced:
                 found = self.affected(day, state.positions(), booked, row.positions_cents)
                 if found:
@@ -211,12 +251,12 @@ class StoredSplitCheck:
         locked = self.cfg.locked()  # those were split-adjusted by every version
         old: dict[str, Decimal] = {}
         for iid in positions:
-            if iid in locked or not any(ex <= day for ex in self._splits(iid)):
+            if iid in locked or not any(ex <= day for ex in self.splits.ex_dates(iid)):
                 continue
             r = self.store.price_as_of(iid, day, self.max_staleness)
             if r.close is None or r.bar_date is None:
                 continue
-            if not any(r.bar_date < ex <= day for ex in self._splits(iid)):
+            if not any(r.bar_date < ex <= day for ex in self.splits.ex_dates(iid)):
                 continue
             old[iid] = r.close
             start = self.cfg.start_date
@@ -228,12 +268,7 @@ class StoredSplitCheck:
                 old[iid] = before
         if not old:
             return None
-        unbooked = {
-            (iid, ex)
-            for iid in positions
-            for ex in self._splits(iid)
-            if ex >= self.cfg.start_date and (iid, ex) not in booked
-        }
+        unbooked = self.splits.uncounted(positions, booked)
         now_total = old_total = Decimal(0)
         wrong: list[str] = []
         for iid, qty in positions.items():
@@ -256,17 +291,6 @@ class StoredSplitCheck:
         if not stored == old_total != now_total:
             return None
         return StoredSplit(tuple(sorted(wrong)), int(now_total.scaleb(2)))
-
-
-def unbooked_splits(events: Iterable[LedgerEvent], day: date) -> set[SplitKey]:
-    """Splits booked only after ``day`` (known late): the quantity of ``day`` is without them."""
-    out: set[SplitKey] = set()
-    for e in events:
-        if not isinstance(e, Split) or e.event_time.date() <= day:
-            continue
-        if ref := parse_ref(e.data_ref):
-            out.add((e.instrument_id, ref[1]))
-    return out
 
 
 def _split_adjusted(

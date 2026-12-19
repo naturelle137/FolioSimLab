@@ -284,7 +284,8 @@ older get no late booking for ex-dates already simulated.
 price (exchange closed), these versions stored the portfolio value of that day with the old
 price and the new number of shares. Stored values are not recalculated. The portfolio page
 names the affected days and instruments: their stored value, the volatility and the maximum
-drawdown are distorted. A new portfolio with the same settings calculates these days
+drawdown are distorted. The net liquidation value of these days, however, is calculated from the
+correct position value. A new portfolio with the same settings calculates these days
 correctly. The overview and the comparison report (including its export) name these days too
 when their figures are affected. The portfolio drawdown crisis rule uses the correct value from
 the next simulated day on: a purchase pause it triggered wrongly then ends with a "resolved"

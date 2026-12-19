@@ -37,7 +37,13 @@ from foliosimlab.sim.config import (
     WithdrawalPlan,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
-from foliosimlab.sim.opening import OpeningCsvError, parse_opening_csv, price_at, unbooked_splits
+from foliosimlab.sim.opening import (
+    OpeningCsvError,
+    Splits,
+    booked_splits,
+    parse_opening_csv,
+    price_at,
+)
 from foliosimlab.sim.versions import (
     ConfigVersion,
     PlanVersion,
@@ -514,10 +520,13 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
         ).one_or_none()
     total = Decimal(snapshot[0]).scaleb(-2) if snapshot and not snapshot[1] else None
     result = []
+    unbooked = Splits(store, cfg).uncounted(state.positions(), booked_splits(ledger.events(pid)))
     for iid, quantity in sorted(state.positions().items()):
         lots = [lot for lot in state.lots if lot.instrument_id == iid]
         cost = sum((lot.cost for lot in lots), Decimal(0))
-        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS) if day else None
+        price = None
+        if day:
+            price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
         value = round_cents(quantity * price.close) if price and price.close is not None else None
         result.append(
             {
@@ -570,10 +579,13 @@ def get_risk(
     store = MarketStore(request.app.state.data_dir)
     holdings = HoldingsStore(request.app.state.engine)
     positions = []
-    unbooked = unbooked_splits(ledger.events(pid), day)
+    cfg = sim.config(pid)
+    unbooked = Splits(store, cfg).uncounted(
+        state.positions(), booked_splits(ledger.events(pid), day)
+    )
     for iid, quantity in sorted(state.positions().items()):
         inst = ledger.get_instrument(iid)
-        price = price_at(store, sim.config(pid), iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
+        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
         value = round_cents(quantity * price.close) if price.close is not None else None
         kind = "equity" if inst.type is InstrumentType.STOCK else "fund"
         # No sector: the instrument master carries none yet, so it is reported as "unknown".

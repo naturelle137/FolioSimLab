@@ -390,10 +390,10 @@ def test_performance_and_comparison(tmp_path: Path) -> None:
     result = client.get("/api/portfolios/p/performance").json()
     assert result["valuations"][0]["value"] == "999.00"
     assert result["valuations"][1]["value"] == "1998.00"
-    # Position value of 999 doubled; gain 999 is below the 2021 allowance only partly:
-    # Cost 1000 incl. 1 buy fee: (998 - 801) * 25% = 49.25 plus 5.5% solidarity 2.71 = 51.96,
-    # plus 1 sell fee: 1998 - 51.96 - 1.
-    assert result["valuations"][1]["net_liquidation_value"] == "1945.04"
+    # 99.9 shares (999.00 after the buy fee of 1) at 20 = 1998. Gain: 1998 - sell fee 1
+    # (§ 20 Abs. 4 Satz 1 EStG) - cost 1000 incl. buy fee = 997; 2021 allowance 801: base 196.
+    # 25 % = 49.00, solidarity 5.5 % = 2.695 -> 2.70. 1998 - 51.70 - 1 = 1945.30.
+    assert result["valuations"][1]["net_liquidation_value"] == "1945.30"
     assert D(result["metrics"]["twr"]) == D("1")
     assert result["risk_free_source"] == "zero_no_ecb_rate"
     compare = client.get("/api/compare?ids=p,q").json()["portfolios"]
