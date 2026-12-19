@@ -10,6 +10,18 @@ from decimal import Decimal
 
 from foliosimlab.core.money import Money
 
+# ``data_ref`` of a corporate action: ``action:<provider>:<instrument>:<ex-date>:<kind>``.
+ACTION_REF_PREFIX = "action:"
+
+
+def parse_ref(ref: object) -> tuple[str, date, str] | None:
+    """(instrument, ex-date, kind) of an action's ``data_ref``; ``None`` for any other."""
+    if not isinstance(ref, str) or not ref.startswith(ACTION_REF_PREFIX):
+        return None
+    head, day, kind = ref.rsplit(":", 2)
+    return head.split(":", 2)[2], date.fromisoformat(day), kind
+
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LedgerEvent:
@@ -19,6 +31,13 @@ class LedgerEvent:
     causation_id: str | None = None
     decision_id: str | None = None
     data_ref: str | None = None  # reference to the market-data observation used
+
+
+def effective_day(e: LedgerEvent) -> date:
+    """The day an event counts for: the ex-date of a corporate action, however late it was
+    booked; else the day it was booked."""
+    key = parse_ref(e.data_ref)
+    return e.event_time.date() if key is None else key[1]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

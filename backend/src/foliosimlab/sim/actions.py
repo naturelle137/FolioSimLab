@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from foliosimlab.core.events import (
+    ACTION_REF_PREFIX,
     Buy,
     CashMerger,
     Delisting,
@@ -24,6 +25,8 @@ from foliosimlab.core.events import (
     SpinOff,
     Split,
     StockMerger,
+    effective_day,
+    parse_ref,
 )
 from foliosimlab.core.ledger import LedgerState
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind, effective_actions
@@ -44,28 +47,13 @@ ACTION_ORDER = {
 # (instrument, ex-date, kind): the identity of an action, independent of the provider.
 Key = tuple[str, date, str]
 
-_PREFIX = "action:"
 _MOVES_UNITS = (Buy, Sell, Split, SpinOff, StockMerger, Delisting, CashMerger)
 _Traded = Buy | Sell | Split | SpinOff | StockMerger | Delisting | CashMerger
 
 
 def action_ref(a: CorporateAction) -> str:
     """``data_ref`` of the events and records an action causes."""
-    return f"{_PREFIX}{a.provider}:{a.instrument_id}:{a.ex_date.isoformat()}:{a.kind.value}"
-
-
-def parse_ref(ref: object) -> Key | None:
-    if not isinstance(ref, str) or not ref.startswith(_PREFIX):
-        return None
-    head, day, kind = ref.rsplit(":", 2)
-    return head.split(":", 2)[2], date.fromisoformat(day), kind
-
-
-def _effective_day(e: LedgerEvent) -> date:
-    """The day an event counts for: the ex-date of a corporate action, however late it was
-    booked; else the day it was booked."""
-    key = parse_ref(e.data_ref)
-    return e.event_time.date() if key is None else key[1]
+    return f"{ACTION_REF_PREFIX}{a.provider}:{a.instrument_id}:{a.ex_date.isoformat()}:{a.kind.value}"
 
 
 class ActionBook:
@@ -165,15 +153,18 @@ class ActionBook:
         booking of ``a`` cannot take into account.
 
         Purchases are no obstacle to a split or spin-off (they are excluded by their date),
-        and another split commutes with a split.
+        and another split commutes with a split. Shares received through a merger or
+        spin-off keep their older acquisition date, so they cannot be excluded that way.
         """
         iid = a.instrument_id
         for e in (*self.events, *today):
-            if (
-                not isinstance(e, _Traded)
-                or e.instrument_id != iid
-                or _effective_day(e) < a.ex_date
+            if not isinstance(e, _Traded) or effective_day(e) < a.ex_date:
+                continue
+            if (isinstance(e, SpinOff) and e.child_instrument_id == iid) or (
+                isinstance(e, StockMerger) and e.new_instrument_id == iid
             ):
+                return True
+            if e.instrument_id != iid:
                 continue
             if a.kind is CorporateActionKind.SPLIT and isinstance(e, Buy | Split):
                 continue
@@ -189,7 +180,7 @@ class ActionBook:
             if (
                 isinstance(e, Split)
                 and e.instrument_id == a.instrument_id
-                and _effective_day(e) > a.ex_date
+                and effective_day(e) > a.ex_date
             ):
                 factor = factor * e.numerator / e.denominator
         return factor
@@ -198,11 +189,11 @@ class ActionBook:
         """Ex-dates on or after that of ``a`` whose dividends were booked without it."""
         return sorted(
             {
-                _effective_day(e)
+                effective_day(e)
                 for e in self.events
                 if isinstance(e, DividendPaid)
                 and e.instrument_id == a.instrument_id
-                and _effective_day(e) >= a.ex_date
+                and effective_day(e) >= a.ex_date
             }
         )
 

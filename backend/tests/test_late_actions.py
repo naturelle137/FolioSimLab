@@ -426,6 +426,66 @@ def test_late_stock_merger_of_a_share_that_stopped_trading(tmp_path: Path) -> No
     assert set(positions) == {"C"} and positions["C"] == (held * 2).to_integral_value("ROUND_FLOOR")
 
 
+# -- shares received from another instrument after the ex-date ------------------------
+
+RECEIVED_EX = date(2024, 1, 22)
+
+
+def receiver(w: World, kind: CorporateActionKind, ex: date = RECEIVED_EX) -> None:
+    """``T`` hands out shares of ``S``: by a merger into ``S`` or by spinning ``S`` off."""
+    merger = kind is CorporateActionKind.STOCK_MERGER
+    w.store.write_actions(
+        [CorporateAction("T", ex, kind, D(1), "csv", "t", "S",
+                         None if merger else D("0.25"), D(0), D("10") if merger else None)], NOW,
+    )  # fmt: skip
+
+
+def two_shares(tmp_path: Path) -> World:
+    w = world(tmp_path, ("S", "T"))
+    for iid in ("S", "T"):
+        bars(w, iid, {d: "100" if d == WEEKS[0] else "10" for d in WEEKS})
+    cfg = SimConfig(
+        ("S", "T"), WEEKS[0], D("2000"),
+        strategy={"kind": "target_weights", "weights": {"S": "0.5", "T": "0.5"}},
+    )  # fmt: skip
+    w.sim.create("p", "p", cfg, NOW)
+    return w
+
+
+@pytest.mark.parametrize("receipt", [CorporateActionKind.STOCK_MERGER, CorporateActionKind.SPIN_OFF])
+@pytest.mark.parametrize(
+    "kind", [SPLIT, CorporateActionKind.SPIN_OFF, CorporateActionKind.DELISTING]
+)
+def test_late_action_after_shares_were_received_is_rejected(
+    tmp_path: Path, receipt: CorporateActionKind, kind: CorporateActionKind
+) -> None:
+    w = two_shares(tmp_path)
+    child(w)
+    receiver(w, receipt)
+    w.sim.advance("p", WEEKS[1])
+    before = w.ledger.state("p").positions()
+    spin = kind is CorporateActionKind.SPIN_OFF
+    w.store.write_actions(
+        [CorporateAction("S", date(2024, 1, 15), kind, D("10") if kind is SPLIT else D(1), "csv",
+                         "r", "C" if spin else None, D("0.25") if spin else None)], NOW,
+    )  # fmt: skip
+    w.sim.advance("p", WEEKS[2])
+    (record,) = [d for d in records(w, kind.value) if d.payload["instrument_id"] == "S"]
+    reason = "late_split" if kind is SPLIT else "late_action"
+    assert (record.outcome, record.reason_key) == ("rejected", f"{reason}_position_changed")
+    assert w.ledger.state("p").positions() == before
+
+
+def test_late_split_takes_shares_received_before_the_ex_date(tmp_path: Path) -> None:
+    w = two_shares(tmp_path)
+    receiver(w, CorporateActionKind.STOCK_MERGER, date(2024, 1, 10))
+    w.sim.advance("p", WEEKS[1])
+    held = w.ledger.state("p").position("S")
+    action(w, "S", date(2024, 1, 15), SPLIT, "10")
+    w.sim.advance("p", WEEKS[2])
+    assert w.ledger.state("p").position("S") == held * 10
+
+
 # -- tax ----------------------------------------------------------------------
 
 
@@ -451,6 +511,33 @@ def test_late_fund_distribution_counts_for_lots_held_before(
     first_lot = w.ledger.state("p").lots[0].lot_id
     assert tax._dist == {first_lot: D(1)}
     assert bool(tax.flags_with(LATE_DISTRIBUTION)) is flagged
+
+
+@pytest.mark.parametrize("merger_ex, entitled", [(date(2024, 1, 22), 1), (date(2024, 1, 10), 2)])
+def test_late_fund_distribution_and_merged_lots(
+    tmp_path: Path, merger_ex: date, entitled: int
+) -> None:
+    w = world(tmp_path, ())
+    for iid in ("F", "G"):
+        w.ledger.add_instrument(Instrument(iid, InstrumentType.ETF, "EUR"))
+        bars(w, iid, {d: "100" for d in WEEKS})
+    cfg = SimConfig(
+        ("F", "G"), WEEKS[0], D("1000"), dividend_mode=DividendMode.PAYOUT,
+        strategy={"kind": "target_weights", "weights": {"F": "0.5", "G": "0.5"}},
+    )  # fmt: skip
+    w.sim.create("p", "p", cfg, NOW)
+    w.store.write_actions(
+        [CorporateAction("G", merger_ex, CorporateActionKind.STOCK_MERGER, D(1), "csv", "g",
+                         "F", None, D(0), D("100"))], NOW,
+    )  # fmt: skip
+    w.sim.advance("p", WEEKS[1])
+    action(w, "F", date(2024, 1, 15), DIV, "1")
+    w.sim.advance("p", WEEKS[2])
+    tax = TaxEngine("p", {i: w.ledger.get_instrument(i) for i in ("F", "G")})
+    tax.run([e for e in w.ledger.events("p") if type(e).__name__ not in ("TaxPaid", "TaxRefund")])
+    lots_f = [x.lot_id for x in w.ledger.state("p").lots if x.instrument_id == "F"]
+    assert len(lots_f) == 2
+    assert tax._dist == dict.fromkeys(lots_f[:entitled], D(1))
 
 
 def test_events_stored_without_the_new_fields_still_load(tmp_path: Path) -> None:

@@ -65,6 +65,7 @@ from foliosimlab.core.events import (
     SpinOff,
     Split,
     StockMerger,
+    effective_day,
     TaxPaid,
     TaxRefund,
 )
@@ -161,6 +162,7 @@ class TaxEngine:
         self._last_seq = 0
         self._taxed: dict[int, Decimal] = {}  # lot_id -> Vorabpauschale already taxed (§ 19 Abs. 1)
         self._dist: dict[int, Decimal] = {}  # lot_id -> distributions per unit, current year
+        self._received: dict[int, date] = {}  # lot_id -> day of the merger/spin-off
         self.profile = profile or TaxProfile()
         self.instruments = instruments
         self.flags: list[TaxFlag] = []
@@ -207,7 +209,11 @@ class TaxEngine:
         # sequence; flags and ``causation_id`` keep the caller's ledger sequence.
         before = list(self._state.realised)
         cash_before = self._state.cash.get(e.currency, ZERO) if isinstance(e, StockMerger) else ZERO
+        lot_ids = {x.lot_id for x in self._state.lots}
         self._state.apply(replace(e, sequence=self._state.last_sequence + 1))
+        if isinstance(e, SpinOff | StockMerger):
+            day = effective_day(e)
+            self._received |= {x.lot_id: day for x in self._state.lots if x.lot_id not in lot_ids}
         year = e.event_time.year
         self._roll_year(year)
         assert self._cur is not None
@@ -365,7 +371,9 @@ class TaxEngine:
                 self._flag(LATE_DISTRIBUTION, e, e.instrument_id)
             for lot in self._state.lots:
                 if (lot.instrument_id == e.instrument_id
-                        and lot.acquired_at.date() < e.acquired_before):  # fmt: skip
+                        and lot.acquired_at.date() < e.acquired_before
+                        # not received from another instrument on or after the ex-date
+                        and self._received.get(lot.lot_id, date.min) < e.acquired_before):  # fmt: skip
                     self._dist[lot.lot_id] = self._dist.get(lot.lot_id, ZERO) + e.per_unit
             return
         qty = self._state.position(e.instrument_id)

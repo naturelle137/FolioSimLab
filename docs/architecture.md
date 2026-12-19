@@ -368,7 +368,10 @@ restatements are later revisions.
   flag `late_distribution_year_not_modelled` if the ex-date lies in an earlier year).
   Rejected where the ledger cannot express it: a split after shares were sold or exchanged
   (`late_split_position_changed`), another structural action after the position changed
-  (`late_action_position_changed`; purchases do not block a spin-off). Every late booking
+  (`late_action_position_changed`; purchases do not block a spin-off). Shares received
+  through a merger or spin-off into the instrument on or after the ex-date also reject
+  both: their lots keep the older acquisition date, so `acquired_before` cannot exclude
+  them. A late fund distribution skips these lots for the Vorabpauschale. Every late booking
   has a decision record with `ex_date` and `booking: late`; a late split also lists
   dividends already booked without it. Valuations of days already simulated stay as they
   are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their

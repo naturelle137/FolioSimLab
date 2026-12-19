@@ -446,7 +446,7 @@
       "target_weight": "Auf Zielgewicht {weight} zukaufen."
     },
     "reasons": {
-      "late_split_position_changed": "Split erst nach dem Ex-Tag bekannt: Bestand seither verkauft oder umgetauscht, nicht nachbuchbar",
+      "late_split_position_changed": "Split erst nach dem Ex-Tag bekannt: Bestand seither durch Verkauf, Umtausch, Fusion oder Abspaltung verändert, nicht nachbuchbar",
       "late_action_position_changed": "Kapitalmaßnahme erst nach dem Ex-Tag bekannt: Bestand seither verändert, nicht nachbuchbar",
       "no_price_today": "Heute kein Kurs verfügbar",
       "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",

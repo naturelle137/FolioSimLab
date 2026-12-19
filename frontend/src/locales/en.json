@@ -446,7 +446,7 @@
       "target_weight": "Buy towards the target weight of {weight}."
     },
     "reasons": {
-      "late_split_position_changed": "Split known only after its ex-date: shares sold or exchanged since, cannot be booked",
+      "late_split_position_changed": "Split known only after its ex-date: holding changed since by a sale, exchange, merger or spin-off, cannot be booked",
       "late_action_position_changed": "Corporate action known only after its ex-date: position changed since, cannot be booked",
       "no_price_today": "No price available today",
       "taxable_sell_avoided": "Taxable sale avoided",
