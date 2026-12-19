@@ -23,7 +23,7 @@ interface Portfolio { portfolio_id: string; name: string; config: { start_date?:
 interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
-interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; lots: { id: number; acquired_at: string; quantity: string; cost: string; currency: string }[] }
+interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Risk { status: 'ok' | 'empty' | 'incomplete'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
 interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown>; causation_id?: string | null }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null }
@@ -66,6 +66,7 @@ const fieldValue = (key: string, v: unknown): string => {
   if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v)) return number(v)
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return day(v)
   if (typeof v === 'number') return number(v)
+  if (typeof v === 'boolean') return t(v ? 'portfolio.yes' : 'portfolio.no')
   // Ledger money (`{ amount, currency }`) is shown as an amount, not as JSON.
   if (typeof v === 'object' && v !== null && 'amount' in v && typeof (v as { amount: unknown }).amount === 'string') return money((v as { amount: string }).amount)
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
@@ -180,6 +181,11 @@ async function load() {
     }
   } catch { failed.value = true } finally { loading.value = false }
 }
+// A take-over without a price names the instrument and day; other failures stay generic.
+const jobError = computed(() => {
+  const missing = /sim\.opening_price_missing:(.+):(\d{4}-\d{2}-\d{2})/.exec(job.value?.error ?? '')
+  return missing ? t('portfolio.openingPriceMissing', { id: missing[1], date: day(missing[2]!) }) : t('portfolio.failed')
+})
 const cell = (v: unknown) => v === null || v === undefined ? '–' : number(v as string | number)
 const chartData = computed(() => {
   const series = id.value ? [{ name: selected.value?.name, data: performance.value[id.value]?.valuations.map(v => [v.day, v.value]) ?? [] }] : comparison.value.map(p => ({ name: `${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.name ?? ''}${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' ? ` (${t('portfolio.benchmark')})` : ''}`, data: p.series.map(x => [x.day, x.value]), benchmark: portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' }))
@@ -274,7 +280,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           v-if="job"
           role="status"
         >
-          {{ $t('portfolio.progress', { done: job.done_days, total: job.total_days, state: label(`portfolio.states.${job.state}`) }) }} <span v-if="job.state === 'failed'">{{ $t('portfolio.failed') }}</span>
+          {{ $t('portfolio.progress', { done: job.done_days, total: job.total_days, state: label(`portfolio.states.${job.state}`) }) }} <span v-if="job.state === 'failed'">{{ jobError }}</span>
         </p>
         <p
           v-if="selected.not_simulatable?.length"
@@ -418,14 +424,26 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
                 v-for="h in holdings"
                 :key="h.instrument_id"
               >
-                <td>{{ h.instrument_id }}</td><td>{{ number(h.quantity) }}</td><td>{{ percent(h.weight) }}</td><td>{{ money(h.cost) }}</td><td>{{ money(h.pnl) }} <span v-if="h.price_status !== 'ok'">{{ punctuation.open }}{{ label(`portfolio.prices.${h.price_status}`) }}{{ punctuation.close }}</span></td><td>
+                <td>
+                  {{ h.instrument_id }}
+                  <strong
+                    v-if="h.tradable === false"
+                    class="badge"
+                    data-testid="not-tradable"
+                  >{{ $t('portfolio.notTradable') }}</strong>
+                  <span
+                    v-if="h.cost_basis_averaged"
+                    class="badge"
+                    data-testid="cost-averaged"
+                  >{{ $t('portfolio.costAveraged') }}</span>
+                </td><td>{{ number(h.quantity) }}</td><td>{{ percent(h.weight) }}</td><td>{{ money(h.cost) }}</td><td>{{ money(h.pnl) }} <span v-if="h.price_status !== 'ok'">{{ punctuation.open }}{{ label(`portfolio.prices.${h.price_status}`) }}{{ punctuation.close }}</span></td><td>
                   <details>
                     <summary>{{ $t('portfolio.lots') }}</summary><ul>
                       <li
                         v-for="lot in h.lots"
                         :key="lot.id"
                       >
-                        {{ day(lot.acquired_at) }} {{ punctuation.dot }} {{ number(lot.quantity) }} {{ punctuation.dot }} {{ money(lot.cost) }}
+                        {{ lot.acquired_unknown ? $t('portfolio.acquiredUnknown') : day(lot.acquired_at) }} {{ punctuation.dot }} {{ number(lot.quantity) }} {{ punctuation.dot }} {{ money(lot.cost) }}
                       </li>
                     </ul>
                   </details>
@@ -617,6 +635,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); }
 .summary { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 .splits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); }
+.badge { display: block; font-size: var(--font-size-sm, 0.875rem); }
 .bar { display: block; height: 0.5rem; max-width: 100%; background: var(--color-primary); border-radius: var(--radius-sm, 2px); }
 caption { text-align: left; font-weight: var(--font-weight-bold); }
 .chart { width: 100%; height: 20rem; }

@@ -113,6 +113,54 @@ class WithdrawalPlan:
         )  # fmt: skip
 
 
+QUANTITY_DECIMALS = 6  # fractional shares from savings plans
+
+
+@dataclass(frozen=True, slots=True)
+class OpeningPosition:
+    """A position of an existing depot, held at the start of ``start_date``."""
+
+    instrument_id: str
+    quantity: Decimal
+    avg_cost: Decimal  # EUR per share, fees included
+    acquired: date | None = None  # None: unknown, before the start date
+    tradable: bool = True
+    manual_price: Decimal | None = None  # EUR per share; only for positions not tradable
+
+    def __post_init__(self) -> None:
+        for name in ("quantity", "avg_cost", "manual_price"):
+            v = getattr(self, name)
+            if v is not None and not (v.is_finite() and 0 <= v < Decimal("1e12")):
+                raise ValueError(f"opening {name} must be a non-negative number")
+        if self.quantity <= 0 or self.quantity != self.quantity.quantize(
+            Decimal(1).scaleb(-QUANTITY_DECIMALS)
+        ):
+            raise ValueError("opening quantity must be positive with at most 6 decimals")
+        if self.manual_price is not None and self.tradable:
+            raise ValueError("a manual price is only for positions marked not tradable")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "instrument_id": self.instrument_id,
+            "quantity": str(self.quantity),
+            "avg_cost": str(self.avg_cost),
+            "acquired": None if self.acquired is None else self.acquired.isoformat(),
+            "tradable": self.tradable,
+            "manual_price": None if self.manual_price is None else str(self.manual_price),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> OpeningPosition:
+        return cls(
+            d["instrument_id"],
+            Decimal(d["quantity"]),
+            Decimal(d["avg_cost"]),
+            None if d.get("acquired") is None else date.fromisoformat(d["acquired"]),
+            bool(d.get("tradable", True)),
+            None if d.get("manual_price") is None else Decimal(d["manual_price"]),
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class SavingsPlan:
     """A monthly savings plan (Sparplan) buying one instrument with a fixed EUR amount.
@@ -205,6 +253,7 @@ class SimConfig:
     # Plans per instrument; they replace ``savings_amount`` (which the strategy allocates).
     # ``None``: no such plans. Later changes are versions (``sim.versions``).
     savings_plans: tuple[SavingsPlan, ...] | None = None
+    opening_positions: tuple[OpeningPosition, ...] = ()  # existing depot taken over at start
 
     def __post_init__(self) -> None:
         if not self.instruments:
@@ -237,6 +286,18 @@ class SimConfig:
         if self.execution is not Execution.CLOSE:
             raise SimNotModelled("execution at the next open needs open prices (not modelled)")
         self.tax_profile()  # validates the tax fields
+        held = [p.instrument_id for p in self.opening_positions]
+        if len(set(held)) != len(held):
+            raise ValueError("opening positions must not repeat an instrument")
+        for p in self.opening_positions:
+            if p.instrument_id not in self.instruments:
+                raise ValueError(f"opening position {p.instrument_id} is not in instruments")
+            if p.acquired is not None and p.acquired >= self.start_date:
+                raise ValueError("opening acquisition date must be before the start date")
+
+    def locked(self) -> dict[str, OpeningPosition]:
+        """Opening positions marked not tradable, by instrument id."""
+        return {p.instrument_id: p for p in self.opening_positions if not p.tradable}
 
     def fees(self) -> FeeProfile:
         """The fee profile in force: the snapshot, else the shipped example profile."""
@@ -268,6 +329,11 @@ class SimConfig:
                 if self.savings_plans is None
                 else {"savings_plans": [p.to_dict() for p in self.savings_plans]}
             ),
+            **(
+                {"opening_positions": [p.to_dict() for p in self.opening_positions]}
+                if self.opening_positions
+                else {}
+            ),
             **{n: None if (v := getattr(self, n)) is None else str(v) for n in GUARDRAIL_FIELDS},
         }
 
@@ -297,5 +363,8 @@ class SimConfig:
             savings_plans=None
             if d.get("savings_plans") is None
             else tuple(SavingsPlan.from_dict(p) for p in d["savings_plans"]),
+            opening_positions=tuple(
+                OpeningPosition.from_dict(p) for p in d.get("opening_positions", ())
+            ),
             **guards,
         )

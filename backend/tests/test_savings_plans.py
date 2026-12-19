@@ -27,7 +27,7 @@ from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.explain import explain, validate_sentences
 from foliosimlab.decisions.records import DecisionRecord, list_decisions
 from foliosimlab.perf.compare import redirect_plans
-from foliosimlab.sim.config import SavingsPlan, SimConfig, WithdrawalPlan
+from foliosimlab.sim.config import OpeningPosition, SavingsPlan, SimConfig, WithdrawalPlan
 from foliosimlab.sim.counterfactual import Alternative, run_counterfactual
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.versions import add_plan_version, list_plan_versions
@@ -215,6 +215,22 @@ def test_switch_month_is_never_paid_twice(
     assert [(k, a) for _, k, a in paid if k.endswith("2024-02")] == february
     march = [(k, a) for _, k, a in paid if k.endswith("2024-03")]
     assert march == [("savings:1:2024-03", D("200"))]
+
+
+def test_plans_run_on_top_of_an_existing_depot_but_never_buy_a_locked_position(
+    tmp_path: Path,
+) -> None:
+    held = (
+        OpeningPosition("E", D("2"), D("90")),
+        OpeningPosition("S", D("4"), D("40"), tradable=False),
+    )
+    w = plan_world(tmp_path, opening_positions=held)
+    w.sim.advance("p", FEB20)
+    buys = {(e.instrument_id, e.causation_id) for e in w.ledger.events("p") if isinstance(e, Buy)}
+    assert buys == {("E", "savings:1:2024-01"), ("E", "savings:1:2024-02")}
+    stock = [r for r in runs(w) if r.payload.get("savings_plan_id") == "2"]
+    assert [(r.outcome, r.reason_key) for r in stock] == [("rejected", "not_tradable")]
+    assert ("savings:2:2024-02", D("200")) in [(k, a) for _, k, a in paid_in(w)]
 
 
 def test_replay_and_hold_keep_the_plans(tmp_path: Path) -> None:

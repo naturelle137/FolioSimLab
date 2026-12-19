@@ -269,7 +269,7 @@ def rebalance_proposals(
     for iid, w in sorted(weights.items()):
         price = ctx.prices.get(iid)
         value = ctx.values.get(iid, Decimal(0))
-        if price is None or total <= 0:
+        if price is None or total <= 0 or iid in ctx.locked:
             continue
         if value > (w + band) * total:
             qty = min(((value - w * total) / price).quantize(QTY, rounding=ROUND_DOWN),

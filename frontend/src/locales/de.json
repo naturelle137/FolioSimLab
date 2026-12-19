@@ -344,7 +344,8 @@
         "vorabpauschale_not_modelled": "Die Vorabpauschale wird nicht berücksichtigt.",
         "loss_pots_simplified": "Verlusttöpfe sind vereinfacht: Verluste werden nicht vorgetragen.",
         "rules_extrapolated": "Für Jahre nach der letzten Regeltabelle gelten die Regeln des letzten Jahres.",
-        "fund_type_unknown": "Fondstyp unbekannt: keine Teilfreistellung angesetzt."
+        "fund_type_unknown": "Fondstyp unbekannt: keine Teilfreistellung angesetzt.",
+        "not_tradable_sale_assumed": "Die Projektion rechnet nicht handelbare Positionen wie verkaufbare ein."
       }
     },
     "risk": {
@@ -489,7 +490,8 @@
       "stock_merger_data_incomplete": "Daten zum Aktientausch unvollständig",
       "new_instrument_unknown": "Neues Instrument unbekannt",
       "instrument_type_not_modelled": "Instrumenttyp nicht modelliert",
-      "vorabpauschale_shortfall": "Cash reichte nicht für die Steuer auf die Vorabpauschale"
+      "vorabpauschale_shortfall": "Cash reichte nicht für die Steuer auf die Vorabpauschale",
+      "not_tradable": "Position als nicht handelbar markiert"
     },
     "fields": {
       "ex_date": "Ex-Tag",
@@ -527,7 +529,11 @@
       "net": "Netto",
       "kind": "Steuerart",
       "savings_plan_id": "Sparplan Nr.",
-      "month": "Sparmonat"
+      "month": "Sparmonat",
+      "cost": "Anschaffungskosten",
+      "value": "Wert bei Übernahme",
+      "acquired_on": "Kaufdatum",
+      "tradable": "Handelbar"
     },
     "events": {
       "Deposit": "Einzahlung",
@@ -543,7 +549,8 @@
       "SpinOff": "Abspaltung",
       "StockMerger": "Aktientausch",
       "CashMerger": "Barabfindung",
-      "Delisting": "Delisting"
+      "Delisting": "Delisting",
+      "TransferIn": "Depotübernahme"
     },
     "kinds": {
       "split": "Aktiensplit",
@@ -560,7 +567,8 @@
       "cash_merger": "Barabfindung",
       "delisting": "Delisting",
       "tax_shortfall": "Nachschuss für die Steuer",
-      "savings_plan": "Sparplan-Ausführung"
+      "savings_plan": "Sparplan-Ausführung",
+      "opening": "Übernahme aus Bestandsdepot"
     },
     "outcomes": {
       "hold": "Halten",
@@ -583,7 +591,14 @@
       "tax_rules_extrapolated": "Steuerregeln fortgeschrieben",
       "performance_price_stale": "Kurs veraltet",
       "performance_price_missing": "Kurs fehlt",
-      "performance_liquidation_not_modelled": "Liquidationswert nicht modelliert"
+      "performance_liquidation_not_modelled": "Liquidationswert nicht modelliert",
+      "opening_cost_basis_averaged": "Übernommene Positionen: Anschaffungskosten sind Durchschnittswerte, keine Einzelkäufe",
+      "opening_acquisition_date_unknown": "Kaufdatum übernommener Positionen unbekannt",
+      "opening_prior_vorabpauschale_not_modelled": "Vorabpauschalen und Ausschüttungen vor der Übernahme nicht berücksichtigt",
+      "opening_position_not_tradable": "Nicht handelbare Position im Depot: wird nie verkauft",
+      "pre_2009_acquisition_not_modelled": "Bestandsschutz für Käufe vor 2009 nicht modelliert",
+      "pre_2018_fund_taxation_not_modelled": "Fondsbesteuerung vor 2018 nicht modelliert",
+      "performance_not_tradable_not_liquidated": "Liquidationswert: nicht handelbare Positionen ohne Verkauf zum Buchwert enthalten"
     },
     "states": {
       "running": "Läuft",
@@ -649,11 +664,18 @@
       "tax": "Steuer"
     },
     "corporateAction": "Kapitalmaßnahme aus den Marktdaten angewendet.",
-    "taxShortfall": "Steuer auf die Vorabpauschale {year}: {tax} fällig, {cash} Cash vorhanden. {amount} wurden als Einzahlung nachgeschossen, ohne Verkauf (§ 44 Abs. 1 Satz 7 und Abs. 1b EStG). Sie zählt als Zufluss, nicht als Rendite."
+    "taxShortfall": "Steuer auf die Vorabpauschale {year}: {tax} fällig, {cash} Cash vorhanden. {amount} wurden als Einzahlung nachgeschossen, ohne Verkauf (§ 44 Abs. 1 Satz 7 und Abs. 1b EStG). Sie zählt als Zufluss, nicht als Rendite.",
+    "notTradable": "Nicht handelbar",
+    "costAveraged": "Durchschnittskosten",
+    "acquiredUnknown": "Kaufdatum unbekannt",
+    "yes": "Ja",
+    "no": "Nein",
+    "openingPriceMissing": "Übernahme nicht möglich: Für {id} fehlt am {date} ein aktueller Kurs. Kursdaten laden, ein späteres Startdatum wählen oder die Position als nicht handelbar anlegen."
   },
   "strategy": {
     "hold": {
-      "no_price": "Kein Kurs verfügbar; Position halten."
+      "no_price": "Kein Kurs verfügbar; Position halten.",
+      "not_tradable": "Instrument nicht handelbar; Position halten."
     },
     "passive": {
       "invest_cashflow": "Verfügbares Kapital passiv investieren."
@@ -929,7 +951,8 @@
       "stock_merger": "Aktientausch",
       "cash_merger": "Barabfindung",
       "delisting": "Delisting",
-      "tax_shortfall": "Nachschuss für die Steuer"
+      "tax_shortfall": "Nachschuss für die Steuer",
+      "opening": "Depotübernahme"
     },
     "outcomes": {
       "hold": "nichts getan",
@@ -951,7 +974,8 @@
       "sim": {
         "portfolio_unknown": "Depot unbekannt."
       }
-    }
+    },
+    "openingAsCash": "Bestandsdepot: Der Vergleichsmaßstab startet mit dem gesamten Depotwert in bar; latente Gewinne und Steuern der übernommenen Positionen hat er nicht."
   },
   "knowledge": {
     "intro": "Dokumente importieren, Fakten extrahieren und jeden Fakt neben seinem wörtlichen Beleg prüfen. Ein Sprachmodell schlägt nur vor; übernommen wird ein Fakt erst, wenn Zitat, Zahl und Quelle geprüft sind. Keine Anlageberatung.",
@@ -1178,5 +1202,42 @@
       "pauseEnd": "Das Pausenende darf nicht vor dem Beginn liegen.",
       "reason": "Bitte einen Grund angeben."
     }
+  },
+  "opening": {
+    "enable": "Bestehendes Depot übernehmen",
+    "intro": "Positionen mit dem Bestand am Beginn des Startdatums eintragen. Die ISIN muss als Instrument bekannt sein (siehe Daten). Die Übernahme zählt nicht als Wertentwicklung. Simulation, keine Anlageberatung.",
+    "csv": "Positionen aus CSV importieren",
+    "csvFormat": "Spalten: isin,quantity,avg_cost und optional acquired (JJJJ-MM-TT). Komma als Trennzeichen, Punkt als Dezimalzeichen.",
+    "csvInvalid": "CSV abgelehnt, Zeile {line}: {problem}",
+    "csvFailed": "CSV konnte nicht gelesen werden.",
+    "csvCodes": {
+      "header": "Kopfzeile muss isin,quantity,avg_cost[,acquired] sein",
+      "columns": "Anzahl der Spalten passt nicht",
+      "isin": "ISIN fehlt",
+      "quantity": "Anzahl muss größer 0 sein (höchstens 6 Nachkommastellen)",
+      "avg_cost": "Durchschnittskosten ungültig",
+      "acquired": "Datum muss JJJJ-MM-TT sein",
+      "empty": "keine Positionen",
+      "too_many_rows": "höchstens 500 Positionen"
+    },
+    "position": "Position {n}",
+    "isin": "ISIN",
+    "quantity": "Anzahl (bis 6 Nachkommastellen)",
+    "avgCost": "Durchschnittskosten je Anteil (€, inkl. Gebühren)",
+    "acquired": "Kaufdatum (optional)",
+    "notTradable": "Nicht handelbar (ohne Markt oder Verkauf lohnt nicht)",
+    "manualPrice": "Manueller Kurs (€, optional, auch 0)",
+    "remove": "Position {n} entfernen",
+    "add": "Weitere Position",
+    "cash": "Zusätzliches Startkapital (€)",
+    "notes": "Pro Position entsteht ein Steuerlos mit den Durchschnittskosten. Bereits genutzter Sparer-Pauschbetrag, Verlusttöpfe und frühere Vorabpauschalen werden nicht übernommen.",
+    "errors": {
+      "isin": "ISIN ist kein bekanntes EUR-Instrument.",
+      "duplicate": "ISIN bereits eingetragen.",
+      "quantity": "Bitte eine Anzahl größer 0 mit höchstens 6 Nachkommastellen (Punkt) eingeben.",
+      "price": "Bitte einen Betrag ab 0 mit Punkt als Dezimalzeichen eingeben.",
+      "acquired": "Das Kaufdatum muss vor dem Startdatum liegen."
+    },
+    "positionNamed": "Position {n} · {name}"
   }
 }

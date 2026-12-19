@@ -17,6 +17,7 @@ from sqlalchemy import text
 from foliosimlab.api.settings import fee_profiles
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService, encode_event
+from foliosimlab.core.events import TransferIn
 from foliosimlab.core.instruments import InstrumentType, simulatable
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
@@ -28,6 +29,7 @@ from foliosimlab.perf.risk import Position, compute_risk
 from foliosimlab.sim.config import (
     DividendMode,
     Execution,
+    OpeningPosition,
     SavingsPlan,
     SimConfig,
     SimNotModelled,
@@ -35,6 +37,7 @@ from foliosimlab.sim.config import (
     WithdrawalPlan,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
+from foliosimlab.sim.opening import OpeningCsvError, parse_opening_csv, price_at
 from foliosimlab.sim.versions import (
     ConfigVersion,
     PlanVersion,
@@ -82,8 +85,19 @@ class SavingsPlanIn(BaseModel):
         return SavingsPlan(**{**self.model_dump(), "id": plan_id})
 
 
+class OpeningIn(BaseModel):
+    """A position of an existing depot (quantity as held at the start of ``start_date``)."""
+
+    isin: str
+    quantity: Decimal  # up to 6 decimals
+    avg_cost: Decimal  # average acquisition cost per share in EUR, fees included
+    acquired: date | None = None  # None: unknown, before the start date
+    tradable: bool = True
+    manual_price: Decimal | None = None  # EUR per share; only if not tradable
+
+
 class ConfigIn(BaseModel):
-    instruments: list[str] = Field(min_length=1)
+    instruments: list[str] = []  # opening positions are added to these
     start_date: date
     start_capital: Decimal
     savings_amount: Decimal = Decimal(0)
@@ -105,17 +119,29 @@ class ConfigIn(BaseModel):
     withdrawal: WithdrawalIn | None = None  # monthly withdrawal plan (fixed, percent, indexed)
     # Plans per instrument, numbered "1".. in this order; they exclude ``savings_amount``.
     savings_plans: list[SavingsPlanIn] = []
+    # Existing depot taken over at ``start_date``: a list, or CSV text
+    # ``isin,quantity,avg_cost[,acquired]`` (not both).
+    opening_positions: list[OpeningIn] = []
+    opening_csv: str | None = None
 
-    def to_config(self, fee_profile: FeeProfile | None = None) -> SimConfig:
+    def to_config(
+        self,
+        fee_profile: FeeProfile | None = None,
+        opening: tuple[OpeningPosition, ...] = (),
+    ) -> SimConfig:
         """``fee_profile``: the values of ``broker_profile``, snapshotted into the config."""
         d = self.model_dump()
         d["fee_profile"] = fee_profile
         yaml_text = d.pop("strategy_yaml")
         if yaml_text is not None:
             d["strategy"] = parse_strategy_yaml(yaml_text)
-        d["instruments"] = tuple(d["instruments"])
         plans = tuple(p.to_plan(str(n)) for n, p in enumerate(self.savings_plans, 1))
         d["savings_plans"] = plans or None
+        del d["opening_csv"]
+        d["opening_positions"] = opening
+        d["instruments"] = tuple(
+            dict.fromkeys([*d["instruments"], *(p.instrument_id for p in opening)])
+        )
         if d["withdrawal"] is not None:
             d["withdrawal"] = WithdrawalPlan(**d["withdrawal"])
         return SimConfig(**d)
@@ -242,12 +268,66 @@ def _start(request: Request, sim: Simulator, pid: str, to: date | None) -> JobOu
     return job.out()
 
 
+def _opening_positions(request: Request, cfg: ConfigIn) -> tuple[OpeningPosition, ...]:
+    """Resolve the ISINs against the instrument master; instruments are never invented."""
+    rows = list(cfg.opening_positions)
+    if cfg.opening_csv is not None:
+        if rows:
+            raise HTTPException(422, "sim.invalid_config:opening_csv and opening_positions")
+        try:
+            rows = [OpeningIn(isin=r.isin, quantity=r.quantity, avg_cost=r.avg_cost,
+                              acquired=r.acquired)
+                    for r in parse_opening_csv(cfg.opening_csv)]  # fmt: skip
+        except OpeningCsvError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    if not rows:
+        return ()
+    # ISINs are unique in the instrument master.
+    known = {m.isin.upper(): m for m in InstrumentMaster(request.app.state.engine).list() if m.isin}
+    out: list[OpeningPosition] = []
+    for row in rows:
+        isin = row.isin.strip().upper()
+        found = known.get(isin)
+        if found is None:
+            raise HTTPException(422, f"sim.isin_unknown:{isin}")
+        try:
+            out.append(
+                OpeningPosition(found.id, row.quantity, row.avg_cost, row.acquired,
+                                row.tradable, row.manual_price)
+            )  # fmt: skip
+        except (ValueError, ArithmeticError) as exc:
+            raise HTTPException(422, f"sim.invalid_config:{isin}: {exc}") from exc
+    return tuple(out)
+
+
+class OpeningCsvIn(BaseModel):
+    csv: str = Field(max_length=100_000)
+
+
+class OpeningCsvRowOut(BaseModel):
+    isin: str
+    quantity: Decimal
+    avg_cost: Decimal
+    acquired: date | None
+
+
+@router.post("/api/opening-positions/csv")
+def parse_opening(body: OpeningCsvIn) -> list[OpeningCsvRowOut]:
+    """Parse an opening-positions CSV (the form's import); nothing is stored."""
+    try:
+        rows = parse_opening_csv(body.csv)
+    except OpeningCsvError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return [OpeningCsvRowOut.model_validate(r, from_attributes=True) for r in rows]
+
+
 def _create(request: Request, body: PortfolioIn) -> str:
     fees = {p.id: p for p in fee_profiles(request.app.state.engine)}.get(body.config.broker_profile)
     if fees is None:
         raise HTTPException(422, f"sim.fee_profile_unknown:{body.config.broker_profile}")
+    opening = _opening_positions(request, body.config)
     try:
-        cfg = body.config.to_config(fees.to_profile())
+        cfg = body.config.to_config(fees.to_profile(), opening)
     except SimNotModelled as exc:
         raise HTTPException(422, f"sim.not_modelled:{exc}") from exc
     except ValueError as exc:
@@ -416,7 +496,10 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
         sim.config(pid)
     except KeyError:
         raise HTTPException(404, "sim.portfolio_unknown") from None
-    state = LedgerService(request.app.state.engine).state(pid)
+    ledger = LedgerService(request.app.state.engine)
+    state = ledger.state(pid)
+    opening = {e.sequence: e for e in ledger.events(pid) if isinstance(e, TransferIn)}
+    cfg = sim.config(pid)
     day = sim.last_day(pid)
     store = MarketStore(request.app.state.data_dir)
     with request.app.state.engine.connect() as c:
@@ -432,7 +515,7 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
     for iid, quantity in sorted(state.positions().items()):
         lots = [lot for lot in state.lots if lot.instrument_id == iid]
         cost = sum((lot.cost for lot in lots), Decimal(0))
-        price = store.price_as_of(iid, day, MAX_STALENESS_DAYS) if day else None
+        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS) if day else None
         value = round_cents(quantity * price.close) if price and price.close is not None else None
         result.append(
             {
@@ -443,10 +526,15 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
                 "price_status": price.status.value if price else "missing",
                 "pnl": str(value - cost) if value is not None else None,
                 "weight": str(value / total) if value is not None and total else None,
+                "tradable": iid not in cfg.locked(),
+                # an average of the old depot, not a purchase history
+                "cost_basis_averaged": any(lot.lot_id in opening for lot in lots),
                 "lots": [
                     {
                         "id": lot.lot_id,
                         "acquired_at": lot.acquired_at.isoformat(),
+                        "acquired_unknown": lot.lot_id in opening
+                        and opening[lot.lot_id].acquired_on is None,
                         "quantity": str(lot.quantity),
                         "cost": str(lot.cost),
                         "currency": lot.currency,
@@ -481,7 +569,7 @@ def get_risk(
     positions = []
     for iid, quantity in sorted(state.positions().items()):
         inst = ledger.get_instrument(iid)
-        price = store.price_as_of(iid, day, MAX_STALENESS_DAYS)
+        price = price_at(store, sim.config(pid), iid, day, MAX_STALENESS_DAYS)
         value = round_cents(quantity * price.close) if price.close is not None else None
         kind = "equity" if inst.type is InstrumentType.STOCK else "fund"
         # No sector: the instrument master carries none yet, so it is reported as "unknown".

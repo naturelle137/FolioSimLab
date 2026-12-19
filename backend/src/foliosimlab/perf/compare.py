@@ -17,6 +17,7 @@ from foliosimlab.core.events import (
     Sell,
     TaxPaid,
     TaxRefund,
+    TransferIn,
     Withdrawal,
 )
 from foliosimlab.core.money import round_cents
@@ -60,6 +61,7 @@ def benchmark_config(
             ),
             **dict.fromkeys(GUARDRAIL_FIELDS),  # a benchmark is not subject to guardrails
             "instruments": list(d.instruments),
+            "opening_positions": [],  # a benchmark starts with the depot's value in cash
             "strategy": d.strategy(),
         }
     )
@@ -99,10 +101,15 @@ def portfolio_metrics(
 
     An empty ``series`` (e.g. an unpriced observation) yields ``None`` metrics.
     """
-    flows = [
-        (e.event_time.date(), e.amount.amount * (1 if isinstance(e, Deposit) else -1))
+    flows = [  # opening positions flow in at their market value: not a return
+        (
+            e.event_time.date(),
+            e.value.amount
+            if isinstance(e, TransferIn)
+            else e.amount.amount * (1 if isinstance(e, Deposit) else -1),
+        )
         for e in events
-        if isinstance(e, Deposit | Withdrawal)
+        if isinstance(e, Deposit | Withdrawal | TransferIn)
     ]
     returns = [r for _, r in daily_returns(series, flows)]
     index = twr_index(series, flows)

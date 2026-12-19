@@ -79,6 +79,8 @@ LABELS = {
     "savings_plan_id": "Sparplan Nr.",
     "ex_date": "Ex-Tag", "booking": "Buchung",
     "acquired_before": "Nur Bestand mit Kauf vor dem", "per_unit": "Ausschüttung je Anteil",
+    "cost": "Anschaffungskosten", "acquired_on": "Kaufdatum",
+    "tradable": "Handelbar",
     "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
     "received_share_dividends": "Ohne diese Anteile gebuchte Dividenden des erhaltenen "
     "Anteils (Ex-Tage)",
@@ -92,6 +94,7 @@ KINDS = {
     "withdrawal": "Entnahme", "withdrawal_sale": "Verkauf zur Entnahme",
     "withdrawal_base": "Bezugswert der Entnahme", "split": "Aktiensplit",
     "tax_shortfall": "Nachschuss für die Steuer",
+    "opening": "Übernahme aus Bestandsdepot",
 }  # fmt: skip
 OUTCOMES = {
     "hold": "Halten", "decided": "Entschieden", "executed": "Ausgeführt", "rejected": "Abgelehnt",
@@ -99,6 +102,7 @@ OUTCOMES = {
     "skipped": "Übersprungen",
 }  # fmt: skip
 EVENTS = {
+    "TransferIn": "Depotübernahme",
     "Buy": "Kauf", "Sell": "Verkauf", "Fee": "Gebühr", "DividendPaid": "Dividende",
     "TaxPaid": "Steuer gezahlt", "TaxRefund": "Steuer erstattet", "Deposit": "Einzahlung",
     "Withdrawal": "Auszahlung", "Split": "Aktiensplit",
@@ -108,6 +112,7 @@ EVENTS = {
 SIDES = {"buy": "Kauf", "sell": "Verkauf", "hold": "Halten"}
 RATIONALES = {
     "strategy.hold.no_price": "Kein Kurs verfügbar; Position halten.",
+    "strategy.hold.not_tradable": "Instrument nicht handelbar; Position halten.",
     "strategy.passive.invest_cashflow": "Verfügbares Kapital passiv investieren.",
     "strategy.core_satellite.hold": "Positionen halten.",
     "strategy.core_satellite.invest": "Zahlungsmittel gemäß Zielgewichten investieren.",
@@ -135,6 +140,7 @@ REASONS = {
     "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",
     "advantage_below_hurdle": "Vorteil unterhalb der Hürde",
     "crisis_pause": "Kauf pausiert (Krisenregel)",
+    "not_tradable": "Position als nicht handelbar markiert",
     "crisis_data_missing": "Daten für die Krisenregeln fehlen",
     "crisis_disabled": "Krisenregeln deaktiviert",
     "price_stale": "Kurs veraltet", "price_missing": "Kurs fehlt",
@@ -281,6 +287,8 @@ _EN = {
         "savings_plan_id": "Savings plan no.",
         "ex_date": "Ex-date", "booking": "Booking",
         "acquired_before": "Only shares bought before", "per_unit": "Distribution per unit",
+        "cost": "Acquisition cost", "acquired_on": "Acquired on",
+        "tradable": "Tradable",
         "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
         "received_share_dividends": "Dividends of the received share booked without these "
         "shares (ex-dates)",
@@ -293,7 +301,8 @@ _EN = {
         "withdrawal": "Withdrawal", "withdrawal_sale": "Sale to fund a withdrawal",
         "withdrawal_base": "Withdrawal base value",
         "delisting": "Delisting", "cash_merger": "Cash merger", "stock_merger": "Stock merger",
-        "split": "Stock split", "tax_shortfall": "Payment to cover tax",
+        "split": "Stock split", "opening": "Taken over from existing depot",
+        "tax_shortfall": "Payment to cover tax",
     },
     "OUTCOMES": {
         "hold": "Hold", "decided": "Decided", "executed": "Executed", "rejected": "Rejected",
@@ -301,6 +310,7 @@ _EN = {
         "skipped": "Skipped",
     },
     "EVENTS": {
+        "TransferIn": "Transfer in",
         "Buy": "Buy", "Sell": "Sell", "Fee": "Fee", "DividendPaid": "Dividend",
         "TaxPaid": "Tax paid", "TaxRefund": "Tax refunded", "Deposit": "Deposit",
         "Withdrawal": "Withdrawal", "Split": "Stock split",
@@ -310,6 +320,7 @@ _EN = {
     "SIDES": {"buy": "Buy", "sell": "Sell", "hold": "Hold"},
     "RATIONALES": {
         "strategy.hold.no_price": "No price available; hold the position.",
+        "strategy.hold.not_tradable": "Instrument not tradable; hold the position.",
         "strategy.passive.invest_cashflow": "Invest the available capital passively.",
         "strategy.core_satellite.hold": "Hold positions.",
         "strategy.core_satellite.invest": "Invest cash according to the target weights.",
@@ -339,6 +350,7 @@ _EN = {
         "taxable_sell_avoided": "Taxable sale avoided",
         "advantage_below_hurdle": "Advantage below the hurdle",
         "crisis_pause": "Buying paused (crisis rule)",
+        "not_tradable": "Position marked as not tradable",
         "crisis_data_missing": "Data for the crisis rules is missing",
         "crisis_disabled": "Crisis rules disabled",
         "price_stale": "Price stale", "price_missing": "Price missing",
@@ -622,7 +634,11 @@ def build_fact_sheet(
         for fld, raw in sorted(encode_event(e).items()):
             if isinstance(raw, dict) and "amount" in raw:
                 raw = raw["amount"]
-            if isinstance(raw, Decimal | str | int) and fld not in {"kind", "currency"}:
+            if (
+                isinstance(raw, Decimal | str | int)
+                and not isinstance(raw, bool)
+                and fld not in {"kind", "currency"}
+            ):
                 inst = str(raw) if fld in _INSTRUMENT_KEYS else None
                 add(
                     fact(

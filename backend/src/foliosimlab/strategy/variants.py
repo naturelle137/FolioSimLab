@@ -215,6 +215,8 @@ def evaluate_variants(
     except KeyError as exc:
         raise VariantError(f"variants.unknown_portfolio:{portfolio_id}") from exc
     last = sim.last_day(portfolio_id)
+    if champion_cfg.opening_positions:  # walk-forward folds start from cash only
+        raise VariantError("variants.opening_positions_not_modelled")
     if last is None:
         raise VariantError("variants.not_simulated")
     if cfg.calendar_end is not None and cfg.calendar_end > last:

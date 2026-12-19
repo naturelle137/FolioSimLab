@@ -32,6 +32,7 @@ from foliosimlab.sim.counterfactual import (
     run_counterfactual,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
+from foliosimlab.sim.opening import price_at
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from foliosimlab.tax.rules import TEILFREISTELLUNG
@@ -104,7 +105,11 @@ def performance(
                 liquidation = deepcopy(tax)  # the hypothetical sale must not change ``tax``
                 costs = Decimal(0)
                 stale = False
+                locked = False
                 for iid, qty in sorted(state.positions().items()):
+                    if iid in cfg.locked():  # cannot be sold: stays at its carrying value
+                        locked = True
+                        continue
                     price = store.price_as_of(iid, day, MAX_STALENESS_DAYS)
                     if price.close is None:
                         raise ValueError("performance.price_missing")
@@ -126,6 +131,8 @@ def performance(
                 flags = sorted({f.code for f in liquidation.flags})
                 if stale:
                     flags.append("performance.price_stale")
+                if locked:
+                    flags.append("performance.not_tradable_not_liquidated")
                 net = str(Decimal(row.total_cents).scaleb(-2) - costs)
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]
@@ -254,10 +261,12 @@ def _withdrawal_tax(
     weighted = total = Decimal(0)
     for iid, qty in state.positions().items():
         inst = ledger.get_instrument(iid)
-        price = store.price_as_of(iid, day, MAX_STALENESS_DAYS).close
+        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS).close
         if price is None:
             return None, ["performance.price_missing"]
         rate = Decimal(0)
+        if iid in cfg.locked():  # the projection draws on the whole value
+            flags.append("not_tradable_sale_assumed")
         if inst.type is InstrumentType.ETF:
             if inst.fund_type is None:
                 flags.append("fund_type_unknown")
