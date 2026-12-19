@@ -45,6 +45,17 @@ previous year's Vorabpauschale of every fund lot is computed from the fund
 prices (``fund_prices``), taxed like other income after Teilfreistellung
 (§ 20 InvStG) and recorded on the lot; a later sale subtracts the recorded
 amount from the gain (§ 19 Abs. 1 InvStG).
+Opening positions (``TransferIn``, an existing depot taken over): a later sale deducts the
+given average acquisition cost (§ 20 Abs. 4 Satz 1 EStG), one lot per position, so FIFO
+(§ 20 Abs. 4 Satz 7 EStG) cannot order purchases inside it (flag
+``opening_cost_basis_averaged``; unknown date: ``opening_acquisition_date_unknown``). Not
+modelled and flagged: Vorabpauschalen taxed and distributions received before the take-over
+(§ 18, § 19 InvStG; ``opening_prior_vorabpauschale_not_modelled``), grandfathered purchases
+before 2009 (§ 52 Abs. 28 Satz 11 EStG; ``pre_2009_acquisition_not_modelled``) and pre-2018
+fund units (§ 56 InvStG; ``pre_2018_fund_taxation_not_modelled``). Loss pots and allowance
+already used before the take-over are not entered: the start year begins with a full
+allowance and empty pots.
+
 Non-EUR amounts raise :class:`TaxNotModelled` (no FX in v1).
 """
 
@@ -67,6 +78,7 @@ from foliosimlab.core.events import (
     StockMerger,
     TaxPaid,
     TaxRefund,
+    TransferIn,
     effective_day,
 )
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
@@ -98,6 +110,11 @@ FUND_TYPE_UNKNOWN = "fund_type_unknown_no_teilfreistellung"
 RULES_EXTRAPOLATED = "tax_rules_extrapolated"
 SPIN_OFF_CONDITIONS = "spin_off_conditions_not_modelled"
 STOCK_MERGER_CONDITIONS = "stock_merger_conditions_not_modelled"
+OPENING_AVERAGED = "opening_cost_basis_averaged"
+OPENING_DATE_UNKNOWN = "opening_acquisition_date_unknown"
+OPENING_PRIOR_VORAB = "opening_prior_vorabpauschale_not_modelled"
+OPENING_NOT_TRADABLE = "opening_position_not_tradable"
+PRE_2009 = "pre_2009_acquisition_not_modelled"
 
 
 # (value at first trading day, value at last trading day) per unit of a fund in a
@@ -158,6 +175,7 @@ class TaxEngine:
         self.fund_prices = fund_prices
         self.split_rules_from = split_rules_from
         self.credit_rules_from = credit_rules_from
+        self._locked: set[str] = set()  # opening positions marked not tradable
         self._vorab_year: int | None = None  # last year whose Vorabpauschale is settled up to
         self._last_seq = 0
         self._taxed: dict[int, Decimal] = {}  # lot_id -> Vorabpauschale already taxed (§ 19 Abs. 1)
@@ -223,6 +241,8 @@ class TaxEngine:
 
         taxable = False
         match e:
+            case TransferIn():
+                self._opening_flags(e)
             case Buy() if self._is_fund(e.instrument_id):
                 self._fund_flags(e, e.instrument_id)
             case Fee(instrument_id=iid) if iid is not None:
@@ -323,6 +343,24 @@ class TaxEngine:
             cur.credit += credit
         if w > rule.treaty_rate * g:
             self._flag(WITHHOLDING_REFUND, e, e.instrument_id)
+
+    def _opening_flags(self, e: TransferIn) -> None:
+        iid = e.instrument_id
+        self._need_eur(e.cost.currency)
+        self._flag(OPENING_AVERAGED, e, iid)
+        if not e.tradable:
+            self._locked.add(iid)
+            self._flag(OPENING_NOT_TRADABLE, e, iid)
+        day = e.acquired_on
+        if day is None:
+            self._flag(OPENING_DATE_UNKNOWN, e, iid)
+        elif day.year < 2009:
+            self._flag(PRE_2009, e, iid)
+        if self._is_fund(iid):
+            self._flag(OPENING_PRIOR_VORAB, e, iid)
+            if day is not None and day.year < 2018:
+                self._flag(PRE_2018_FUND, e, iid)
+            self._fund_flags(e, iid)
 
     def _fund_flags(self, e: LedgerEvent, iid: str) -> None:
         inst = self._inst(iid)
@@ -425,6 +463,9 @@ class TaxEngine:
         for lot in funds:
             self._need_eur(lot.currency)
             prices = self.fund_prices(lot.instrument_id, y)
+            if prices is None and lot.instrument_id in self._locked:
+                self._flag_at(VORABPAUSCHALE, y + 1, lot.instrument_id)  # no market any more
+                continue
             if prices is None:
                 raise TaxNotModelled(
                     f"fund price missing for Vorabpauschale {lot.instrument_id} {y}"

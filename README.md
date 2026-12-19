@@ -17,6 +17,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
+- Bestehendes Depot übernehmen (ISIN, Anzahl, Durchschnittskosten; Formular, CSV, API, MCP), auch mit nicht handelbaren Positionen
 - Deutsche Abgeltungsteuer, Sparer-Pauschbetrag, Verlusttöpfe, Teilfreistellung, Brokergebühren, Vorabpauschale und ausländische Quellensteuer
 - Kennzahlen wie TWR, XIRR, CAGR, maximaler Drawdown, Sharpe
 - Automatischer Tageslauf (Datenupdate und Fortführung), Datensicherung und Wiederherstellung, optionale Telegram-Benachrichtigungen

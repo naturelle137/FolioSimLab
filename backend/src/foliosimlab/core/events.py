@@ -50,6 +50,25 @@ class Withdrawal(LedgerEvent):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class TransferIn(LedgerEvent):
+    """Opening position taken over from an existing depot: one FIFO lot, no cash moves.
+
+    ``cost`` is the user's average acquisition cost of the whole position (fees included),
+    ``value`` its market value at ``price`` on the booking day: an external inflow for the
+    performance, not a return. ``acquired_on`` ``None``: unknown, before the start date.
+    ``tradable`` False: held and valued, never sold by the simulation.
+    """
+
+    instrument_id: str
+    quantity: Decimal
+    cost: Money
+    value: Money
+    price: Decimal
+    acquired_on: date | None = None
+    tradable: bool = True
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Buy(LedgerEvent):
     instrument_id: str
     quantity: Decimal
@@ -170,6 +189,7 @@ EVENT_TYPES: dict[str, type[LedgerEvent]] = {
     for t in (
         Deposit,
         Withdrawal,
+        TransferIn,
         Buy,
         Sell,
         Fee,

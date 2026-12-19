@@ -29,6 +29,7 @@ from foliosimlab.core.events import (
     SpinOff,
     Split,
     StockMerger,
+    TransferIn,
     effective_day,
     parse_ref,
 )
@@ -51,7 +52,7 @@ ACTION_ORDER = {
 # (instrument, ex-date, kind): the identity of an action, independent of the provider.
 Key = tuple[str, date, str]
 
-_MOVES_UNITS = (Buy, Sell, Split, SpinOff, StockMerger, Delisting, CashMerger)
+_MOVES_UNITS = (TransferIn, Buy, Sell, Split, SpinOff, StockMerger, Delisting, CashMerger)
 _Traded = Buy | Sell | Split | SpinOff | StockMerger | Delisting | CashMerger
 
 
@@ -152,7 +153,7 @@ class ActionBook:
                 continue
             ref = parse_ref(e.data_ref)
             if ref is None:
-                if e.event_time.date() >= a.ex_date:
+                if not isinstance(e, TransferIn) and e.event_time.date() >= a.ex_date:
                     continue
             elif (ref[1], ACTION_ORDER[CorporateActionKind(ref[2])]) >= rank:
                 continue

@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import InstrumentOptions from '@/components/InstrumentOptions.vue'
+import OpeningPositions from '@/components/OpeningPositions.vue'
+import { openingConfig, openingErrors, openingRow } from '@/opening'
 import { apiGet, apiSend } from '@/api/client'
 import OnboardingHint from '@/components/OnboardingHint.vue'
 import { canSimulate, currencyRejected, type Instrument } from '@/instruments'
@@ -25,6 +27,10 @@ const tax = ref<Tax>({ church_tax_rate: '0', joint: false, freistellungsauftrag_
 const form = ref({ name: '', start_date: '', start_capital: '10000', savings_amount: '0', savings_day: 1,
   dividend_mode: 'reinvest', reinvest_share: '0.5', broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
 const wd = ref({ enabled: false, mode: 'fixed', amount: '', rate: '', indexation: '', day: 1, start: '', end: '' })
+const existing = ref(false)
+const opening = ref([openingRow()])
+/** ISINs resolve against every known instrument, also one without prices (delisted). */
+const allInstruments = ref<Instrument[]>([])
 const MONEY = /^[0-9]+([.][0-9]{1,2})?$/
 const DECIMAL = /^[0-9]+([.][0-9]{1,4})?$/
 /** Field errors of the withdrawal plan; mirrors `WithdrawalPlan.__post_init__` (sim/config.py). */
@@ -55,6 +61,7 @@ async function load() {
   try {
     portfolios.value = await apiGet<Portfolio[]>('/portfolios')
     const [status, profile] = await Promise.all([apiGet<Status>('/data/status'), apiGet<Tax>('/settings/tax-profile')])
+    allInstruments.value = status.instruments
     instruments.value = status.instruments.filter((i) => i.bar_count > 0)
     tax.value = profile
   } catch { error.value = 'loadFailed' }
@@ -64,9 +71,15 @@ async function load() {
   } catch { /* keep the shipped examples */ }
 }
 onMounted(load)
+function toggleExisting() {
+  // An existing depot brings its value along; extra cash is optional.
+  if (existing.value && form.value.start_capital === '10000') form.value.start_capital = '0'
+  else if (!existing.value && form.value.start_capital === '0') form.value.start_capital = '10000'
+}
+const openingInvalid = () => existing.value && openingErrors(opening.value, allInstruments.value.filter(canSimulate), form.value.start_date).some((e) => Object.keys(e).length)
 async function submit() {
   showErrors.value = true
-  if (Object.keys(wdErrors.value).length) return
+  if (Object.keys(wdErrors.value).length || openingInvalid()) return
   saving.value = true
   error.value = ''
   const f = form.value
@@ -85,6 +98,7 @@ async function submit() {
         instruments: [f.instrument, ...satellites], start_date: f.start_date, start_capital: f.start_capital,
         savings_amount: f.savings_amount, savings_day: f.savings_day, dividend_mode: f.dividend_mode,
         reinvest_share: f.reinvest_share, broker_profile: f.broker_profile, ...tax.value, ...withdrawalConfig(),
+        ...(existing.value ? { opening_positions: openingConfig(opening.value) } : {}),
         strategy: strategy === 'hold' ? { kind: 'hold' } : strategy === 'target_weights'
           ? { kind: 'target_weights', weights: { [f.instrument]: '1' } } : strategy === 'passive'
             ? { kind: 'passive', instrument: f.instrument } : strategy === 'hybrid'
@@ -95,9 +109,12 @@ async function submit() {
     }
     created.value = []
     f.name = ''
+    existing.value = false
+    opening.value = [openingRow()]
     await load()
   } catch (e) {
     rejectedId.value = currencyRejected(e) ?? ''
+    showErrors.value = true
     error.value = 'saveFailed'
   }
   saving.value = false
@@ -171,7 +188,20 @@ async function submit() {
           type="date"
           required
         ></label>
-        <label class="field">{{ $t('wizard.capital') }}<input
+        <label class="field check"><input
+          v-model="existing"
+          type="checkbox"
+          data-testid="opening-enabled"
+          @change="toggleExisting"
+        >{{ $t('opening.enable') }}</label>
+        <OpeningPositions
+          v-if="existing"
+          v-model="opening"
+          :instruments="allInstruments"
+          :start-date="form.start_date"
+          :show-errors="showErrors"
+        />
+        <label class="field">{{ $t(existing ? 'opening.cash' : 'wizard.capital') }}<input
           v-model="form.start_capital"
           type="text"
           inputmode="decimal"
