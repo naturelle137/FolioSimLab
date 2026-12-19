@@ -51,18 +51,26 @@ from foliosimlab.core.ledger import LedgerError
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import DecisionRecord, list_decisions
-from foliosimlab.perf.compare import benchmark_config, portfolio_metrics
+from foliosimlab.perf.compare import benchmark_config, portfolio_metrics, redirect_plans
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.counterfactual import Alternative, CounterfactualError, run_counterfactual
-from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
+from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator, with_plans
 from foliosimlab.sim.received import announced_instruments
-from foliosimlab.sim.versions import list_versions, version_for
+from foliosimlab.sim.versions import (
+    PlanVersion,
+    add_plan_version,
+    list_plan_versions,
+    list_versions,
+    plan_version_for,
+    version_for,
+)
 
 REPORT_VERSION = 1
 DISCLAIMER = "Descriptive statistics of a simulation; not investment advice."
 CONDITION_FIELDS = (
-    "start_capital", "savings_amount", "savings_day", "dividend_mode", "reinvest_share",
+    "start_capital", "savings_amount", "savings_day", "savings_plans",
+    "dividend_mode", "reinvest_share",
     "broker_profile", "fee_profile", "church_tax_rate", "joint", "freistellungsauftrag_share",
 )  # fmt: skip
 METRIC_KEYS = ("twr", "xirr", "cagr", "volatility", "max_drawdown", "sharpe", "sortino",
@@ -177,7 +185,8 @@ def _entry(
 
 def _benchmark_entry(
     engine: Engine, store: MarketStore, registry: BenchmarkRegistry, ref: BenchmarkRef,
-    base: SimConfig, capital: Decimal, win: _Window, risk_free: Decimal, now: datetime,
+    base: SimConfig, plans: list[PlanVersion], capital: Decimal, win: _Window,
+    risk_free: Decimal, now: datetime,
 ) -> dict[str, Any]:  # fmt: skip
     cfg, reg = benchmark_config(registry, ref, now, base)
     cfg = SimConfig.from_dict({**cfg.to_dict(), "start_date": win.start.isoformat(),
@@ -195,6 +204,9 @@ def _benchmark_entry(
                     ledger.add_instrument(source.get_instrument(iid))
             sim = Simulator(ledger, store, scratch, master=InstrumentMaster(engine))
             sim.create("benchmark", str(ref), cfg, now)
+            for v in plans:  # later changes of the reference's plans: the same cashflows
+                add_plan_version(scratch, "benchmark", v.effective_from, v.reason,
+                                 redirect_plans(v.plans, reg.definition.weights), now)  # fmt: skip
             sim.advance("benchmark", win.end)
             first = _snapshots(scratch, "benchmark")
             first_day = date.fromisoformat(first[0].day) if first else win.start
@@ -248,11 +260,17 @@ def build_comparison(
     fork = counterfactual_from or start
     ref_id = portfolio_ids[0]
     ref_cfg = configs[ref_id]
+    plan_versions = {p: list_plan_versions(engine, p) for p in portfolio_ids}
+    # The set-ups as of the end of the period, savings-plan changes included.
+    final = {
+        p: with_plans(c, plan_versions[p], plan_version_for(plan_versions[p], end))
+        for p, c in configs.items()
+    }
     differences = [
         {"portfolio_id": p, "field": f}
         for p in portfolio_ids[1:]
         for f in CONDITION_FIELDS
-        if getattr(configs[p], f) != getattr(ref_cfg, f)
+        if getattr(final[p], f) != getattr(final[ref_id], f)
     ]
     agents: list[dict[str, Any]] = []
     for p in portfolio_ids:
@@ -269,7 +287,7 @@ def build_comparison(
     capital = (ref_cfg.start_capital if start == ref_cfg.start_date or not agents[0]["start_value"]
                else agents[0]["start_value"])  # fmt: skip
     bench = [
-        _benchmark_entry(engine, store, registry, ref, ref_cfg, capital,
+        _benchmark_entry(engine, store, registry, ref, ref_cfg, plan_versions[ref_id], capital,
                          _Window(start, end, start), risk_free, now)
         for ref in benchmarks
     ]  # fmt: skip

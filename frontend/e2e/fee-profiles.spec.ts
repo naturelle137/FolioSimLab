@@ -61,7 +61,7 @@ for (const width of [1440, 390]) {
     await page.getByLabel('Anteil am Ordervolumen (0,0025 = 0,25 %)').fill('0.001')
     await page.getByLabel('Mindestgebühr (€)').fill('3.00')
     await page.getByLabel('Höchstgebühr (€)').fill('30.00')
-    await page.getByLabel('Sparplan: Anteil am Volumen').fill('0.005')
+    await page.getByLabel('Sparplan ETF/Fonds: Anteil am Volumen').fill('0.005')
     await page.getByRole('form', { name: 'Profil hinzufügen' }).getByRole('button', { name: 'Speichern' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Gespeichert' }).first()).toBeVisible()
     expect(saved).toHaveLength(1)

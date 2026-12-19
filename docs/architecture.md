@@ -395,6 +395,25 @@ restatements are later revisions.
   that last day, valuations of days already simulated stay as they are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their
   last day (`late_actions_from` in `sim_portfolio.config`, no schema change). The
   counterfactual replay books each action on the day the original did.
+- Savings plans per instrument (`SimConfig.savings_plans`, #258): each plan has a stable id,
+  instrument, amount, day of month, first month, optional last month and one optional pause
+  interval (months inclusive; paused months are not caught up). They exclude `savings_amount`,
+  which the strategy allocates. On a plan's due day the engine books a `Deposit`
+  (`causation_id` `savings:<id>:<YYYY-MM>`, also on its `Buy`/`Fee`) and buys the instrument on
+  savings-plan terms; the decision record (`savings_plan`) names plan and month. Order of a day:
+  deposits, corporate actions, withdrawals (which leave the day's instalments alone), crisis
+  rules, plan buys, strategy. Guardrails and a crisis pause apply to plan buys; a rejected buy
+  leaves the cash, which the strategy may then invest as a normal order.
+- Changes are immutable rows in `savings_plan_version` (separate from strategy versions, so a
+  counterfactual keeps the investor's cashflows). A version pays only what falls due from its
+  `effective_from` (the day after `last_day`) on; ids are never reused. A version may add an
+  instrument, which joins the universe and the clock from that day. A portfolio without rows
+  behaves as before. A passive benchmark receives the same instalments, split by its weights.
+- Fee terms: `savings_plan_*`/`free_savings_plans` price ETF and fund plans;
+  `stock_savings_plan_*` (optional) replaces them for equities; `venue_fee` is added to every
+  single order (buy, sell, liquidation) but not to savings plans; `stock_reinvest_*` (optional)
+  replaces the single-order price of an equity dividend reinvestment. Unset terms price as
+  before and are left out of the stored snapshot.
 - Fee conditions (`split_savings`, `strategy/base.py`; rules in
   `docs/strategies.md`): only the instalment(s) booked that day are bought as
   savings plan; other cash is a second order with its own `Fee`, so each fee

@@ -114,6 +114,68 @@ class WithdrawalPlan:
 
 
 @dataclass(frozen=True, slots=True)
+class SavingsPlan:
+    """A monthly savings plan (Sparplan) buying one instrument with a fixed EUR amount.
+
+    Months are inclusive ``YYYY-MM``. No instalment is paid in the months ``pause_start`` ..
+    ``pause_end`` (``pause_end`` ``None``: paused until a later version says otherwise) and
+    paused months are not caught up.
+    """
+
+    id: str  # stable across versions, so an edited plan never pays a month twice
+    instrument_id: str
+    amount: Decimal  # per month, base currency, > 0, whole cents
+    day: int  # day of month; clamped to the month end, next trading day if closed
+    start: str  # first month
+    end: str | None = None  # last month; None: open-ended
+    pause_start: str | None = None
+    pause_end: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.id or not self.id.isdigit():
+            raise ValueError("savings plan id must be a number")
+        if not self.instrument_id:
+            raise ValueError("savings plan needs an instrument")
+        if not (self.amount.is_finite() and self.amount > 0):
+            raise ValueError("savings plan amount must be greater than 0")
+        if self.amount != self.amount.quantize(Decimal("0.01")):
+            raise ValueError("savings plan amount must have at most 2 decimal places")
+        if not 1 <= self.day <= 31:
+            raise ValueError("savings plan day must be within 1..31")
+        first = parse_month(self.start)
+        if self.end is not None and parse_month(self.end) < first:
+            raise ValueError("savings plan end must not be before start")
+        if self.pause_end is not None and self.pause_start is None:
+            raise ValueError("savings plan pause end needs a pause start")
+        if self.pause_start is not None:
+            paused = parse_month(self.pause_start)
+            if self.pause_end is not None and parse_month(self.pause_end) < paused:
+                raise ValueError("savings plan pause end must not be before pause start")
+
+    def pays_in(self, year: int, month: int) -> bool:
+        """Whether the plan has an instalment in this month."""
+        m = f"{year:04d}-{month:02d}"
+        if m < self.start or (self.end is not None and m > self.end):
+            return False
+        paused = self.pause_start is not None and m >= self.pause_start
+        return not (paused and (self.pause_end is None or m <= self.pause_end))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id, "instrument_id": self.instrument_id, "amount": str(self.amount),
+            "day": self.day, "start": self.start, "end": self.end,
+            "pause_start": self.pause_start, "pause_end": self.pause_end,
+        }  # fmt: skip
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> SavingsPlan:
+        return cls(
+            str(d["id"]), d["instrument_id"], Decimal(d["amount"]), int(d["day"]), d["start"],
+            d.get("end"), d.get("pause_start"), d.get("pause_end"),
+        )  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
 class SimConfig:
     instruments: tuple[str, ...]  # price universe; the clock is the union of their bar days
     start_date: date
@@ -140,12 +202,26 @@ class SimConfig:
     # Settings never change a re-run. ``None`` (portfolios created before snapshots existed):
     # the shipped example profile ``broker_profile``.
     fee_profile: FeeProfile | None = None
+    # Plans per instrument; they replace ``savings_amount`` (which the strategy allocates).
+    # ``None``: no such plans. Later changes are versions (``sim.versions``).
+    savings_plans: tuple[SavingsPlan, ...] | None = None
 
     def __post_init__(self) -> None:
         if not self.instruments:
             raise ValueError("instruments must not be empty")
         if self.start_capital < 0 or self.savings_amount < 0:
             raise ValueError("start_capital and savings_amount must not be negative")
+        if self.savings_plans is not None:
+            if self.savings_amount != 0:
+                raise ValueError("savings_amount and savings_plans exclude each other")
+            if len({p.id for p in self.savings_plans}) != len(self.savings_plans):
+                raise ValueError("savings plan ids must be unique")
+            if unknown := [
+                p for p in self.savings_plans if p.instrument_id not in self.instruments
+            ]:
+                raise ValueError(
+                    f"savings plan instrument {unknown[0].instrument_id!r} is not in instruments"
+                )
         if not 1 <= self.savings_day <= 31:
             raise ValueError("savings_day must be within 1..31")
         if not Decimal(0) <= self.reinvest_share <= Decimal(1):
@@ -187,6 +263,11 @@ class SimConfig:
             "withdrawal": None if self.withdrawal is None else self.withdrawal.to_dict(),
             # Omitted without a snapshot: configs of older portfolios stay byte-identical.
             **({} if self.fee_profile is None else {"fee_profile": self.fee_profile.to_dict()}),
+            **(
+                {}
+                if self.savings_plans is None
+                else {"savings_plans": [p.to_dict() for p in self.savings_plans]}
+            ),
             **{n: None if (v := getattr(self, n)) is None else str(v) for n in GUARDRAIL_FIELDS},
         }
 
@@ -213,5 +294,8 @@ class SimConfig:
             fee_profile=None
             if d.get("fee_profile") is None
             else FeeProfile.from_dict(d["fee_profile"]),
+            savings_plans=None
+            if d.get("savings_plans") is None
+            else tuple(SavingsPlan.from_dict(p) for p in d["savings_plans"]),
             **guards,
         )

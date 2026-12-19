@@ -17,7 +17,7 @@ explained; "do nothing" is a first-class option.
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
-- German capital gains tax, saver's allowance, loss pots, partial exemption, broker fees, Vorabpauschale and foreign withholding tax
+- German capital gains tax, saver's allowance, loss pots, partial exemption, broker fees (ETF and stock savings plans priced separately), Vorabpauschale and foreign withholding tax
 - Metrics such as TWR, XIRR, CAGR, max drawdown, Sharpe
 - Automatic daily run (data update and continuation), backup and restore, optional Telegram notifications
 - Optional update check (off by default): at most one anonymous request per day to the GitHub Releases API (`api.github.com`), notice only, nothing is downloaded or installed automatically
@@ -32,6 +32,7 @@ explained; "do nothing" is a first-class option.
 - Comparison reports: all simulated portfolios and passive benchmarks over one period, after costs and taxes, exported as Markdown/HTML
 - Portfolio optimisation (minimum variance, mean-variance) as a suggestion only, no orders (optional extra `optimise`)
 - ESEF/iXBRL import (Arelle) and knowledge view: documents, full-text search, facts with source quotes; decision explanations with a fixed template as fallback
+- Several savings plans per portfolio: instrument, instalment, day, first month, pause and end, changeable later as a new version
 - Withdrawal planning (simulation): fixed amount, percent of value or indexed amount, funded by pro-rata sales after fees and German tax; annual withdrawal report; Monte-Carlo projection with range, success probability and optional tax on withdrawals
 - MCP server for AI assistants
 - German and English UI with language switch; themes light, dark, high-contrast (light and dark) and system; WCAG 2.2 AA (axe gate); first-run onboarding; data kept across upgrades (automatic backup before migration)

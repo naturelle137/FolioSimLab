@@ -75,6 +75,7 @@ LABELS = {
     "tax": "Steuer", "base": "Bezugswert", "rate": "Jahressatz in Prozent",
     "indexation": "Anpassung in Prozent je Jahr", "year": "Jahr", "payout": "Auszahlung",
     "reinvest": "Wiederanlage", "execution": "Ausführung",
+    "savings_plan_id": "Sparplan Nr.", "month": "Sparmonat",
     "ex_date": "Ex-Tag", "booking": "Buchung",
     "acquired_before": "Nur Bestand mit Kauf vor dem", "per_unit": "Ausschüttung je Anteil",
     "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
@@ -83,7 +84,9 @@ LABELS = {
 }  # fmt: skip
 KINDS = {
     "strategy": "Strategieentscheidung", "proposal": "Vorschlag", "dividend": "Dividende",
-    "dividend_reinvest": "Wiederanlage", "crisis": "Krisenregel", "spin_off": "Abspaltung",
+    "dividend_reinvest": "Wiederanlage", 
+    "savings_plan": "Sparplan-Ausführung",
+    "crisis": "Krisenregel", "spin_off": "Abspaltung",
     "delisting": "Delisting", "cash_merger": "Barabfindung", "stock_merger": "Aktientausch",
     "withdrawal": "Entnahme", "withdrawal_sale": "Verkauf zur Entnahme",
     "withdrawal_base": "Bezugswert der Entnahme", "split": "Aktiensplit",
@@ -197,6 +200,7 @@ ORDER_RATIONALES = {
     "switch to higher score": "Wechsel zur höheren Bewertung",
     "dividend reinvestment": "Dividende wieder anlegen",
     "crisis rebalance": "Umschichtung durch die Krisenregel",
+    "savings plan": "Sparplan ausführen",
 }
 # Upper-case tokens that are not instruments.
 SAFE_TOKENS = {"EUR", "USD", "ETF", "TWR", "XIRR", "ISIN", "KI", "FIFO", "GBP", "CHF"}
@@ -273,6 +277,7 @@ _EN = {
         "base": "Base value", "rate": "Annual rate in percent",
         "indexation": "Yearly indexation in percent", "year": "Year", "payout": "Payout",
         "reinvest": "Reinvested", "execution": "Execution",
+        "savings_plan_id": "Savings plan no.", "month": "Savings month",
         "ex_date": "Ex-date", "booking": "Booking",
         "acquired_before": "Only shares bought before", "per_unit": "Distribution per unit",
         "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
@@ -281,7 +286,9 @@ _EN = {
     },
     "KINDS": {
         "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
-        "dividend_reinvest": "Reinvestment", "crisis": "Crisis rule", "spin_off": "Spin-off",
+        "dividend_reinvest": "Reinvestment", 
+        "savings_plan": "Savings-plan execution",
+        "crisis": "Crisis rule", "spin_off": "Spin-off",
         "withdrawal": "Withdrawal", "withdrawal_sale": "Sale to fund a withdrawal",
         "withdrawal_base": "Withdrawal base value",
         "delisting": "Delisting", "cash_merger": "Cash merger", "stock_merger": "Stock merger",
@@ -371,6 +378,7 @@ _EN = {
         "switch to higher score": "Switch to the higher score",
         "dividend reinvestment": "Reinvest the dividend",
         "crisis rebalance": "Rebalancing by the crisis rule",
+        "savings plan": "Execute the savings plan",
     },
 }  # fmt: skip
 _VALUES_EN = {

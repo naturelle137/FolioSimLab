@@ -13,17 +13,19 @@ import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import WithdrawalReport from '@/components/WithdrawalReport.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
+import SavingsPlansCard from '@/components/SavingsPlansCard.vue'
+import { monthText, planOfCause } from '@/savingsPlans'
 import { useFormat } from '@/i18n/format'
 
 interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
-interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean }
-interface Portfolio { portfolio_id: string; name: string; config: { strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean; venue_fee?: string; stock_savings_plan_flat?: string; stock_savings_plan_percent?: string; stock_reinvest_flat?: string; stock_reinvest_percent?: string }
+interface Portfolio { portfolio_id: string; name: string; config: { start_date?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[] }[]; series: Point[] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; lots: { id: number; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Risk { status: 'ok' | 'empty' | 'incomplete'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
-interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown> }
+interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown>; causation_id?: string | null }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null }
 defineProps<{ section?: string }>()
 const { t, te } = useI18n()
@@ -38,6 +40,17 @@ const rationale = (d: Decision) => {
 // Buys record whether they ran under savings-plan conditions (older records do not).
 const execution = (d: Decision) => d.payload.execution === 'savings_plan' || d.payload.execution === 'order'
   ? t(`portfolio.execution.${d.payload.execution}`, { amount: money(String(d.payload.amount)) })
+  : ''
+/** "Savings plan 2 · SYN1 · 03.2024" for what a per-instrument plan booked. */
+const planText = (id: string, month: string, instrument?: unknown) => [
+  t('savingsPlans.number', { id }), instrument ? String(instrument) : '', monthText(month),
+].filter(Boolean).join(' · ')
+const eventPlan = (e: Event) => {
+  const p = planOfCause(e.causation_id)
+  return p ? planText(p.id, p.month) : ''
+}
+const decisionPlan = (d: Decision) => d.payload.savings_plan_id
+  ? planText(String(d.payload.savings_plan_id), String(d.payload.month), d.payload.instrument_id)
   : ''
 const fieldLabel = (key: string) => te(`portfolio.fields.${key}`) ? t(`portfolio.fields.${key}`) : key
 const fieldValue = (key: string, v: unknown): string => {
@@ -99,7 +112,6 @@ const flags = computed(() => [...new Set(performance.value[id.value]?.valuations
 const types = computed(() => [...new Set(journal.value.map(e => e.type))])
 const filtered = computed(() => journal.value.filter(e => !filter.value || e.type === filter.value))
 const { number, day: formatDay } = useFormat()
-const monthText = (m: string) => `${m.slice(5, 7)}.${m.slice(0, 4)}`
 const feePercent = (v: string) => number(v, { style: 'percent', maximumFractionDigits: 4 })
 /** Fee values the simulation used; portfolios created before snapshots existed use the example profile. */
 const feeSummary = computed(() => {
@@ -108,7 +120,13 @@ const feeSummary = computed(() => {
   const order = t('portfolio.fees.order', { flat: money(f.flat), percent: feePercent(f.percent), minimum: money(f.minimum) })
   const max = f.maximum == null ? '' : t('portfolio.fees.maximum', { maximum: money(f.maximum) })
   const plan = f.free_savings_plans ? t('portfolio.fees.savingsFree') : t('portfolio.fees.savings', { flat: money(f.savings_plan_flat), percent: feePercent(f.savings_plan_percent) })
-  return t('portfolio.fees.summary', { name: f.name, order, max, plan })
+  // Separate prices of equities and the venue fee are stored only when the profile sets them.
+  const extra: string[] = []
+  const price = (flat?: string, percent?: string) => ({ flat: money(flat ?? '0'), percent: feePercent(percent ?? '0') })
+  if (f.stock_savings_plan_flat != null || f.stock_savings_plan_percent != null) extra.push(t('portfolio.fees.stockSavings', price(f.stock_savings_plan_flat, f.stock_savings_plan_percent)))
+  if (f.stock_reinvest_flat != null || f.stock_reinvest_percent != null) extra.push(t('portfolio.fees.reinvest', price(f.stock_reinvest_flat, f.stock_reinvest_percent)))
+  if (f.venue_fee) extra.push(t('portfolio.fees.venue', { fee: money(f.venue_fee) }))
+  return [t('portfolio.fees.summary', { name: f.name, order, max, plan }), ...extra].join('; ')
 })
 const plan = computed(() => selected.value?.config.withdrawal ?? null)
 const planSummary = computed(() => {
@@ -383,6 +401,12 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       </details>
     </section>
     <template v-if="id && selected && tab === 'overview'">
+      <SavingsPlansCard
+        :portfolio-id="id"
+        :last-day="selected.last_day"
+        :start-date="selected.config.start_date ?? ''"
+        @changed="load"
+      />
       <section class="card">
         <h2>{{ $t('portfolio.positions') }}</h2><div
           class="table-wrap"
@@ -516,6 +540,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
                 :key="e.sequence"
               >
                 <td>{{ day(e.event_time) }}</td><td>{{ label(`portfolio.events.${e.type}`) }}</td><td>
+                  <p
+                    v-if="eventPlan(e)"
+                    class="plan-ref"
+                    data-testid="journal-plan"
+                  >
+                    {{ eventPlan(e) }}
+                  </p>
                   <dl class="fields">
                     <template
                       v-for="f in fields(e.payload)"
@@ -544,6 +575,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             data-testid="uncorrected"
           >
             {{ $t('portfolio.lateUncorrected', { dates: uncorrected(d).split(', ').map(day).join(', ') }) }}
+          </p><p
+            v-if="decisionPlan(d)"
+            data-testid="decision-plan"
+          >
+            {{ decisionPlan(d) }}
           </p><p
             v-if="execution(d)"
             data-testid="execution"
@@ -585,6 +621,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 caption { text-align: left; font-weight: var(--font-weight-bold); }
 .chart { width: 100%; height: 20rem; }
 form { margin-top: var(--space-3); }
+.plan-ref { margin: 0; font-weight: var(--font-weight-bold); }
 dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: 0; overflow-wrap: anywhere; }
 dl.fields dt { color: var(--color-text-muted, inherit); }
 dl.fields dd { margin: 0; }
