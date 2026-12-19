@@ -66,7 +66,7 @@ LABELS = {
     "paid": "Ausgezahlt", "cash_before": "Zahlungsmittel vorher", "fees": "Gebühren",
     "tax": "Steuer", "base": "Bezugswert", "rate": "Jahressatz in Prozent",
     "indexation": "Anpassung in Prozent je Jahr", "year": "Jahr", "payout": "Auszahlung",
-    "reinvest": "Wiederanlage",
+    "reinvest": "Wiederanlage", "execution": "Ausführung",
 }  # fmt: skip
 KINDS = {
     "strategy": "Strategieentscheidung", "proposal": "Vorschlag", "dividend": "Dividende",
@@ -157,6 +157,7 @@ VALUES = {
         "percent": "Anteil am Depotwert", "payout": "Auszahlen", "reinvest": "Wiederanlegen",
         "split": "Aufteilen", "cashflow": "Nur mit Zuflüssen", "band": "Mit Toleranzband",
     },
+    "execution": {"savings_plan": "Sparplan", "order": "Einzelorder"},
     "excluded": {"insufficient_history": "Kurshistorie zu kurz", "stale_data": "Kurs veraltet"},
     "unavailable": {
         "portfolio_drawdown": "Rückgang Depot", "benchmark_drawdown": "Rückgang Benchmark",
@@ -246,7 +247,7 @@ _EN = {
         "paid": "Paid out", "cash_before": "Cash before", "fees": "Fees", "tax": "Tax",
         "base": "Base value", "rate": "Annual rate in percent",
         "indexation": "Yearly indexation in percent", "year": "Year", "payout": "Payout",
-        "reinvest": "Reinvested",
+        "reinvest": "Reinvested", "execution": "Execution",
     },
     "KINDS": {
         "strategy": "Strategy decision", "proposal": "Proposal", "dividend": "Dividend",
@@ -344,6 +345,7 @@ _VALUES_EN = {
         "percent": "Share of portfolio value", "payout": "Pay out", "reinvest": "Reinvest",
         "split": "Split", "cashflow": "Cash flows only", "band": "With tolerance band",
     },
+    "execution": {"savings_plan": "Savings plan", "order": "Single order"},
     "excluded": {
         "insufficient_history": "Price history too short", "stale_data": "Price stale",
     },

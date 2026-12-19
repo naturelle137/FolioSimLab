@@ -49,7 +49,14 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
-from foliosimlab.strategy.base import Proposal, Side, StepContext
+from foliosimlab.strategy.base import (
+    DEPLOY_THRESHOLD,
+    MIN_ORDER,
+    Proposal,
+    Side,
+    StepContext,
+    split_savings,
+)
 
 CENT = Decimal("0.01")
 QTY = Decimal("0.000001")
@@ -245,7 +252,11 @@ def evaluate(
 
 
 def rebalance_proposals(
-    ctx: StepContext, weights: dict[str, Decimal], band: Decimal, min_order: Decimal = Decimal(1)
+    ctx: StepContext,
+    weights: dict[str, Decimal],
+    band: Decimal,
+    min_order: Decimal = MIN_ORDER,
+    deploy_threshold: Decimal = DEPLOY_THRESHOLD,
 ) -> list[Proposal]:  # fmt: skip
     """Trim positions above ``target + band`` back to target, buy deficits from cash on hand.
 
@@ -274,9 +285,8 @@ def rebalance_proposals(
         for iid, d in deficits.items():
             amount = (d * scale).quantize(CENT, rounding=ROUND_DOWN)
             if amount >= min_order:
-                buys.append(Proposal(iid, Side.BUY, amount=amount, rationale="crisis rebalance",
-                                     savings_plan=ctx.savings_today > 0))  # fmt: skip
-    return sells + buys
+                buys.append(Proposal(iid, Side.BUY, amount=amount, rationale="crisis rebalance"))
+    return sells + split_savings(buys, ctx, min_order, deploy_threshold)
 
 
 # -- persisted state (rebuilt from the ledger and the decision log) --------------

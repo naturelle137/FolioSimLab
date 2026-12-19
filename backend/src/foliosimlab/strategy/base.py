@@ -7,11 +7,16 @@ and is the only writer of ledger events.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 from typing import Any, Protocol
+
+CENT = Decimal("0.01")
+# Defaults of the strategy keys ``min_order`` (base currency) and ``deploy_threshold`` (share).
+MIN_ORDER = Decimal(1)
+DEPLOY_THRESHOLD = Decimal("0.01")
 
 
 class Side(StrEnum):
@@ -103,6 +108,40 @@ class HoldStrategy(StrategyBase):
         return []
 
 
+def split_savings(
+    buys: list[Proposal],
+    ctx: StepContext,
+    min_order: Decimal = MIN_ORDER,
+    deploy_threshold: Decimal = DEPLOY_THRESHOLD,
+) -> list[Proposal]:
+    """The orders for the planned ``buys``: savings-plan part and normal part, shared by all.
+
+    At most ``ctx.savings_today`` (the instalments booked today) runs under savings-plan
+    conditions, spread over the buys in proportion to their amounts. The rest is a normal
+    order; it is placed only if the day's total of it reaches both ``min_order`` and
+    ``deploy_threshold`` of the portfolio value, otherwise it stays in cash (also on days
+    without an instalment, so that no leftover pays a minimum fee). Parts below
+    ``min_order`` are not ordered separately.
+    """
+    planned = sum((p.amount or Decimal(0) for p in buys), Decimal(0))
+    if planned <= 0:
+        return []
+    instalment = min(ctx.savings_today, planned)
+    total = ctx.cash + sum(ctx.values.values(), Decimal(0))
+    invest_other = planned - instalment >= max(min_order, deploy_threshold * total)
+    out: list[Proposal] = []
+    for p in buys:
+        amount = p.amount or Decimal(0)
+        plan = (instalment * amount / planned).quantize(CENT, rounding=ROUND_DOWN)
+        if plan < min_order:
+            plan = Decimal(0)
+        if plan:
+            out.append(replace(p, amount=plan, savings_plan=True))
+        if invest_other and amount - plan >= min_order:
+            out.append(replace(p, amount=amount - plan, savings_plan=False))
+    return out
+
+
 class TargetWeightsStrategy(StrategyBase):
     """Invests idle cash towards fixed target weights (buy-only, never sells)."""
 
@@ -127,7 +166,7 @@ class TargetWeightsStrategy(StrategyBase):
         scale = min(Decimal(1), ctx.cash / need)
         out: list[Proposal] = []
         for i, d in deficits.items():
-            amount = (d * scale).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            amount = (d * scale).quantize(CENT, rounding=ROUND_DOWN)
             if amount > 0:
                 out.append(
                     Proposal(
@@ -135,7 +174,7 @@ class TargetWeightsStrategy(StrategyBase):
                         Side.BUY,
                         amount=amount,
                         rationale=f"target weight {self.weights[i]}",
-                        savings_plan=ctx.savings_today > 0,
                     )
                 )
-        return out
+        # No ``min_order`` / ``deploy_threshold`` keys here: any amount of other cash is ordered.
+        return split_savings(out, ctx, CENT, Decimal(0))

@@ -64,6 +64,7 @@ from foliosimlab.sim.clock import Clock, pending_actions, savings_due_date, savi
 from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, parse_month
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
+from foliosimlab.strategy.agents import Common
 from foliosimlab.strategy.base import Explanation, Proposal, Side, StepContext, Strategy
 from foliosimlab.strategy.crisis import (
     CrisisRules,
@@ -431,6 +432,11 @@ def _cost_basis(w: LedgerState) -> dict[str, Decimal]:
     return out
 
 
+def _execution(p: Proposal) -> str:
+    """Stored on buy orders: under which fee conditions the order ran."""
+    return "savings_plan" if p.savings_plan else "order"
+
+
 def _jsonable(v: Any) -> Any:
     if isinstance(v, dict):
         return {str(k): _jsonable(x) for k, x in v.items()}
@@ -562,7 +568,14 @@ class _Day:
         if act and self.rules is not None:
             if self.rules.act == "rebalance":
                 weights: dict[str, Decimal] = self.strategy.weights  # type: ignore[attr-defined]
-                proposals = rebalance_proposals(ctx, weights, self.rules.rebalance_band)
+                common = Common.parse(self.cfg.strategy)
+                proposals = rebalance_proposals(
+                    ctx,
+                    weights,
+                    self.rules.rebalance_band,
+                    common.min_order,
+                    common.deploy_threshold,
+                )
             else:
                 pause = True
         for p in proposals:
@@ -672,7 +685,8 @@ class _Day:
             "inputs": ex.inputs,
             "proposals": [
                 {"instrument_id": p.instrument_id, "side": p.side.value, "amount": p.amount,
-                 "quantity": p.quantity, "rationale": p.rationale}
+                 "quantity": p.quantity, "rationale": p.rationale,
+                 **({"execution": _execution(p)} if p.side is Side.BUY else {})}
                 for p in proposals
             ],
             "alternatives": ex.alternatives,
@@ -1096,6 +1110,8 @@ class _Day:
             "amount": None if p.amount is None else str(p.amount),
             "quantity": None if p.quantity is None else str(p.quantity),
         }  # fmt: skip
+        if p.side is Side.BUY:
+            base["execution"] = _execution(p)
         if parent is not None:
             base["strategy_decision"] = parent
 

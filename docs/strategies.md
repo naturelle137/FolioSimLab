@@ -8,6 +8,21 @@ day a decision day, default 0.01). Decision days are: first clock day of a
 month, days with a savings instalment, days with idle cash above the
 threshold. Hard guardrails live in the portfolio setup, not here.
 
+## Savings instalment and other cash
+Every buy a strategy (or the crisis rule `rebalance`) plans goes through one
+function, `split_savings` in `strategy/base.py`:
+
+- Savings-plan fee conditions apply to at most the instalment(s) booked that
+  day, spread over the buys in proportion to their amounts.
+- All other cash (start capital, leftovers, proceeds) is a separate normal order
+  with the normal order fee. It is ordered only if the day's total of it reaches
+  both `min_order` and `deploy_threshold` of the portfolio value; otherwise it
+  stays in cash. This holds on every day, so a leftover does not pay a minimum
+  fee on the following day either. An instalment that could not be bought on
+  its day (no price, guardrail, crisis pause) is other cash from then on.
+- A part below `min_order` is not ordered on its own.
+- `target_weights` has neither key: it orders any amount of other cash.
+
 ## Input checks
 A strategy that could not work as written is rejected with 422 before anything
 is stored or simulated (portfolio and backtest creation, REST and MCP; new

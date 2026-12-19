@@ -91,31 +91,32 @@ def test_three_year_run_reconciles_to_hand_computed_values(tmp_path: Path) -> No
     assert (res.days, res.last_day) == (36, date(2023, 12, 4))
     st = w.ledger.state(pid)
     # Deposits: 1000 + 36 * 100 = 4600. Shares (bought at 10 before the 2022-03-04 split):
-    #   Jan 2021 1100/10 = 110; Feb-May +4*10 = 150; Jun 2021 dividend 150 * 0.50 = 75.00
-    #   (below the 1000 allowance, no tax), reinvested: fee 1.00, 74.00/10 = 7.4 sh, plus
-    #   the 100 instalment (free savings plan) 10 sh -> 167.4; Jul-Dec +60 = 227.4;
-    #   Jan-Feb 2022 +20 = 247.4; split 2:1 -> 494.8, +100/5 = 20 -> 514.8;
-    #   Apr-Dec +9*20 = 694.8; Jan-May 2023 +100 = 794.8 sh.
-    # 2023-06-04 dividend 794.8 * 2.00 = 1589.60; allowance 1000 -> base 589.60;
-    #   KapESt 25 % = 147.40; Soli 5.5 % = 8.107 -> 8.11; tax 155.51; net 1434.09.
-    #   Reinvest: fee 1.00, 1433.09 / 5 = 286.618 sh (cost 1433.09), +20 (savings),
-    #   Jul-Dec +120 -> 794.8 + 286.618 + 20 + 120 = 1221.418 sh.
-    assert st.positions() == {"S": D("1221.418")}
+    #   Jan 2021: instalment 100 as free savings plan 10 sh, start capital 1000 as normal
+    #   order (fee 1.00) 999/10 = 99.9 -> 109.9; Feb-May +4*10 = 149.9; Jun 2021 dividend
+    #   149.9 * 0.50 = 74.95 (below the 1000 allowance, no tax), reinvested: fee 1.00,
+    #   73.95/10 = 7.395 sh, plus the instalment 10 sh -> 167.295; Jul-Dec +60 = 227.295;
+    #   Jan-Feb 2022 +20 = 247.295; split 2:1 -> 494.59, +100/5 = 20 -> 514.59;
+    #   Apr-Dec +9*20 = 694.59; Jan-May 2023 +100 = 794.59 sh.
+    # 2023-06-04 dividend 794.59 * 2.00 = 1589.18; allowance 1000 -> base 589.18;
+    #   KapESt 25 % = 147.295 -> 147.30; Soli 5.5 % = 8.1015 -> 8.10; tax 155.40; net 1433.78.
+    #   Reinvest: fee 1.00, 1432.78 / 5 = 286.556 sh, +20 (savings), Jul-Dec +120
+    #   -> 794.59 + 286.556 + 20 + 120 = 1221.146 sh.
+    assert st.positions() == {"S": D("1221.146")}
     assert st.cash == {"EUR": D("0.00")}
     events = w.ledger.events(pid)
     taxes = {e.kind: e.amount.amount for e in events if isinstance(e, TaxPaid)}
-    assert taxes == {"kapest": D("147.40"), "soli": D("8.11")}
-    assert sum(e.amount.amount for e in events if isinstance(e, Fee)) == D("2.00")
+    assert taxes == {"kapest": D("147.30"), "soli": D("8.10")}
+    assert sum(e.amount.amount for e in events if isinstance(e, Fee)) == D("3.00")
     assert sum(e.amount.amount for e in events if isinstance(e, Deposit)) == D("4600.00")
     assert sum(1 for e in events if isinstance(e, Split)) == 1
-    # Cash in 4600 + 75.00 + 1589.60 - tax 155.51 = cost basis of all lots, which include
-    # both 1.00 buy fees (§ 20 Abs. 4 Satz 1 EStG).
-    assert sum(x.cost for x in st.lots) == D("6109.09")
+    # Cash in 4600 + 74.95 + 1589.18 - tax 155.40 = cost basis of all lots, which include
+    # all three 1.00 buy fees (§ 20 Abs. 4 Satz 1 EStG).
+    assert sum(x.cost for x in st.lots) == D("6108.73")
     with w.sim.db.connect() as c:
         snap = c.execute(text("select total_cents, cash_cents from valuation_snapshot "
                               "order by day desc limit 1")).one()  # fmt: skip
         n = c.execute(text("select count(*) from valuation_snapshot")).scalar()
-    assert (snap[0], snap[1], n) == (610709, 0, 36)  # 1221.418 * 5.00 = 6107.09
+    assert (snap[0], snap[1], n) == (610573, 0, 36)  # 1221.146 * 5.00 = 6105.73
     assert w.ledger.rebuild(pid).to_dict() == st.to_dict()
 
 
@@ -348,14 +349,14 @@ def test_api_backtest_job_progress_and_continuation(tmp_path: Path) -> None:
     pid = job["portfolio_id"]
     p = client.get(f"/api/portfolios/{pid}").json()
     assert p["last_day"] == "2021-06-04" and p["positions"] == [
-        {"instrument_id": "S", "quantity": "160.000000"}  # (1100 + 5 * 100) / 10 sh, no fees
+        {"instrument_id": "S", "quantity": "159.900000"}  # 1.00 fee on start capital
     ]
-    assert p["cash"] == {"EUR": "0.00"} and p["total_value"] == "1600.00"
+    assert p["cash"] == {"EUR": "0.00"} and p["total_value"] == "1599.00"
     listed = client.get("/api/portfolios").json()
     assert (listed[0]["portfolio_id"], listed[0]["name"]) == (pid, p["name"])
     holdings = client.get(f"/api/portfolios/{pid}/holdings").json()
     assert holdings[0]["cost"] == "1600.00"
-    assert D(holdings[0]["value"]) == D("1600.00")
+    assert D(holdings[0]["value"]) == D("1599.00")
     assert sum(D(lot["cost"]) for lot in holdings[0]["lots"]) == D("1600.00")
     journal = client.get(f"/api/portfolios/{pid}/journal").json()
     assert journal[0]["type"] == "Deposit"
@@ -365,8 +366,8 @@ def test_api_backtest_job_progress_and_continuation(tmp_path: Path) -> None:
     # Continuation to the latest data appends to the same portfolio.
     job2 = wait(client.post(f"/api/portfolios/{pid}/advance", json={}).json()["job_id"])
     assert (job2["state"], job2["total_days"], job2["last_day"]) == ("done", 6, "2021-12-04")
-    assert client.get(f"/api/portfolios/{pid}").json()["positions"][0]["quantity"] == "220.000000"
-    assert len(client.get(f"/api/portfolios/{pid}/decisions").json()) == 12
+    assert client.get(f"/api/portfolios/{pid}").json()["positions"][0]["quantity"] == "219.900000"
+    assert len(client.get(f"/api/portfolios/{pid}/decisions").json()) == 13  # start day: two orders
     assert client.post("/api/portfolios/nope/advance", json={}).status_code == 404
     assert client.get("/api/jobs/nope").status_code == 404
     bad = {**body, "config": {**body["config"], "instruments": ["Z"]}}
