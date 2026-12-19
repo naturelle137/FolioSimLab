@@ -482,7 +482,8 @@
       "child_instrument_unknown": "Abgespaltenes Instrument unbekannt",
       "stock_merger_data_incomplete": "Daten zum Aktientausch unvollständig",
       "new_instrument_unknown": "Neues Instrument unbekannt",
-      "instrument_type_not_modelled": "Instrumenttyp nicht modelliert"
+      "instrument_type_not_modelled": "Instrumenttyp nicht modelliert",
+      "vorabpauschale_shortfall": "Cash reichte nicht für die Steuer auf die Vorabpauschale"
     },
     "fields": {
       "ex_date": "Ex-Tag",
@@ -549,7 +550,8 @@
       "spin_off": "Abspaltung",
       "stock_merger": "Aktientausch",
       "cash_merger": "Barabfindung",
-      "delisting": "Delisting"
+      "delisting": "Delisting",
+      "tax_shortfall": "Nachschuss für die Steuer"
     },
     "outcomes": {
       "hold": "Halten",
@@ -634,7 +636,8 @@
       "kist": "Kirchensteuer",
       "tax": "Steuer"
     },
-    "corporateAction": "Kapitalmaßnahme aus den Marktdaten angewendet."
+    "corporateAction": "Kapitalmaßnahme aus den Marktdaten angewendet.",
+    "taxShortfall": "Steuer auf die Vorabpauschale {year}: {tax} fällig, {cash} Cash vorhanden. {amount} wurden als Einzahlung nachgeschossen, ohne Verkauf (§ 44 Abs. 1 Satz 7 und Abs. 1b EStG). Sie zählt als Zufluss, nicht als Rendite."
   },
   "strategy": {
     "hold": {
@@ -913,7 +916,8 @@
       "spin_off": "Abspaltung",
       "stock_merger": "Aktientausch",
       "cash_merger": "Barabfindung",
-      "delisting": "Delisting"
+      "delisting": "Delisting",
+      "tax_shortfall": "Nachschuss für die Steuer"
     },
     "outcomes": {
       "hold": "nichts getan",
@@ -1103,6 +1107,11 @@
         "skipped": "Die Einrichtung wurde übersprungen und kann fortgesetzt werden.",
         "done": "Die Einrichtung ist abgeschlossen."
       }
+    }
+  },
+  "tax": {
+    "rationale": {
+      "vorabpauschale_shortfall": "Das Cash deckte die Steuer auf die Vorabpauschale nicht; der fehlende Betrag wurde eingezahlt."
     }
   }
 }

@@ -341,6 +341,14 @@ stillen Näherung):
 - **Instrumente in Fremdwährung:** Simulieren lassen sich nur Instrumente, die in EUR notieren. Alle anderen (z. B. die US- und Schweizer Aktien des Startuniversums) sind nur Daten: keine Währungsumrechnung, keine Orders, Bewertungen oder Dividenden. Beim Anlegen eines Depots sind sie ausgegraut; früher angelegte Depots laufen unverändert weiter und nennen sie auf ihrer Seite.
 - Andere Kapitalmaßnahmen als Aktiensplits, Spin-offs, Aktientausch (Fusion gegen Aktien, steuerneutral nach § 20 Abs. 4a EStG; Fonds und Fremdwährung werden markiert), Delistings und Barabfindungen (z. B. Bezugsrechte)
 
+**Steuer auf die Vorabpauschale ohne genug Cash:** Die Vorabpauschale bringt kein Geld
+ins Depot, die Steuer darauf fällt trotzdem an. Reicht das Cash nicht, muss der Anleger
+den Fehlbetrag bereitstellen (§ 44 Abs. 1 Satz 7 und Abs. 1b EStG). Die Simulation bucht
+genau diesen Betrag als Einzahlung von außen: Es wird nichts verkauft, und die Einzahlung
+zählt als Zufluss, nicht als Rendite. Die Depotseite und die Entscheidungsliste nennen
+Jahr, Steuer, vorhandenes Cash und eingezahlten Betrag. Nicht simuliert wird der Fall,
+dass der Anleger nicht zahlt (dann meldet die Bank dies dem Finanzamt).
+
 **Nachträglich bekannte Kapitalmaßnahmen:** Erreicht ein Split, eine Dividende oder eine
 andere Kapitalmaßnahme die App erst, nachdem der Ex-Tag schon simuliert wurde, wird sie
 einmal am aktuellen Simulationstag nachgebucht (Steuer dieses Tages), für den Bestand vor

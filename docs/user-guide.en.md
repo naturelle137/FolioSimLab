@@ -172,6 +172,7 @@ Version 1.1.6 is a minimum, not a complete tax program. Modelled: 25% German cap
 
 Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.
+- Not paying the tax on the advance lump sum. If the cash does not cover it, the simulation assumes you provide the shortfall, as § 44(1) sentence 7 and (1b) EStG require: exactly that amount is booked as a deposit from outside (an inflow, not a return), nothing is sold, and the portfolio page and decision list name year, tax, available cash and the amount paid in.
 - Withholding for countries outside the starter universe, withholding inside funds, and refunds above treaty rates.
 - Fees that cannot be attributed to an order (order fees enter acquisition cost or reduce proceeds; custody fees are not deductible, § 20(9) EStG); fund types outside the recorded types (assumed without partial exemption).
 - Tax years without stored rules (rules are stored through 2027; later years are carried forward and flagged); stored exchange rates are not applied to simulations.

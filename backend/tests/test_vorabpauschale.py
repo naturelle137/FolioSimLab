@@ -3,6 +3,8 @@
 Basiszins: 2023 = 2.55 % -> Basisertrag rate 0.7 * 2.55 % = 1.785 %.
 """
 
+import json
+import time
 from datetime import date, timedelta
 from decimal import Decimal as D
 from pathlib import Path
@@ -12,11 +14,19 @@ import pytest
 from fastapi.testclient import TestClient
 
 from foliosimlab.app.server import create_app
-from foliosimlab.core.events import DividendPaid, LedgerEvent, Split
+from foliosimlab.core.events import (
+    Deposit,
+    DividendPaid,
+    LedgerEvent,
+    Sell,
+    Split,
+    TaxPaid,
+)
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.money import Money
 from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
 from foliosimlab.data.store import MarketStore
+from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.config import DividendMode, SimConfig
 from foliosimlab.sim.engine import fund_prices
 from foliosimlab.tax import engine as E
@@ -389,3 +399,103 @@ def test_missing_price_for_the_vorabpauschale_is_flagged(tmp_path: Path) -> None
     for day in ("2024-01-01", "2024-01-03"):
         assert got[day]["net_liquidation_value"] is None
         assert got[day]["flags"] == ["performance.liquidation_not_modelled"]
+
+
+# -- tax larger than the free cash (#249) ----------------------------------------
+#
+# The issue's repro: one accumulating equity ETF, 1,000,000 start capital, closes 100, 101, 101.
+# Weight 1: 9,999.99 shares and no cash left. Vorabpauschale 2023: the gain 9,999.99 is below
+# the Basisertrag (999,999 * 1.785 %), TF 30 % -> 6,999.99, less allowance 1,000 -> 5,999.99:
+# KapESt 1,500.00 + Soli 82.50 = 1,582.50.
+# Weight 0.999: 9,989.99 shares, 1,000.00 cash. Vorabpauschale 9,989.99 -> 6,992.99, less
+# 1,000: KapESt 1,498.25 + Soli 82.40 = 1,580.65; 580.65 are missing.
+
+
+def accumulating(tmp_path: Path, weight: str) -> World:
+    w = world(tmp_path)
+    w.ledger.add_instrument(Instrument("F", InstrumentType.ETF, "EUR", fund_type=FundType.EQUITY))
+    prices = {date(2023, 1, 2): "100", date(2023, 12, 28): "101", date(2024, 1, 2): "101"}
+    bars(w, "F", prices)
+    cfg = SimConfig(
+        ("F",), date(2023, 1, 2), D("1000000"), D(0), 3,
+        strategy={"kind": "target_weights", "weights": {"F": weight}},
+    )  # fmt: skip
+    w.sim.create("p", "t", cfg, NOW)
+    return w
+
+
+def shortfalls(w: World) -> list[dict[str, Any]]:
+    return [d.payload for d in list_decisions(w.engine, "p") if d.kind == "tax_shortfall"]
+
+
+@pytest.mark.parametrize(
+    ("weight", "cash", "tax", "missing"),
+    [("1", "0.00", "1582.50", "1582.50"), ("0.999", "1000.00", "1580.65", "580.65")],
+)
+def test_tax_above_the_free_cash_is_paid_in(
+    tmp_path: Path, weight: str, cash: str, tax: str, missing: str
+) -> None:
+    w = accumulating(tmp_path, weight)
+    assert w.sim.advance("p").last_day == date(2024, 1, 2)
+
+    events = w.ledger.events("p")
+    turn = [e for e in events if e.event_time.date() == date(2024, 1, 2)]
+    deposit, *taxes = turn
+    assert isinstance(deposit, Deposit) and deposit.amount.amount == D(missing)
+    assert [type(e) for e in taxes] == [TaxPaid, TaxPaid]
+    assert sum((e.amount.amount for e in taxes if isinstance(e, TaxPaid)), D(0)) == D(tax)
+    assert {e.decision_id for e in turn} == {deposit.decision_id}
+    assert w.ledger.state("p").cash["EUR"] == 0
+    assert not [e for e in events if isinstance(e, Sell)]
+    [record] = shortfalls(w)
+    assert (record["year"], record["cash_before"], record["tax"], record["amount"]) == (
+        "2023", cash, tax, missing,
+    )  # fmt: skip
+
+
+def test_tax_covered_by_cash_needs_no_payment(tmp_path: Path) -> None:
+    w = accumulating(tmp_path, "0.9")
+    w.sim.advance("p")
+    assert not shortfalls(w)
+    assert len([e for e in w.ledger.events("p") if isinstance(e, Deposit)]) == 1
+
+
+def test_shortfall_is_the_same_after_resuming_and_is_not_repeated(tmp_path: Path) -> None:
+    w = accumulating(tmp_path / "once", "1")
+    w.sim.advance("p")
+    parts = accumulating(tmp_path / "parts", "1")
+    parts.sim.advance("p", date(2023, 12, 28))
+    parts.sim.advance("p")
+    bars(parts, "F", {date(2024, 1, 3): "101"})
+    parts.sim.advance("p")  # replays the ledger with the payment in it
+    assert parts.ledger.events("p") == w.ledger.events("p")
+    assert shortfalls(parts) == shortfalls(w)
+
+
+def test_shortfall_through_the_api_is_visible_and_not_a_return(tmp_path: Path) -> None:
+    accumulating(tmp_path, "1")
+    client = TestClient(create_app(tmp_path))
+    job = client.post("/api/portfolios/p/advance", json={}).json()
+    while job["state"] == "running":
+        time.sleep(0.02)
+        job = client.get(f"/api/jobs/{job['job_id']}").json()
+    assert (job["state"], job["error"], job["last_day"]) == ("done", None, "2024-01-02")
+
+    decisions = client.get("/api/portfolios/p/decisions").json()
+    n, record = next((i, d) for i, d in enumerate(decisions, 1) if d["kind"] == "tax_shortfall")
+    assert record["reason_key"] == "vorabpauschale_shortfall"
+    explained = client.get(f"/api/portfolios/p/decisions/{n}/explanation").json()
+    text = json.dumps(explained, ensure_ascii=False)
+    assert "Nachschuss für die Steuer" in text and "1.582,50" in text
+
+    perf = client.get("/api/portfolios/p/performance").json()
+    assert all(v["flags"] == [] for v in perf["valuations"])
+    # The paid-in money is a flow: the day's return is the tax alone, -1,582.50 / 1,009,998.99.
+    before, after = (D(p["value"]) for p in perf["series"][-2:])
+    assert (after / before - 1).quantize(D("0.000001")) == D("-0.001567")
+
+    replay = client.post(
+        "/api/portfolios/p/counterfactual",
+        json={"alternative": {"kind": "replay"}, "fork_date": "2023-12-28"},
+    )
+    assert replay.status_code == 200, replay.text

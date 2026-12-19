@@ -12,6 +12,8 @@ reason, and nothing is interpolated.
 
 Rules and assumptions (documented in ``docs/architecture.md``):
   * Events of a day carry the day's date at 00:00 UTC as ``event_time``.
+  * Tax on the Vorabpauschale that cash does not cover is paid in by the investor
+    (§ 44 Abs. 1 Satz 7, Abs. 1b EStG) and recorded as a ``tax_shortfall`` decision.
   * A split is applied before the dividends of the same ex-date, so a dividend
     per share is paid on the post-split quantity.
   * Corporate actions are applied on the first clock day on/after their
@@ -632,6 +634,45 @@ class _Day:
             out.append(t)
         return out
 
+    def _book_advance_tax(self, taxes: list[LedgerEvent]) -> None:
+        """Book the tax on the Vorabpauschale; the investor pays in what cash does not cover.
+
+        No money flows with the Vorabpauschale, so the investor has to provide the shortfall
+        to the paying agent (§ 44 Abs. 1 Satz 7 EStG, applied to the Vorabpauschale by § 44
+        Abs. 1b EStG). The simulation assumes the investor does so: the missing amount, and no
+        more, is a ``Deposit`` from outside the portfolio (an external flow, not a return),
+        with a decision record. Nothing is sold and no overdraft is used. The case that the
+        investor does not pay (report to the tax office, § 44 Abs. 1 Satz 10-11) is not
+        simulated.
+        """
+        due = sum(
+            (t.amount.amount if isinstance(t, TaxPaid) else -t.amount.amount
+             for t in taxes if isinstance(t, TaxPaid | TaxRefund)),
+            Decimal(0),
+        )  # fmt: skip
+        cash = self.cash()
+        missing = due - cash
+        if missing <= 0:
+            self._book(taxes)
+            return
+        did = self._decision_id()
+        years = sorted({(t.causation_id or "").rpartition(":")[2] for t in taxes})
+        # Dated like the first tax it pays for: event times must not go backwards. The tax
+        # engine needs no notice of it here; a deposit is not taxable.
+        deposit = Deposit(
+            portfolio_id=self.pid,
+            event_time=taxes[0].event_time,
+            amount=Money(missing, self.base),
+            causation_id=f"tax_shortfall:{self.day.isoformat()}",
+            decision_id=did,
+        )
+        self._book([deposit, *(replace(t, decision_id=did) for t in taxes)])
+        self._record(did, "tax_shortfall", "executed", "vorabpauschale_shortfall",
+                     {"as_of": self.day.isoformat(), "year": ", ".join(years), "tax": str(due),
+                      "cash_before": str(cash), "amount": str(missing),
+                      "rationale": {"key": "tax.rationale.vorabpauschale_shortfall",
+                                    "params": {}}})  # fmt: skip
+
     def _decision_id(self) -> str:
         return f"{self.pid}:{self.day.isoformat()}:{self.ordinal + len(self.decisions) + 1}"
 
@@ -675,7 +716,7 @@ class _Day:
 
     # -- the day -------------------------------------------------------------
     def run(self) -> list[LedgerEvent]:
-        self._book(self.tax.start_day(self.day))  # Vorabpauschale of the previous year
+        self._book_advance_tax(self.tax.start_day(self.day))  # Vorabpauschale of the previous year
         savings_today = self._cashflows()
         self._corporate_actions()
         self._withdrawals()

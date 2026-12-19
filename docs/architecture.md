@@ -312,6 +312,14 @@ restatements are later revisions.
   last close of the year), after Teilfreistellung added to the open year's
   income and recorded on the lot (`_taxed`); a sale subtracts it from the gain
   (§ 19 Abs. 1). Missing prices stop the step (`TaxNotModelled`).
+- Tax on the Vorabpauschale above the free cash (#249): no money flows with the
+  Vorabpauschale, so the investor has to provide the shortfall (§ 44 Abs. 1
+  Satz 7 EStG, applied by § 44 Abs. 1b EStG). The simulation books the missing
+  amount, no more, as a `Deposit` from outside (`causation_id`
+  `tax_shortfall:<day>`) before the `TaxPaid` events, with a `tax_shortfall`
+  decision. It is an external flow in TWR/XIRR, not a return; nothing is sold
+  and no overdraft is used. Not simulated: the investor not paying, which the
+  paying agent reports to the tax office (§ 44 Abs. 1 Satz 10-11).
 - Splits and duplicate providers: `data.ports.effective_actions` collapses
   stored corporate actions to one per (ex-date, kind), smallest provider id
   first; the clock, `fund_prices`, the strategy price history and the
