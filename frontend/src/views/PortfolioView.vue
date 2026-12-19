@@ -64,6 +64,8 @@ const splits = (r: Risk) => [
   { key: 'sector', title: t('portfolio.risk.sector'), rows: Object.entries(r.sector ?? {}).map(([k, v]) => ({ k, name: k === 'unknown' ? t('portfolio.risk.unknown') : k, v })) },
   ...(r.country ? [{ key: 'country', title: t('portfolio.risk.country'), rows: Object.entries(r.country).map(([k, v]) => ({ k, name: k === 'unknown' ? t('portfolio.risk.unknown') : k, v })) }] : []),
 ]
+// Dividends a late booking could not correct (#241): flagged on the card, not only in the explanation.
+const uncorrected = (d: Decision) => String(d.payload.unadjusted_dividends ?? d.payload.received_share_dividends ?? '')
 const alternatives = (d: Decision) => (Array.isArray(d.payload.alternatives) ? d.payload.alternatives : []) as Record<string, unknown>[]
 const punctuation = { colon: ':', dot: '·', dash: '–', open: '(', close: ')' }
 const route = useRoute()
@@ -523,6 +525,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         >
           <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p v-if="rationale(d)">
             {{ rationale(d) }}
+          </p><p v-if="d.payload.booking === 'late'">
+            {{ $t(d.outcome === 'executed' ? 'portfolio.lateBooking' : 'portfolio.lateKnown', { date: day(String(d.payload.ex_date)) }) }}
+          </p><p
+            v-if="uncorrected(d)"
+            data-testid="uncorrected"
+          >
+            {{ $t('portfolio.lateUncorrected', { dates: uncorrected(d).split(', ').map(day).join(', ') }) }}
           </p><p
             v-if="execution(d)"
             data-testid="execution"

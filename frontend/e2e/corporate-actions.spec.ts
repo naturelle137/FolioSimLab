@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 // Synthetic data in the shape the journal and decision API return (#210).
 const event = (sequence: number, type: string, payload: Record<string, unknown>) => ({ sequence, event_time: '2024-02-05T00:00:00Z', type, payload })
 const decision = (n: number, kind: string, outcome = 'executed', reason_key: string | null = null) => ({ id: String(n), config_version: 1, day: '2024-02-05', kind, outcome, reason_key, payload: { instrument_id: 'ALT' } })
+const late = (n: number, kind: string, outcome: string, reason_key: string | null) => ({ ...decision(n, kind, outcome, reason_key), payload: { instrument_id: 'ALT', booking: 'late', ex_date: '2024-02-01' } })
 const journal = [
   event(1, 'SpinOff', { instrument_id: 'ALT', child_instrument_id: '840400', ratio: '0.125', cost_share: '0.125' }),
   event(2, 'StockMerger', { instrument_id: 'FUSA', new_instrument_id: 'NEU', ratio: '2.5', cash_per_share: '0', fraction_price: null, currency: 'EUR' }),
@@ -14,6 +15,11 @@ const journal = [
 const decisions = [
   decision(1, 'spin_off'), decision(2, 'stock_merger'), decision(3, 'cash_merger'), decision(4, 'delisting'),
   decision(5, 'spin_off', 'rejected', 'spin_off_data_incomplete'),
+  // Booked after the ex-date was already simulated (#241).
+  late(6, 'split', 'executed', null),
+  late(7, 'split', 'rejected', 'late_split_position_changed'),
+  late(8, 'spin_off', 'rejected', 'late_action_received_share_changed'),
+  { ...late(9, 'stock_merger', 'executed', null), payload: { instrument_id: 'ALT', booking: 'late', ex_date: '2024-02-01', received_share_dividends: '2024-02-02, 2024-02-03' } },
 ]
 const texts = {
   de: {
@@ -22,6 +28,7 @@ const texts = {
     kinds: ['Abspaltung', 'Aktientausch', 'Barabfindung', 'Delisting'],
     fields: ['Abgespaltenes Instrument', 'Anteil der Anschaffungskosten', 'Neues Instrument', 'Abrechnungskurs', 'Kapitalertragsteuer', '0,125', '12,5 %', '840400'],
     reason: 'Daten zur Abspaltung unvollständig',
+    late: ['Nachträglich gebucht, Ex-Tag 01.02.2024', 'Nachträglich bekannt, Ex-Tag 01.02.2024', 'Split erst nach dem Ex-Tag bekannt', 'Der erhaltene Anteil wurde seither', 'nicht korrigiert (Ex-Tage: 02.02.2024, 03.02.2024)'],
   },
   en: {
     journal: 'Transaction journal', decisions: 'Decisions', unknown: 'No details',
@@ -29,6 +36,7 @@ const texts = {
     kinds: ['Spin-off', 'Stock merger', 'Cash merger', 'Delisting'],
     fields: ['Spun-off instrument', 'Share of acquisition cost', 'New instrument', 'Settlement price', 'Capital gains tax', '0.125', '12.5%', '840400'],
     reason: 'Spin-off data incomplete',
+    late: ['Booked late, ex-date', 'Known late, ex-date', 'Split known only after its ex-date', 'the received share has since been changed', 'not corrected (ex-dates: '],
   },
 } as const
 
@@ -60,6 +68,7 @@ for (const lang of ['de', 'en'] as const) {
       const headings = section(t.decisions).locator('article h3')
       for (const [i, name] of t.kinds.entries()) await expect(headings.nth(i)).toContainText(name)
       await expect(section(t.decisions)).toContainText(t.reason)
+      for (const text of t.late) await expect(section(t.decisions)).toContainText(text)
       for (const name of [t.journal, t.decisions]) {
         await expect(section(name)).not.toContainText(t.unknown)
         await expect(section(name)).not.toContainText(/[a-z]_[a-z]|SpinOff|StockMerger|CashMerger|kapest/)

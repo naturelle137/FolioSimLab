@@ -338,6 +338,19 @@ stillen Näherung):
 - **Instrumente in Fremdwährung:** Simulieren lassen sich nur Instrumente, die in EUR notieren. Alle anderen (z. B. die US- und Schweizer Aktien des Startuniversums) sind nur Daten: keine Währungsumrechnung, keine Orders, Bewertungen oder Dividenden. Beim Anlegen eines Depots sind sie ausgegraut; früher angelegte Depots laufen unverändert weiter und nennen sie auf ihrer Seite.
 - Andere Kapitalmaßnahmen als Aktiensplits, Spin-offs, Aktientausch (Fusion gegen Aktien, steuerneutral nach § 20 Abs. 4a EStG; Fonds und Fremdwährung werden markiert), Delistings und Barabfindungen (z. B. Bezugsrechte)
 
+**Nachträglich bekannte Kapitalmaßnahmen:** Erreicht ein Split, eine Dividende oder eine
+andere Kapitalmaßnahme die App erst, nachdem der Ex-Tag schon simuliert wurde, wird sie
+einmal am aktuellen Simulationstag nachgebucht (Steuer dieses Tages), für den Bestand vor
+dem Ex-Tag. Die Entscheidungsliste nennt den Ex-Tag. Lässt sich das nicht korrekt buchen
+(z. B. ein Split nach einem Verkauf oder nachdem Aktien desselben Werts durch eine Fusion
+oder Abspaltung dazugekommen sind), wird die Maßnahme mit Grund abgelehnt. Abgelehnt wird
+auch eine nachträgliche Fusion oder Abspaltung, wenn der erhaltene Anteil seit dem Ex-Tag
+einen Split oder eine andere Kapitalmaßnahme hatte. Bereits ohne die neuen Anteile gebuchte
+Dividenden des erhaltenen Anteils nennt die Entscheidungsliste; sie werden nicht
+korrigiert. Bei Depots,
+die mit Version 1.1.6 oder älter simuliert wurden, wird für bereits simulierte Ex-Tage
+nichts nachgebucht.
+
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
 Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das
 Startuniversum ist klein; Ticker können sich ändern (dann *Keine Daten*). macOS-Pakete

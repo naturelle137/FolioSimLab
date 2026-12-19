@@ -272,6 +272,9 @@
     }
   },
   "portfolio": {
+    "lateBooking": "Nachträglich gebucht, Ex-Tag {date}",
+    "lateKnown": "Nachträglich bekannt, Ex-Tag {date}",
+    "lateUncorrected": "Bereits gebuchte Dividenden wurden nicht korrigiert (Ex-Tage: {dates}).",
     "withdrawals": {
       "title": "Entnahmen je Jahr",
       "disclaimer": "Simulation, keine Anlageberatung: Steuern nach dem Modell der Simulation, ohne Gewähr.",
@@ -448,6 +451,9 @@
       "target_weight": "Auf Zielgewicht {weight} zukaufen."
     },
     "reasons": {
+      "late_split_position_changed": "Split erst nach dem Ex-Tag bekannt: Bestand seither durch Verkauf, Umtausch, Fusion oder Abspaltung verändert, nicht nachbuchbar",
+      "late_action_position_changed": "Kapitalmaßnahme erst nach dem Ex-Tag bekannt: Bestand seither verändert, nicht nachbuchbar",
+      "late_action_received_share_changed": "Kapitalmaßnahme erst nach dem Ex-Tag bekannt: Der erhaltene Anteil wurde seither durch Split oder andere Kapitalmaßnahme verändert, nicht nachbuchbar",
       "no_price_today": "Heute kein Kurs verfügbar",
       "taxable_sell_avoided": "Steuerpflichtiger Verkauf vermieden",
       "advantage_below_hurdle": "Vorteil unterhalb der Hürde",
@@ -479,6 +485,12 @@
       "instrument_type_not_modelled": "Instrumenttyp nicht modelliert"
     },
     "fields": {
+      "ex_date": "Ex-Tag",
+      "booking": "Buchung",
+      "acquired_before": "Nur Bestand mit Kauf vor dem",
+      "per_unit": "Ausschüttung je Anteil",
+      "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
+      "received_share_dividends": "Ohne diese Anteile gebuchte Dividenden des erhaltenen Anteils (Ex-Tage)",
       "amount": "Betrag",
       "quantity": "Menge",
       "instrument": "Instrument",
@@ -525,6 +537,7 @@
       "Delisting": "Delisting"
     },
     "kinds": {
+      "split": "Aktiensplit",
       "strategy": "Strategie",
       "proposal": "Vorschlag",
       "dividend": "Dividende",
@@ -550,6 +563,7 @@
       "skipped": "Übersprungen"
     },
     "flags": {
+      "late_distribution_year_not_modelled": "Nachgebuchte Fondsausschüttung zählt im Buchungsjahr; Vorabpauschale des Ex-Jahres nicht korrigiert",
       "vorabpauschale_not_modelled": "Vorabpauschale nicht modelliert",
       "withholding_credit_not_modelled": "Anrechnung ausländischer Quellensteuer nicht modelliert",
       "fees_in_acquisition_cost_not_modelled": "Gebühr ohne zugehörige Order nicht in den Anschaffungskosten modelliert",
@@ -887,6 +901,7 @@
       "data_missing": "Daten fehlen"
     },
     "kinds": {
+      "split": "Aktiensplit",
       "strategy": "Strategie",
       "proposal": "Order",
       "dividend_reinvest": "Dividenden-Wiederanlage",

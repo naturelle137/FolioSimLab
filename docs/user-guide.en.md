@@ -178,6 +178,17 @@ Not modelled cases are visibly flagged instead of silently approximated:
 - **Instruments in a foreign currency:** only instruments quoted in EUR can be simulated. Others (for example the US and Swiss stocks of the starter universe) are data only: no currency conversion, no orders, valuations or dividends. They are shown disabled when you create a portfolio; portfolios created earlier keep running unchanged and name them on their page.
 - Corporate actions other than splits, spin-offs, stock-for-stock mergers (tax neutral under § 20 para. 4a EStG; funds and foreign currency are flagged), delistings and cash settlements, such as subscription rights.
 
+**Corporate actions that arrive late:** if a split, dividend or other corporate action
+reaches the app after its ex-date was already simulated, it is booked once on the current
+simulation day (with that day's tax) for the shares held before the ex-date. The decision
+list names the ex-date. Where this cannot be booked correctly (for example a split after a
+sale, or after shares of the same instrument arrived through a merger or spin-off), the
+action is rejected with a reason. A late merger or spin-off is also rejected if the received
+share has had a split or another corporate action since the ex-date. Dividends of the
+received share already booked without the new shares are listed in the decision list and are
+not corrected. Portfolios simulated with version 1.1.6 or
+older get no late booking for ex-dates already simulated.
+
 Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data (**No data**). macOS packages are not notarised and Windows packages are unsigned. The interface is available in German and English.
 
 ## 10. FAQ

@@ -67,6 +67,7 @@ from foliosimlab.core.events import (
     StockMerger,
     TaxPaid,
     TaxRefund,
+    effective_day,
 )
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.ledger import LedgerState, RealisedLot
@@ -90,6 +91,9 @@ WITHHOLDING_CREDIT = "withholding_credit_not_modelled"  # unknown country / insi
 WITHHOLDING_REFUND = "withholding_refund_not_modelled"  # withheld above the treaty rate
 PRE_2018_FUND = "pre_2018_fund_taxation_not_modelled"
 FEES_IN_COST = "fees_in_acquisition_cost_not_modelled"  # fee not attributable to an order
+# A fund distribution booked in a later year than its ex-date counts in the booking year;
+# the Vorabpauschale already settled for the ex-date's year (§ 18 Abs. 1 InvStG) is kept.
+LATE_DISTRIBUTION = "late_distribution_year_not_modelled"
 FUND_TYPE_UNKNOWN = "fund_type_unknown_no_teilfreistellung"
 RULES_EXTRAPOLATED = "tax_rules_extrapolated"
 SPIN_OFF_CONDITIONS = "spin_off_conditions_not_modelled"
@@ -158,6 +162,7 @@ class TaxEngine:
         self._last_seq = 0
         self._taxed: dict[int, Decimal] = {}  # lot_id -> Vorabpauschale already taxed (§ 19 Abs. 1)
         self._dist: dict[int, Decimal] = {}  # lot_id -> distributions per unit, current year
+        self._received: dict[int, date] = {}  # lot_id -> day of the merger/spin-off
         self.profile = profile or TaxProfile()
         self.instruments = instruments
         self.flags: list[TaxFlag] = []
@@ -204,7 +209,11 @@ class TaxEngine:
         # sequence; flags and ``causation_id`` keep the caller's ledger sequence.
         before = list(self._state.realised)
         cash_before = self._state.cash.get(e.currency, ZERO) if isinstance(e, StockMerger) else ZERO
+        lot_ids = {x.lot_id for x in self._state.lots}
         self._state.apply(replace(e, sequence=self._state.last_sequence + 1))
+        if isinstance(e, SpinOff | StockMerger):
+            day = effective_day(e)
+            self._received |= {x.lot_id: day for x in self._state.lots if x.lot_id not in lot_ids}
         year = e.event_time.year
         self._roll_year(year)
         assert self._cur is not None
@@ -356,6 +365,18 @@ class TaxEngine:
     def _record_distribution(self, e: DividendPaid) -> None:
         if not self._is_fund(e.instrument_id):
             return
+        if e.per_unit is not None:  # booked late: the lots held before the ex-date
+            assert e.acquired_before is not None
+            if e.acquired_before.year < e.event_time.year:
+                self._flag(LATE_DISTRIBUTION, e, e.instrument_id)
+            for lot in self._state.lots:
+                if (lot.instrument_id == e.instrument_id
+                        and lot.acquired_at.date() < e.acquired_before
+                        # not received from another share on or after the ex-date
+                        and self._received.get(lot.lot_id, date.min)
+                        < e.acquired_before):  # fmt: skip
+                    self._dist[lot.lot_id] = self._dist.get(lot.lot_id, ZERO) + e.per_unit
+            return
         qty = self._state.position(e.instrument_id)
         if qty > 0:
             for lot in self._state.lots:
@@ -366,7 +387,11 @@ class TaxEngine:
         """Restate this year's distributions per unit on the post-split units, so they are
         multiplied by quantities on the same basis (§ 18 Abs. 1 Satz 3 InvStG)."""
         for lot in self._state.lots:
-            if lot.instrument_id == e.instrument_id and lot.lot_id in self._dist:
+            if (
+                lot.instrument_id == e.instrument_id
+                and lot.lot_id in self._dist
+                and (e.acquired_before is None or lot.acquired_at.date() < e.acquired_before)
+            ):
                 self._dist[lot.lot_id] *= Decimal(e.denominator) / e.numerator
 
     def _vorab_roll(self, year: int, at: datetime) -> list[LedgerEvent]:

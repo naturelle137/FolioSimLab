@@ -17,6 +17,10 @@ Rules and assumptions (documented in ``docs/architecture.md``):
   * Corporate actions are applied on the first clock day on/after their
     ex-date; duplicates from several providers collapse to one per
     (ex-date, kind), the provider with the smallest id winning.
+  * An action that arrives after its ex-date was simulated is booked once, on the
+    current clock day with that day's tax, for the units held before the ex-date
+    (``sim.actions``). A late split or spin-off leaves later purchases alone; where the
+    ledger cannot express a late action it is rejected with a reason.
   * Fractional quantities down to 1e-6 (savings plans); amounts round down.
   * Providers deliver dividends gross. Foreign withholding is derived from the
     instrument's source country (``tax.withholding``); stocks of unknown country and
@@ -27,10 +31,10 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import ROUND_DOWN, ROUND_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_UP, Decimal
 from typing import Any
 
 from sqlalchemy import Connection, Engine, text
@@ -54,13 +58,14 @@ from foliosimlab.core.events import (
     Withdrawal,
 )
 from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio, simulatable
-from foliosimlab.core.ledger import LedgerError, LedgerState
+from foliosimlab.core.ledger import QTY_QUANTUM, LedgerError, LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
-from foliosimlab.sim.clock import Clock, pending_actions, savings_due_date, savings_key
+from foliosimlab.sim.actions import ActionBook, Key, action_ref
+from foliosimlab.sim.clock import Clock, savings_due_date, savings_key
 from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, parse_month
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
@@ -99,6 +104,7 @@ Progress = Callable[[int, int], None]  # (days done, days total)
 # Key in ``sim_portfolio.config`` next to the creation config (ignored by ``SimConfig``).
 SPLIT_RULES_KEY = "split_rules_from"
 CREDIT_RULES_KEY = "credit_rules_from"
+LATE_ACTIONS_KEY = "late_actions_from"
 ORDER_RULES_KEY = "order_rules_from"
 
 
@@ -126,11 +132,13 @@ class Simulator:
         engine: Engine,
         skip_decisions: frozenset[str] = frozenset(),
         master: InstrumentMaster | None = None,
+        action_days: Mapping[Key, date | None] | None = None,
     ) -> None:
         # Source of shares handed out by corporate actions. Scratch and branch databases have no
         # instrument master of their own; their callers pass the real one.
         self.master = master or InstrumentMaster(engine)
         self.skip_decisions = skip_decisions  # counterfactual: orders rejected as skipped
+        self.action_days = action_days  # counterfactual: when the original booked each action
         self.ledger = ledger
         self.store = store
         self.reads = store  # during ``advance``: a cached view of ``store``
@@ -219,6 +227,17 @@ class Simulator:
     def store_credit_rules_from(self, portfolio_id: str, day: date) -> None:
         self._store_rules_from_day(portfolio_id, CREDIT_RULES_KEY, day)
 
+    def late_actions_from(self, portfolio_id: str) -> date:
+        """First ex-date of a corporate action that may be booked after it was simulated.
+
+        Versions before #241 dropped such actions; none of them is booked now for an ex-date
+        up to the last day simulated then. Stored like :meth:`credit_rules_from`.
+        """
+        return self._rules_from_day(portfolio_id, LATE_ACTIONS_KEY)
+
+    def store_late_actions_from(self, portfolio_id: str, day: date) -> None:
+        self._store_rules_from_day(portfolio_id, LATE_ACTIONS_KEY, day)
+
     def order_rules_from(self, portfolio_id: str) -> date:
         """First day that splits buys into a savings-plan part and a normal order (#242).
 
@@ -252,6 +271,16 @@ class Simulator:
                 {"k": f"$.{key}", "d": day.isoformat(), "p": portfolio_id},
             )
 
+    def action_book(self, portfolio_id: str, store: MarketStore) -> ActionBook:
+        return ActionBook(
+            portfolio_id,
+            store,
+            self.ledger.events(portfolio_id),
+            list_decisions(self.db, portfolio_id),
+            max(self.late_actions_from(portfolio_id), self.base_config(portfolio_id).start_date),
+            self.action_days,
+        )
+
     def withdrawal_shortfall(self, portfolio_id: str) -> bool:
         """Whether a withdrawal ended in a shortfall (later withdrawals are skipped)."""
         with self.db.connect() as c:
@@ -277,7 +306,9 @@ class Simulator:
         history = self.ledger.events(portfolio_id)
         instruments = instrument_map(self.ledger, cfg.instruments, history)
         base = self.ledger.get_portfolio(portfolio_id).base_currency
-        clock = self._clock(store or self.store, cfg, instruments, base, to)
+        store = store or self.store
+        book = self.action_book(portfolio_id, store)
+        clock = self._clock(store, cfg, instruments, base, book, to)
         after = last if last else cfg.start_date - timedelta(days=1)
         return clock.known_days(after, self.ledger.state(portfolio_id).positions())
 
@@ -287,12 +318,16 @@ class Simulator:
         cfg: SimConfig,
         instruments: dict[str, Instrument],
         base: str,
+        book: ActionBook,
         to: date | None,
     ) -> Clock:
         def accepts(iid: str, a: CorporateAction, held: Decimal) -> bool:
             return self._check_action(a, instruments[iid], held, base)[1] is None
 
-        return Clock(store, cfg.instruments, accepts, to)
+        def due(iid: str, after: date) -> list[tuple[CorporateAction, date]]:
+            return book.due(iid, after, to or date.max)
+
+        return Clock(store, cfg.instruments, accepts, due, to)
 
     def _check_action(
         self, a: CorporateAction, parent: Instrument, held: Decimal, base: str
@@ -356,8 +391,10 @@ class Simulator:
         self.store_split_rules_from(portfolio_id, rules_from)
         credit_from = self.credit_rules_from(portfolio_id)
         self.store_credit_rules_from(portfolio_id, credit_from)
+        self.store_late_actions_from(portfolio_id, self.late_actions_from(portfolio_id))
         split_orders_from = self.order_rules_from(portfolio_id)
         self.store_order_rules_from(portfolio_id, split_orders_from)
+        book = self.action_book(portfolio_id, self.reads)
         tax = TaxEngine(
             portfolio_id,
             instruments,
@@ -397,7 +434,7 @@ class Simulator:
             outcome == "skipped",
         )  # fmt: skip
         prev = last if last else cfg.start_date - timedelta(days=1)
-        clock = self._clock(self.reads, cfg, instruments, portfolio.base_currency, to)
+        clock = self._clock(self.reads, cfg, instruments, portfolio.base_currency, book, to)
         n_days = n_events = 0
         day = clock.next_day(prev, working.positions())
         while day is not None:
@@ -408,8 +445,11 @@ class Simulator:
                 in_force[v.version] = (vcfg, strategy, CrisisRules.parse(vcfg.strategy, strategy))
             vcfg, strategy, rules = in_force[v.version]
             step = _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
-                        v.version, crisis, rules, bases, day >= split_orders_from)  # fmt: skip
-            n_events += len(step.run())
+                        v.version, crisis, rules, bases, day >= split_orders_from,
+                        book)  # fmt: skip
+            recorded = step.run()
+            book.add(recorded, step.decisions)
+            n_events += len(recorded)
             prev = day
             n_days += 1
             day = clock.next_day(prev, working.positions())
@@ -494,7 +534,9 @@ class _Day:
         rules: CrisisRules | None = None,
         bases: dict[int, Decimal] | None = None,
         split_orders: bool = True,
+        book: ActionBook | None = None,
     ) -> None:
+        self.book = book or ActionBook(portfolio.id, sim.reads, [], [], date.min)
         self.bases = {} if bases is None else bases
         self.split_orders = split_orders
         self.sim, self.cfg, self.strategy = sim, cfg, strategy
@@ -974,36 +1016,58 @@ class _Day:
         return None
 
     def _corporate_actions(self) -> None:
-        # Received shares held this morning pay dividends and split like configured ones.
-        received = sorted(set(self.w.positions()) - set(self.cfg.instruments))
+        # Received shares pay dividends and split like configured ones; one that left the
+        # portfolio again can still have a late action for the time it was held.
+        received = sorted(set(self.instruments) - set(self.cfg.instruments))
         for iid in (*self.cfg.instruments, *received):
-            for a in pending_actions(self.sim.reads, iid, self.prev, self.day):
-                ref = f"action:{a.provider}:{iid}:{a.ex_date.isoformat()}:{a.kind.value}"
-                held = self.w.position(iid)
+            for a, _ in self.book.due(iid, self.prev, self.day):
+                ref = action_ref(a)
+                late = a.ex_date <= self.prev
+                held = self.book.entitled(a, self.events) if late else self.w.position(iid)
                 if held <= 0:
                     continue
                 if a.kind is CorporateActionKind.SPLIT:
-                    num, den = a.value.as_integer_ratio()
-                    self.emit(
-                        Split(
-                            portfolio_id=self.pid,
-                            event_time=self.at,
-                            instrument_id=iid,
-                            numerator=num,
-                            denominator=den,
-                            data_ref=ref,
-                        )  # fmt: skip
-                    )
+                    self._split(iid, a, ref, late)
                 elif a.kind is CorporateActionKind.DIVIDEND:
-                    self._dividend(iid, held * a.value, ref)
+                    self._dividend(iid, held * a.value, ref, a if late else None)
                 else:
-                    self._structural(iid, a, ref)
+                    self._structural(iid, a, ref, late)
+
+    def _late_info(self, a: CorporateAction) -> dict[str, object]:
+        return {"ex_date": a.ex_date.isoformat(), "booking": "late"}
+
+    def _split(self, iid: str, a: CorporateAction, ref: str, late: bool) -> None:
+        """A split on time is just the event; a late one also gets a decision record."""
+        did = self._decision_id() if late else None
+        if did is not None:
+            info = {"instrument_id": iid, "value": str(a.value), "data_ref": ref,
+                    **self._late_info(a)}  # fmt: skip
+            if self.book.changed_since(a, self.events):
+                self._record(did, "split", "rejected", "late_split_position_changed", info)
+                return
+            if paid := self.book.dividends_from(iid, a.ex_date):
+                info["unadjusted_dividends"] = ", ".join(d.isoformat() for d in paid)
+        num, den = a.value.as_integer_ratio()
+        self.emit(
+            Split(
+                portfolio_id=self.pid,
+                event_time=self.at,
+                instrument_id=iid,
+                numerator=num,
+                denominator=den,
+                acquired_before=a.ex_date if late else None,
+                decision_id=did,
+                data_ref=ref,
+            )  # fmt: skip
+        )
+        if did is not None:
+            self._record(did, "split", "executed", None, info)
 
     def _hold_new(self, inst: Instrument) -> None:
         register(self.sim.ledger, inst)
         self.instruments.setdefault(inst.id, inst)
 
-    def _structural(self, iid: str, a: CorporateAction, ref: str) -> None:
+    def _structural(self, iid: str, a: CorporateAction, ref: str, late: bool) -> None:
         """Spin-off, stock/cash merger, delisting; missing inputs stop the action visibly."""
         did = self._decision_id()
         kind = a.kind.value
@@ -1014,6 +1078,14 @@ class _Day:
             info["child_instrument_id"] = child
         elif a.kind is CorporateActionKind.STOCK_MERGER:
             info["new_instrument_id"] = child
+        if late:
+            info |= self._late_info(a)
+            if self.book.changed_since(a, self.events):
+                self._record(did, kind, "rejected", "late_action_position_changed", info)
+                return
+            if self.book.received_share_changed(a, self.day):
+                self._record(did, kind, "rejected", "late_action_received_share_changed", info)
+                return
         parent = self.instruments[iid]
         received, refusal = self.sim._check_action(a, parent, self.w.position(iid), self.base)
         if refusal is not None:
@@ -1026,6 +1098,7 @@ class _Day:
             assert child is not None and a.cost_share is not None
             ev = SpinOff(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
                          child_instrument_id=child, ratio=a.value, cost_share=a.cost_share,
+                         acquired_before=a.ex_date if late else None,
                          decision_id=did, data_ref=ref)  # fmt: skip
         elif a.kind is CorporateActionKind.STOCK_MERGER:
             assert child is not None
@@ -1042,17 +1115,32 @@ class _Day:
             ev = CashMerger(portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
                             cash_per_share=a.value, currency=self.base,
                             decision_id=did, data_ref=ref)  # fmt: skip
+        # Dividends of the received share that were booked before these shares arrived.
+        if (
+            late
+            and child is not None
+            and (paid := self.book.dividends_from(child, a.ex_date, self.events))
+        ):
+            info["received_share_dividends"] = ", ".join(d.isoformat() for d in paid)
         self.emit(ev)
         self._record(did, kind, "executed", None, info)
 
-    def _dividend(self, iid: str, gross_raw: Decimal, ref: str) -> None:
+    def _dividend(
+        self, iid: str, gross_raw: Decimal, ref: str, late: CorporateAction | None
+    ) -> None:
         did = self._decision_id()
         gross = round_cents(gross_raw)
         if gross <= 0:
             return
+        info = {} if late is None else self._late_info(late)
+        per_unit = None
+        if late is not None:  # units held before the ex-date, restated by later splits
+            units = gross_raw / late.value * self.book.split_factor_after(late, self.events)
+            per_unit = (gross / units).quantize(QTY_QUANTUM, rounding=ROUND_HALF_EVEN)
         if self.instruments[iid].currency != self.base:
             self._record(did, "dividend", "rejected", "currency_not_modelled",
-                         {"instrument_id": iid, "gross": str(gross), "data_ref": ref})  # fmt: skip
+                         {"instrument_id": iid, "gross": str(gross), "data_ref": ref,
+                          **info})  # fmt: skip
             return
         inst = self.instruments[iid]
         rule = (
@@ -1069,6 +1157,8 @@ class _Day:
                 gross=Money(gross, self.base),
                 withholding=Money(withheld, self.base),
                 net=Money(gross - withheld, self.base),
+                acquired_before=None if late is None else late.ex_date,
+                per_unit=per_unit,
                 decision_id=did,
                 data_ref=ref,
             )  # fmt: skip
@@ -1091,7 +1181,7 @@ class _Day:
         self._record(did, "dividend", "executed", None,
                      {"instrument_id": iid, "gross": str(gross), "net_after_tax": str(net),
                       "mode": mode.value, "reinvest": str(reinvest), "payout": str(payout),
-                      "data_ref": ref})  # fmt: skip
+                      "data_ref": ref, **info})  # fmt: skip
         if payout > 0:
             self.emit(
                 Withdrawal(

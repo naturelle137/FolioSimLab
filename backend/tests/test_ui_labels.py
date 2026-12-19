@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "backend" / "src" / "foliosimlab"
 BASE = {f.name for f in fields(LedgerEvent)}
 EVENT_FIELDS = {f.name for c in EVENT_TYPES.values() for f in fields(c)} - BASE
-# Splits and dividends are booked under other decision kinds (or none).
-ACTION_KINDS = {k.value for k in CorporateActionKind} - {"split", "dividend"}
+# Dividends are booked under their own decision kind.
+ACTION_KINDS = {k.value for k in CorporateActionKind} - {"dividend"}
 
 
 def reasons() -> set[str]:
@@ -26,7 +26,12 @@ def reasons() -> set[str]:
     found |= set(re.findall(r'return "(guardrail_[a-z_]+)"', engine))
     found |= set(re.findall(r'return None, "([a-z_]+)"', engine))
     found |= set(re.findall(r'"(price_stale|price_missing)"', engine))
-    known = {"spin_off_data_incomplete", "guardrail_max_stock_weight"}
+    found |= set(re.findall(r'"rejected", "([a-z_]+)"', engine))
+    known = {
+        "late_split_position_changed",
+        "spin_off_data_incomplete",
+        "guardrail_max_stock_weight",
+    }
     assert known | {"instrument_type_not_modelled"} <= found
     return found
 

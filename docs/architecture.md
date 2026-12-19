@@ -357,6 +357,32 @@ restatements are later revisions.
   interpolated. Events, decision records (`decision`, append-only, reason keys
   `sim.reason.<key>`) and a `valuation_snapshot` are stored in one transaction
   per day (`LedgerService.record(..., within=...)`).
+- Late corporate actions (`sim/actions.py`, #241): an action that reaches the store after
+  its ex-date was simulated is booked on the current clock day, with that day's tax. It is
+  *handled* once a ledger event or decision record names its instrument, ex-date and kind
+  (`data_ref` `action:<provider>:<instrument>:<ex-date>:<kind>`), whatever the provider;
+  rejected actions count. Entitlement follows the ex-date: units held before it, replayed
+  from the ledger, in the share units of that day. A late split or spin-off carries
+  `acquired_before`, so lots bought since are untouched; a late `DividendPaid` carries
+  `acquired_before` and `per_unit` for the fund distribution per lot (§ 18 Abs. 1 InvStG;
+  flag `late_distribution_year_not_modelled` if the ex-date lies in an earlier year).
+  Rejected where the ledger cannot express it: a split after shares were sold or exchanged
+  (`late_split_position_changed`), another structural action after the position changed
+  (`late_action_position_changed`; purchases do not block a spin-off). Shares received
+  through a merger or spin-off into the instrument on or after the ex-date also reject
+  both: their lots keep the older acquisition date, so `acquired_before` cannot exclude
+  them. A late merger or spin-off is rejected (`late_action_received_share_changed`) if the
+  share it hands out has a split, spin-off, merger or delisting in the market store from the
+  ex-date on: its ratio counts units before that action, also while the share was not held.
+  Dividends of the received share already booked without the new shares are listed on the
+  record (`received_share_dividends`) and not corrected. A replay ignores actions that were
+  not yet booked on that day. `tests/test_late_action_pairs.py` compares every pair of
+  actions with the on-time run. A late fund distribution skips lots received that way for the
+  Vorabpauschale. Every late booking has a decision record with `ex_date` and
+  `booking: late`; a late split also lists dividends already booked without it. Valuations of days already simulated stay as they
+  are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their
+  last day (`late_actions_from` in `sim_portfolio.config`, no schema change). The
+  counterfactual replay books each action on the day the original did.
 - Fee conditions (`split_savings`, `strategy/base.py`; rules in
   `docs/strategies.md`): only the instalment(s) booked that day are bought as
   savings plan; other cash is a second order with its own `Fee`, so each fee

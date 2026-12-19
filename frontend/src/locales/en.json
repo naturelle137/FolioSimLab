@@ -272,6 +272,9 @@
     }
   },
   "portfolio": {
+    "lateBooking": "Booked late, ex-date {date}",
+    "lateKnown": "Known late, ex-date {date}",
+    "lateUncorrected": "Dividends already booked were not corrected (ex-dates: {dates}).",
     "withdrawals": {
       "title": "Withdrawals per year",
       "disclaimer": "Simulation, not investment advice: taxes follow the simulation's model, without guarantee.",
@@ -448,6 +451,9 @@
       "target_weight": "Buy towards the target weight of {weight}."
     },
     "reasons": {
+      "late_split_position_changed": "Split known only after its ex-date: holding changed since by a sale, exchange, merger or spin-off, cannot be booked",
+      "late_action_position_changed": "Corporate action known only after its ex-date: position changed since, cannot be booked",
+      "late_action_received_share_changed": "Corporate action known only after its ex-date: the received share has since been changed by a split or another corporate action, cannot be booked",
       "no_price_today": "No price available today",
       "taxable_sell_avoided": "Taxable sale avoided",
       "advantage_below_hurdle": "Advantage below the hurdle",
@@ -479,6 +485,12 @@
       "instrument_type_not_modelled": "Instrument type not modelled"
     },
     "fields": {
+      "ex_date": "Ex-date",
+      "booking": "Booking",
+      "acquired_before": "Only shares bought before",
+      "per_unit": "Distribution per unit",
+      "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
+      "received_share_dividends": "Dividends of the received share booked without these shares (ex-dates)",
       "amount": "Amount",
       "quantity": "Quantity",
       "instrument": "Instrument",
@@ -525,6 +537,7 @@
       "Delisting": "Delisting"
     },
     "kinds": {
+      "split": "Stock split",
       "strategy": "Strategy",
       "proposal": "Proposal",
       "dividend": "Dividend",
@@ -550,6 +563,7 @@
       "skipped": "Skipped"
     },
     "flags": {
+      "late_distribution_year_not_modelled": "Late fund distribution counts in the booking year; the Vorabpauschale of the ex-date's year is not corrected",
       "vorabpauschale_not_modelled": "Vorabpauschale (advance lump sum) not modelled",
       "withholding_credit_not_modelled": "Credit for foreign withholding tax not modelled",
       "fees_in_acquisition_cost_not_modelled": "Fee without a matching order not included in acquisition cost",
@@ -887,6 +901,7 @@
       "data_missing": "data missing"
     },
     "kinds": {
+      "split": "Stock split",
       "strategy": "Strategy",
       "proposal": "Order",
       "dividend_reinvest": "Dividend reinvestment",

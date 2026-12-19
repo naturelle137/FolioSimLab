@@ -7,7 +7,7 @@ from the events with ``rebuild()``.
 
 import json
 from collections.abc import Callable
-from dataclasses import fields, replace
+from dataclasses import MISSING, fields, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -20,6 +20,7 @@ from foliosimlab.core.ledger import LedgerError, LedgerState, Lot, RealisedLot
 from foliosimlab.core.money import Money
 
 _BASE = {"portfolio_id", "event_time", "sequence", "causation_id", "decision_id", "data_ref"}
+_LATE_FIELDS = {"acquired_before", "per_unit"}  # set on late bookings only
 _DERIVED = ("ledger_cash", "ledger_lot", "ledger_realised")
 
 
@@ -44,6 +45,10 @@ def encode_event(e: LedgerEvent) -> dict[str, Any]:
         if f.name in _BASE:
             continue
         v = getattr(e, f.name)
+        if v is None and f.name in _LATE_FIELDS:
+            continue  # only events booked late carry these
+        if isinstance(v, date) and not isinstance(v, datetime):
+            v = v.isoformat()
         out[f.name] = (
             {"amount": str(v.amount), "currency": v.currency}
             if isinstance(v, Money)
@@ -59,7 +64,11 @@ def decode_event(row: Any) -> LedgerEvent:
     for f in fields(cls):
         if f.name in _BASE:
             continue
+        if f.name not in payload and f.default is not MISSING:
+            continue  # written before the field existed, or not booked late
         v = payload[f.name]
+        if v is not None and f.type == date | None:
+            v = date.fromisoformat(v)
         if f.type is Money:
             v = Money(Decimal(v["amount"]), v["currency"])
         elif v is not None and f.type in (Decimal, Decimal | None):
