@@ -80,6 +80,16 @@ The table shows per instrument the **Status** (**Current**, **Stale** or **No da
 
 **Data licences:** data is fetched and cached on your computer, is not part of the project, and is not redistributed. Provider terms apply (Yahoo Finance: personal use; ECB: credit “European Central Bank, euro foreign exchange reference rates”). Redistribution of the data or of analyses containing it is not intended. See [data sources](data-sources.md).
 
+### US shares in EUR
+The US shares of the starter universe come with their EUR listing (Xetra; Exxon Mobil: Vienna). Dividends and splits are taken from the US exchange; dividends are converted at the ECB reference rate of the ex-date, and US withholding tax is credited as before. For some shares the prices start later because Yahoo's older prices of the EUR listing are wrong or missing: Microsoft from 09/2010, JPMorgan from 02/2012, Visa from 05/2014, NVIDIA from 05/2017, Exxon Mobil from 06/2017, Procter & Gamble from 07/2019.
+
+### Your own instruments
+Under **Data → Add an instrument** you add shares and ETFs by ISIN (the check digit is validated). "Suggest tickers" searches Yahoo for listings; check name and share class yourself. Before saving, the ticker must return daily prices in EUR. Shares from countries without the euro also need the home listing's ticker: dividends and splits come from there, and the prices of both venues are compared. If the EUR listing differs strongly in older years, prices start after that (a note appears when saving). ETFs need their fund type for the partial exemption. If a German-listed ETF distributes in a foreign currency, give the home listing too, otherwise dividend amounts are inaccurate. Without a home listing no price comparison takes place.
+
+**Without market data:** leave the ticker empty and enter date and EUR price under **Enter prices by hand** (no thousands separators). Such prices are marked "manual". Trades happen only on days with a price; when the latest price is too old, the position is unpriced. There are no dividends or splits for these instruments.
+
+Your instruments and manual prices live in the data directory, survive updates and are part of every backup. An instrument can be changed by adding it again as long as no portfolio uses it.
+
 ## 5. Creating portfolios
 Open **Portfolios** and fill in the **New portfolio** form:
 
@@ -254,7 +264,7 @@ Not modelled cases are visibly flagged instead of silently approximated:
 - Withholding for countries outside the starter universe, withholding inside funds, and refunds above treaty rates.
 - Fees that cannot be attributed to an order (order fees enter acquisition cost or reduce proceeds; custody fees are not deductible, § 20(9) EStG); fund types outside the recorded types (assumed without partial exemption).
 - Tax years without stored rules (rules are stored through 2027; later years are carried forward and flagged); stored exchange rates are not applied to simulations.
-- **Instruments in a foreign currency:** only instruments quoted in EUR can be simulated. Others (for example the US and Swiss stocks of the starter universe) are data only: no currency conversion, no orders, valuations or dividends. They are shown disabled when you create a portfolio; portfolios created earlier keep running unchanged and name them on their page.
+- **Instruments in a foreign currency:** only instruments quoted in EUR can be simulated. The US shares of the starter universe trade through their EUR listing (see section 4). Others (for example the Swiss shares) are data only: no currency conversion, no orders, valuations or dividends. They are shown disabled when you create a portfolio; portfolios created earlier keep running unchanged and name them on their page, including those that held a US share in USD before the switch.
 - Corporate actions other than splits, spin-offs, stock-for-stock mergers (tax neutral under § 20 para. 4a EStG; funds and foreign currency are flagged), delistings and cash settlements, such as subscription rights.
 
 **Corporate actions that arrive late:** if a split, dividend or other corporate action

@@ -66,6 +66,8 @@ FX_SCHEMA = pa.schema(
     ]
 )
 
+MANUAL = "manual"  # provider id of prices the user typed in
+
 _SAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
@@ -135,6 +137,15 @@ class MarketStore:
             ordered = [merged[d] for d in sorted(merged)]
             pq.write_table(pa.Table.from_pylist(ordered, schema=BAR_SCHEMA), path)
         return len(bars)
+
+    def delete_bar(self, provider: str, instrument_id: str, day: date) -> None:
+        path = self._file(self.bars_dir, provider, instrument_id)
+        rows = self._existing(path)
+        kept = [r for r in rows if r["day"] != day]
+        if not kept:
+            path.unlink(missing_ok=True)
+        elif len(kept) < len(rows):
+            pq.write_table(pa.Table.from_pylist(kept, schema=BAR_SCHEMA), path)
 
     def write_actions(self, actions: Sequence[CorporateAction], fetched_at: datetime) -> int:
         if fetched_at.tzinfo is None:
@@ -244,6 +255,32 @@ class MarketStore:
 
     def set_history_start(self, provider: str, instrument_id: str, day: date) -> None:
         self._write_day(self._adjustment_file(provider, instrument_id, ".start"), day)
+
+    # -- listing changes ----------------------------------------------------
+    def foreign_listing(self, instrument_id: str, ticker: str) -> bool:
+        """Whether cached Yahoo bars of the instrument come from another ticker."""
+        path = self._file(self.bars_dir, "yahoo", instrument_id)
+        prefix = f"yahoo:{ticker}:"
+        return any(not str(r["source_ref"]).startswith(prefix) for r in self._existing(path))
+
+    def retire(self, instrument_id: str, providers: Sequence[str] | None = None) -> None:
+        """Move an instrument's cached bars and actions (of ``providers``; None: all) aside.
+
+        Used when its listing changes: prices of another listing or currency must never be
+        continued. Nothing is deleted; the files end up in ``market/retired/<time>/``.
+        """
+        target = self.root / "retired" / f"{datetime.now(UTC):%Y%m%dT%H%M%S%f}"
+        name = _SAFE.sub("_", instrument_id)
+        for base in (self.bars_dir, self.actions_dir, self.root / "adjustments"):
+            for path in sorted(base.glob(f"*__{name}.*")):
+                provider, rest = path.name.split("__", 1)
+                if rest.rsplit(".", 1)[0] != name:
+                    continue
+                if providers is not None and provider not in providers:
+                    continue
+                dest = target / base.name
+                dest.mkdir(parents=True, exist_ok=True)
+                path.replace(dest / path.name)
 
     # -- reads --------------------------------------------------------------
     def bar_dates(self, instrument_id: str) -> list[date]:

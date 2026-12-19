@@ -4,6 +4,15 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.9.0).
 
 ## [Unreleased]
+Schema 0019 (additive: table `savings_plan_version` in 0018, instrument master columns `data_from`, `user_added` in 0019): data directories are migrated on first start after an automatic backup; older app versions cannot open them afterwards.
+
+### Added
+- Own instruments by ISIN (#257): name, share or ETF with fund tax type, dividend country and Yahoo ticker, in the UI (**Data**), CLI (`foliosimlab instruments`) and REST (`/api/instruments`). Tickers are suggested and must return daily EUR prices before saving. Foreign shares need their home listing for splits and dividends.
+- Manual prices (date and EUR price) for instruments without market data, marked as manual in the data status and holdings; they are part of every backup. Giving such an instrument a ticker later moves its manual prices to `market/retired/`.
+
+### Changed
+- The US shares of the starter universe are traded in EUR through their European listing (Xetra, Exxon Mobil: Vienna); splits and dividends come from the US listing, dividends converted at the ECB rate of the ex-date, US withholding tax credited as before. The first data update moves their cached USD prices to `market/retired/`. Portfolios created earlier keep treating them as foreign, continue unchanged and reject them in savings plans with a reason.
+- Prices of some of these shares start later, where Yahoo's history of the EUR listing is wrong or missing: Microsoft 09/2010, JPMorgan 02/2012, Visa 05/2014, NVIDIA 05/2017, Exxon Mobil 06/2017, Procter & Gamble 07/2019.
 
 ### Fixed
 - The packaged app's `serve` command shows the UI again instead of `{"detail":"Not Found"}`: without `--static-dir` it serves the bundled frontend, like `desktop` (#259). `FOLIOSIMLAB_STATIC_DIR` now also overrides the bundled frontend for `desktop`.

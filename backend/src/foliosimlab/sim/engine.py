@@ -306,6 +306,26 @@ class Simulator:
                 {"k": f"$.{key}", "d": day.isoformat(), "p": portfolio_id},
             )
 
+    def legacy_currencies(self, portfolio_id: str) -> dict[str, str]:
+        """Instruments this portfolio keeps in the foreign currency they had when it was
+        created (they got a EUR listing later, #257)."""
+        with self.db.connect() as c:
+            config = c.execute(
+                text("SELECT config FROM sim_portfolio WHERE portfolio_id=:p"),
+                {"p": portfolio_id},
+            ).scalar_one()
+        return dict(json.loads(config).get("legacy_currencies", {}))
+
+    def _instruments(
+        self, portfolio_id: str, cfg: SimConfig, history: list[LedgerEvent], later: dict[str, date]
+    ) -> dict[str, Instrument]:
+        """``later``: the instruments the savings plans add to those of ``cfg``."""
+        instruments = instrument_map(self.ledger, (*cfg.instruments, *later), history)
+        for iid, currency in self.legacy_currencies(portfolio_id).items():
+            if iid in instruments:
+                instruments[iid] = replace(instruments[iid], currency=currency)
+        return instruments
+
     def action_book(self, portfolio_id: str, store: MarketStore) -> ActionBook:
         return ActionBook(
             portfolio_id,
@@ -340,8 +360,8 @@ class Simulator:
         """Clock days the next ``advance`` will walk, as far as today's holdings tell."""
         cfg, last = self.config(portfolio_id), self.last_day(portfolio_id)
         history = self.ledger.events(portfolio_id)
-        instruments = instrument_map(self.ledger, cfg.instruments, history)
         later = plan_instruments(list_plan_versions(self.db, portfolio_id))
+        instruments = self._instruments(portfolio_id, cfg, history, later)
         base = self.ledger.get_portfolio(portfolio_id).base_currency
         store = store or self.store
         book = self.action_book(portfolio_id, store)
@@ -428,7 +448,7 @@ class Simulator:
         history = self.ledger.events(portfolio_id)
         plan_versions = list_plan_versions(self.db, portfolio_id)
         later = plan_instruments(plan_versions)
-        instruments = instrument_map(self.ledger, (*cfg.instruments, *later), history)
+        instruments = self._instruments(portfolio_id, cfg, history, later)
         rules_from = self.split_rules_from(portfolio_id)
         self.store_split_rules_from(portfolio_id, rules_from)
         credit_from = self.credit_rules_from(portfolio_id)

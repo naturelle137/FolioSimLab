@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import json
+from datetime import date
 from pathlib import Path
 
 import yaml
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
+from foliosimlab.core.instruments import simulatable
 from foliosimlab.data.instruments import Instrument, InstrumentMaster
 from foliosimlab.data.ports import FundTaxType, InstrumentType
+from foliosimlab.data.store import MarketStore
 
 STARTER_PATH = Path(__file__).parent / "universe" / "starter.yaml"
 
@@ -45,15 +49,53 @@ def read_universe(path: Path = STARTER_PATH) -> list[Instrument]:
                 fund_tax_type=FundTaxType(ftt) if ftt else None,
                 dividend_country=r.get("dividend_country"),
                 tickers=dict(r.get("tickers", {})),
+                data_from=date.fromisoformat(str(r["data_from"])) if "data_from" in r else None,
             )
         )
     return out
 
 
-def load_universe(engine: Engine, path: Path = STARTER_PATH) -> list[Instrument]:
-    """Upsert the universe into the instrument master and return it."""
+def adopt_listing(
+    engine: Engine, store: MarketStore, old: Instrument | None, new: Instrument
+) -> None:
+    """Make the stored data fit the listing of ``new`` before it replaces ``old``.
+
+    Cached prices of another currency or ticker are moved aside, never mixed. If a foreign
+    instrument now trades in EUR, portfolios created before keep treating it as foreign
+    (``legacy_currencies`` in their config), so that they continue and replay unchanged, while
+    new portfolios can buy it.
+    """
+    if old is not None and old.currency != new.currency:
+        store.retire(new.id)
+    elif (ticker := new.tickers.get("yahoo")) and store.foreign_listing(new.id, ticker):
+        store.retire(new.id, ["yahoo"])
+    if old is None or simulatable(old.currency) or not simulatable(new.currency):
+        return
+    with engine.begin() as c:
+        for pid, config in c.execute(text("select portfolio_id, config from sim_portfolio")).all():
+            cfg = json.loads(config)
+            if new.id in cfg.get("instruments", []):
+                cfg.setdefault("legacy_currencies", {}).setdefault(new.id, old.currency)
+                c.execute(
+                    text("update sim_portfolio set config=:c where portfolio_id=:p"),
+                    {"c": json.dumps(cfg), "p": pid},
+                )
+        c.execute(
+            text("update instrument set currency=:cur where id=:i"),
+            {"cur": new.currency, "i": new.id},
+        )
+
+
+def load_universe(
+    engine: Engine, path: Path = STARTER_PATH, store: MarketStore | None = None
+) -> list[Instrument]:
+    """Upsert the universe into the instrument master and return it. With a ``store`` the
+    cached data follows changed listings (:func:`adopt_listing`)."""
     master = InstrumentMaster(engine)
     instruments = read_universe(path)
+    known = {i.id: i for i in master.list()}
     for inst in instruments:
+        if store is not None:
+            adopt_listing(engine, store, known.get(inst.id), inst)
         master.upsert(inst)
     return instruments

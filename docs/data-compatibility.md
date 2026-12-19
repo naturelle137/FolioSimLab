@@ -13,9 +13,14 @@ migrated after an automatic backup; existing rows are not changed. Older app ver
 cannot open the data directory afterwards. v1.1.8 keeps schema 0017 (v1.1.7 is a tested
 matrix entry), so a v1.1.7 data directory opens unchanged.
 
-The release after v1.1.8 uses schema 0018, which adds the table `savings_plan_version` (additive).
-No row is written for existing portfolios: they keep saving by the savings amount of their setup.
-v1.1.8 data is migrated after an automatic backup.
+The version after v1.1.8 uses schema 0019. Schema 0018 adds the table `savings_plan_version`
+and schema 0019 the columns `data_from` and `user_added` of the instrument master (both additive;
+v1.1.8 is a tested matrix entry). Data is migrated after an automatic backup. No plan version is
+written for existing portfolios: they keep saving by the savings amount of their setup. With the
+first data update, the US equities of the starter universe switch from their USD to their EUR
+listing: cached USD prices are moved to `market/retired/` (not deleted), and portfolios created
+earlier keep treating these instruments as foreign, so they continue and replay unchanged and
+cannot add them to a savings plan.
 
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
@@ -28,7 +33,8 @@ restore archives; restore checks checksums and creates a pre-restore backup.
 Close other FolioSimLab processes using the same data directory before upgrading
 or restoring; the backup lock only coordinates operations within one process.
 Restart the app after restoring. Back up other data directory contents separately:
-archives do not include documents, observations, models or secrets.
+archives do not include documents, observations, models or secrets. Manually entered
+prices are always included.
 
 From v0.9.0, schema changes must be additive where possible and preserve existing
 data and replay. Removal or incompatible changes require a documented deprecation

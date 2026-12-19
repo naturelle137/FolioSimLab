@@ -9,11 +9,12 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import Engine
 
 from foliosimlab.data.ecb import EcbFxProvider
+from foliosimlab.data.instruments import Instrument, InstrumentMaster
 from foliosimlab.data.ports import FxProvider, MarketDataProvider, ProviderError
 from foliosimlab.data.service import log_provider_error, refresh
 from foliosimlab.data.store import MarketStore
 from foliosimlab.data.universe import load_universe, read_universe
-from foliosimlab.data.yahoo import YahooProvider
+from foliosimlab.data.yahoo import History, YahooProvider, yfinance_history
 
 DEFAULT_SINCE = date(2010, 1, 1)
 OVERLAP_DAYS = 7  # refetch the tail so late corrections replace cached rows
@@ -38,10 +39,27 @@ class UpdateProgress:
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
-def default_providers() -> tuple[MarketDataProvider, FxProvider]:
-    universe = read_universe()
-    tickers = {i.id: i.tickers["yahoo"] for i in universe if "yahoo" in i.tickers}
-    return YahooProvider(tickers, {i.id: i.currency for i in universe}), EcbFxProvider()
+def yahoo_provider(
+    instruments: list[Instrument], fx: FxProvider, history: History = yfinance_history
+) -> YahooProvider:
+    """The Yahoo adapter configured for ``instruments`` (tickers, home listings, data start)."""
+    return YahooProvider(
+        {i.id: i.tickers["yahoo"] for i in instruments if "yahoo" in i.tickers},
+        {i.id: i.currency for i in instruments},
+        history=history,
+        home_tickers={
+            i.id: i.tickers["yahoo_home"] for i in instruments if "yahoo_home" in i.tickers
+        },
+        data_from={i.id: i.data_from for i in instruments if i.data_from},
+        fx=fx,
+    )
+
+
+def default_providers(engine: Engine | None = None) -> tuple[MarketDataProvider, FxProvider]:
+    """Providers for the starter universe and, with an ``engine``, the user's instruments."""
+    added = [] if engine is None else [i for i in InstrumentMaster(engine).list() if i.user_added]
+    fx = EcbFxProvider()
+    return yahoo_provider(read_universe() + added, fx), fx
 
 
 def update_all(
@@ -55,12 +73,19 @@ def update_all(
     now: datetime | None = None,
     only: set[str] | None = None,
 ) -> UpdateProgress:
-    """Load the starter universe and refresh bars and FX rates. Failures are collected per
-    subject (and logged to ``provider_errors``) so one bad ticker never stops the rest.
+    """Load the starter universe and refresh bars (also of the user's instruments) and FX
+    rates. Failures are collected per subject (and logged to ``provider_errors``) so one bad
+    ticker never stops the rest.
     ``only`` restricts the refresh to those instrument ids (and the FX pairs they need)."""
     progress = UpdateProgress() if progress is None else progress
     now = datetime.now(UTC) if now is None else now
-    instruments = [i for i in load_universe(engine) if only is None or i.id in only]
+    load_universe(engine, store=store)
+    instruments = [
+        i
+        for i in InstrumentMaster(engine).list()
+        if (only is None or i.id in only)
+        and (not i.user_added or "yahoo" in i.tickers)  # the others have manual prices only
+    ]
     fx_pid = fx.capabilities().provider_id
     market_pid = market.capabilities().provider_id
     quotes = sorted({i.currency for i in instruments} - {"EUR"})

@@ -23,7 +23,7 @@ from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.holdings import HoldingsStore
 from foliosimlab.data.instruments import InstrumentMaster
-from foliosimlab.data.store import MarketStore
+from foliosimlab.data.store import MANUAL, MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.perf.risk import Position, compute_risk
 from foliosimlab.sim.config import (
@@ -433,7 +433,9 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
     state = ledger.state(pid)
     master = InstrumentMaster(request.app.state.engine)
     blocked = []
-    for iid in _not_simulatable(ledger, list(cfg.instruments)):
+    legacy = sim.legacy_currencies(pid)
+    foreign = set(_not_simulatable(ledger, list(cfg.instruments))) | set(legacy)
+    for iid in [i for i in cfg.instruments if i in foreign]:
         m = master.get(iid)
         blocked.append(
             NotSimulatableOut(
@@ -524,6 +526,7 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
                 "cost": str(cost),
                 "value": str(value) if value is not None else None,
                 "price_status": price.status.value if price else "missing",
+                "price_manual": bool(price and price.provider == MANUAL),
                 "pnl": str(value - cost) if value is not None else None,
                 "weight": str(value / total) if value is not None and total else None,
                 "tradable": iid not in cfg.locked(),
@@ -781,6 +784,10 @@ def create_plan_version(request: Request, pid: str, body: PlanVersionIn) -> Plan
     stops_nothing = current is None and not plans and base.savings_amount == 0
     if stops_nothing or current == tuple(plans):
         raise HTTPException(422, "sim.config_unchanged")
+    legacy = sim.legacy_currencies(pid)
+    for p in plans:  # the engine would reject every order of such a plan
+        if p.instrument_id in legacy:
+            raise HTTPException(422, f"sim.savings_plan_legacy_currency:{p.instrument_id}")
     _sync_instruments(request, list(dict.fromkeys(p.instrument_id for p in plans)))
     last = sim.last_day(pid)
     effective = base.start_date if last is None else last + timedelta(days=1)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 
 from sqlalchemy import Engine, text
 
@@ -19,6 +20,8 @@ class Instrument:
     fund_tax_type: FundTaxType | None = None
     tickers: dict[str, str] = field(default_factory=dict)  # provider -> ticker
     dividend_country: str | None = None  # ISO 3166 alpha-2 source country of dividends
+    data_from: date | None = None  # first day the price history can be used; None: all of it
+    user_added: bool = False  # added by the user, not part of the starter universe
 
 
 class InstrumentMaster:
@@ -35,9 +38,11 @@ class InstrumentMaster:
             c.execute(
                 text(
                     "insert into instruments (id, isin, name, currency, type, fund_tax_type, "
-                    "dividend_country) values (:id, :isin, :name, :cur, :type, :ftt, :dc) "
+                    "dividend_country, data_from, user_added) "
+                    "values (:id, :isin, :name, :cur, :type, :ftt, :dc, :df, :ua) "
                     "on conflict(id) do update set isin=:isin, name=:name, currency=:cur, "
-                    "type=:type, fund_tax_type=:ftt, dividend_country=:dc"
+                    "type=:type, fund_tax_type=:ftt, dividend_country=:dc, data_from=:df, "
+                    "user_added=:ua"
                 ),
                 {
                     "id": inst.id,
@@ -47,6 +52,8 @@ class InstrumentMaster:
                     "type": inst.type.value,
                     "ftt": inst.fund_tax_type.value if inst.fund_tax_type else None,
                     "dc": inst.dividend_country,
+                    "df": inst.data_from.isoformat() if inst.data_from else None,
+                    "ua": int(inst.user_added),
                 },
             )
             c.execute(text("delete from instrument_tickers where instrument_id=:i"), {"i": inst.id})
@@ -65,8 +72,8 @@ class InstrumentMaster:
                 tickers.setdefault(i, {})[p] = t
             rows = c.execute(
                 text(
-                    "select id, isin, name, currency, type, fund_tax_type, dividend_country "
-                    "from instruments order by id"
+                    "select id, isin, name, currency, type, fund_tax_type, dividend_country, "
+                    "data_from, user_added from instruments order by id"
                 )
             )
             return [
@@ -78,6 +85,8 @@ class InstrumentMaster:
                     type=InstrumentType(r[4]),
                     fund_tax_type=FundTaxType(r[5]) if r[5] else None,
                     dividend_country=r[6],
+                    data_from=date.fromisoformat(r[7]) if r[7] else None,
+                    user_added=bool(r[8]),
                     tickers=tickers.get(r[0], {}),
                 )
                 for r in rows

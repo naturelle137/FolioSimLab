@@ -2,13 +2,14 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiGet, apiSend } from '@/api/client'
+import InstrumentPanel from '@/components/InstrumentPanel.vue'
 import OnboardingHint from '@/components/OnboardingHint.vue'
 
 interface Gap { after: string; before: string; days: number }
 interface Err { provider: string; occurred_at: string; message_key: string; detail: string }
 interface Instrument {
   instrument_id: string; name: string; state: string; first_bar: string | null; last_bar: string | null
-  bar_count: number; staleness_days: number | null; gaps: Gap[]; errors: Err[]
+  bar_count: number; staleness_days: number | null; gaps: Gap[]; errors: Err[]; user_added?: boolean; manual?: boolean
 }
 interface Fx { base: string; quote: string; last_day: string | null; staleness_days: number | null; state: string }
 interface Status { as_of: string; instruments: Instrument[]; fx: Fx[]; fx_attribution: string }
@@ -155,7 +156,17 @@ onUnmounted(() => clearTimeout(timer))
               v-for="i in status.instruments"
               :key="i.instrument_id"
             >
-              <td>{{ i.name }} <span class="muted">{{ i.instrument_id }}</span></td>
+              <td>
+                {{ i.name }} <span class="muted">{{ i.instrument_id }}</span>
+                <span
+                  v-if="i.user_added"
+                  class="tag"
+                >{{ $t('instruments.own') }}</span>
+                <span
+                  v-if="i.manual"
+                  class="tag"
+                >{{ $t('instruments.manual') }}</span>
+              </td>
               <td :class="i.state === 'ok' ? 'ok' : i.state === 'no_data' ? 'error' : 'muted'">
                 {{ stateLabel(i.state) }}
               </td>
@@ -182,6 +193,8 @@ onUnmounted(() => clearTimeout(timer))
         </table>
       </div>
     </section>
+
+    <InstrumentPanel @changed="refresh" />
 
     <section
       v-if="status && status.fx.length"
@@ -237,6 +250,13 @@ onUnmounted(() => clearTimeout(timer))
   flex-wrap: wrap;
   gap: var(--space-3);
   margin-top: var(--space-3);
+}
+.tag {
+  display: inline-block;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
 }
 progress {
   accent-color: var(--color-primary);

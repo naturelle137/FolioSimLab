@@ -218,7 +218,35 @@
         "no_data": "No data from source",
         "rate_limited": "Data source is rate limiting",
         "unknown_instrument": "Unknown instrument",
-        "fx_pair_not_modelled": "Currency pair not modelled"
+        "fx_pair_not_modelled": "Currency pair not modelled",
+        "split_mismatch": "Split not yet booked on both venues",
+        "fx_missing": "Exchange rate for a dividend is missing"
+      }
+    },
+    "instrument": {
+      "isin_invalid": "The ISIN is invalid (check digit).",
+      "name_missing": "Please enter a name.",
+      "type_invalid": "Unknown type.",
+      "fund_type_required": "Please choose the fund type.",
+      "fund_type_not_allowed": "A share has no fund type.",
+      "country_invalid": "Give the source country as a two-letter code.",
+      "exists": "This instrument is part of the starter universe and already there.",
+      "in_use": "A portfolio uses this instrument, so it cannot be changed.",
+      "ticker_no_data": "The ticker returns no daily prices.",
+      "ticker_not_eur": "The ticker is not quoted in EUR.",
+      "home_no_data": "The home listing ticker returns no daily prices.",
+      "home_ticker_required": "This share needs the home listing ticker, otherwise dividends would be wrong.",
+      "home_without_ticker": "The home listing also needs a ticker in EUR.",
+      "listing_mismatch": "The EUR prices do not match the home listing. Check the tickers or choose another venue.",
+      "unknown": "Unknown instrument.",
+      "has_market_data": "This instrument has market data; prices cannot be entered by hand.",
+      "price_invalid": "Please enter a price above 0 without thousands separators (e.g. 1234.56).",
+      "date_invalid": "The date must not be in the future or before 1970.",
+      "warning": {
+        "history_cut": "Prices usable from {date} only: before that, the EUR listing differs strongly from the home listing.",
+        "dividends_unverified": "Yahoo converts dividends of German listings at one exchange rate. If the instrument pays in a foreign currency, give the home listing.",
+        "update_failed": "Saved, but the prices could not be loaded. “Update data” tries again.",
+        "manual_retired": "The earlier manual prices no longer apply and were moved to “market/retired/”."
       }
     }
   },
@@ -1150,6 +1178,51 @@
       "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum; the missing amount was paid in."
     }
   },
+  "instruments": {
+    "title": "Add an instrument",
+    "intro": "Add shares and ETFs outside the starter universe by ISIN. They trade in EUR.",
+    "isin": "ISIN",
+    "suggest": "Suggest tickers",
+    "searching": "Searching …",
+    "noSuggestion": "No suggestions found. Enter a ticker yourself or leave it empty.",
+    "pick": "Suggestions from Yahoo, unverified: name and share class must match the ISIN.",
+    "listings": "EUR listing",
+    "home": "Home listing",
+    "name": "Name",
+    "type": "Type",
+    "equity": "Share",
+    "etf": "ETF",
+    "fundType": "Fund type for tax (partial exemption)",
+    "choose": "Please choose",
+    "fund": {
+      "equity_fund": "Equity fund",
+      "mixed_fund": "Mixed fund",
+      "real_estate_fund": "Real estate fund",
+      "foreign_real_estate_fund": "Foreign real estate fund",
+      "other_fund": "Other fund"
+    },
+    "country": "Source country of dividends (e.g. US)",
+    "ticker": "Yahoo ticker in EUR (e.g. .DE)",
+    "homeTicker": "Yahoo ticker of the home listing",
+    "tickerHint": "Shares from countries without the euro need the home listing: dividends and splits come from there, converted at the ECB rate. Without a ticker, prices are entered by hand.",
+    "save": "Check and save",
+    "checking": "Checking ticker …",
+    "failed": "That did not work. Please try again.",
+    "added": "“{name}” saved, {bars} daily prices loaded.",
+    "addedManual": "“{name}” saved. Please enter prices below.",
+    "manualTitle": "Enter prices by hand",
+    "manualIntro": "For your own instruments without market data. Prices in EUR, marked as manual. Trades happen only on days with a price; a new entry for the same day replaces it.",
+    "instrument": "Instrument",
+    "day": "Date",
+    "price": "Price in EUR",
+    "savePrice": "Save price",
+    "action": "Action",
+    "remove": "Delete",
+    "removeDay": "Delete price of {day}",
+    "own": "Own",
+    "manual": "Manual prices",
+    "manualPrice": "manual price"
+  },
   "savingsPlans": {
     "title": "Savings plans",
     "perInstrument": "Separate savings plan per security",
@@ -1191,6 +1264,7 @@
     "loadFailed": "Savings plans could not be loaded.",
     "saveFailed": "Savings plans could not be saved. Check your input and try again.",
     "unchanged": "Nothing changed.",
+    "legacyCurrency": "This portfolio still treats {id} as a foreign-currency instrument because it was created before the switch to the EUR listing. It cannot have a savings plan here; a new portfolio can.",
     "running": "Savings plans cannot be changed while a simulation is running.",
     "errors": {
       "instrument": "Choose an instrument.",

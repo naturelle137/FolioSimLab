@@ -59,7 +59,8 @@ async function edit() {
 function rejection(e: unknown): string {
   const id = currencyRejected(e)
   if (id) return t('instrument.rejected', { id })
-  const key = e instanceof ApiError ? e.message.split(':')[0] : ''
+  const [key, iid] = e instanceof ApiError ? e.message.split(':') : ['']
+  if (key === 'sim.savings_plan_legacy_currency') return t('savingsPlans.legacyCurrency', { id: iid })
   if (key === 'sim.config_unchanged') return t('savingsPlans.unchanged')
   return key === 'sim.job_running' ? t('savingsPlans.running') : t('savingsPlans.saveFailed')
 }

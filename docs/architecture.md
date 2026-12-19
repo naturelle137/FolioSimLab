@@ -538,6 +538,12 @@ restatements are later revisions.
 - Not modelled yet: non-EUR instruments (rejected `currency_not_modelled`;
   dividends in other currencies are recorded as rejected), exchange calendars,
   `available_at` filtering of bars.
+- Own instruments (#257, `app/user_instruments.py`, `data/listings.py`; REST `/api/instruments`,
+  `/api/instruments/suggest`, `/api/instruments/{id}/prices`, CLI `foliosimlab instruments`):
+  rows of the instrument master with `user_added` (migration 0019), id = ISIN, always EUR.
+  Data rules in [data sources](data-sources.md). A starter US share that switched from USD to its
+  EUR listing stays foreign in portfolios created before (`legacy_currencies` in
+  `sim_portfolio.config`), so they continue and replay unchanged.
 - `core.instruments.simulatable` is the one rule for that limit: creating a
   portfolio or backtest with a non-EUR instrument (listed in `instruments` or
   named by the strategy) is a 422

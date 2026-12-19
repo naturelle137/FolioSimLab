@@ -37,14 +37,14 @@ export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
-export async function apiSend<T>(method: 'PUT' | 'POST', path: string, body?: unknown): Promise<T> {
+export async function apiSend<T>(method: 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const res = await fetch(apiUrl(path), {
     method,
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok) throw await failure(res)
-  return (await res.json()) as T
+  return (res.status === 204 ? undefined : await res.json()) as T
 }
 
 /** POST raw bytes (document import); metadata travels in the query string. */

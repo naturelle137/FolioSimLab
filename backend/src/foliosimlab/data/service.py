@@ -18,7 +18,7 @@ from foliosimlab.data.ports import (
     ProviderError,
 )
 from foliosimlab.data.quality import QualityIssue, check_bars, usable_bars
-from foliosimlab.data.store import MarketStore
+from foliosimlab.data.store import MANUAL, MarketStore
 
 MAX_GAP_DAYS = 5  # calendar days between bars; longer spans are reported as gaps
 STALE_AFTER_DAYS = 5  # last bar older than this (vs. as_of) is reported stale
@@ -250,6 +250,8 @@ class InstrumentStatus:
     isin: str | None = None
     gaps: list[Gap] = field(default_factory=list)
     errors: list[ProviderErrorInfo] = field(default_factory=list)
+    user_added: bool = False
+    manual: bool = False  # some prices were typed in by the user
 
 
 def find_gaps(days: list[date], max_gap_days: int = MAX_GAP_DAYS) -> list[Gap]:
@@ -279,6 +281,8 @@ def data_status(
             "no_data",
             isin=inst.isin,
         )
+        st.user_added = inst.user_added
+        st.manual = inst.user_added and bool(store.bars(inst.id, MANUAL))
         if days:
             st.first_bar, st.last_bar, st.bar_count = days[0], days[-1], len(days)
             st.staleness_days = (as_of - days[-1]).days

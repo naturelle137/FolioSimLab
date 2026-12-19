@@ -131,3 +131,25 @@ for (const width of [1440, 390]) {
     await card.screenshot({ path: shotPath(`replace-${width}.png`) })
   })
 }
+
+for (const [width, lang, text] of [
+  [1440, 'de', 'SYNAKT behandelt dieses Depot weiter als Fremdwährungswert'],
+  [390, 'en', 'This portfolio still treats SYNAKT as a foreign-currency instrument'],
+] as const) {
+  test(`a legacy share in a savings plan is refused with a reason at ${width}px (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mock(page, { portfolios: [], versions: [] })
+    await page.route('**/api/settings/language', (route) => route.fulfill({ json: { language: lang } }))
+    await page.route('**/api/portfolios/p/savings-plans', (route) => route.request().method() === 'POST'
+      ? route.fulfill({ json: { detail: 'sim.savings_plan_legacy_currency:SYNAKT' }, status: 422 })
+      : route.fallback())
+    await page.goto('/depots/p')
+    const card = page.getByTestId('savings-plans')
+    await card.getByRole('button', { name: lang === 'de' ? 'Sparpläne ändern' : 'Change savings plans' }).click()
+    await card.getByLabel(lang === 'de' ? 'Grund der Änderung' : 'Reason for the change').fill('Test')
+    await card.getByRole('button', { name: lang === 'de' ? 'Neue Version speichern' : 'Save new version' }).click()
+    await expect(card.getByText(text)).toBeVisible()
+    await expectNoPageScroll(page)
+    await card.screenshot({ path: shotPath(`legacy-rejected-${width}.png`) })
+  })
+}

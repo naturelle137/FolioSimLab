@@ -1,6 +1,10 @@
 # Starter universe: large caps (DE/EU/US) and UCITS ETFs.
 # ISIN checked against its check digit; every Yahoo ticker verified to return daily bars.
 # No market data is stored here, only identifiers.
+# US equities trade through a EUR listing (yahoo: Xetra, Exxon: Vienna); splits and dividends
+# come from the US listing (yahoo_home), dividends converted with the ECB rate of the ex-date.
+# data_from: first usable day of the EUR listing. Before it Yahoo's history is wrong (compared
+# with the US close and the exchange rate on 2026-12-19) or does not exist.
 # dividend_country (ISO 3166 alpha-2): source country of an equity's dividends; for the
 # equities listed here it equals the ISIN country code. Not set for funds (not modelled).
 instruments:
@@ -140,87 +144,93 @@ instruments:
   - id: US0378331005
     isin: US0378331005
     name: "Apple"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "AAPL", sec: "AAPL"}
+    tickers: {yahoo: "APC.DE", yahoo_home: "AAPL", sec: "AAPL"}
   - id: US5949181045
     isin: US5949181045
     name: "Microsoft"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "MSFT", sec: "MSFT"}
+    tickers: {yahoo: "MSF.DE", yahoo_home: "MSFT", sec: "MSFT"}
+    data_from: 2010-09-01
   - id: US0231351067
     isin: US0231351067
     name: "Amazon"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "AMZN", sec: "AMZN"}
+    tickers: {yahoo: "AMZ.DE", yahoo_home: "AMZN", sec: "AMZN"}
   - id: US02079K3059
     isin: US02079K3059
     name: "Alphabet A"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "GOOGL", sec: "GOOGL"}
+    tickers: {yahoo: "ABEA.DE", yahoo_home: "GOOGL", sec: "GOOGL"}
   - id: US67066G1040
     isin: US67066G1040
     name: "NVIDIA"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "NVDA", sec: "NVDA"}
+    tickers: {yahoo: "NVD.DE", yahoo_home: "NVDA", sec: "NVDA"}
+    data_from: 2017-05-01
   - id: US46625H1005
     isin: US46625H1005
     name: "JPMorgan Chase"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "JPM", sec: "JPM"}
+    tickers: {yahoo: "CMC.DE", yahoo_home: "JPM", sec: "JPM"}
+    data_from: 2012-02-01
   - id: US4781601046
     isin: US4781601046
     name: "Johnson & Johnson"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "JNJ", sec: "JNJ"}
+    tickers: {yahoo: "JNJ.DE", yahoo_home: "JNJ", sec: "JNJ"}
   - id: US7427181091
     isin: US7427181091
     name: "Procter & Gamble"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "PG", sec: "PG"}
+    tickers: {yahoo: "PRG.DE", yahoo_home: "PG", sec: "PG"}
+    data_from: 2019-07-01
   - id: US1912161007
     isin: US1912161007
     name: "Coca-Cola"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "KO", sec: "KO"}
+    tickers: {yahoo: "CCC3.DE", yahoo_home: "KO", sec: "KO"}
   - id: US30231G1022
     isin: US30231G1022
     name: "Exxon Mobil"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "XOM", sec: "XOM"}
+    tickers: {yahoo: "XOM2.VI", yahoo_home: "XOM", sec: "XOM"}
+    data_from: 2017-06-01
   - id: US92826C8394
     isin: US92826C8394
     name: "Visa"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "V", sec: "V"}
+    tickers: {yahoo: "3V64.DE", yahoo_home: "V", sec: "V"}
+    data_from: 2014-05-01
   - id: US9311421039
     isin: US9311421039
     name: "Walmart"
-    currency: USD
+    currency: EUR
     type: equity
     dividend_country: US
-    tickers: {yahoo: "WMT", sec: "WMT"}
+    tickers: {yahoo: "WMT.DE", yahoo_home: "WMT", sec: "WMT"}
   - id: IE00B4L5Y983
     isin: IE00B4L5Y983
     name: "iShares Core MSCI World UCITS ETF USD (Acc)"

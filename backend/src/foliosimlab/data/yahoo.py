@@ -16,6 +16,15 @@ A day is only delivered once its exchange session is over (:func:`finished_rows`
 for a running session holds the latest price, not a close. Yahoo sometimes leaves the close of
 a finished day empty; the newest row then takes the price from the chart metadata
 (:func:`_metadata_close`).
+
+EUR listings of foreign shares (#257): an instrument with a *home ticker* takes its closes from
+the EUR listing and everything else from the home listing. Yahoo converts the historical
+dividends of a German listing with one current exchange rate, so they are wrong for the past;
+the home listing has the declared amounts. Splits, dividends and the dividend part of
+``adj_factor`` therefore come from the home listing, and a dividend is converted with the ECB
+reference rate of its ex-date (the last one published up to :data:`FX_LOOKBACK` before it;
+without one the update fails, no rate is assumed). ``data_from`` cuts off the years for which a
+listing's history is known to be wrong or absent.
 """
 
 from __future__ import annotations
@@ -33,6 +42,8 @@ from foliosimlab.data.ports import (
     Bar,
     CorporateAction,
     CorporateActionKind,
+    FxProvider,
+    FxRate,
     InstrumentRef,
     ProviderCapabilities,
     ProviderError,
@@ -46,6 +57,12 @@ RETRYABLE = frozenset({"data.error.network", "data.error.rate_limited"})
 SESSION_END_MARGIN = timedelta(minutes=25)
 # UTC-12 is the last time zone to finish a calendar day.
 _LAST_ZONE_OFFSET = timedelta(hours=12)
+FX_LOOKBACK = timedelta(days=7)  # longest gap between two ECB reference rates is shorter
+# A split of the home listing this recent must also show on the EUR listing, or the closes
+# cannot be trusted to be on the same share basis yet.
+SPLIT_CHECK = timedelta(days=30)
+# Quote units that are not ISO currencies: Yahoo code -> (currency, units per currency unit).
+SUBUNITS = {"GBp": ("GBP", 100), "ZAc": ("ZAR", 100), "ILA": ("ILS", 100)}
 D = Decimal
 _P4, _P6, _P8, _P0 = D("0.0001"), D("0.000001"), D("0.00000001"), D(1)
 
@@ -64,6 +81,7 @@ class YahooRow:
     session_end: datetime | None = None  # end of this day's regular session, if Yahoo says so
     priced: bool = True  # False: the row only announces a dividend or split, close is 0
     from_metadata: bool = False  # True: close taken from the metadata, the row had none
+    currency: str | None = None  # quote currency from the response metadata
 
 
 History = Callable[[str, date, date], list[YahooRow]]
@@ -209,6 +227,7 @@ def yfinance_history(ticker: str, start: date, end: date) -> list[YahooRow]:
                 split=_dec(split, _P8),
                 priced=priced,
                 from_metadata=from_metadata,
+                currency=meta.get("currency"),
                 exchange_tz=exchange_tz,
                 session_end=session_end
                 if session_end is not None and session_end.date() == ts.date()
@@ -232,6 +251,9 @@ class YahooProvider:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        home_tickers: dict[str, str] | None = None,
+        data_from: dict[str, date] | None = None,
+        fx: FxProvider | None = None,
     ) -> None:
         self.tickers = tickers
         self.currencies = currencies or {}
@@ -244,6 +266,12 @@ class YahooProvider:
         self._now = now  # timezone-aware; decides which sessions are over
         self._last_request: float | None = None
         self._memo: tuple[tuple[str, date, date], list[YahooRow]] | None = None
+        self.home_tickers = home_tickers or {}
+        self.data_from = data_from or {}
+        self._fx = fx
+        self._home_memo: tuple[tuple[str, date, date], list[YahooRow]] | None = None
+        # per currency: range asked and its rates, shared by all instruments of one run
+        self._fx_memo: dict[str, tuple[date, date, list[FxRate]]] = {}
 
     def capabilities(self) -> ProviderCapabilities:
         return ProviderCapabilities(
@@ -270,13 +298,8 @@ class YahooProvider:
                 self._sleep(wait)
         self._last_request = self._clock()
 
-    def _rows(self, instrument_id: str, start: date, end: date) -> list[YahooRow]:
-        key = (instrument_id, start, end)
-        if self._memo is not None and self._memo[0] == key:
-            return self._memo[1]  # bars() and corporate_actions() share one request
-        ticker = self.tickers.get(instrument_id)
-        if ticker is None:
-            raise ProviderError("data.error.unknown_instrument", instrument_id)
+    def _request(self, ticker: str, start: date, end: date) -> tuple[list[YahooRow], datetime]:
+        """One rate-limited request with retries; also returns when it was asked."""
         for attempt in range(1, self._max_attempts + 1):
             self._throttle()
             asked = self._now()  # the answer is as of the request, not of its arrival
@@ -289,43 +312,192 @@ class YahooProvider:
                 self._sleep(self._backoff * 2 ** (attempt - 1))
         if not rows:
             raise ProviderError("data.error.no_data", f"{ticker} {start}..{end}")
+        return rows, asked
+
+    def _rows(self, instrument_id: str, start: date, end: date) -> list[YahooRow]:
+        ticker = self.tickers.get(instrument_id)
+        if ticker is None:
+            raise ProviderError("data.error.unknown_instrument", instrument_id)
+        start = max(start, self.data_from.get(instrument_id, start))
+        if start > end:
+            return []  # nothing usable in this range
+        key = (instrument_id, start, end)
+        if self._memo is not None and self._memo[0] == key:
+            return self._memo[1]  # bars() and corporate_actions() share one request
+        rows, asked = self._request(ticker, start, end)
         rows = finished_rows(rows, asked)  # may be empty: the day is not over, not an error
         self._memo = (key, rows)
         return rows
 
+    def _home_rows(self, instrument_id: str, listing: list[YahooRow]) -> list[YahooRow]:
+        """Rows of the home listing up to the last day of the EUR ``listing``.
+
+        Not cut at the home session's end: a split or dividend is known on its ex-date, when
+        the home market may still be open. Starts a little early for the factor of the
+        first days.
+        """
+        if not listing:
+            return []
+        first, last = listing[0].day, listing[-1].day
+        key = (instrument_id, first, last)
+        if self._home_memo is not None and self._home_memo[0] == key:
+            return self._home_memo[1]
+        rows, _ = self._request(self.home_tickers[instrument_id], first - FX_LOOKBACK, last)
+        rows = sorted((r for r in rows if r.day <= last), key=lambda r: r.day)
+        eur_splits = [r.day for r in listing if r.split > 0]
+        for r in rows:
+            recent = r.split > 0 and r.day >= max(first, last - SPLIT_CHECK)
+            if recent and not any(abs((r.day - d).days) <= 3 for d in eur_splits):
+                raise ProviderError(
+                    "data.error.split_mismatch", f"{instrument_id} {r.day}: {r.split}"
+                )
+        self._home_memo = (key, rows)
+        return rows
+
     @staticmethod
-    def _later_split_factor(rows: Iterable[YahooRow]) -> dict[date, Decimal]:
+    def _later_split_factor(
+        days: Iterable[date], splits: Iterable[tuple[date, Decimal]]
+    ) -> dict[date, Decimal]:
         """Per day: product of the ratios of all splits strictly after that day."""
+        later = sorted(splits, reverse=True)
         out: dict[date, Decimal] = {}
-        running = D(1)
-        for r in sorted(rows, key=lambda r: r.day, reverse=True):
-            out[r.day] = running
-            if r.split > 0:
-                running *= r.split
+        running, i = D(1), 0
+        for day in sorted(days, reverse=True):
+            while i < len(later) and later[i][0] > day:
+                running *= later[i][1]
+                i += 1
+            out[day] = running
         return out
 
     def bars(self, instrument_id: str, start: date, end: date) -> list[Bar]:
-        rows = self._rows(instrument_id, start, end)
-        factor = self._later_split_factor(rows)
-        ref = f"yahoo:{self.tickers[instrument_id]}"
+        rows = sorted(self._rows(instrument_id, start, end), key=lambda r: r.day)
+        home = self._home_rows(instrument_id, rows) if instrument_id in self.home_tickers else None
+        source = rows if home is None else home
+        factor = self._later_split_factor(
+            [r.day for r in rows], [(r.day, r.split) for r in source if r.split > 0]
+        )
+        ref = f"yahoo:{self.tickers.get(instrument_id)}"
         out = []
-        for r in sorted(rows, key=lambda r: r.day):
+        for r in rows:
             f = factor[r.day]
             raw = (r.close * f).quantize(_P4, rounding=ROUND_HALF_EVEN)
-            adj = (r.adj_close / raw).quantize(_P8, rounding=ROUND_HALF_EVEN) if raw else None
+            adj: Decimal | None = None
+            if home is None and raw:
+                adj = (r.adj_close / raw).quantize(_P8, rounding=ROUND_HALF_EVEN)
+            elif home is not None:
+                adj = self._home_adj_factor(home, r.day, f)
             vol = None if r.volume is None else (r.volume / f).quantize(_P0, ROUND_HALF_EVEN)
-            source = f"{ref}:{r.day}" + (":regularMarketPrice" if r.from_metadata else "")
-            out.append(Bar(instrument_id, r.day, raw, adj, vol, PROVIDER_ID, source))
+            where = f"{ref}:{r.day}" + (":regularMarketPrice" if r.from_metadata else "")
+            out.append(Bar(instrument_id, r.day, raw, adj, vol, PROVIDER_ID, where))
+        return out
+
+    @staticmethod
+    def _home_adj_factor(home: list[YahooRow], day: date, later: Decimal) -> Decimal | None:
+        """``adj_factor`` of a EUR bar from the home listing: the dividend ratio
+        ``Adj Close / Close`` of the last home day up to ``day`` (free of exchange rates),
+        divided by the later splits."""
+        for r in reversed(home):
+            if r.day <= day and r.priced and r.close > 0:
+                return (r.adj_close / r.close / later).quantize(_P8, rounding=ROUND_HALF_EVEN)
+        return None
+
+    def _rates(self, currency: str, days: list[date]) -> dict[date, tuple[date, Decimal]]:
+        """Per day the latest ECB rate (units of ``currency`` per EUR) not after it."""
+        if self._fx is None:
+            raise ProviderError("data.error.fx_missing", f"EUR/{currency}: no FX provider")
+        rates = self._fx_range(currency, min(days) - FX_LOOKBACK, max(days))
+        out = {}
+        for day in days:
+            usable = [r for r in rates if day - FX_LOOKBACK <= r.day <= day and r.rate > 0]
+            if not usable:
+                raise ProviderError("data.error.fx_missing", f"EUR/{currency} {day}")
+            best = max(usable, key=lambda r: r.day)
+            out[day] = (best.day, best.rate)
+        return out
+
+    def _fx_range(self, currency: str, start: date, end: date) -> list[FxRate]:
+        """ECB rates covering ``start``..``end``; one request serves many instruments."""
+        assert self._fx is not None
+        have = self._fx_memo.get(currency)
+        if have is not None:
+            if have[0] <= start and end <= have[1]:
+                return have[2]
+            start, end = min(start, have[0]), max(end, have[1])
+        try:
+            rates = self._fx.rates("EUR", currency, start, end)
+        except ProviderError as exc:
+            if exc.key not in RETRYABLE:
+                raise
+            self._sleep(self._backoff)
+            rates = self._fx.rates("EUR", currency, start, end)
+        self._fx_memo[currency] = (start, end, rates)
+        return rates
+
+    def _home_actions(self, instrument_id: str, listing: list[YahooRow]) -> list[CorporateAction]:
+        home = self._home_rows(instrument_id, listing)
+        if not listing:
+            return []
+        first, ticker = listing[0].day, self.home_tickers[instrument_id]
+        factor = self._later_split_factor(
+            [r.day for r in home], [(r.day, r.split) for r in home if r.split > 0]
+        )
+        paid = [r for r in home if r.day >= first and r.dividend > 0]
+        currency, unit, rates = "EUR", 1, {}
+        if paid:
+            quoted = paid[0].currency
+            if not quoted:
+                raise ProviderError("data.error.fx_missing", f"{ticker}: unknown currency")
+            currency, unit = SUBUNITS.get(quoted, (quoted, 1))
+            if currency != "EUR":
+                rates = self._rates(currency, [r.day for r in paid])
+        out = []
+        for r in home:
+            if r.day < first:
+                continue
+            ref = f"yahoo:{ticker}:{r.day}"
+            if r.dividend > 0:
+                amount = (r.dividend * factor[r.day] / unit).quantize(_P6, ROUND_HALF_EVEN)
+                source = f"{ref}:dividend"
+                value = amount
+                if currency != "EUR":
+                    rate_day, rate = rates[r.day]
+                    value = (amount / rate).quantize(_P6, rounding=ROUND_HALF_EVEN)
+                    source += f":{amount}{currency}/ecb:{rate_day}:{rate}"
+                out.append(
+                    CorporateAction(
+                        instrument_id,
+                        r.day,
+                        CorporateActionKind.DIVIDEND,
+                        value,
+                        PROVIDER_ID,
+                        source,
+                    )
+                )
+            if r.split > 0:
+                out.append(
+                    CorporateAction(
+                        instrument_id,
+                        r.day,
+                        CorporateActionKind.SPLIT,
+                        r.split,
+                        PROVIDER_ID,
+                        f"{ref}:split",
+                    )
+                )
         return out
 
     def corporate_actions(
         self, instrument_id: str, start: date, end: date
     ) -> list[CorporateAction]:
-        rows = self._rows(instrument_id, start, end)
-        factor = self._later_split_factor(rows)
-        ref = f"yahoo:{self.tickers[instrument_id]}"
+        rows = sorted(self._rows(instrument_id, start, end), key=lambda r: r.day)
+        if instrument_id in self.home_tickers:
+            return self._home_actions(instrument_id, rows)
+        factor = self._later_split_factor(
+            [r.day for r in rows], [(r.day, r.split) for r in rows if r.split > 0]
+        )
+        ref = f"yahoo:{self.tickers.get(instrument_id)}"
         out = []
-        for r in sorted(rows, key=lambda r: r.day):
+        for r in rows:
             if r.dividend > 0:
                 # dividend is quoted in the share units valid on its ex-date
                 value = (r.dividend * factor[r.day]).quantize(_P6, rounding=ROUND_HALF_EVEN)

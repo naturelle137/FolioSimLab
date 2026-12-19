@@ -218,7 +218,35 @@
         "no_data": "Keine Daten von der Quelle",
         "rate_limited": "Datenquelle drosselt Anfragen",
         "unknown_instrument": "Instrument unbekannt",
-        "fx_pair_not_modelled": "Währungspaar nicht modelliert"
+        "fx_pair_not_modelled": "Währungspaar nicht modelliert",
+        "split_mismatch": "Split noch nicht auf beiden Börsenplätzen verbucht",
+        "fx_missing": "Wechselkurs für eine Dividende fehlt"
+      }
+    },
+    "instrument": {
+      "isin_invalid": "Die ISIN ist ungültig (Prüfziffer).",
+      "name_missing": "Bitte einen Namen angeben.",
+      "type_invalid": "Unbekannte Art.",
+      "fund_type_required": "Bitte die Fondsart wählen.",
+      "fund_type_not_allowed": "Eine Aktie hat keine Fondsart.",
+      "country_invalid": "Quellenland als zweistelligen Ländercode angeben.",
+      "exists": "Dieses Instrument gehört zum Startuniversum und ist schon vorhanden.",
+      "in_use": "Das Instrument wird von einem Depot verwendet und kann nicht geändert werden.",
+      "ticker_no_data": "Der Ticker liefert keine Tageskurse.",
+      "ticker_not_eur": "Der Ticker notiert nicht in EUR.",
+      "home_no_data": "Der Ticker der Heimatbörse liefert keine Tageskurse.",
+      "home_ticker_required": "Für diese Aktie ist der Ticker der Heimatbörse nötig, sonst wären die Dividenden falsch.",
+      "home_without_ticker": "Die Heimatbörse braucht zusätzlich einen Ticker in EUR.",
+      "listing_mismatch": "Die Kurse in EUR passen nicht zur Heimatbörse. Bitte Ticker prüfen oder eine andere Börse wählen.",
+      "unknown": "Instrument unbekannt.",
+      "has_market_data": "Für dieses Instrument gibt es Marktdaten; Kurse können nicht von Hand erfasst werden.",
+      "price_invalid": "Bitte einen Kurs größer 0 angeben, ohne Tausendertrennzeichen (z. B. 1234,56).",
+      "date_invalid": "Das Datum darf nicht in der Zukunft oder vor 1970 liegen.",
+      "warning": {
+        "history_cut": "Kurse erst ab {date} nutzbar: Davor weicht die Notierung in EUR stark von der Heimatbörse ab.",
+        "dividends_unverified": "Yahoo rechnet Dividenden deutscher Notierungen mit einem einheitlichen Wechselkurs um. Zahlt das Instrument in Fremdwährung, die Heimatbörse angeben.",
+        "update_failed": "Gespeichert, aber die Kurse konnten nicht geladen werden. „Daten aktualisieren“ versucht es erneut.",
+        "manual_retired": "Die bisherigen manuellen Kurse gelten nicht mehr und wurden nach „market/retired/“ verschoben."
       }
     }
   },
@@ -1150,6 +1178,51 @@
       "vorabpauschale_shortfall": "Das Cash deckte die Steuer auf die Vorabpauschale nicht; der fehlende Betrag wurde eingezahlt."
     }
   },
+  "instruments": {
+    "title": "Instrument hinzufügen",
+    "intro": "Aktien und ETFs außerhalb des Startuniversums per ISIN anlegen. Gehandelt wird in EUR.",
+    "isin": "ISIN",
+    "suggest": "Ticker vorschlagen",
+    "searching": "Suche läuft …",
+    "noSuggestion": "Keine Vorschläge gefunden. Ticker bitte selbst eintragen oder leer lassen.",
+    "pick": "Vorschläge von Yahoo, ungeprüft: Name und Anteilsklasse müssen zur ISIN passen.",
+    "listings": "Notierung in EUR",
+    "home": "Heimatbörse",
+    "name": "Name",
+    "type": "Art",
+    "equity": "Aktie",
+    "etf": "ETF",
+    "fundType": "Fondsart für die Steuer (Teilfreistellung)",
+    "choose": "Bitte wählen",
+    "fund": {
+      "equity_fund": "Aktienfonds",
+      "mixed_fund": "Mischfonds",
+      "real_estate_fund": "Immobilienfonds",
+      "foreign_real_estate_fund": "Auslands-Immobilienfonds",
+      "other_fund": "Sonstiger Fonds"
+    },
+    "country": "Quellenland der Dividenden (z. B. US)",
+    "ticker": "Yahoo-Ticker in EUR (z. B. .DE)",
+    "homeTicker": "Yahoo-Ticker der Heimatbörse",
+    "tickerHint": "Bei Aktien aus Ländern ohne Euro ist die Heimatbörse Pflicht: Von dort stammen Dividenden und Splits, umgerechnet mit dem EZB-Kurs. Ohne Ticker werden Kurse von Hand erfasst.",
+    "save": "Prüfen und speichern",
+    "checking": "Ticker wird geprüft …",
+    "failed": "Das hat nicht geklappt. Bitte erneut versuchen.",
+    "added": "„{name}“ gespeichert, {bars} Tageskurse geladen.",
+    "addedManual": "„{name}“ gespeichert. Bitte unten Kurse erfassen.",
+    "manualTitle": "Kurse von Hand erfassen",
+    "manualIntro": "Für eigene Instrumente ohne Marktdaten. Kurse in EUR, als „manuell“ gekennzeichnet. Gehandelt wird nur an Tagen mit Kurs; ein erneuter Eintrag für denselben Tag ersetzt den Kurs.",
+    "instrument": "Instrument",
+    "day": "Datum",
+    "price": "Kurs in EUR",
+    "savePrice": "Kurs speichern",
+    "action": "Aktion",
+    "remove": "Löschen",
+    "removeDay": "Kurs vom {day} löschen",
+    "own": "Eigenes",
+    "manual": "Manuelle Kurse",
+    "manualPrice": "manueller Kurs"
+  },
   "savingsPlans": {
     "title": "Sparpläne",
     "perInstrument": "Sparpläne je Wertpapier",
@@ -1191,6 +1264,7 @@
     "loadFailed": "Sparpläne konnten nicht geladen werden.",
     "saveFailed": "Sparpläne konnten nicht gespeichert werden. Bitte Eingaben prüfen und erneut versuchen.",
     "unchanged": "Nichts geändert.",
+    "legacyCurrency": "{id} behandelt dieses Depot weiter als Fremdwährungswert, weil es vor der Umstellung auf die EUR-Notierung angelegt wurde. Ein Sparplan darauf ist hier nicht möglich; in einem neuen Depot schon.",
     "running": "Während eine Simulation läuft, können die Sparpläne nicht geändert werden.",
     "errors": {
       "instrument": "Bitte ein Instrument wählen.",
