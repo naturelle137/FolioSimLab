@@ -167,6 +167,7 @@ def fork(
     branch.store_credit_rules_from(portfolio_id, source.credit_rules_from(portfolio_id))
     branch.store_late_actions_from(portfolio_id, source.late_actions_from(portfolio_id))
     branch.store_order_rules_from(portfolio_id, source.order_rules_from(portfolio_id))
+    branch.store_split_totals_from(portfolio_id, source.split_totals_from(portfolio_id))
     if alt.kind in ("hold", "strategy", "version"):
         # On the portfolio's first day no version precedes the fork: the initial one is the base.
         base = version_for(
@@ -299,6 +300,8 @@ def run_counterfactual(
         deltas["final_value"] = None if None in fv else fv[1] - fv[0]
         diverging = _diverging(_orders(engine, portfolio_id, fork_date),
                                _orders(branch.engine, portfolio_id, fork_date))  # fmt: skip
+        reader = Simulator(LedgerService(engine), store.cached(), engine)
+        split = reader.split_closed_days(portfolio_id)  # they distort the "actual" figures
     finally:
         branch.engine.dispose()
     result: dict[str, Any] = _jsonable(
@@ -311,6 +314,7 @@ def run_counterfactual(
             "counterfactual": other,
             "deltas": deltas,
             "diverging_decisions": diverging,
+            **({"split_closed_day": split} if split else {}),
         }
     )
     return result  # fmt: skip

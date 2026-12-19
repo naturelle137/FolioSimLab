@@ -12,9 +12,12 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
-from foliosimlab.core.events import Split, TransferIn
+from foliosimlab.core.events import Buy, Split, TransferIn
 from foliosimlab.data.ports import CorporateActionKind
+from foliosimlab.decisions.records import DecisionRecord, list_decisions
+from foliosimlab.research.comparison import render_markdown
 from foliosimlab.sim.counterfactual import Alternative, run_counterfactual
+from foliosimlab.sim.engine import SPLIT_TOTALS_KEY, Simulator
 from test_opening import START, App, position
 
 MAR = [date(2021, 3, n) for n in range(1, 6)]
@@ -250,3 +253,220 @@ def test_affected_position_next_to_one_not_tradable(app: App) -> None:
     app.run(pid)
     store_value(app, pid, MAR[1], "6570.00")
     assert marked(app, pid) == {"03-02": ["CCC"]}
+
+
+# The stored values and the drawdown rule (#275). Constant prices after the split: a portfolio
+# that never lost anything. 200 CCC * 15 + 7 BBB * 10 + 500 cash = 3570; v1.2.0 stored 6570 for
+# 2 March, a drawdown of 1 - 3770/6570 = 42.6 % after the instalment of the 4th.
+END = date(2021, 6, 28)
+SPRING = [d for n in range(120) if (d := MAR[0] + timedelta(days=n)) <= END and d.weekday() < 5]
+LEVELS = {"observe": "0.1", "review": "0.2", "act": "0.3"}
+
+
+def guarded(
+    app: App,
+    ccc: dict[date, str] | None = None,
+    ratio: str = "2",
+    drawdown: dict[str, str] = LEVELS,
+    savings_day: int = 4,
+    bbb: dict[date, str] | None = None,
+) -> str:
+    """A depot under a drawdown rule, simulated up to nothing yet."""
+    after = str(D("30") / D(ratio))
+    closes = ccc or {d: "30" if d == MAR[0] else after for d in SPRING if d != MAR[1]}
+    app.bars("BBB", {**{d: "10" for d in SPRING}, **(bbb or {})})
+    strategy = {
+        "kind": "target_weights",
+        "weights": {"BBB": "0.5", "CCC": "0.5"},
+        "crisis": {"portfolio_drawdown": drawdown},
+    }
+    app.bars("CCC", closes)
+    app.action("CCC", MAR[1], CorporateActionKind.SPLIT, ratio)
+    pid = app.create(
+        start_capital="500",
+        savings_amount="200",
+        savings_day=savings_day,
+        strategy=strategy,
+        opening_positions=[position("DE000SYNTH04"), position("DE000SYNTH02", "7")],
+    )
+    with app.app.state.engine.begin() as c:  # no fees: 3570.00 to the cent, as in the issue
+        c.execute(
+            text(
+                "UPDATE sim_portfolio SET config=json_set(config, '$.fee_profile.flat', '0') "
+                "WHERE portfolio_id=:p"
+            ),
+            {"p": pid},
+        )
+    return pid
+
+
+def simulator(app: App) -> Simulator:
+    return Simulator(app.ledger, app.store, app.app.state.engine)
+
+
+def as_before_the_fix(app: App, pid: str) -> None:
+    """Forget the cutover: the next run finds a portfolio simulated by an earlier version."""
+    with app.app.state.engine.begin() as c:
+        c.execute(
+            text("UPDATE sim_portfolio SET config=json_remove(config, :k) WHERE portfolio_id=:p"),
+            {"k": f"$.{SPLIT_TOTALS_KEY}", "p": pid},
+        )
+
+
+def crisis(app: App, pid: str) -> list[DecisionRecord]:
+    return [r for r in list_decisions(app.app.state.engine, pid) if r.kind == "crisis"]
+
+
+def trail(app: App, pid: str) -> list[tuple[Any, ...]]:
+    return [
+        (r.day, r.ordinal, r.kind, r.outcome, r.reason_key, r.payload.get("instrument_id"),
+         r.payload.get("value"), r.payload.get("level"))
+        for r in list_decisions(app.app.state.engine, pid)
+    ]  # fmt: skip
+
+
+def rows(app: App, pid: str, until: date) -> list[Any]:
+    with app.app.state.engine.connect() as c:
+        return list(
+            c.execute(
+                text("SELECT * FROM valuation_snapshot WHERE portfolio_id=:p AND day<=:d"),
+                {"p": pid, "d": until.isoformat()},
+            ).all()
+        )
+
+
+def bought_after(app: App, pid: str, day: date) -> list[date]:
+    return [
+        e.event_time.date()
+        for e in app.ledger.events(pid)
+        if isinstance(e, Buy) and e.event_time.date() > day
+    ]
+
+
+@pytest.mark.parametrize(
+    "case,wrong,days",
+    [
+        pytest.param({}, "6570.00", [MAR[1]], id="closed-ex-date"),
+        pytest.param(
+            {"ccc": {d: "30" if d == MAR[0] else "15" for d in SPRING if d not in MAR[1:3]}},
+            "6570.00",
+            MAR[1:3],
+            id="two-closed-days",
+        ),
+        # A reverse split stores too little; with the instalment of that day the index loses 3.7 %.
+        pytest.param(
+            {"ratio": "0.5", "drawdown": {"observe": "0.03"}, "savings_day": 2},
+            "2270.00",
+            [MAR[1]],
+            id="reverse",
+        ),
+    ],
+)
+def test_stored_wrong_value_starts_no_crisis(
+    app: App, case: dict[str, Any], wrong: str, days: list[date]
+) -> None:
+    pids = [guarded(app, **case) for _ in range(3)]
+    for pid in pids:
+        app.run(pid, days[-1] + timedelta(days=1))
+        for d in days:
+            store_value(app, pid, d, wrong)
+        as_before_the_fix(app, pid)
+    old, fixed, stepped = pids
+    simulator(app).store_split_totals_from(old, date.max)  # what an earlier version does
+    stored = rows(app, fixed, days[-1])
+
+    app.run(old)
+    assert crisis(app, old), "the wrong value alone has to trigger, else the test proves nothing"
+    app.run(fixed)
+    assert crisis(app, fixed) == []
+    assert {4, 5, 6} <= {d.month for d in bought_after(app, fixed, days[-1])}
+    assert rows(app, fixed, days[-1]) == stored
+    for d in (d for d in SPRING if d > days[-1]):
+        app.run(stepped, d)
+    assert trail(app, stepped) == trail(app, fixed)
+    assert_replays(app, fixed)
+
+
+def test_false_pause_is_resolved_and_history_stays(app: App) -> None:
+    pid = guarded(app)
+    app.run(pid, MAR[2])
+    store_value(app, pid, MAR[1], "6570.00")
+    as_before_the_fix(app, pid)
+    simulator(app).store_split_totals_from(pid, date.max)
+    app.run(pid, date(2021, 4, 30))  # stuck: the peak of 6570 is never reached again
+    assert [r.outcome for r in crisis(app, pid)] == ["act"]
+    assert crisis(app, pid)[0].day == date(2021, 3, 4)
+    assert not [d for d in bought_after(app, pid, date(2021, 3, 4))]
+    before = trail(app, pid)
+    events = app.ledger.events(pid)
+
+    as_before_the_fix(app, pid)  # the update: the cutover is the next simulated day
+    app.run(pid)
+    act, resolved = crisis(app, pid)
+    assert (resolved.outcome, resolved.day) == ("resolved", date(2021, 5, 3))
+    assert bought_after(app, pid, date(2021, 4, 30))
+    assert trail(app, pid)[: len(before)] == before  # nothing rewritten
+    assert app.ledger.events(pid)[: len(events)] == events  # missed buys are not booked later
+    # The days before the cutover replay with the values they were decided with.
+    out = run_counterfactual(app.app.state.engine, app.store, pid, Alternative("replay"), MAR[2])
+    assert out["actual"] == out["counterfactual"]
+    assert out["diverging_decisions"] == []
+    assert [d["day"] for d in out["split_closed_day"]] == [MAR[1].isoformat()]
+
+
+def test_real_drawdown_still_triggers_on_the_same_day(app: App) -> None:
+    crash = date(2021, 3, 10)
+    bbb = {d: "0.01" for d in SPRING if d >= crash}
+    ccc = {d: "30" if d == MAR[0] else "5" if d >= crash else "15" for d in SPRING if d != MAR[1]}
+    correct, repaired = (guarded(app, ccc=ccc, bbb=bbb) for _ in range(2))
+    for pid in (correct, repaired):
+        app.run(pid, MAR[2])
+        as_before_the_fix(app, pid)
+    store_value(app, repaired, MAR[1], "6570.00")
+    for pid in (correct, repaired):
+        app.run(pid)
+    assert [(r.day, r.outcome) for r in crisis(app, repaired)] == [(crash, "act")]
+    assert trail(app, repaired) == trail(app, correct)
+
+
+def compare(app: App, pid: str, **body: Any) -> dict[str, Any]:
+    r = app.client.post("/api/comparison", json={"portfolio_ids": [pid], **body})
+    assert r.status_code == 200, r.text
+    return dict(r.json())
+
+
+def test_comparison_names_affected_days_in_the_period(app: App) -> None:
+    pid = depot(app, {MAR[0]: "30", MAR[2]: "15"}, MAR[1], "2")
+    app.run(pid)
+    clean = compare(app, pid, export=True)
+    assert "split_closed_day" not in clean["report"]["agents"][0]
+    store_value(app, pid, MAR[1], "6570.00")
+
+    out = compare(app, pid, export=True)
+    agent = out["report"]["agents"][0]
+    assert agent["split_closed_day"] == [
+        {"day": "2021-03-02",
+         "instruments": [{"instrument_id": "CCC", "name": "Synthetic CCC"}]}
+    ]  # fmt: skip
+    assert D(agent["metrics"]["max_drawdown"]) < D("-0.4")  # stored values, only named
+    data = app.app.state.data_dir
+    for kind in ("md", "html"):
+        written = (data / out["files"][kind]).read_text(encoding="utf-8")
+        assert "Gespeicherter Depotwert ist falsch" in written
+        assert "Depot: 02.03.2021: Synthetic CCC (CCC)" in written
+        assert "Gespeicherter Depotwert" not in (data / clean["files"][kind]).read_text("utf-8")
+    english = render_markdown(out["report"], "en")
+    assert "The stored portfolio value is wrong" in english
+    assert "Depot: 2021-03-02: Synthetic CCC (CCC)" in english
+
+    after = compare(app, pid, start="2021-03-03")["report"]["agents"][0]
+    assert "split_closed_day" not in after
+
+
+def test_comparison_names_an_affected_last_day_outside_the_period(app: App) -> None:
+    """The "do nothing" delta is taken from the last simulated day, whatever the period."""
+    pid = depot(app, {MAR[0]: "30", MAR[1]: "30"}, MAR[2], "2")
+    app.run(pid, MAR[2])
+    store_value(app, pid, MAR[2], "6570.00")
+    agent = compare(app, pid, start="2021-03-01", end="2021-03-02")["report"]["agents"][0]
+    assert [d["day"] for d in agent["split_closed_day"]] == ["2021-03-03"]

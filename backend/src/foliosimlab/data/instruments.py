@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -94,3 +95,12 @@ class InstrumentMaster:
 
     def get(self, instrument_id: str) -> Instrument | None:
         return next((i for i in self.list() if i.id == instrument_id), None)
+
+
+def instrument_labels(
+    master: InstrumentMaster, instrument_ids: Iterable[str]
+) -> list[dict[str, str]]:
+    """``instrument_id`` and name (the id if unknown), as reports and the API list them."""
+    return [
+        {"instrument_id": i, "name": m.name if (m := master.get(i)) else i} for i in instrument_ids
+    ]

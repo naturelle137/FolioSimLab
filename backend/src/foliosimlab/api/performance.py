@@ -14,16 +14,14 @@ from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.optimise_service import run_optimise
 from foliosimlab.core.events import (
     Sell,
-    Split,
     TaxPaid,
     TaxRefund,
-    parse_ref,
 )
 from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.ledger import LedgerState
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.adjust import return_closes
-from foliosimlab.data.instruments import InstrumentMaster
+from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.compare import portfolio_metrics
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
@@ -78,8 +76,9 @@ def performance(
     )
     applied = 0
     valuations: list[dict[str, Any]] = []
-    split_check = StoredSplitCheck(store, cfg, MAX_STALENESS_DAYS)
-    booked_splits: set[tuple[str, date]] = set()
+    split_days = StoredSplitCheck(store, cfg, MAX_STALENESS_DAYS).days(
+        pid, ledger.get_portfolio(pid).allow_negative_cash, events, rows
+    )
     master = InstrumentMaster(request.app.state.engine)
     for row in rows:
         day = date.fromisoformat(row.day)
@@ -88,8 +87,6 @@ def performance(
             e = events[applied]
             applied += 1
             state.apply(e)
-            if isinstance(e, Split) and (ref := parse_ref(e.data_ref)):
-                booked_splits.add((e.instrument_id, ref[1]))
             if tax is not None and not isinstance(e, TaxPaid | TaxRefund):
                 try:
                     tax.process(e)
@@ -151,12 +148,7 @@ def performance(
                 net = str(Decimal(row.total_cents).scaleb(-2) - costs)
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]
-        wrong = (
-            []
-            if row.unpriced
-            else split_check.affected(day, state.positions(), booked_splits, row.positions_cents)
-        )
-        if wrong:
+        if wrong := split_days.get(day):
             flags.append("performance.split_closed_day_value")
         valuations.append(
             {
@@ -171,9 +163,9 @@ def performance(
             }
         )
         if wrong:
-            valuations[-1]["split_closed_day_instruments"] = [
-                {"instrument_id": i, "name": m.name if (m := master.get(i)) else i} for i in wrong
-            ]
+            valuations[-1]["split_closed_day_instruments"] = instrument_labels(
+                master, wrong.instruments
+            )
     # Never join returns across an unpriced observation.
     valid = all(v["value"] is not None for v in valuations)
     series = (
