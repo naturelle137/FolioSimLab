@@ -158,6 +158,82 @@ Optional `crisis` rules in the strategy configuration measure portfolio and benc
 ### Automatic daily run
 At the configured time (default 18:00 local time), the app updates prices and then advances all portfolios to the latest price. A missed run is caught up on the next start while the app runs. If a download fails, cached prices remain unchanged and the run is marked as failed; no prices are invented.
 
+### Run as a background service
+The daily run only happens while FolioSimLab is running. As a background service it starts
+when you log in, without a window; open the interface at <http://127.0.0.1:8765/> (this
+computer only). Starting the app normally then opens this running instance in the browser.
+If port 8765 is taken, choose another one. The paths below match a default installation;
+adjust them otherwise. Stop the service before updating the app or restoring a backup.
+
+Use `desktop --headless`: `serve` shows the same interface but does not prevent a second
+instance on the same data directory.
+
+**Linux (systemd user unit).** Put the AppImage at `~/Applications/FolioSimLab.AppImage` (or
+set `ExecStart` to the extracted `FolioSimLab`) and save this file as
+`~/.config/systemd/user/foliosimlab.service`:
+
+```ini
+[Unit]
+Description=FolioSimLab
+
+[Service]
+ExecStart=%h/Applications/FolioSimLab.AppImage desktop --headless --port 8765
+KillMode=mixed
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now foliosimlab    # start now and at every login
+loginctl enable-linger                       # optional: also run while logged out
+systemctl --user disable --now foliosimlab   # remove again
+```
+
+**Windows (Task Scheduler).** In PowerShell, for the app installed with the installer:
+
+```powershell
+$exe = "$env:LOCALAPPDATA\Programs\FolioSimLab\FolioSimLab.exe"
+$action = New-ScheduledTaskAction -Execute $exe -Argument "desktop --headless --port 8765"
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName FolioSimLab -Action $action -Trigger $trigger -Settings $settings
+Start-ScheduledTask -TaskName FolioSimLab
+```
+
+Stop with `Stop-ScheduledTask -TaskName FolioSimLab`; remove with
+`Unregister-ScheduledTask -TaskName FolioSimLab`.
+
+**macOS (LaunchAgent).** Save this file as
+`~/Library/LaunchAgents/io.github.naturelle137.foliosimlab.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>io.github.naturelle137.foliosimlab</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Applications/FolioSimLab.app/Contents/MacOS/FolioSimLab</string>
+    <string>desktop</string>
+    <string>--headless</string>
+    <string>--port</string>
+    <string>8765</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+</dict>
+</plist>
+```
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.naturelle137.foliosimlab.plist
+launchctl bootout gui/$(id -u)/io.github.naturelle137.foliosimlab   # stop
+```
+
 ### Strategy configuration and versions
 Every change to a strategy configuration (**Create new version** on the **Strategy** tab) creates a version that applies from the next simulation step. **Version history** lists all versions; previous versions and decisions stay unchanged.
 

@@ -27,6 +27,12 @@ def app_base_dir() -> Path:
     return Path(__file__).resolve().parents[4]
 
 
+def bundled_static_dir() -> Path | None:
+    """Built frontend inside a PyInstaller bundle (``<bundle>/web``), else ``None``."""
+    root = getattr(sys, "_MEIPASS", None)
+    return Path(root) / "web" if root else None
+
+
 def resolve_data_dir(env: Mapping[str, str] | None = None, base_dir: Path | None = None) -> Path:
     env = os.environ if env is None else env
     override = env.get(ENV_DATA_DIR)

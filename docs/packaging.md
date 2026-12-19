@@ -31,7 +31,7 @@ Needs `uv`, `pnpm`; Windows: Inno Setup 6; Linux: `appimagetool` (`APPIMAGETOOL=
 
 It builds the frontend, icons (from `assets/brand/source/mark.png`), licence notices,
 the bundle, the installers, then runs `packaging/smoke.py` (start, `GET /api/health`,
-`GET /`, stop). Packaging-only dependencies live in the `packaging` dependency group,
+`GET /` via `desktop --headless` and via `serve` without `--static-dir`, stop). Packaging-only dependencies live in the `packaging` dependency group,
 `pywebview` in the `desktop` extra (Windows/macOS only).
 
 ## CI

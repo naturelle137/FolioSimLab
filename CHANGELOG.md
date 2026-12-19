@@ -14,6 +14,12 @@ Schema 0018 (additive: instrument master columns `data_from`, `user_added`): dat
 - The US shares of the starter universe are traded in EUR through their European listing (Xetra, Exxon Mobil: Vienna); splits and dividends come from the US listing, dividends converted at the ECB rate of the ex-date, US withholding tax credited as before. The first data update moves their cached USD prices to `market/retired/`. Portfolios created earlier keep treating them as foreign and continue unchanged.
 - Prices of some of these shares start later, where Yahoo's history of the EUR listing is wrong or missing: Microsoft 09/2010, JPMorgan 02/2012, Visa 05/2014, NVIDIA 05/2017, Exxon Mobil 06/2017, Procter & Gamble 07/2019.
 
+### Fixed
+- The packaged app's `serve` command shows the UI again instead of `{"detail":"Not Found"}`: without `--static-dir` it serves the bundled frontend, like `desktop` (#259). `FOLIOSIMLAB_STATIC_DIR` now also overrides the bundled frontend for `desktop`.
+
+### Added
+- User guides: running FolioSimLab as a background service on Linux, Windows and macOS.
+
 ## [1.1.8] - 2026-12-19
 Patch release (not a pre-release); tagged `v1.1.8`. Schema unchanged at 0017: v1.1.7 data directories open as they are. The upgrade matrix includes v1.1.7. No new features.
 
