@@ -499,3 +499,17 @@ def test_shortfall_through_the_api_is_visible_and_not_a_return(tmp_path: Path) -
         json={"alternative": {"kind": "replay"}, "fork_date": "2023-12-28"},
     )
     assert replay.status_code == 200, replay.text
+
+
+def test_split_after_the_last_bar_of_the_year_restates_the_year_end_price(tmp_path: Path) -> None:
+    store = market(
+        tmp_path, {date(2023, 1, 2): "100", date(2023, 12, 28): "110"}, [(date(2023, 12, 29), "a")]
+    )
+    # No bar on the ex-date (#270): both prices per new share, 100 / 2 and 110 / 2.
+    assert fund_prices(store)("OT", 2023) == (D("50"), D("55"))
+    f = Feed(None, fund_prices(store))
+    f.buy("OT", 10, 100, 2022, 6)
+    split(f, 2, 1)
+    # 20 units * 50 * 2.55 % * 0.7 = 17.85 (§ 18 Abs. 1 InvStG), below the gain 20 * 5 = 100
+    year_start(f, 2024)
+    assert f.summ().other_income == D("17.85")

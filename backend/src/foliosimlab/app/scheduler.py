@@ -26,7 +26,7 @@ from foliosimlab.app.notifications import Transport, notify_run, urllib_transpor
 from foliosimlab.data.ports import FxProvider, MarketDataProvider
 from foliosimlab.data.store import MarketStore
 from foliosimlab.data.update import UpdateError, UpdateProgress, update_all
-from foliosimlab.sim.engine import Simulator
+from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.received import announced_instruments, instrument_map
 
 log = logging.getLogger(__name__)
@@ -235,10 +235,12 @@ class Scheduler:
                         "last_day": res.last_day.isoformat() if res.last_day else None}  # fmt: skip
             except Exception as exc:  # one portfolio must not stop the others
                 item = {"portfolio_id": pid, "status": "failed", "error": str(exc) or repr(exc)}
-                # A depot taken over from today on is only waiting for its first prices.
+                # A depot just taken over is only waiting for its first prices. There is no
+                # exchange calendar: weekends and holidays stay within the staleness limit.
                 if (
                     str(exc).startswith("sim.opening_no_trading_day:")
-                    and sim.base_config(pid).start_date >= self.clock().date()
+                    and (self.clock().date() - sim.base_config(pid).start_date).days
+                    <= MAX_STALENESS_DAYS
                 ):
                     item = {"portfolio_id": pid, "status": "ok", "days": 0, "last_day": None}
             detail["portfolios"].append(item)

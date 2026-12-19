@@ -112,6 +112,19 @@ class ActionBook:
             key=lambda a: (a.ex_date, ACTION_ORDER[a.kind]),
         )
 
+    def unbooked_splits(self, day: date, batch: int = 0) -> set[tuple[str, date]]:
+        """In a replay: splits the original had not booked by ``day`` (and ``batch``)."""
+        return {
+            (iid, ex_date)
+            for (iid, ex_date, kind), booked in self.known.items()
+            if kind == CorporateActionKind.SPLIT.value
+            and (
+                booked is None
+                or booked > day
+                or (booked == day and self.after_close.get((iid, ex_date, kind), 0) > batch)
+            )
+        }
+
     def due(
         self, instrument_id: str, prev: date, as_of: date, batch: int = 0
     ) -> list[tuple[CorporateAction, date]]:

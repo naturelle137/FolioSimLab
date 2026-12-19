@@ -23,7 +23,9 @@ from foliosimlab.perf.optimise import (
     OptimiseError,
     optimise,
 )
+from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
+from foliosimlab.sim.opening import price_at, unbooked_splits
 
 NOT_MODELLED = ["taxes", "fees", "fx", "liquidity"]
 MAX_GAP_DAYS = 7  # longer holes in the shared price dates are missing data, not a holiday
@@ -90,13 +92,14 @@ def run_optimise(
         return {**base, **result}
     weights: dict[str, Decimal] = result["weights"]
     out = {**base, **result, "weights": {k: str(v) for k, v in weights.items()}}
-    out["trades"] = _trades(ledger, store, pid, day, instruments, weights)
+    out["trades"] = _trades(ledger, store, cfg, pid, day, instruments, weights)
     return out
 
 
 def _trades(
     ledger: LedgerService,
     store: MarketStore,
+    cfg: SimConfig,
     pid: str,
     day: date,
     instruments: dict[str, Any],
@@ -106,12 +109,13 @@ def _trades(
     state = ledger.state(pid, datetime.combine(day, time.max, UTC))
     held = state.positions()
     values: dict[str, Decimal] = {}
+    unbooked = unbooked_splits(ledger.events(pid), day)
     for iid in sorted(target):
         quantity = held.get(iid, Decimal(0))
         if quantity == 0:
             values[iid] = Decimal(0)
             continue
-        price = store.price_as_of(iid, day, MAX_STALENESS_DAYS)
+        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
         if price.close is None:
             return {"status": "unpriced", "items": []}
         values[iid] = round_cents(quantity * price.close)

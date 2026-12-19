@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- A split whose ex-date has no price for that instrument (exchange closed, missing bar) no longer multiplies the position's value until the next price (#270): a carried-over close is divided by the split ratio, in the simulation, holdings, risk, net liquidation value and optimiser. A depot take-over starting on a split's ex-date is valued per share as held before the split. Values and decisions already stored are not recalculated; a portfolio that contains such a day keeps them, and a replay or counterfactual of it can differ from there on.
+- The scheduler no longer reports a failed run for a depot take-over starting on a weekend or holiday: it waits for the first prices until 5 days after the start date (#270).
+
 ## [1.2.0] - 2026-12-19
 Feature release (not a pre-release); tagged `v1.2.0`. Simulation only, not investment advice. Schema 0019 (additive: table `savings_plan_version` in 0018, instrument master columns `data_from`, `user_added` in 0019): data directories of v1.1.8 and older are migrated on first start after an automatic backup, and older app versions cannot open them afterwards. The upgrade matrix includes v1.1.8.
 

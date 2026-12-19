@@ -32,7 +32,7 @@ from foliosimlab.sim.counterfactual import (
     run_counterfactual,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
-from foliosimlab.sim.opening import price_at
+from foliosimlab.sim.opening import price_at, unbooked_splits
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
 from foliosimlab.tax.rules import TEILFREISTELLUNG
@@ -110,7 +110,14 @@ def performance(
                     if iid in cfg.locked():  # cannot be sold: stays at its carrying value
                         locked = True
                         continue
-                    price = store.price_as_of(iid, day, MAX_STALENESS_DAYS)
+                    price = price_at(
+                        store,
+                        cfg,
+                        iid,
+                        day,
+                        MAX_STALENESS_DAYS,
+                        unbooked=unbooked_splits(events, day),
+                    )
                     if price.close is None:
                         raise ValueError("performance.price_missing")
                     stale = stale or price.status is AsOfStatus.STALE
