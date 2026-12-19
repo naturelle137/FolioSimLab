@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- The latest finished trading day is no longer missing when Yahoo leaves its close empty, as seen for Xetra and Euronext instruments (#252): the newest row then takes `regularMarketPrice` from Yahoo's chart metadata, if it was traded on that day and the session is over; the bar's source reference ends in `:regularMarketPrice`. Older rows without a close stay missing; no price is estimated. No schema change.
+
 ## [1.1.7] - 2026-12-19
 Patch release (not a pre-release); tagged `v1.1.7`. Schema 0017 (additive: table `sim_price_basis`, #246): v1.1.6 (and older) data directories are migrated on first start after an automatic backup, and older app versions cannot open them afterwards. The upgrade matrix includes v1.1.6. No new features.
 
