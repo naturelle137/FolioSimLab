@@ -339,7 +339,8 @@
         "vorabpauschale_not_modelled": "The Vorabpauschale is not modelled.",
         "loss_pots_simplified": "Loss pots are simplified: losses are not carried forward.",
         "rules_extrapolated": "Years after the last rule table use the rules of the latest year.",
-        "fund_type_unknown": "Fund type unknown: no partial exemption applied."
+        "fund_type_unknown": "Fund type unknown: no partial exemption applied.",
+        "not_tradable_sale_assumed": "The projection treats not tradable positions as sellable."
       }
     },
     "risk": {
@@ -483,7 +484,8 @@
       "stock_merger_data_incomplete": "Stock merger data incomplete",
       "new_instrument_unknown": "New instrument unknown",
       "instrument_type_not_modelled": "Instrument type not modelled",
-      "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum"
+      "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum",
+      "not_tradable": "Position marked as not tradable"
     },
     "fields": {
       "ex_date": "Ex-date",
@@ -519,7 +521,11 @@
       "gross": "Gross",
       "withholding": "Withholding tax",
       "net": "Net",
-      "kind": "Tax type"
+      "kind": "Tax type",
+      "cost": "Acquisition cost",
+      "value": "Value at take-over",
+      "acquired_on": "Acquired on",
+      "tradable": "Tradable"
     },
     "events": {
       "Deposit": "Deposit",
@@ -535,7 +541,8 @@
       "SpinOff": "Spin-off",
       "StockMerger": "Stock merger",
       "CashMerger": "Cash merger",
-      "Delisting": "Delisting"
+      "Delisting": "Delisting",
+      "TransferIn": "Transfer in"
     },
     "kinds": {
       "split": "Stock split",
@@ -551,7 +558,8 @@
       "stock_merger": "Stock merger",
       "cash_merger": "Cash merger",
       "delisting": "Delisting",
-      "tax_shortfall": "Payment to cover tax"
+      "tax_shortfall": "Payment to cover tax",
+      "opening": "Taken over from existing depot"
     },
     "outcomes": {
       "hold": "Hold",
@@ -574,7 +582,14 @@
       "tax_rules_extrapolated": "Tax rules extrapolated",
       "performance_price_stale": "Price stale",
       "performance_price_missing": "Price missing",
-      "performance_liquidation_not_modelled": "Liquidation value not modelled"
+      "performance_liquidation_not_modelled": "Liquidation value not modelled",
+      "opening_cost_basis_averaged": "Positions taken over: acquisition costs are averages, not single purchases",
+      "opening_acquisition_date_unknown": "Acquisition date of positions taken over is unknown",
+      "opening_prior_vorabpauschale_not_modelled": "Vorabpauschalen and distributions before the take-over are not considered",
+      "opening_position_not_tradable": "Not tradable position in the portfolio: never sold",
+      "pre_2009_acquisition_not_modelled": "Grandfathering of purchases before 2009 is not modelled",
+      "pre_2018_fund_taxation_not_modelled": "Fund taxation before 2018 is not modelled",
+      "performance_not_tradable_not_liquidated": "Liquidation value: not tradable positions are included at carrying value without a sale"
     },
     "states": {
       "running": "Running",
@@ -637,11 +652,18 @@
       "tax": "Tax"
     },
     "corporateAction": "Corporate action from the market data applied.",
-    "taxShortfall": "Tax on the advance lump sum (Vorabpauschale) {year}: {tax} due, {cash} cash available. {amount} was paid in as a deposit, nothing was sold (§ 44 para. 1 sentence 7 and para. 1b EStG). It counts as an inflow, not as a return."
+    "taxShortfall": "Tax on the advance lump sum (Vorabpauschale) {year}: {tax} due, {cash} cash available. {amount} was paid in as a deposit, nothing was sold (§ 44 para. 1 sentence 7 and para. 1b EStG). It counts as an inflow, not as a return.",
+    "notTradable": "Not tradable",
+    "costAveraged": "Average cost",
+    "acquiredUnknown": "Acquisition date unknown",
+    "yes": "Yes",
+    "no": "No",
+    "openingPriceMissing": "Take-over not possible: {id} has no current price on {date}. Load prices, choose a later start date or mark the position as not tradable."
   },
   "strategy": {
     "hold": {
-      "no_price": "No price available; hold the position."
+      "no_price": "No price available; hold the position.",
+      "not_tradable": "Instrument not tradable; hold the position."
     },
     "passive": {
       "invest_cashflow": "Invest the available capital passively."
@@ -917,7 +939,8 @@
       "stock_merger": "Stock merger",
       "cash_merger": "Cash merger",
       "delisting": "Delisting",
-      "tax_shortfall": "Payment to cover tax"
+      "tax_shortfall": "Payment to cover tax",
+      "opening": "Depot take-over"
     },
     "outcomes": {
       "hold": "did nothing",
@@ -939,7 +962,8 @@
       "sim": {
         "portfolio_unknown": "Portfolio unknown."
       }
-    }
+    },
+    "openingAsCash": "Existing depot: the benchmark starts with the whole depot value in cash; it does not carry the latent gains and taxes of the positions taken over."
   },
   "knowledge": {
     "intro": "Import documents, extract facts and check each fact next to its verbatim evidence. A language model only proposes; a fact is accepted only once quote, number and source are verified. Not investment advice.",
@@ -1113,5 +1137,42 @@
     "rationale": {
       "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum; the missing amount was paid in."
     }
+  },
+  "opening": {
+    "enable": "Take over an existing depot",
+    "intro": "Enter the positions as held at the start of the start date. The ISIN must be a known instrument (see Data). The take-over does not count as performance. Simulation, not investment advice.",
+    "csv": "Import positions from CSV",
+    "csvFormat": "Columns: isin,quantity,avg_cost and optionally acquired (YYYY-MM-DD). Comma as separator, point as decimal mark.",
+    "csvInvalid": "CSV rejected, line {line}: {problem}",
+    "csvFailed": "The CSV could not be read.",
+    "csvCodes": {
+      "header": "the header must be isin,quantity,avg_cost[,acquired]",
+      "columns": "wrong number of columns",
+      "isin": "ISIN missing",
+      "quantity": "quantity must be greater than 0 (at most 6 decimals)",
+      "avg_cost": "invalid average cost",
+      "acquired": "the date must be YYYY-MM-DD",
+      "empty": "no positions",
+      "too_many_rows": "at most 500 positions"
+    },
+    "position": "Position {n}",
+    "isin": "ISIN",
+    "quantity": "Quantity (up to 6 decimals)",
+    "avgCost": "Average cost per share (€, fees included)",
+    "acquired": "Acquisition date (optional)",
+    "notTradable": "Not tradable (no market, or not worth selling)",
+    "manualPrice": "Manual price (€, optional, 0 allowed)",
+    "remove": "Remove position {n}",
+    "add": "Add position",
+    "cash": "Additional start capital (€)",
+    "notes": "Each position becomes one tax lot at the average cost. Allowance already used, loss pots and earlier Vorabpauschalen are not taken over.",
+    "errors": {
+      "isin": "The ISIN is not a known EUR instrument.",
+      "duplicate": "ISIN already entered.",
+      "quantity": "Enter a quantity greater than 0 with at most 6 decimals (point).",
+      "price": "Enter an amount from 0 with a point as decimal mark.",
+      "acquired": "The acquisition date must be before the start date."
+    },
+    "positionNamed": "Position {n} · {name}"
   }
 }

@@ -52,6 +52,7 @@ class StepContext:
     history: Callable[[str], list[tuple[date, Decimal]]] = lambda _iid: []  # noqa: E731
     # False: a day simulated before #242, replayed with one order per buy (:func:`split_savings`).
     split_orders: bool = True
+    locked: frozenset[str] = frozenset()  # held positions marked not tradable
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,4 +185,4 @@ class TargetWeightsStrategy(StrategyBase):
                     )
                 )
         # No ``min_order`` / ``deploy_threshold`` keys in this spec: the defaults apply.
-        return split_savings(out, ctx)
+        return split_savings([p for p in out if p.instrument_id not in ctx.locked], ctx)

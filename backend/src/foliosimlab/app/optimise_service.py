@@ -52,7 +52,9 @@ def run_optimise(
     if day is None:
         raise OptimiseError("optimise.no_as_of")
     held = ledger.state(pid, datetime.combine(day, time.max, UTC)).positions()
-    ids = sorted({*cfg.instruments, *held})  # held: also shares from spin-offs and mergers
+    ids = sorted(
+        {*cfg.instruments, *held} - cfg.locked().keys()
+    )  # not tradable: left alone  # held: also shares from spin-offs and mergers
     instruments = {i: ledger.get_instrument(i) for i in ids}
     kinds = {
         i: "equity" if x.type is InstrumentType.STOCK else "fund" for i, x in instruments.items()

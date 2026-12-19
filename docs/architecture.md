@@ -274,6 +274,36 @@ restatements are later revisions.
 - API: `LedgerService.record(events)`, `state(portfolio_id, as_of)` (latest
   from derived tables, historical by replay), `events()`, `rebuild()`.
 
+## Existing depot (opening positions, #256)
+
+- `SimConfig.opening_positions` (instrument, quantity, average cost, optional acquisition date,
+  `tradable`, `manual_price`); omitted from stored configs without one, so older portfolios are
+  unchanged and no migration is needed. API/MCP take ISINs (`opening_positions` or
+  `opening_csv`) and resolve them against the instrument master; the instruments are added to
+  `instruments`. `POST /api/opening-positions/csv` only parses, for the form.
+- The first clock day books one `TransferIn` per position before start capital, corporate actions
+  and orders: quantity, `cost` = quantity × average cost (cents half-even), `value` = quantity ×
+  price of that day. It creates one FIFO lot and moves no cash. An unknown acquisition date
+  counts as 31 December of the year before the booking. A tradable position without a current
+  price (5 days) stops the step (`sim.opening_price_missing:<id>:<day>`); nothing is booked.
+  Quantities are those held before the start date's corporate actions.
+- `value` is an external inflow in TWR, XIRR and the crisis index: the take-over is not
+  performance, and unrealised gains from before it are not part of the returns.
+- Tax: a later sale deducts the average cost. Flags: `opening_cost_basis_averaged`,
+  `opening_acquisition_date_unknown`, for funds `opening_prior_vorabpauschale_not_modelled`
+  (earlier Vorabpauschalen and distributions), `pre_2009_acquisition_not_modelled`,
+  `pre_2018_fund_taxation_not_modelled`. Loss pots and used allowance are not entered.
+- Not tradable (`sim/opening.py:price_at`): never bought or sold by strategies, dividend
+  reinvestment (reason `not_tradable`) or withdrawals (a plan that could only be paid from them
+  ends in `shortfall`). Valued at the manual price (may be 0), else the last known close however
+  old, divided by later splits; with neither, unpriced. Corporate actions (e.g. a delisting)
+  still apply; shares received through them are not locked. Net liquidation value keeps them at
+  carrying value without a sale (`performance.not_tradable_not_liquidated`), the projection
+  treats them as sellable (flagged), optimisation leaves them out, and a fund without year
+  prices gets `vorabpauschale_not_modelled` instead of stopping the run.
+- Benchmarks in the comparison report start with the depot's value in cash (no latent gains).
+  Strategy-variant evaluation is refused (`variants.opening_positions_not_modelled`).
+
 ## Tax and fee engine v1 (`tax/`)
 - `rules.py`: `rules_for(year)` — rules versioned per tax year (2009–2027;
   later years reuse the latest rules and are flagged). 25 % KapESt, 5.5 %

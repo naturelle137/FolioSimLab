@@ -18,7 +18,7 @@ interface Entry {
 }
 interface Report {
   period: { start: string; end: string }
-  conditions: { identical: boolean; differences: { portfolio_id: string; field: string }[] }
+  conditions: { benchmark_opening_as_cash?: boolean; identical: boolean; differences: { portfolio_id: string; field: string }[] }
   agents: Entry[]; benchmarks: Entry[]
 }
 interface Result { report: Report; files: Record<string, string> | null }
@@ -408,6 +408,9 @@ onMounted(async () => {
             {{ `${d.portfolio_id}: ${d.field}` }}
           </li>
         </ul>
+        <p v-if="result.report.conditions.benchmark_opening_as_cash">
+          {{ $t('comparison.openingAsCash') }}
+        </p>
         <p class="muted">
           {{ $t('comparison.disclaimer') }}
         </p>

@@ -105,6 +105,9 @@ def buy_deficits(
     skipped: list[dict[str, Any]] = []
     deficits: dict[str, Decimal] = {}
     for iid, w in sorted(weights.items()):
+        if iid in ctx.locked:
+            skipped.append({"action": "buy", "instrument_id": iid, "reason_key": "not_tradable"})
+            continue
         if ctx.prices.get(iid) is None:
             skipped.append({"action": "buy", "instrument_id": iid, "reason_key": "no_price_today"})
             continue
@@ -174,6 +177,10 @@ class PassiveStrategy(_Agent):
         amount = _budget(ctx, self.common).quantize(CENT, rounding=ROUND_DOWN)
         if amount < self.common.min_order:
             return
+        if self.instrument in ctx.locked:
+            held = {"instrument_id": self.instrument, "amount": amount}
+            self._set(*_hold("strategy.hold.not_tradable", held, _inputs(ctx), []))
+            return
         buys = split_savings(
             [Proposal(self.instrument, Side.BUY, amount=amount, rationale="invest cashflow")],
             ctx,
@@ -233,7 +240,7 @@ class CoreSatelliteStrategy(_Agent):
         for iid, w in sorted(self.weights.items()):
             after = ctx.values.get(iid, Decimal(0)) + bought.get(iid, Decimal(0))
             price = ctx.prices.get(iid)
-            if total <= 0 or price is None or after <= (w + self.band) * total:
+            if total <= 0 or price is None or iid in ctx.locked or after <= (w + self.band) * total:
                 continue
             excess = after - w * total
             alt = {"action": "sell", "instrument_id": iid, "excess": excess.quantize(CENT),
@@ -378,10 +385,13 @@ class HybridStrategy(_Agent):
             return
         score, excluded = self.scores(ctx)
         ranked = sorted(score, key=lambda i: (-score[i], i))
-        held = [i for i in self.universe if ctx.positions.get(i, Decimal(0)) > 0]
+        universe = [i for i in self.universe if i not in ctx.locked]
+        held = [i for i in universe if ctx.positions.get(i, Decimal(0)) > 0]
         chosen = list(held)
         alts: list[dict[str, Any]] = []
-        buys_new = [i for i in ranked if i not in held and ctx.prices.get(i) is not None]
+        buys_new = [
+            i for i in ranked if i in universe and i not in held and ctx.prices.get(i) is not None
+        ]
         free = max(self.holdings - len(chosen), 0)
         chosen += buys_new[:free]
         rest = buys_new[free:]

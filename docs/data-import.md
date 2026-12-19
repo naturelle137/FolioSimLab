@@ -41,6 +41,28 @@ raw close) are flagged and stored. Imported data is marked non-redistributable.
 `GET /api/data/status[?as_of=YYYY-MM-DD]` reports per instrument the last bar,
 staleness, gaps (>5 calendar days between bars) and recent provider errors.
 
+## Opening positions (existing depot)
+
+Used by the "take over an existing depot" option of the portfolio form, and by the API and MCP
+(`opening_csv`). UTF-8 (BOM allowed), header row, `,` separator, `.` decimal point; at most
+500 rows. Any invalid row rejects the whole file with its line number.
+
+```csv
+isin,quantity,avg_cost,acquired
+DE000SYNTH03,123.456789,71.20,2019-04-01
+DE000SYNTH01,40,35.50,
+```
+
+| column | required | meaning |
+| --- | --- | --- |
+| `isin` | yes | an instrument known to the app, in EUR; one row per ISIN |
+| `quantity` | yes | > 0, at most 6 decimals, as held at the start of the start date |
+| `avg_cost` | yes | average acquisition cost per share in EUR, fees included, >= 0 |
+| `acquired` | no | `YYYY-MM-DD` before the start date; empty = unknown, before the start |
+
+*Not tradable* and a manual price are set in the form, or per position in the API/MCP list
+`opening_positions` (`tradable`, `manual_price`).
+
 ## Fund holdings (ETF look-through)
 
 For the optional look-through in the risk analysis (`GET /api/portfolios/{id}/risk?look_through=true`,

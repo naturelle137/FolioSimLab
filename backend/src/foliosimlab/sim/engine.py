@@ -12,6 +12,9 @@ reason, and nothing is interpolated.
 
 Rules and assumptions (documented in ``docs/architecture.md``):
   * Events of a day carry the day's date at 00:00 UTC as ``event_time``.
+  * Opening positions of an existing depot are booked as ``TransferIn`` on the first clock
+    day, before start capital, actions and orders; their market value there is an external
+    inflow. A tradable position without a current price stops the step, nothing is booked.
   * Tax on the Vorabpauschale that cash does not cover is paid in by the investor
     (§ 44 Abs. 1 Satz 7, Abs. 1b EStG) and recorded as a ``tax_shortfall`` decision.
   * A split is applied before the dividends of the same ex-date, so a dividend
@@ -58,6 +61,7 @@ from foliosimlab.core.events import (
     StockMerger,
     TaxPaid,
     TaxRefund,
+    TransferIn,
     Withdrawal,
 )
 from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio, simulatable
@@ -70,7 +74,14 @@ from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list
 from foliosimlab.sim import basis as price_basis
 from foliosimlab.sim.actions import ActionBook, Key, action_ref
 from foliosimlab.sim.clock import Clock, savings_due_date, savings_key
-from foliosimlab.sim.config import DividendMode, SimConfig, WithdrawalMode, parse_month
+from foliosimlab.sim.config import (
+    DividendMode,
+    SimConfig,
+    SimNotModelled,
+    WithdrawalMode,
+    parse_month,
+)
+from foliosimlab.sim.opening import price_at
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import insert_initial, list_versions, version_for
 from foliosimlab.strategy.agents import Common
@@ -100,6 +111,7 @@ QTY = Decimal("0.000001")
 WITHDRAWAL_STOPPED = "withdrawal:shortfall"  # marker in ``done``: the plan ended in a shortfall
 MAX_GROSS_UP_ROUNDS = 25
 START_CAPITAL = "start_capital"
+OPENING = "opening_positions"
 MAX_STALENESS_DAYS = 5
 
 Progress = Callable[[int, int], None]  # (days done, days total)
@@ -428,7 +440,7 @@ class Simulator:
         done = {
             e.causation_id
             for e in history
-            if isinstance(e, Deposit | Withdrawal) and e.causation_id is not None
+            if isinstance(e, Deposit | Withdrawal | TransferIn) and e.causation_id is not None
         }
         if self.withdrawal_shortfall(portfolio_id):
             done.add(WITHDRAWAL_STOPPED)
@@ -441,10 +453,9 @@ class Simulator:
         in_force: dict[int, tuple[SimConfig, Strategy, CrisisRules | None]] = {}  # per version
         flows: dict[date, Decimal] = {}  # net deposits per day, to keep the portfolio index clean
         for e in history:
-            if isinstance(e, Deposit | Withdrawal):
-                sign = 1 if isinstance(e, Deposit) else -1
+            if (amount := external_flow(e)) is not None:
                 d = e.event_time.date()
-                flows[d] = flows.get(d, Decimal(0)) + sign * e.amount.amount
+                flows[d] = flows.get(d, Decimal(0)) + amount
         level, outcome = last_crisis(self.db, portfolio_id)
         crisis = CrisisState(
             PortfolioIndex.rebuild(stored_totals(self.db, portfolio_id), flows), level,
@@ -525,6 +536,17 @@ class Simulator:
     ) -> AdvanceResult:
         """A historical run is an ``advance`` to ``end``; continuation is the same call later."""
         return self.advance(portfolio_id, end, progress)
+
+
+def external_flow(e: LedgerEvent) -> Decimal | None:
+    """Value an event brings into (+) or takes out of (-) the portfolio from outside."""
+    if isinstance(e, Deposit):
+        return e.amount.amount
+    if isinstance(e, Withdrawal):
+        return -e.amount.amount
+    if isinstance(e, TransferIn):
+        return e.value.amount
+    return None
 
 
 def fund_prices(store: MarketStore, split_rules_from: int = 0) -> FundPrices:
@@ -610,6 +632,7 @@ class _Day:
         self.day, self.prev = day, prev
         self.at = datetime.combine(day, time(0), tzinfo=UTC)
         self.fees: FeeProfile = cfg.fees()
+        self.locked = cfg.locked()
         self.events: list[LedgerEvent] = []
         self.decisions: list[DecisionRecord] = []
         self.batch = 0  # > 0: late actions only, after the day's orders (:meth:`close`)
@@ -696,7 +719,7 @@ class _Day:
 
     def price(self, iid: str) -> AsOfResult:
         if iid not in self._px:
-            self._px[iid] = self.sim.reads.price_as_of(iid, self.day, MAX_STALENESS_DAYS)
+            self._px[iid] = price_at(self.sim.reads, self.cfg, iid, self.day, MAX_STALENESS_DAYS)
         return self._px[iid]
 
     def cash(self) -> Decimal:
@@ -717,6 +740,7 @@ class _Day:
     # -- the day -------------------------------------------------------------
     def run(self) -> list[LedgerEvent]:
         self._book_advance_tax(self.tax.start_day(self.day))  # Vorabpauschale of the previous year
+        self._opening()
         savings_today = self._cashflows()
         self._corporate_actions()
         self._withdrawals()
@@ -735,6 +759,7 @@ class _Day:
             _cost_basis(self.w),
             self.history,
             self.split_orders,
+            frozenset(self.locked),
         )  # fmt: skip
         act = self._crisis(ctx, flow, unpriced_now)
         self.strategy.observe(ctx)
@@ -805,12 +830,8 @@ class _Day:
         return self.sim.ledger.record(self.events, within=store)
 
     def _net_flow(self) -> Decimal:
-        """Deposits minus withdrawals booked today (no flow follows the strategy step)."""
-        return sum(
-            (e.amount.amount if isinstance(e, Deposit) else -e.amount.amount
-             for e in self.events if isinstance(e, Deposit | Withdrawal)),
-            Decimal(0),
-        )  # fmt: skip
+        """External inflows minus outflows booked today (none follows the strategy step)."""
+        return sum((external_flow(e) or Decimal(0) for e in self.events), Decimal(0))
 
     def _crisis(self, ctx: StepContext, flow: Decimal, unpriced: int) -> bool:
         """Evaluate the crisis rules; a record on every level change. True: ``act`` is active."""
@@ -916,6 +937,47 @@ class _Day:
             if r.kind == "proposal" and r.outcome == "executed" and r.payload.get("side") == "sell":
                 total += Decimal(r.payload["value"])
         return total
+
+    def _opening(self) -> None:
+        """Take over the existing depot once: one ``TransferIn`` lot per position."""
+        positions = self.cfg.opening_positions
+        if not positions or OPENING in self.done:
+            return
+        for p in positions:  # check all before booking any
+            r = self.price(p.instrument_id)
+            if r.close is None or r.status is not AsOfStatus.OK:
+                raise SimNotModelled(f"sim.opening_price_missing:{p.instrument_id}:{self.day}")
+        for p in positions:
+            r = self.price(p.instrument_id)
+            assert r.close is not None
+            did = self._decision_id()
+            ref = f"bar:{r.provider}:{p.instrument_id}:{r.bar_date}" if r.bar_date else None
+            cost = round_cents(p.quantity * p.avg_cost)
+            value = round_cents(p.quantity * r.close)
+            self.emit(
+                TransferIn(
+                    portfolio_id=self.pid,
+                    event_time=self.at,
+                    instrument_id=p.instrument_id,
+                    quantity=p.quantity,
+                    cost=Money(cost, self.base),
+                    value=Money(value, self.base),
+                    price=r.close,
+                    acquired_on=p.acquired,
+                    tradable=p.tradable,
+                    causation_id=OPENING,
+                    decision_id=did,
+                    data_ref=ref,
+                )  # fmt: skip
+            )
+            info: dict[str, object] = {
+                "instrument_id": p.instrument_id, "quantity": str(p.quantity), "cost": str(cost),
+                "value": str(value), "price": str(r.close), "as_of": self.day.isoformat(),
+            }  # fmt: skip
+            if ref is not None:
+                info["data_ref"] = ref
+            self._record(did, "opening", "executed", None, info)
+        self.done.add(OPENING)
 
     def _cashflows(self) -> Decimal:
         cfg = self.cfg
@@ -1023,7 +1085,8 @@ class _Day:
         reason = "withdrawal_from_cash"
         shortfall = False
         if cash0 < amount:
-            held = {i: q for i, q in sorted(self.w.positions().items()) if q > 0}
+            held = {i: q for i, q in sorted(self.w.positions().items())
+                    if q > 0 and i not in self.locked}  # fmt: skip
             for iid in held:
                 if bad := self._unusable(iid):
                     self._record(self._decision_id(), "withdrawal", "rejected", bad,
@@ -1377,6 +1440,8 @@ class _Day:
         iid = p.instrument_id
         if iid not in self.cfg.instruments:
             return reject("instrument_not_in_universe")
+        if iid in self.locked:
+            return reject("not_tradable")
         if self.instruments[iid].currency != self.base:
             return reject("currency_not_modelled")
         r = self.price(iid)
