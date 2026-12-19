@@ -20,7 +20,7 @@ FolioSimLab runs locally, without an account, cloud or telemetry. Its server lis
 13. [Text and knowledge](#13-text-and-knowledge)
 
 ## 1. Installation
-All packages are on the [Releases](https://github.com/naturelle137/FolioSimLab/releases) page and ship their dependencies (Python, user interface). Version 1.1.0 added withdrawal planning; 1.1.7 is a patch release (includes the earlier patches: tax year 2027, custom fee profiles, foreign-currency guard, updated English guide; strategy input validation and reloading in-app pages; fixes the liquidation value after spin-offs and share swaps and makes portfolio pages and simulations faster; names reasons in the decision list, corrects the simulation calendar for received shares and the display of instrument ids and unknown pages; corrects the liquidation value after the turn of the year, share splits in the advance lump sum and price history, and jumps in adjusted prices; corrects the foreign withholding tax credit with church tax, stores closing prices only, books corporate actions that arrive late and applies savings-plan fees to the instalment only). The file `SHA256SUMS` holds the checksums of all packages:
+All packages are on the [Releases](https://github.com/naturelle137/FolioSimLab/releases) page and ship their dependencies (Python, user interface). Version 1.1.0 added withdrawal planning; 1.1.7 is a patch release (includes the earlier patches: tax year 2027, custom fee profiles, foreign-currency guard, updated English guide; strategy input validation and reloading in-app pages; fixes the liquidation value after spin-offs and share swaps and makes portfolio pages and simulations faster; names reasons in the decision list, corrects the simulation calendar for received shares and the display of instrument ids and unknown pages; corrects the liquidation value after the turn of the year, share splits in the advance lump sum and price history, and jumps in adjusted prices; corrects the foreign withholding tax credit with church tax, stores closing prices only, books corporate actions that arrive late and applies savings-plan fees to the instalment only, replays counterfactuals with the prices each simulated day had and handles advance lump sum tax above free cash). The file `SHA256SUMS` holds the checksums of all packages:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -107,7 +107,7 @@ The portfolio page shows **Portfolio value**, **TWR**, **XIRR** and **Maximum dr
 
 **Optional research optimisation:** `foliosimlab research optimise --portfolio <ID> --objective min_variance` (or `mean_variance`) computes long-only target weights with a position limit (`--max-weight`) and an informational trade list. It uses prices only up to the selected date and stops visibly for stale or incomplete data. It creates no orders and changes no portfolio. The `optimise` extra (`pip install "foliosimlab[optimise]"`) is not included in the desktop app. Results are examples, not investment advice.
 
-**Counterfactuals:** `foliosimlab sim counterfactual --portfolio <ID> --alternative hold --fork-date YYYY-MM-DD` replays the portfolio from that date along another path (`hold` = do nothing, `strategy` with `--strategy file.yaml`, `version` with `--version N`, `skip` with `--decision <ID>` to leave out an executed order). Prices, tax, fees and deposits remain as in the original. The output shows the differences in TWR, XIRR, maximum drawdown, taxes and fees and the differing orders. The real history is not changed; the result is an example, not investment advice.
+**Counterfactuals:** `foliosimlab sim counterfactual --portfolio <ID> --alternative hold --fork-date YYYY-MM-DD` replays the portfolio from that date along another path (`hold` = do nothing, `strategy` with `--strategy file.yaml`, `version` with `--version N`, `skip` with `--decision <ID>` to leave out an executed order). Prices, tax, fees and deposits remain as in the original: every day uses the prices that were available when it was simulated, even if a price arrived later or was corrected. For days simulated with version 1.1.6 or older this was not recorded, so their replay can differ if a price arrived late. The output shows the differences in TWR, XIRR, maximum drawdown, taxes and fees and the differing orders. The real history is not changed; the result is an example, not investment advice.
 
 **Strategy variants:** `foliosimlab strategy variants evaluate --portfolio <ID> --config variants.yaml` tests a bounded parameter grid with walk-forward runs after fees and taxes. Only preregistered out-of-sample gates decide; in-sample metrics are informational. `foliosimlab strategy variants adopt --portfolio <ID> --evaluation <evaluation> --variant <variant>` adopts a passing variant as a new strategy version from the next simulation step. Earlier versions and the journal remain unchanged; rejections and the number of variants tried (multiple testing) are recorded. The result is an example, not investment advice.
 
@@ -151,7 +151,7 @@ At the configured time (default 18:00 local time), the app updates prices and th
 Every change to a strategy configuration (**Create new version** on the **Strategy** tab) creates a version that applies from the next simulation step. **Version history** lists all versions; previous versions and decisions stay unchanged.
 
 ### Data compatibility
-On every start the app upgrades an existing database automatically. Before a schema change it writes a consistent backup to `<data directory>/backups/` and migrates a copy first; if that fails your data stays untouched. All released versions (v0.1.0 to v1.1.7) are supported starting points. Downgrading a data directory is not supported: keep a backup and the matching older app. See [data compatibility](data-compatibility.md).
+On every start the app upgrades an existing database automatically. Before a schema change it writes a consistent backup to `<data directory>/backups/` and migrates a copy first; if that fails your data stays untouched. All released versions (v0.1.0 to v1.1.7) are supported starting points. Downgrading a data directory is not supported: keep a backup and the matching older app. Version 1.1.7 changes the database schema: after its first start, older versions can no longer open the data directory. See [data compatibility](data-compatibility.md).
 
 ### Backup
 `foliosimlab backup create` creates a ZIP in the data directory, `foliosimlab backup list` lists backups, and `foliosimlab backup restore <path-to-zip>` restores one after backing up the previous state.
@@ -172,6 +172,7 @@ Version 1.1.7 is a minimum, not a complete tax program. Modelled: 25% German cap
 
 Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.
+- Not paying the tax on the advance lump sum. If the cash does not cover it, the simulation assumes you provide the shortfall, as § 44(1) sentence 7 and (1b) EStG require: exactly that amount is booked as a deposit from outside (an inflow, not a return), nothing is sold, and the portfolio page and decision list name year, tax, available cash and the amount paid in.
 - Withholding for countries outside the starter universe, withholding inside funds, and refunds above treaty rates.
 - Fees that cannot be attributed to an order (order fees enter acquisition cost or reduce proceeds; custody fees are not deductible, § 20(9) EStG); fund types outside the recorded types (assumed without partial exemption).
 - Tax years without stored rules (rules are stored through 2027; later years are carried forward and flagged); stored exchange rates are not applied to simulations.
@@ -180,7 +181,9 @@ Not modelled cases are visibly flagged instead of silently approximated:
 
 **Corporate actions that arrive late:** if a split, dividend or other corporate action
 reaches the app after its ex-date was already simulated, it is booked once on the current
-simulation day (with that day's tax) for the shares held before the ex-date. The decision
+simulation day (with that day's tax) for the shares held before the ex-date. If the update
+brings no new trading day (for example a second update on the same day or at the weekend),
+it is booked right away on the last simulated day. The decision
 list names the ex-date. Where this cannot be booked correctly (for example a split after a
 sale, or after shares of the same instrument arrived through a merger or spin-off), the
 action is rejected with a reason. A late merger or spin-off is also rejected if the received

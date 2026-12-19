@@ -312,6 +312,14 @@ restatements are later revisions.
   last close of the year), after Teilfreistellung added to the open year's
   income and recorded on the lot (`_taxed`); a sale subtracts it from the gain
   (§ 19 Abs. 1). Missing prices stop the step (`TaxNotModelled`).
+- Tax on the Vorabpauschale above the free cash (#249): no money flows with the
+  Vorabpauschale, so the investor has to provide the shortfall (§ 44 Abs. 1
+  Satz 7 EStG, applied by § 44 Abs. 1b EStG). The simulation books the missing
+  amount, no more, as a `Deposit` from outside (`causation_id`
+  `tax_shortfall:<day>`) before the `TaxPaid` events, with a `tax_shortfall`
+  decision. It is an external flow in TWR/XIRR, not a return; nothing is sold
+  and no overdraft is used. Not simulated: the investor not paying, which the
+  paying agent reports to the tax office (§ 44 Abs. 1 Satz 10-11).
 - Splits and duplicate providers: `data.ports.effective_actions` collapses
   stored corporate actions to one per (ex-date, kind), smallest provider id
   first; the clock, `fund_prices`, the strategy price history and the
@@ -358,7 +366,11 @@ restatements are later revisions.
   `sim.reason.<key>`) and a `valuation_snapshot` are stored in one transaction
   per day (`LedgerService.record(..., within=...)`).
 - Late corporate actions (`sim/actions.py`, #241): an action that reaches the store after
-  its ex-date was simulated is booked on the current clock day, with that day's tax. It is
+  its ex-date was simulated is booked on the current clock day, with that day's tax. If the
+  update brings no new clock day (same-day retry, weekend), `advance` books it on the last
+  simulated day, after that day's orders, and renews that day's valuation snapshot; the
+  record's `after_close` numbers these runs per day, so a replay books the same batches in the
+  same order. It is
   *handled* once a ledger event or decision record names its instrument, ex-date and kind
   (`data_ref` `action:<provider>:<instrument>:<ex-date>:<kind>`), whatever the provider;
   rejected actions count. Entitlement follows the ex-date: units held before it, replayed
@@ -379,8 +391,8 @@ restatements are later revisions.
   not yet booked on that day. `tests/test_late_action_pairs.py` compares every pair of
   actions with the on-time run. A late fund distribution skips lots received that way for the
   Vorabpauschale. Every late booking has a decision record with `ex_date` and
-  `booking: late`; a late split also lists dividends already booked without it. Valuations of days already simulated stay as they
-  are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their
+  `booking: late`; a late split also lists dividends already booked without it. Apart from
+  that last day, valuations of days already simulated stay as they are. Portfolios simulated by earlier versions book nothing late for ex-dates up to their
   last day (`late_actions_from` in `sim_portfolio.config`, no schema change). The
   counterfactual replay books each action on the day the original did.
 - Fee conditions (`split_savings`, `strategy/base.py`; rules in
@@ -573,6 +585,16 @@ the derived ledger state by replay and runs the ordinary `Simulator` from `fork_
 original `last_day`. Market data is shared read-only (as-of queries); the original database is
 only read. Replaying the original versions reproduces the original ledger, decisions and
 snapshots exactly (the engine is deterministic; tested).
+
+Prices (`sim/basis.py`, #246): the market cache is not point-in-time, so every `advance` stores
+in `sim_price_basis` (migration 0017, per portfolio and instrument) each close it could read,
+with the first clock day of the first run that read it (for late actions booked without a new
+clock day: the last day and the batch number); corrected closes are appended. All
+alternatives read through `ReplayStore`: a replayed day sees only what its run had seen, so a
+price that arrived late, or a correction, does not reach back, and the tax state is rebuilt
+where a later run did so. Portfolios simulated up to version 1.1.6 have no record of what was
+read then: for those days the replay uses the cache as it is now and can differ from the
+ledger if a price arrived late. Recording starts with their next simulated day.
 
 Alternatives: `replay`; `hold` (do nothing: strategy `hold` from the fork, savings and
 dividends still follow the portfolio configuration); `strategy` (a strategy spec);

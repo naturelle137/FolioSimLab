@@ -364,6 +364,10 @@ class CachedMarketStore(MarketStore):
             self._rows[instrument_id] = [(Bar(instrument_id, *r[:6]), r[6]) for r in rows]
         return self._rows[instrument_id]
 
+    def read_instruments(self) -> set[str]:
+        """Instruments whose bars this view has read."""
+        return set(self._rows)
+
     def bar_dates(self, instrument_id: str) -> list[date]:
         return list(dict.fromkeys(b.day for b, _ in self._series(instrument_id)))
 

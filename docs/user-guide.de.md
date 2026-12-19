@@ -25,7 +25,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 1.1.7 ist ein Patch zu 1.1.0 (Steuerjahr 2027, eigene Gebührenprofile, Sperre für Fremdwährungs-Instrumente, englisches Handbuch, Prüfung der Strategie-Eingaben, Neuladen von Seiten, Liquidationswert nach Abspaltungen und Aktientausch, schnellere Depotseiten und Simulationen, Gründe in der Entscheidungsliste, Simulationskalender mit erhaltenen Anteilen, Anzeige von Instrument-Kennungen und unbekannten Seiten, Liquidationswert nach dem Jahreswechsel, Aktiensplits in Vorabpauschale und Kursreihen, sprungfreie bereinigte Kurse, Quellensteuer bei Kirchensteuer, nur Schlusskurse, nachträglich eintreffende Kapitalmaßnahmen, Sparplangebühren nur auf die Rate); 1.1.0 ergänzte die Entnahmeplanung zur Stabilisierung (v1.0.0) der ersten
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Die Version 1.1.7 ist ein Patch zu 1.1.0 (Steuerjahr 2027, eigene Gebührenprofile, Sperre für Fremdwährungs-Instrumente, englisches Handbuch, Prüfung der Strategie-Eingaben, Neuladen von Seiten, Liquidationswert nach Abspaltungen und Aktientausch, schnellere Depotseiten und Simulationen, Gründe in der Entscheidungsliste, Simulationskalender mit erhaltenen Anteilen, Anzeige von Instrument-Kennungen und unbekannten Seiten, Liquidationswert nach dem Jahreswechsel, Aktiensplits in Vorabpauschale und Kursreihen, sprungfreie bereinigte Kurse, Quellensteuer bei Kirchensteuer, nur Schlusskurse, nachträglich eintreffende Kapitalmaßnahmen, Sparplangebühren nur auf die Rate, Gegenszenarien mit den Kursen des jeweiligen Simulationstags, Vorabpauschale-Steuer über dem freien Guthaben); 1.1.0 ergänzte die Entnahmeplanung zur Stabilisierung (v1.0.0) der ersten
 Produktversion. Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
@@ -179,7 +179,10 @@ Teil der Desktop-App ist. Das Ergebnis ist ein Rechenbeispiel, keine Anlageberat
 --alternative hold --fork-date JJJJ-MM-TT` rechnet das Depot ab dem Datum mit einem
 anderen Pfad neu (`hold` = nichts tun, `strategy` mit `--strategy Datei.yaml`, `version`
 mit `--version N`, `skip` mit `--decision <ID>` lässt eine ausgeführte Order aus). Kurse,
-Steuern, Gebühren und Einzahlungen bleiben wie im Original. Ausgegeben werden die
+Steuern, Gebühren und Einzahlungen bleiben wie im Original: Jeder Tag verwendet die Kurse,
+die bei seiner Simulation vorlagen, auch wenn ein Kurs erst später eingetroffen oder
+korrigiert worden ist. Für Tage, die mit Version 1.1.6 oder älter simuliert wurden, ist das
+nicht aufgezeichnet; ihre Nachrechnung kann abweichen, wenn ein Kurs verspätet kam. Ausgegeben werden die
 Unterschiede bei TWR, XIRR, maximalem Verlust, Steuern und Gebühren sowie die abweichenden
 Orders. Die echte Historie wird nicht verändert; das Ergebnis ist ein Rechenbeispiel, keine
 Anlageberatung.
@@ -287,7 +290,7 @@ nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle V
 frühere Versionen und Entscheidungen bleiben unverändert.
 
 ### Datenkompatibilität
-Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.1.7) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Siehe [data-compatibility.md](data-compatibility.md).
+Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.1.7) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.1.7 ändert das Datenbankschema: Nach dem ersten Start können ältere Versionen den Datenordner nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
 
 ### Datensicherung
 `foliosimlab backup create` legt ein ZIP im Datenordner an,
@@ -338,10 +341,20 @@ stillen Näherung):
 - **Instrumente in Fremdwährung:** Simulieren lassen sich nur Instrumente, die in EUR notieren. Alle anderen (z. B. die US- und Schweizer Aktien des Startuniversums) sind nur Daten: keine Währungsumrechnung, keine Orders, Bewertungen oder Dividenden. Beim Anlegen eines Depots sind sie ausgegraut; früher angelegte Depots laufen unverändert weiter und nennen sie auf ihrer Seite.
 - Andere Kapitalmaßnahmen als Aktiensplits, Spin-offs, Aktientausch (Fusion gegen Aktien, steuerneutral nach § 20 Abs. 4a EStG; Fonds und Fremdwährung werden markiert), Delistings und Barabfindungen (z. B. Bezugsrechte)
 
+**Steuer auf die Vorabpauschale ohne genug Cash:** Die Vorabpauschale bringt kein Geld
+ins Depot, die Steuer darauf fällt trotzdem an. Reicht das Cash nicht, muss der Anleger
+den Fehlbetrag bereitstellen (§ 44 Abs. 1 Satz 7 und Abs. 1b EStG). Die Simulation bucht
+genau diesen Betrag als Einzahlung von außen: Es wird nichts verkauft, und die Einzahlung
+zählt als Zufluss, nicht als Rendite. Die Depotseite und die Entscheidungsliste nennen
+Jahr, Steuer, vorhandenes Cash und eingezahlten Betrag. Nicht simuliert wird der Fall,
+dass der Anleger nicht zahlt (dann meldet die Bank dies dem Finanzamt).
+
 **Nachträglich bekannte Kapitalmaßnahmen:** Erreicht ein Split, eine Dividende oder eine
 andere Kapitalmaßnahme die App erst, nachdem der Ex-Tag schon simuliert wurde, wird sie
 einmal am aktuellen Simulationstag nachgebucht (Steuer dieses Tages), für den Bestand vor
-dem Ex-Tag. Die Entscheidungsliste nennt den Ex-Tag. Lässt sich das nicht korrekt buchen
+dem Ex-Tag. Bringt das Update keinen neuen Handelstag (z. B. ein zweites Update am selben
+Tag oder am Wochenende), wird sie sofort am zuletzt simulierten Tag nachgebucht. Die
+Entscheidungsliste nennt den Ex-Tag. Lässt sich das nicht korrekt buchen
 (z. B. ein Split nach einem Verkauf oder nachdem Aktien desselben Werts durch eine Fusion
 oder Abspaltung dazugekommen sind), wird die Maßnahme mit Grund abgelehnt. Abgelehnt wird
 auch eine nachträgliche Fusion oder Abspaltung, wenn der erhaltene Anteil seit dem Ex-Tag

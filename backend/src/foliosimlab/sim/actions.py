@@ -5,6 +5,10 @@ call, a missing row, a later CSV import) is booked on the current clock day. It 
 once a ledger event or decision record names its instrument, ex-date and kind, whichever
 provider delivered it (rejected actions included). Entitlement follows the ex-date: the
 units held before it, not units bought later.
+
+If an update brings such an action but no new clock day, it is booked on the last simulated
+day, after that day's orders. Each such run is one batch, numbered from 1 per day
+(``after_close``); a replay books the same batches in the same order.
 """
 
 from __future__ import annotations
@@ -63,7 +67,8 @@ class ActionBook:
 
     ``since`` is the first ex-date that may be booked late (the cut-over of portfolios
     simulated by an earlier version). ``known`` replays a recorded history: the day each
-    action was booked (``None``: never), see :meth:`booking_days`.
+    action was booked (``None``: never), see :meth:`booking_days`; ``after_close`` has the
+    batch of those booked after the orders of their day.
     """
 
     def __init__(
@@ -74,9 +79,12 @@ class ActionBook:
         decisions: Iterable[DecisionRecord],
         since: date,
         known: Mapping[Key, date | None] | None = None,
+        after_close: Mapping[Key, int] | None = None,
     ) -> None:
         self.portfolio_id, self.store, self.since = portfolio_id, store, since
         self.known = known or {}
+        self.after_close = after_close or {}
+        self.booked_after_close: dict[Key, int] = {}
         self.events: list[LedgerEvent] = []
         self.handled: dict[Key, date] = {}  # booking day
         self._cache: dict[Key, Decimal] = {}
@@ -94,6 +102,8 @@ class ActionBook:
             key = parse_ref(d.payload.get("data_ref"))
             if key is not None:
                 self.handled.setdefault(key, d.day)
+                if batch := d.payload.get("after_close"):
+                    self.booked_after_close[key] = batch
 
     def _actions(self, instrument_id: str, as_of: date) -> list[CorporateAction]:
         return sorted(
@@ -102,19 +112,21 @@ class ActionBook:
         )
 
     def due(
-        self, instrument_id: str, prev: date, as_of: date
+        self, instrument_id: str, prev: date, as_of: date, batch: int = 0
     ) -> list[tuple[CorporateAction, date]]:
         """Actions to apply after ``prev``, in order, each with the first day it can be applied.
 
         On time: ex-date in ``(prev, as_of]``. Late: ex-date from ``since`` up to ``prev``,
-        not handled yet and held before the ex-date.
+        not handled yet and held before the ex-date. ``batch`` numbers a booking after the
+        orders of a day (0: the regular step); a replay holds back ``after_close`` actions
+        until their batch.
         """
         out: list[tuple[CorporateAction, date]] = []
         first = prev + timedelta(days=1) if prev < date.max else prev
         for a in self._actions(instrument_id, as_of):
             key = (instrument_id, a.ex_date, a.kind.value)
             booked = self.known.get(key, date.min)
-            if booked is None or booked > as_of:
+            if booked is None or booked > as_of or self.after_close.get(key, batch) != batch:
                 continue
             if a.ex_date <= prev and (
                 a.ex_date < self.since or key in self.handled or self.entitled(a) <= 0
@@ -187,12 +199,13 @@ class ActionBook:
                 factor = factor * e.numerator / e.denominator
         return factor
 
-    def received_share_changed(self, a: CorporateAction, day: date) -> bool:
+    def received_share_changed(self, a: CorporateAction, day: date, batch: int = 0) -> bool:
         """Whether the share a late ``a`` hands out has had a split or another structural
         action from its ex-date up to ``day``; the ratio of ``a`` counts units before it.
 
         Reads the store, not only booked events: while the share was not held, such an action
-        caused no event. A replay skips actions that were not booked by ``day`` originally.
+        caused no event. A replay skips actions that were not booked by ``day`` originally, or
+        only in a later batch of that day.
         """
         iid = a.child_instrument_id
         if a.kind not in (CorporateActionKind.SPIN_OFF, CorporateActionKind.STOCK_MERGER):
@@ -202,8 +215,10 @@ class ActionBook:
         for x in self._actions(iid, day):
             if x.kind is CorporateActionKind.DIVIDEND or x.ex_date < a.ex_date:
                 continue
-            booked = self.known.get((iid, x.ex_date, x.kind.value), date.min)
-            if booked is not None and booked <= day:
+            key = (iid, x.ex_date, x.kind.value)
+            booked = self.known.get(key, date.min)
+            later_batch = booked == day and self.after_close.get(key, 0) > batch
+            if booked is not None and booked <= day and not later_batch:
                 return True
         return False
 
@@ -220,6 +235,10 @@ class ActionBook:
                 and effective_day(e) >= ex_date
             }
         )
+
+    def closing_batches(self, day: date) -> list[int]:
+        """The batches a replay has to book after the orders of ``day``, in order."""
+        return sorted({n for key, n in self.after_close.items() if self.known.get(key) == day})
 
     def booking_days(self, instrument_ids: Iterable[str], until: date) -> dict[Key, date | None]:
         """For a replay up to ``until``: when each action was booked (``None``: it was due

@@ -555,3 +555,129 @@ def test_events_stored_without_the_new_fields_still_load(tmp_path: Path) -> None
     assert "acquired_before" not in payload
     (split,) = [e for e in w.ledger.events("p") if isinstance(e, Split)]
     assert split.acquired_before is None
+
+
+def retried_same_day(path: Path, split: bool, failure: str | None) -> Env:
+    """The successful update brings no new trading day: it repeats the failed one's day."""
+    e = Env(path, Provider(split))
+    e.create(DividendMode.REINVEST)
+    assert e.update(date(2024, 1, 3)) == "ok"
+    if failure == "network":
+        e.provider.network_down = {STOCK}
+    elif failure == "no_row":
+        e.provider.visible_until = {STOCK: date(2024, 1, 3)}
+    e.update(EX)
+    e.provider.network_down, e.provider.visible_until = set(), {}
+    assert e.update(EX) == "ok"
+    return e
+
+
+def holdings(e: Env) -> list[tuple[str, str, str]]:
+    rows = TestClient(create_app(e.path)).get("/api/portfolios/p/holdings").json()
+    return [(r["instrument_id"], r["quantity"], r["value"]) for r in rows]
+
+
+@pytest.mark.parametrize("failure", ["network", "no_row"])
+@pytest.mark.parametrize("split", [True, False])
+def test_late_action_without_a_new_day_is_booked_at_once(
+    tmp_path: Path, failure: str, split: bool
+) -> None:
+    good = retried_same_day(tmp_path / "good", split, None)
+    late = retried_same_day(tmp_path / "late", split, failure)
+    assert late.result() == good.result()
+    assert holdings(late) == holdings(good)
+    (paid,) = late.booked()
+    assert paid.event_time.date() == EX
+    (record,) = [d for d in list_decisions(late.engine, "p") if d.kind in ("split", "dividend")]
+    assert record.day == EX and record.payload["booking"] == "late"
+    # once: a further run on the same day, a restart and the next day add nothing
+    before = late.booked()
+    late.update(EX)
+    assert late.sim().advance("p").events == 0
+    late.update(date(2024, 1, 5))
+    assert late.booked() == before
+
+    events = late.sim().ledger.events("p")
+    for fork_day in (date(2024, 1, 2), EX, date(2024, 1, 5)):
+        branch = fork(late.engine, MarketStore(late.path), "p", fork_day, Alternative("replay"))
+        branch.sim.advance("p", branch.end)
+        assert branch.ledger.events("p") == events, fork_day
+    perf = TestClient(create_app(late.path)).get("/api/portfolios/p/performance").json()
+    assert D(perf["valuations"][-1]["value"]) == late.result()[0]
+
+
+@pytest.mark.parametrize(
+    "kind, outcome", [(SPLIT, "executed"), (CorporateActionKind.SPIN_OFF, "rejected")]
+)
+def test_action_imported_without_a_new_day(
+    tmp_path: Path, kind: CorporateActionKind, outcome: str
+) -> None:
+    """A later import (no update): booked by the next ``advance``; a rejection moves nothing."""
+    e = Env(tmp_path, Provider(split=False, visible_until={STOCK: date(2024, 1, 3)}))
+    e.create(DividendMode.PAYOUT)
+    e.update(date(2024, 1, 3))
+    e.update(EX)
+    before = e.result()
+    # A spin-off without child instrument and cost share is incomplete and gets refused.
+    MarketStore(tmp_path).write_actions(
+        [CorporateAction(STOCK, EX, kind, D("10"), "csv", "c")], NOW
+    )
+    assert e.sim().advance("p").days == 0
+    (record,) = [d for d in list_decisions(e.engine, "p") if d.kind == kind.value]
+    assert (record.day, record.outcome) == (EX, outcome)
+    assert (e.result() == before) is (outcome == "rejected")
+    records = len(list_decisions(e.engine, "p"))
+    assert e.sim().advance("p").events == 0
+    assert len(list_decisions(e.engine, "p")) == records
+    assert len({d.id for d in list_decisions(e.engine, "p")}) == records
+
+
+@pytest.mark.parametrize("mode", [DividendMode.REINVEST, DividendMode.PAYOUT])
+@pytest.mark.parametrize("order", [(STOCK, ETF), (ETF, STOCK)])
+def test_replay_keeps_the_order_of_late_bookings_of_one_day(
+    tmp_path: Path, order: tuple[str, str], mode: DividendMode
+) -> None:
+    """Two imports, two runs, no new day: the tax allowance goes to the first dividend."""
+    e = Env(tmp_path, Provider(split=False))
+    e.provider.corporate_actions = lambda *_: []  # type: ignore[method-assign]
+    e.create(mode)
+    e.update(date(2024, 1, 3))
+    e.update(EX)
+    for iid in order:
+        MarketStore(tmp_path).write_actions(
+            [CorporateAction(iid, EX, DIV, D("20"), "csv", f"c:{iid}")], NOW
+        )
+        assert e.sim().advance("p").events > 0
+    events = e.sim().ledger.events("p")
+    records = list_decisions(e.engine, "p")
+    assert [x.instrument_id for x in events if isinstance(x, DividendPaid)] == list(order)
+    for fork_day in (date(2024, 1, 2), EX):
+        branch = fork(e.engine, MarketStore(e.path), "p", fork_day, Alternative("replay"))
+        branch.sim.advance("p", branch.end)
+        assert branch.ledger.events("p") == events, fork_day
+        assert list_decisions(branch.engine, "p") == records, fork_day
+    # a replay of the replay's records keeps the batches too
+    again = fork(branch.engine, MarketStore(e.path), "p", EX, Alternative("replay"))
+    again.sim.advance("p", again.end)
+    assert again.ledger.events("p") == events
+
+
+def test_replay_with_sales_between_ex_date_and_a_late_split(tmp_path: Path) -> None:
+    """Prices on time, only the action late: a withdrawal that sells in between replays alike."""
+    e = Env(tmp_path, Provider(split=True))
+    announced = e.provider.corporate_actions
+    e.provider.corporate_actions = lambda *_: []  # type: ignore[method-assign]
+    cfg = SimConfig(
+        (ETF, STOCK), date(2024, 1, 2), D("10000"),
+        withdrawal=WithdrawalPlan(D("1000"), 4, "2024-01"),
+        strategy={"kind": "target_weights", "weights": {ETF: "0.5", STOCK: "0.5"}},
+    )  # fmt: skip
+    e.sim().create("p", "p", cfg, NOW)
+    e.update(date(2024, 1, 3))
+    e.update(EX)
+    e.provider.corporate_actions = announced  # type: ignore[method-assign]
+    e.update(date(2024, 1, 5))
+    events = e.sim().ledger.events("p")
+    branch = fork(e.engine, MarketStore(e.path), "p", date(2024, 1, 2), Alternative("replay"))
+    branch.sim.advance("p", branch.end)
+    assert branch.ledger.events("p") == events

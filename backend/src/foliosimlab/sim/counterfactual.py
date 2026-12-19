@@ -43,6 +43,8 @@ from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import DecisionRecord, list_decisions
 from foliosimlab.perf.compare import metric_deltas, portfolio_metrics
+from foliosimlab.sim.basis import ReplayStore
+from foliosimlab.sim.basis import load as load_basis
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import add_version, list_versions, version_for
@@ -181,8 +183,12 @@ def fork(
     # Late bookings replay on the day the original made them, not on their ex-date.
     events = source.ledger.events(portfolio_id)
     held = instrument_map(source.ledger, cfg.instruments, events)
-    days = source.action_book(portfolio_id, store).booking_days(held, last)
-    sim = Simulator(ledger, store, branch_engine, skip, InstrumentMaster(engine), days)
+    book = source.action_book(portfolio_id, store)
+    prices = ReplayStore(store.data_dir, load_basis(engine, portfolio_id))
+    sim = Simulator(
+        ledger, store, branch_engine, skip, InstrumentMaster(engine),
+        book.booking_days(held, last), book.booked_after_close, prices,
+    )  # fmt: skip
     return Branch(branch_engine, ledger, sim, portfolio_id, fork_date, last)
 
 

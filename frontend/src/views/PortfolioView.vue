@@ -128,6 +128,11 @@ const planStatus = computed(() => {
   if (!last || last < w.start) return t('portfolio.withdrawalPlan.notStarted')
   return t(w.end && last > w.end ? 'portfolio.withdrawalPlan.ended' : 'portfolio.withdrawalPlan.active')
 })
+/** Payments the investor added because cash did not cover the tax on the Vorabpauschale. */
+const taxShortfalls = computed(() => decisions.value.filter(d => d.kind === 'tax_shortfall').map(d => ({
+  id: d.id,
+  text: t('portfolio.taxShortfall', { year: String(d.payload.year), tax: money(String(d.payload.tax)), cash: money(String(d.payload.cash_before)), amount: money(String(d.payload.amount)) }),
+})))
 const money = (v: string | number | null | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | number | null | undefined) => number(v, { style: 'percent' })
 const day = (v: string | null) => v ? formatDay(v) : '–'
@@ -272,6 +277,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           <p>{{ $t('portfolio.withdrawalPlan.status') }}{{ punctuation.colon }} <strong data-testid="withdrawal-status">{{ planStatus }}</strong></p>
           <p>{{ $t('portfolio.withdrawalPlan.hint') }}</p>
         </div>
+        <p
+          v-for="s in taxShortfalls"
+          :key="s.id"
+          data-testid="tax-shortfall"
+        >
+          {{ s.text }}
+        </p>
         <p
           v-for="flag in flags"
           :key="flag"
