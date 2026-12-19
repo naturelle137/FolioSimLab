@@ -1,10 +1,13 @@
 """Headless smoke test of a built bundle: start, GET /api/health, GET /, stop.
 
+Checks both ``desktop --headless`` and ``serve``.
+
 Usage: python packaging/smoke.py <path-to-executable>
 """
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -19,11 +22,44 @@ def get(url: str) -> tuple[int, str]:
         return r.status, r.read().decode()
 
 
+def serve_shows_ui(exe: str) -> None:
+    """``serve`` without ``--static-dir`` serves the bundled frontend (background service use)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "FOLIOSIMLAB_DATA_DIR": tmp}
+        env.pop("FOLIOSIMLAB_STATIC_DIR", None)
+        proc = subprocess.Popen([exe, "serve", "--port", str(port)], env=env)
+        try:
+            deadline = time.monotonic() + 90
+            while True:
+                try:
+                    status, body = get(f"http://127.0.0.1:{port}/")
+                    break
+                except urllib.error.HTTPError:
+                    raise  # the server answers, but not with the frontend
+                except OSError:
+                    if proc.poll() is not None or time.monotonic() > deadline:
+                        raise AssertionError("serve did not start") from None
+                    time.sleep(0.25)
+            assert status == 200 and 'id="app"' in body, "serve: frontend not served"
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()  # Windows: the data dir stays locked until the process is gone
+
+
 def main(exe: str) -> int:
+    serve_shows_ui(exe)
     stuck = False
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp)
         env = {**os.environ, "FOLIOSIMLAB_DATA_DIR": str(data)}
+        env.pop("FOLIOSIMLAB_STATIC_DIR", None)
         proc = subprocess.Popen([exe, "desktop", "--headless"], env=env)
         try:
             info = data / "instance.json"

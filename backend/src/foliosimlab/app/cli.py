@@ -41,11 +41,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     serve = sub.add_parser("serve", help="start the local server")
     serve.add_argument("--port", type=int, default=None, help="port (default: a free port)")
-    serve.add_argument("--static-dir", type=Path, default=None, help="built frontend directory")
+    serve.add_argument("--static-dir", type=Path, default=None, help="UI directory")
     serve.add_argument("--mcp-http", action="store_true", help="enable local MCP HTTP endpoint")
     desktop = sub.add_parser("desktop", help="start the desktop app (window or browser)")
     desktop.add_argument("--port", type=int, default=None, help="port (default: a free port)")
-    desktop.add_argument("--static-dir", type=Path, default=None, help="built frontend directory")
+    desktop.add_argument("--static-dir", type=Path, default=None, help="UI directory")
     desktop.add_argument("--headless", action="store_true", help="serve only, open no window")
     data = sub.add_parser("data", help="market data commands").add_subparsers(
         dest="data_command", required=True

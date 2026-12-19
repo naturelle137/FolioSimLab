@@ -33,7 +33,7 @@ from foliosimlab.api.settings import router as settings_router
 from foliosimlab.api.updatecheck import router as update_router
 from foliosimlab.app.backup import migrate_with_backup
 from foliosimlab.app.db import make_engine
-from foliosimlab.app.paths import resolve_data_dir
+from foliosimlab.app.paths import bundled_static_dir, resolve_data_dir
 from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.data.update import UpdateProgress, default_providers
 
@@ -66,8 +66,9 @@ def create_app(
     data_dir: Path | None = None, static_dir: Path | None = None, *, mcp_http: bool = False
 ) -> FastAPI:
     data_dir = resolve_data_dir() if data_dir is None else data_dir
-    if static_dir is None and os.environ.get(ENV_STATIC_DIR):
-        static_dir = Path(os.environ[ENV_STATIC_DIR])
+    if static_dir is None:
+        env_dir = os.environ.get(ENV_STATIC_DIR)
+        static_dir = Path(env_dir) if env_dir else bundled_static_dir()
     engine = make_engine(data_dir)
     migrate_with_backup(engine, data_dir)
 

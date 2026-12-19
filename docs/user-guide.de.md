@@ -285,6 +285,83 @@ wird beim nächsten Start nachgeholt, solange die App läuft. Schlägt ein Daten
 bleiben die gespeicherten Kurse unverändert und der Lauf erscheint als *fehlgeschlagen*;
 es werden keine Kurse erfunden.
 
+### Als Hintergrunddienst betreiben
+Der tägliche Lauf findet nur statt, solange FolioSimLab läuft. Als Hintergrunddienst startet
+es bei der Anmeldung ohne Fenster; die Oberfläche erreichst du unter
+<http://127.0.0.1:8765/> (nur auf diesem Rechner). Ein normaler Start der App öffnet dann
+diese laufende Instanz im Browser. Ist Port 8765 belegt, wähle einen anderen. Die Pfade unten
+passen zur Standardinstallation; passe sie sonst an. Beende den Dienst vor einem Update und
+vor dem Wiederherstellen einer Sicherung.
+
+Verwende `desktop --headless`: `serve` liefert dieselbe Oberfläche, verhindert aber keine
+zweite Instanz auf demselben Datenordner.
+
+**Linux (systemd-Benutzerdienst).** Lege die AppImage als
+`~/Applications/FolioSimLab.AppImage` ab (oder trage in `ExecStart` den Pfad zum entpackten
+`FolioSimLab` ein) und speichere diese Datei als `~/.config/systemd/user/foliosimlab.service`:
+
+```ini
+[Unit]
+Description=FolioSimLab
+
+[Service]
+ExecStart=%h/Applications/FolioSimLab.AppImage desktop --headless --port 8765
+KillMode=mixed
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now foliosimlab    # Start jetzt und bei jeder Anmeldung
+loginctl enable-linger                       # optional: läuft auch ohne Anmeldung
+systemctl --user disable --now foliosimlab   # wieder entfernen
+```
+
+**Windows (Aufgabenplanung).** In PowerShell, für die mit dem Installer installierte App:
+
+```powershell
+$exe = "$env:LOCALAPPDATA\Programs\FolioSimLab\FolioSimLab.exe"
+$action = New-ScheduledTaskAction -Execute $exe -Argument "desktop --headless --port 8765"
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName FolioSimLab -Action $action -Trigger $trigger -Settings $settings
+Start-ScheduledTask -TaskName FolioSimLab
+```
+
+Beenden: `Stop-ScheduledTask -TaskName FolioSimLab`; entfernen:
+`Unregister-ScheduledTask -TaskName FolioSimLab`.
+
+**macOS (LaunchAgent).** Speichere diese Datei als
+`~/Library/LaunchAgents/io.github.naturelle137.foliosimlab.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>io.github.naturelle137.foliosimlab</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Applications/FolioSimLab.app/Contents/MacOS/FolioSimLab</string>
+    <string>desktop</string>
+    <string>--headless</string>
+    <string>--port</string>
+    <string>8765</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+</dict>
+</plist>
+```
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.naturelle137.foliosimlab.plist
+launchctl bootout gui/$(id -u)/io.github.naturelle137.foliosimlab   # beenden
+```
+
 ### Strategie-Konfiguration und Versionen
 Jede Änderung an der Konfiguration einer Strategie erzeugt eine neue Version, die ab dem
 nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle Versionen;
