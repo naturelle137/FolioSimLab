@@ -285,8 +285,14 @@ restatements are later revisions.
 - The first clock day books one `TransferIn` per position before start capital, corporate actions
   and orders: quantity, `cost` = quantity × average cost (cents half-even), `value` = quantity ×
   price of that day. It creates one FIFO lot and moves no cash. An unknown acquisition date
-  counts as 31 December of the year before the booking. A tradable position without a current
-  price (5 days) stops the step (`sim.opening_price_missing:<id>:<day>`); nothing is booked.
+  counts as 31 December of the year before the booking. The price of a tradable position is the
+  close of that day, else (exchange closed) the latest earlier one within 5 days, divided by
+  splits between it and the start date; never a later one. The decision names it
+  (`price_date`). Without such a close the step stops
+  (`sim.opening_price_missing:<id>:<day>`); nothing is booked.
+- A run that has no clock day at all from the start date on (no bars, or only earlier ones)
+  fails with `sim.opening_no_trading_day:<start>` instead of ending as done; a later run with
+  data books the opening. The scheduler reports a start date of today or later as waiting.
   Quantities are those held before the start date's corporate actions.
 - `value` is an external inflow in TWR, XIRR and the crisis index: the take-over is not
   performance, and unrealised gains from before it are not part of the returns.

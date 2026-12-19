@@ -235,6 +235,12 @@ class Scheduler:
                         "last_day": res.last_day.isoformat() if res.last_day else None}  # fmt: skip
             except Exception as exc:  # one portfolio must not stop the others
                 item = {"portfolio_id": pid, "status": "failed", "error": str(exc) or repr(exc)}
+                # A depot taken over from today on is only waiting for its first prices.
+                if (
+                    str(exc).startswith("sim.opening_no_trading_day:")
+                    and sim.base_config(pid).start_date >= self.clock().date()
+                ):
+                    item = {"portfolio_id": pid, "status": "ok", "days": 0, "last_day": None}
             detail["portfolios"].append(item)
 
     # -- asyncio loop ----------------------------------------------------------

@@ -44,8 +44,9 @@ can be simulated; `create_portfolio` and `run_backtest` with any other one fail 
 `avg_cost` per share in EUR with fees, optional `acquired`, `tradable`, `manual_price`) or
 `opening_csv` (`isin,quantity,avg_cost[,acquired]`, see `docs/data-import.md`), not both.
 `instruments` may then be empty. Errors: `sim.isin_unknown:<isin>`,
-`opening.csv_invalid:<line>:<code>`; a missing price on the first day fails the job with
-`sim.opening_price_missing:<id>:<day>`.
+`opening.csv_invalid:<line>:<code>`; no price on or shortly before the first day fails the job with
+`sim.opening_price_missing:<id>:<day>`; no trading day from the start date on fails it with
+`sim.opening_no_trading_day:<start>`.
 
 ## Counterfactuals
 

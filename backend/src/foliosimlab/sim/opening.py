@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -90,13 +90,26 @@ def price_at(
 ) -> AsOfResult:
     """The price a position of this portfolio is valued at on ``day``.
 
+    Tradable positions: the latest close on or before ``day`` within ``max_staleness`` days.
+    A close of an opening position from before the start date is adjusted for the splits
+    between it and the start date, whose quantity already counts them.
     Positions marked not tradable: the user's manual price (per share as held at the start
     date), else the last known close however old. Splits after the price are applied to it.
     Nothing else is invented: without either, the position is unpriced.
     """
     position = cfg.locked().get(instrument_id)
     if position is None:
-        return store.price_as_of(instrument_id, day, max_staleness)
+        r = store.price_as_of(instrument_id, day, max_staleness)
+        if (
+            r.close is None
+            or r.bar_date is None
+            or r.bar_date >= cfg.start_date
+            or all(p.instrument_id != instrument_id for p in cfg.opening_positions)
+        ):
+            return r
+        before_start = cfg.start_date - timedelta(days=1)
+        return replace(r, close=_split_adjusted(store, instrument_id, r.close, r.bar_date,
+                                                before_start))  # fmt: skip
     if position.manual_price is not None:
         close, since = position.manual_price, cfg.start_date - timedelta(days=1)
         bar_date: date | None = None
@@ -107,7 +120,15 @@ def price_at(
             return last
         close, since = last.close, last.bar_date
         bar_date, provider = last.bar_date, last.provider
-    for a in effective_actions(store.corporate_actions(instrument_id, day)):
+    close = _split_adjusted(store, instrument_id, close, since, day)
+    return AsOfResult(AsOfStatus.OK, day, bar_date, close, None, 0, provider)
+
+
+def _split_adjusted(
+    store: MarketStore, instrument_id: str, close: Decimal, since: date, until: date
+) -> Decimal:
+    """``close`` divided by the splits with an ex-date in ``(since, until]``."""
+    for a in effective_actions(store.corporate_actions(instrument_id, until)):
         if a.kind is CorporateActionKind.SPLIT and a.value > 0 and a.ex_date > since:
             close = close / a.value
-    return AsOfResult(AsOfStatus.OK, day, bar_date, close, None, 0, provider)
+    return close

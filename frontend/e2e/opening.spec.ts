@@ -8,6 +8,10 @@ const instrument = { instrument_id: 'SYN1', name: 'Synthetik ETF', isin: 'DE000S
 const delisted = { ...instrument, instrument_id: 'OLD', name: 'Synthetik Altwert', isin: 'DE000SYNTH09', bar_count: 0, state: 'no_data', first_bar: null, last_bar: null }
 const lot = { id: 1, acquired_at: '2023-12-31T00:00:00Z', quantity: '15', cost: '187.50', currency: 'EUR' }
 
+const opening = (id: string, payload: Record<string, unknown>) => ({ id: `p:2024-01-02:${id}`, day: '2024-01-02', kind: 'opening', outcome: 'executed', reason_key: null, config_version: 1, strategy_version: 'passive@1', payload: { instrument_id: id, value: '450', ...payload } })
+// SYN1's exchange was closed on the start day; OLD has a manual price.
+const openingDecisions = [opening('SYN1', { price_date: '2023-12-29', data_ref: 'bar:t:SYN1:2023-12-29' }), opening('OLD', {})]
+
 async function setup(page: Page, scheme: 'light' | 'dark', created: Record<string, unknown>[], job: Record<string, unknown> = {}) {
   await page.emulateMedia({ colorScheme: scheme })
   await page.route('**/api/**', async (route) => {
@@ -33,7 +37,7 @@ async function setup(page: Page, scheme: 'light' | 'dark', created: Record<strin
       '/api/portfolios/p/holdings': [{ instrument_id: 'OLD', quantity: '15', cost: '187.50', value: '0', pnl: '-187.50', weight: '0', price_status: 'ok', tradable: false, cost_basis_averaged: true, lots: [{ ...lot, acquired_unknown: true }] }],
       '/api/portfolios/p/risk': { status: 'empty', as_of: null, unpriced: [] },
       '/api/portfolios/p/journal': [{ sequence: 1, event_time: '2024-01-02T00:00:00Z', type: 'TransferIn', payload: { instrument_id: 'OLD', quantity: '15', cost: { amount: '187.50', currency: 'EUR' }, value: { amount: '0', currency: 'EUR' }, price: '0', acquired_on: null, tradable: false } }],
-      '/api/portfolios/p/decisions': [],
+      '/api/portfolios/p/decisions': openingDecisions,
     }
     return json(responses[path] ?? {}, path in responses ? 200 : 404)
   })
@@ -103,9 +107,19 @@ for (const width of [1440, 390]) {
     await expect(page.locator('td details li')).toContainText('Kaufdatum unbekannt')
     await expect(page.getByText('keine Einzelkäufe', { exact: false })).toBeVisible()
     await expect(page.getByRole('cell', { name: 'Depotübernahme' })).toBeVisible()
+    await expect(page.getByTestId('opening-price')).toHaveText(['SYN1: übernommen mit 450,00 €, Kurs vom 29.12.2023.', 'OLD: übernommen mit 450,00 €, manueller Kurs.'])
     await page.getByRole('button', { name: 'Bis zu den neuesten Daten fortsetzen' }).click()
     await expect(page.getByRole('status')).toContainText('Für OLD fehlt am 02.01.2024 ein aktueller Kurs')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: shotPath(`detail-${width}.png`), fullPage: true })
+  })
+
+  test(`take-over without a trading day is explained at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await setup(page, 'light', [{}], { error: 'sim.opening_no_trading_day:2024-01-02' })
+    await page.goto('/depots/p')
+    await page.getByRole('button', { name: 'Bis zu den neuesten Daten fortsetzen' }).click()
+    await expect(page.getByRole('status')).toContainText('Es wurde nichts gebucht: Ab dem 02.01.2024')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 }

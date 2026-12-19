@@ -698,7 +698,10 @@
     "acquiredUnknown": "Acquisition date unknown",
     "yes": "Yes",
     "no": "No",
-    "openingPriceMissing": "Take-over not possible: {id} has no current price on {date}. Load prices, choose a later start date or mark the position as not tradable."
+    "openingPriceMissing": "Take-over not possible: there is no price for {id} on {date} or shortly before (at most 5 days). Load price data, choose another start date or enter the position as not tradable.",
+    "openingNoTradingDay": "Nothing was booked: the price data of this portfolio has no trading day from {date} on. Load price data, or create the portfolio again with an earlier start date or with an additional instrument that has price data.",
+    "openingValued": "{id}: taken over at {value}, price of {date}.",
+    "openingValuedManual": "{id}: taken over at {value}, manual price."
   },
   "strategy": {
     "hold": {
