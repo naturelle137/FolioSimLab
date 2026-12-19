@@ -23,6 +23,9 @@ listing: cached USD prices are moved to `market/retired/` (not deleted), and por
 earlier keep treating these instruments as foreign, so they continue and replay unchanged and
 cannot add them to a savings plan.
 
+v1.2.1 keeps schema 0019 (v1.2.0 is a tested matrix entry), so a v1.2.0 data directory opens
+unchanged. Stored values and ledger events are not rewritten.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision
