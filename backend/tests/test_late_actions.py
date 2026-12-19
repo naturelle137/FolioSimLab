@@ -630,3 +630,24 @@ def test_action_imported_without_a_new_day(
     assert e.sim().advance("p").events == 0
     assert len(list_decisions(e.engine, "p")) == records
     assert len({d.id for d in list_decisions(e.engine, "p")}) == records
+
+
+def test_replay_with_sales_between_ex_date_and_a_late_split(tmp_path: Path) -> None:
+    """Prices on time, only the action late: a withdrawal that sells in between replays alike."""
+    e = Env(tmp_path, Provider(split=True))
+    announced = e.provider.corporate_actions
+    e.provider.corporate_actions = lambda *_: []  # type: ignore[method-assign]
+    cfg = SimConfig(
+        (ETF, STOCK), date(2024, 1, 2), D("10000"),
+        withdrawal=WithdrawalPlan(D("1000"), 4, "2024-01"),
+        strategy={"kind": "target_weights", "weights": {ETF: "0.5", STOCK: "0.5"}},
+    )  # fmt: skip
+    e.sim().create("p", "p", cfg, NOW)
+    e.update(date(2024, 1, 3))
+    e.update(EX)
+    e.provider.corporate_actions = announced  # type: ignore[method-assign]
+    e.update(date(2024, 1, 5))
+    events = e.sim().ledger.events("p")
+    branch = fork(e.engine, MarketStore(e.path), "p", date(2024, 1, 2), Alternative("replay"))
+    branch.sim.advance("p", branch.end)
+    assert branch.ledger.events("p") == events
