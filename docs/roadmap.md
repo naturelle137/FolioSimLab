@@ -148,6 +148,12 @@ pause and separate ETF and stock fees. Schema 0019 (additive): v1.1.8 and older 
 is migrated after an automatic backup, and older app versions cannot open it
 afterwards. See `CHANGELOG.md`.
 
+## v1.2.1 — Patch
+Released 2026-12-19 (schema unchanged at revision 0019; v1.2.0 data opens
+unchanged). A split on a day when the instrument's exchange is closed no longer
+multiplies the portfolio value, and values stored wrong by v1.2.0 and older are
+named and no longer pause purchases. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.
