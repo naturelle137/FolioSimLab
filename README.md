@@ -13,7 +13,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 > **Keine Anlageberatung.** FolioSimLab ist ein Simulations- und Lernwerkzeug.
 > Es führt niemals echte Orders aus.
 
-## Eigenschaften (v1.2.0)
+## Eigenschaften (v1.2.1)
 - Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
@@ -47,7 +47,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 (Synthetische Beispieldaten.)
 
 ## Status
-Version 1.2.0: echtes Depot übernehmen, eigene Instrumente und Sparpläne je Wertpapier. Daten aus v1.1.8 und älter werden nach einer automatischen Sicherung umgestellt; ältere Versionen können sie danach nicht mehr öffnen. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 1.2.1: korrekte Werte an Tagen, an denen eine Börse geschlossen ist. Seit 1.2.0: echtes Depot übernehmen, eigene Instrumente und Sparpläne je Wertpapier. Daten aus v1.1.8 und älter werden nach einer automatischen Sicherung umgestellt; ältere Versionen können sie danach nicht mehr öffnen. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architektur](docs/architecture.md) · [Änderungen](CHANGELOG.md).
 
 ## Download und Installation

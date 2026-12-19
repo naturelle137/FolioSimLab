@@ -5,9 +5,15 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-19
+Patch release (not a pre-release); tagged `v1.2.1`. Simulation only, not investment advice. Schema unchanged at 0019: v1.2.0 data directories open as they are. The upgrade matrix includes v1.2.0. No new features.
+
+### Changed
+- Version 1.2.1 (backend, packaging specs, installer script, guides, READMEs).
+
 ### Fixed
 - A value that v1.2.0 and older stored wrong for a split on a closed day no longer pauses purchases for good (#275): the portfolio drawdown rule uses the correct value from the next simulated day, so a false pause is resolved. Stored values and earlier decisions are unchanged and missed purchases are not booked. The comparison report (UI, JSON, Markdown, HTML), the overview page and counterfactual results name the affected days. A day whose market data changed since it was stored is not recognised. No schema change.
-- Portfolios that stored a wrong value for a split on a day without a price (v1.2.0 and older) now say so: the portfolio page names the affected days and instruments, and the performance API flags those days `performance.split_closed_day_value` with `split_closed_day_instruments` (#273). Nothing stored is changed. No schema change.
+- Portfolios that stored a wrong value for a split on a day without a price (v1.2.0 and older) now say so: the portfolio page names the affected days and instruments, and the performance API flags those days `performance.split_closed_day_value` with `split_closed_day_instruments` (#273). Nothing stored is changed. The net liquidation value of such a day is computed from the wrong stored value, so it stays wrong and can differ from the one v1.2.0 showed. No schema change.
 - A split whose ex-date has no price for that instrument (exchange closed, missing bar) no longer multiplies the position's value until the next price (#270): a carried-over close is divided by the split ratio, in the simulation, holdings, risk, net liquidation value and optimiser. A depot take-over starting on a split's ex-date is valued per share as held before the split. Values and decisions already stored are not recalculated; a portfolio that contains such a day keeps them, and a replay or counterfactual of it can differ from there on.
 - The scheduler no longer reports a failed run for a depot take-over starting on a weekend or holiday: it waits for the first prices until 5 days after the start date (#270).
 
@@ -304,7 +310,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.8...v1.2.0
 [1.1.8]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.6...v1.1.7
