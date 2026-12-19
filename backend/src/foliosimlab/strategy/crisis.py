@@ -306,11 +306,11 @@ def last_crisis(engine: Engine, portfolio_id: str) -> tuple[Level | None, str | 
     return (Level(lv) if lv in LEVELS else None), row[1]
 
 
-def stored_totals(engine: Engine, portfolio_id: str) -> list[tuple[date, Decimal]]:
+def stored_snapshots(engine: Engine, portfolio_id: str) -> list[Any]:
+    """The stored end-of-day valuations, ascending by day."""
     with engine.connect() as c:
-        rows = c.execute(
-            text("SELECT day, total_cents FROM valuation_snapshot WHERE portfolio_id=:p "
-                 "ORDER BY day"),
+        return list(c.execute(
+            text("SELECT day, positions_cents, total_cents, unpriced FROM valuation_snapshot "
+                 "WHERE portfolio_id=:p ORDER BY day"),
             {"p": portfolio_id},
-        ).all()  # fmt: skip
-    return [(date.fromisoformat(d), Decimal(cents).scaleb(-2)) for d, cents in rows]
+        ).all())  # fmt: skip

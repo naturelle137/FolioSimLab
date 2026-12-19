@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
+from typing import Protocol
 
 from foliosimlab.core.events import LedgerEvent, Split, parse_ref
+from foliosimlab.core.ledger import LedgerState
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.ports import CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
@@ -127,6 +129,21 @@ def price_at(
     return AsOfResult(AsOfStatus.OK, day, r.bar_date, close, None, 0, r.provider)
 
 
+@dataclass(frozen=True, slots=True)
+class StoredSplit:
+    """A stored valuation that is wrong for a split, and what it should have been."""
+
+    instruments: tuple[str, ...]
+    positions_cents: int  # the correct value of the positions
+
+
+class SnapshotRow(Protocol):
+    day: str
+    positions_cents: int
+    total_cents: int
+    unpriced: int
+
+
 class StoredSplitCheck:
     """Finds stored valuations that v1.2.0 and older got wrong for a split on a closed day (#273).
 
@@ -148,14 +165,44 @@ class StoredSplitCheck:
             ]
         return self._ex_dates[instrument_id]
 
+    def days(
+        self,
+        portfolio_id: str,
+        allow_negative_cash: bool,
+        events: Sequence[LedgerEvent],
+        rows: Iterable[SnapshotRow],
+    ) -> dict[date, StoredSplit]:
+        """The affected days among the stored valuations ``rows`` (ascending by day).
+
+        The quantities of each day come from a replay of ``events``. A day with unpriced
+        positions has no value to correct and is left out.
+        """
+        state = LedgerState(portfolio_id, allow_negative_cash)
+        booked: set[SplitKey] = set()
+        applied = 0
+        out: dict[date, StoredSplit] = {}
+        for row in rows:
+            day = date.fromisoformat(row.day)
+            while applied < len(events) and events[applied].event_time.date() <= day:
+                e = events[applied]
+                applied += 1
+                state.apply(e)
+                if isinstance(e, Split) and (ref := parse_ref(e.data_ref)):
+                    booked.add((e.instrument_id, ref[1]))
+            if not row.unpriced:
+                found = self.affected(day, state.positions(), booked, row.positions_cents)
+                if found:
+                    out[day] = found
+        return out
+
     def affected(
         self,
         day: date,
         positions: Mapping[str, Decimal],
         booked: Collection[SplitKey],
         stored_cents: int,
-    ) -> list[str]:
-        """Instruments that make the stored positions value of ``day`` wrong, else ``[]``.
+    ) -> StoredSplit | None:
+        """What is wrong with the stored positions value of ``day``; ``None``: nothing found.
 
         ``positions``: the quantities of ``day``; ``booked``: the splits they count.
         The stored value has to equal the old valuation and differ from the current one,
@@ -180,7 +227,7 @@ class StoredSplitCheck:
                 assert before is not None
                 old[iid] = before
         if not old:
-            return []
+            return None
         unbooked = {
             (iid, ex)
             for iid in positions
@@ -199,14 +246,16 @@ class StoredSplitCheck:
                 unbooked=() if iid in locked else unbooked,
             ).close
             if close is None:
-                return []
+                return None
             before = old.get(iid, close)
             now_total += round_cents(qty * close)
             old_total += round_cents(qty * before)
             if before != close:
                 wrong.append(iid)
         stored = Decimal(stored_cents).scaleb(-2)
-        return sorted(wrong) if stored == old_total != now_total else []
+        if not stored == old_total != now_total:
+            return None
+        return StoredSplit(tuple(sorted(wrong)), int(now_total.scaleb(2)))
 
 
 def unbooked_splits(events: Iterable[LedgerEvent], day: date) -> set[SplitKey]:

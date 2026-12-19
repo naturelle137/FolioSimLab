@@ -420,7 +420,8 @@
     "flag": "Nicht modelliert oder Datenhinweis",
     "splitClosedDay": {
       "title": "Gespeicherter Depotwert ist falsch: An folgenden Tagen wurde ein Aktiensplit an einem Tag ohne Kurs nicht berücksichtigt.",
-      "effect": "Der gespeicherte Wert dieser Tage sowie Volatilität und maximaler Drawdown sind dadurch verzerrt. Ein neues Depot mit denselben Einstellungen berechnet diese Tage korrekt."
+      "effect": "Der gespeicherte Wert dieser Tage sowie Volatilität und maximaler Drawdown sind dadurch verzerrt. Ein neues Depot mit denselben Einstellungen berechnet diese Tage korrekt.",
+      "overviewEffect": "Der gespeicherte Wert dieser Tage sowie Depotwert, TWR, Volatilität, maximaler Drawdown und die Vergleichskurve dieser Depots sind dadurch verzerrt. Ein neues Depot mit denselben Einstellungen berechnet diese Tage korrekt."
     },
     "valueChart": "Depotwert im Zeitverlauf",
     "chartData": "Diagrammdaten als Tabelle",
@@ -919,6 +920,10 @@
   },
   "comparison": {
     "title": "Vergleichsbericht",
+    "splitClosedDay": {
+      "title": "Gespeicherter Depotwert ist falsch: An folgenden Tagen wurde ein Aktiensplit an einem Tag ohne Kurs nicht berücksichtigt.",
+      "effect": "Die Kennzahlen dieser Depots sind verzerrt, etwa maximaler Drawdown, Volatilität, TWR und Endwert. Beginnt der Zeitraum an einem dieser Tage, gilt das auch für das Startkapital der Benchmarks."
+    },
     "intro": "Alle virtuellen Anleger und passiven Benchmarks im selben Zeitraum, nach Kosten und Steuern. Beschreibende Statistik von Simulationen; die Depots bleiben unverändert.",
     "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
     "unavailable": "Nicht verfügbar",

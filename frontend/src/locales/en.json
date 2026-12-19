@@ -420,7 +420,8 @@
     "flag": "Not modelled or data note",
     "splitClosedDay": {
       "title": "The stored portfolio value is wrong: on the following days a stock split on a day without a price was not taken into account.",
-      "effect": "This distorts the stored value of these days, the volatility and the maximum drawdown. A new portfolio with the same settings calculates these days correctly."
+      "effect": "This distorts the stored value of these days, the volatility and the maximum drawdown. A new portfolio with the same settings calculates these days correctly.",
+      "overviewEffect": "The stored values of these days, and with them the portfolio value, TWR, volatility, maximum drawdown and comparison curve of these portfolios, are distorted. A new portfolio with the same settings calculates these days correctly."
     },
     "valueChart": "Portfolio value over time",
     "chartData": "Chart data as a table",
@@ -919,6 +920,10 @@
   },
   "comparison": {
     "title": "Comparison report",
+    "splitClosedDay": {
+      "title": "The stored portfolio value is wrong: on the following days a stock split on a day without a price was not taken into account.",
+      "effect": "The figures of these portfolios are distorted, such as maximum drawdown, volatility, TWR and final value. If the period starts on one of these days, this also applies to the start capital of the benchmarks."
+    },
     "intro": "All virtual investors and passive benchmarks over the same period, after costs and taxes. Descriptive statistics of simulations; the portfolios stay unchanged.",
     "disclaimer": "Simulation and research, not investment advice.",
     "unavailable": "Not available",

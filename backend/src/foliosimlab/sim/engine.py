@@ -69,7 +69,7 @@ from foliosimlab.core.events import (
 from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio, simulatable
 from foliosimlab.core.ledger import QTY_QUANTUM, LedgerError, LedgerState
 from foliosimlab.core.money import Money, round_cents
-from foliosimlab.data.instruments import InstrumentMaster
+from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
@@ -84,7 +84,7 @@ from foliosimlab.sim.config import (
     WithdrawalMode,
     parse_month,
 )
-from foliosimlab.sim.opening import price_at
+from foliosimlab.sim.opening import StoredSplitCheck, price_at
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import (
     PlanVersion,
@@ -112,7 +112,7 @@ from foliosimlab.strategy.crisis import (
     evaluate,
     last_crisis,
     rebalance_proposals,
-    stored_totals,
+    stored_snapshots,
 )
 from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.tax.engine import FundPrices, TaxEngine
@@ -134,6 +134,7 @@ SPLIT_RULES_KEY = "split_rules_from"
 CREDIT_RULES_KEY = "credit_rules_from"
 LATE_ACTIONS_KEY = "late_actions_from"
 ORDER_RULES_KEY = "order_rules_from"
+SPLIT_TOTALS_KEY = "split_totals_from"
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,6 +286,60 @@ class Simulator:
 
     def store_order_rules_from(self, portfolio_id: str, day: date) -> None:
         self._store_rules_from_day(portfolio_id, ORDER_RULES_KEY, day)
+
+    def split_totals_from(self, portfolio_id: str) -> date:
+        """First day whose drawdown index corrects stored values wrong for a split (#275).
+
+        Earlier days were decided with the stored values as they are; a counterfactual
+        replays them that way. Stored like :meth:`credit_rules_from`.
+        """
+        return self._rules_from_day(portfolio_id, SPLIT_TOTALS_KEY)
+
+    def store_split_totals_from(self, portfolio_id: str, day: date) -> None:
+        self._store_rules_from_day(portfolio_id, SPLIT_TOTALS_KEY, day)
+
+    def split_closed_days(self, portfolio_id: str) -> list[dict[str, Any]]:
+        """Stored days that are wrong for a split on a closed day, with the instruments."""
+        portfolio = self.ledger.get_portfolio(portfolio_id)
+        check = StoredSplitCheck(self.store, self.config(portfolio_id), MAX_STALENESS_DAYS)
+        found = check.days(
+            portfolio_id,
+            portfolio.allow_negative_cash,
+            self.ledger.events(portfolio_id),
+            stored_snapshots(self.db, portfolio_id),
+        )
+        return [
+            {"day": day, "instruments": instrument_labels(self.master, w.instruments)}
+            for day, w in found.items()
+        ]
+
+    def _portfolio_index(
+        self,
+        portfolio: Portfolio,
+        cfg: SimConfig,
+        events: list[LedgerEvent],
+        before: date,
+        correct: bool,
+    ) -> PortfolioIndex:
+        """The time-weighted index of the stored days before ``before``.
+
+        ``correct``: a day that v1.2.0 or older stored wrong for a split on a closed day
+        counts with its correct value (``StoredSplitCheck``). The stored row stays as it is.
+        """
+        rows = [
+            r for r in stored_snapshots(self.db, portfolio.id) if date.fromisoformat(r.day) < before
+        ]
+        wrong = {}
+        if correct:
+            check = StoredSplitCheck(self.reads, cfg, MAX_STALENESS_DAYS)
+            wrong = check.days(portfolio.id, portfolio.allow_negative_cash, events, rows)
+        totals = []
+        for r in rows:
+            day, cents = date.fromisoformat(r.day), r.total_cents
+            if found := wrong.get(day):
+                cents += found.positions_cents - r.positions_cents
+            totals.append((day, Decimal(cents).scaleb(-2)))
+        return PortfolioIndex.rebuild(totals, net_flows(events))
 
     def _rules_from_day(self, portfolio_id: str, key: str) -> date:
         """The stored cutover ``key``; stored by the first ``advance``, until then it follows
@@ -458,6 +513,12 @@ class Simulator:
         self.store_late_actions_from(portfolio_id, self.late_actions_from(portfolio_id))
         split_orders_from = self.order_rules_from(portfolio_id)
         self.store_order_rules_from(portfolio_id, split_orders_from)
+        totals_from = self.split_totals_from(portfolio_id)
+        self.store_split_totals_from(portfolio_id, totals_from)
+        # Only a drawdown rule reads the stored values, so only it pays for correcting them.
+        drawdown_rule = any(
+            (v.strategy.get("crisis") or {}).get("portfolio_drawdown") for v in versions
+        )
         book = self.action_book(portfolio_id, self.reads)
 
         def tax_state(events: list[LedgerEvent], until: date | None) -> TaxEngine:
@@ -492,16 +553,12 @@ class Simulator:
         }
         working = self.ledger.state(portfolio_id)
         in_force: dict[int, tuple[SimConfig, Strategy, CrisisRules | None]] = {}  # per version
-        flows: dict[date, Decimal] = {}  # net deposits per day, to keep the portfolio index clean
-        for e in history:
-            if (amount := external_flow(e)) is not None:
-                d = e.event_time.date()
-                flows[d] = flows.get(d, Decimal(0)) + amount
         level, outcome = last_crisis(self.db, portfolio_id)
         crisis = CrisisState(
-            PortfolioIndex.rebuild(stored_totals(self.db, portfolio_id), flows), level,
+            self._portfolio_index(portfolio, cfg, history, date.max, False), level,
             outcome == "skipped",
         )  # fmt: skip
+        corrected = False  # whether ``crisis.index`` counts the correct values of stored days
         prev = last if last else cfg.start_date - timedelta(days=1)
         clock = self._clock(self.reads, cfg, instruments, portfolio.base_currency, book, to, later)
         n_days = n_events = 0
@@ -526,10 +583,15 @@ class Simulator:
             ids = {*instruments, *basis}
             price_basis.observe(self.db, portfolio_id, self.reads, ids, basis, day)
         while day is not None:
-            if self.replay_prices is not None and self.replay_prices.set_day(day):
+            restarted = self.replay_prices is not None and self.replay_prices.set_day(day)
+            if restarted:
                 # The original started a run here: it rebuilt the tax state with new prices.
                 self.bar_cache = {}
                 tax = tax_state(self.ledger.events(portfolio_id), prev)
+            if drawdown_rule and day >= totals_from and (restarted or not corrected):
+                events = self.ledger.events(portfolio_id)
+                crisis.index = self._portfolio_index(portfolio, cfg, events, day, True)
+                corrected = True
             before = copy.copy(crisis.index)
             step = open_day(day, prev)
             recorded = step.run()
@@ -609,6 +671,16 @@ def external_flow(e: LedgerEvent) -> Decimal | None:
     if isinstance(e, TransferIn):
         return e.value.amount
     return None
+
+
+def net_flows(events: list[LedgerEvent]) -> dict[date, Decimal]:
+    """Net external inflow per day, to keep the portfolio index clean."""
+    out: dict[date, Decimal] = {}
+    for e in events:
+        if (amount := external_flow(e)) is not None:
+            d = e.event_time.date()
+            out[d] = out.get(d, Decimal(0)) + amount
+    return out
 
 
 def fund_prices(store: MarketStore, split_rules_from: int = 0) -> FundPrices:

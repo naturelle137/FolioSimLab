@@ -459,8 +459,13 @@ ohne Kurs (Börse geschlossen), haben diese Versionen den Depotwert des Tages mi
 Kurs und der neuen Stückzahl gespeichert. Gespeicherte Werte werden nicht neu berechnet.
 Die Depotseite nennt die betroffenen Tage und Instrumente: Deren gespeicherter Wert, die
 Volatilität und der maximale Drawdown sind verzerrt. Ein neues Depot mit denselben
-Einstellungen berechnet diese Tage korrekt. Haben sich die Marktdaten seither geändert und
-lässt sich der gespeicherte Wert nicht mehr nachvollziehen, wird der Tag nicht genannt.
+Einstellungen berechnet diese Tage korrekt. Auch die Übersicht und der Vergleichsbericht
+(samt Export) nennen diese Tage, wenn ihre Kennzahlen davon betroffen sind. Die Krisenregel
+zum Depot-Drawdown rechnet ab dem nächsten simulierten Tag mit dem richtigen Wert: Eine
+fälschlich ausgelöste Kaufpause endet dann mit einem Eintrag „resolved“. Frühere
+Entscheidungen bleiben, ausgefallene Käufe werden nicht nachgeholt. Haben sich die
+Marktdaten seither geändert und lässt sich der gespeicherte Wert nicht mehr nachvollziehen,
+wird der Tag weder genannt noch korrigiert.
 
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
 Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das

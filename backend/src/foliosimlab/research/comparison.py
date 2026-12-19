@@ -15,6 +15,9 @@ Per entry (period ``start`` .. ``end``):
 * decision counts by kind and outcome from the decision records of the period; "do nothing" is
   the number of strategy decisions that held (``strategy`` / ``hold``).
 * crisis-rule triggers: the ``crisis`` records of the period (one per level change).
+* ``split_closed_day``: days of the period whose stored value is wrong for a split on a closed
+  day (``sim.opening.StoredSplitCheck``), with the instruments. The figures stay as stored and
+  are distorted; the key is absent without such a day.
 * adopted strategy variants whose new config version took effect within the period.
 * the counterfactual "do nothing" delta (``sim.counterfactual``, alternative ``hold``) from
   ``counterfactual_from`` (default ``start``) to the portfolio's last simulated day; a portfolio
@@ -274,6 +277,7 @@ def build_comparison(
         if getattr(final[p], f) != getattr(final[ref_id], f)
     ]
     agents: list[dict[str, Any]] = []
+    split_reader = Simulator(ledger, store.cached(), engine)
     for p in portfolio_ids:
         win = _Window(start, end, spans[p][0])
         entry = _entry(engine, ledger, p, win, risk_free)
@@ -284,6 +288,14 @@ def build_comparison(
             variants=_adopted_variants(engine, p, win),
             counterfactual=_counterfactual(engine, store, p, fork, end, risk_free),
         )  # fmt: skip
+        # The "do nothing" delta compares the values of the last simulated day.
+        compared = entry["counterfactual"].get("as_of")
+        if split := [
+            d
+            for d in split_reader.split_closed_days(p)
+            if start <= d["day"] <= end or d["day"].isoformat() == compared
+        ]:
+            entry["split_closed_day"] = split
         agents.append(entry)
     opening = bool(ref_cfg.opening_positions)
     if opening and benchmarks and not agents[0]["start_value"]:
@@ -403,6 +415,19 @@ def _type_rows(report: dict[str, Any], labels: dict[str, Any]) -> tuple[list[str
     return head, rows
 
 
+def _split_notes(report: dict[str, Any], lang: str) -> list[str]:
+    """One line per portfolio and affected day; empty without any."""
+    colon = ": "
+    return [
+        e["name"] + colon
+        + (d["day"] if _lang(lang) == "en" else f"{date.fromisoformat(d['day']):%d.%m.%Y}")
+        + colon
+        + ", ".join(f"{i['name']} ({i['instrument_id']})" for i in d["instruments"])
+        for e in report["agents"]
+        for d in e.get("split_closed_day", [])
+    ]  # fmt: skip
+
+
 def render_markdown(report: dict[str, Any], lang: str = "de") -> str:
     labels = _labels(lang)
 
@@ -413,9 +438,16 @@ def render_markdown(report: dict[str, Any], lang: str = "de") -> str:
 
     p = report["period"]
     cond = report["conditions"]
+    split = _split_notes(report, lang)
+    notice = (
+        [labels["splitClosedDay"]["title"], "", *(f"- {n}" for n in split), "",
+         labels["splitClosedDay"]["effect"], ""]
+        if split else []
+    )  # fmt: skip
     parts = [
         f"# {labels['title']}", "",
         f"{labels['period']}: {p['start']} – {p['end']}  ", f"{labels['disclaimer']}", "",
+        *notice,
         f"## {labels['metrics']}", "", md(*_table(report, labels)), "",
         f"## {labels['decisions']}", "", md(*_decision_rows(report, labels)), "",
         f"## {labels['decisionTypes']}", "", md(*_type_rows(report, labels)), "",
@@ -445,6 +477,14 @@ def render_html(report: dict[str, Any], lang: str = "de") -> str:
         f"<li>{esc(d['portfolio_id'])}: {esc(d['field'])}</li>" for d in cond["differences"]
     )
     p = report["period"]
+    split = _split_notes(report, lang)
+    split_notice = ""
+    if split:
+        items = "".join(f"<li>{esc(n)}</li>" for n in split)
+        split_notice = (
+            f"<section><p><strong>{esc(labels['splitClosedDay']['title'])}</strong></p>"
+            f"<ul>{items}</ul><p>{esc(labels['splitClosedDay']['effect'])}</p></section>"
+        )
     style = (
         "body{margin:0;background:var(--color-bg);color:var(--color-text);"
         "font-family:var(--font-family);line-height:var(--line-height)}"
@@ -470,6 +510,7 @@ def render_html(report: dict[str, Any], lang: str = "de") -> str:
         f"{head}<body><main><h1>{esc(labels['title'])}</h1>"
         f"<p>{esc(labels['period'])}: {esc(p['start'])} – {esc(p['end'])}</p>"
         f"<p>{esc(labels['disclaimer'])}</p>"
+        + split_notice
         + section(labels["metrics"], tbl(*_table(report, labels)))
         + section(labels["decisions"], tbl(*_decision_rows(report, labels)))
         + section(labels["decisionTypes"], tbl(*_type_rows(report, labels)))
