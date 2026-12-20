@@ -179,11 +179,16 @@ class KnowledgeStore:
         licence_note: str | None = None,
         media_type: str | None = None,
     ) -> tuple[Document, bool]:
-        """Store ``path`` by content hash. Re-import of identical bytes is a no-op (``False``)."""
+        """Store ``path`` by content hash.
+
+        Re-import of identical bytes changes nothing in the database (``False``); it only stores
+        the original file again if that is missing.
+        """
         data = path.read_bytes()
         sha = hashlib.sha256(data).hexdigest()
         existing = self.document(sha)
         if existing is not None:
+            self._write_original(sha, data)
             return existing, False
         if not entity.strip():
             raise KnowledgeError("knowledge.entity_missing")

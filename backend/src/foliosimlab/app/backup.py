@@ -2,9 +2,10 @@
 
 A backup is one zip: ``manifest.json`` (app version, schema revision, creation time, SHA-256 of
 every file), ``foliosimlab.sqlite`` (a consistent copy made with the SQLite online backup API,
-safe while the app runs) and optionally the Parquet cache below ``market/``. Prices the user
-typed in cannot be fetched again, so their files are part of every backup; restoring one
-replaces all of them with the backed-up ones.
+safe while the app runs) and optionally the Parquet cache below ``market/``. What the user typed
+in or imported cannot simply be downloaded again, so every backup holds the manual prices, the
+original documents (``documents/``) and the point-in-time figures (``observations/``); restoring
+one replaces all of them with the backed-up ones. Nothing else of the data directory is read.
 
 Restore validates the manifest and checksums, refuses archives written by a newer schema,
 migrates older ones, and keeps the replaced state as an automatic pre-restore backup.
@@ -16,11 +17,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
 import threading
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -36,6 +40,12 @@ from foliosimlab.app.db import DB_FILENAME, _run_migrations, db_path, make_engin
 BACKUP_DIR = "backups"
 CACHE_DIR = "market"
 MANUAL_PRICES = "bars/manual__*.parquet"  # below CACHE_DIR
+# Directories that are part of every backup, with the only file names the stores write there
+# (temporary files start with a dot and never match).
+IMPORT_DIRS = {
+    "documents": re.compile(r"[0-9a-f]{64}"),
+    "observations": re.compile(r"[A-Za-z0-9_-]+\.parquet"),
+}
 MANIFEST = "manifest.json"
 FORMAT = 1
 ENV_RETENTION = "FOLIOSIMLAB_BACKUP_RETENTION"
@@ -161,6 +171,10 @@ def _create(data_dir: Path, include_cache: bool, label: str) -> BackupInfo:
             for p in sorted(cache.rglob("*") if include_cache else cache.glob(MANUAL_PRICES)):
                 if p.is_file():
                     files[f"{CACHE_DIR}/{p.relative_to(cache).as_posix()}"] = p
+        for folder, pattern in IMPORT_DIRS.items():
+            for p in sorted((data_dir / folder).glob("*")):
+                if p.is_file() and pattern.fullmatch(p.name):
+                    files[f"{folder}/{p.name}"] = p
         manifest = {
             "format": FORMAT,
             "app_version": __version__,
@@ -168,6 +182,7 @@ def _create(data_dir: Path, include_cache: bool, label: str) -> BackupInfo:
             "created_at": stamp.isoformat(),
             "includes_cache": include_cache,
             "includes_manual_prices": True,
+            "includes_imports": True,
             "files": {n: _sha256(p) for n, p in files.items()},
         }
         partial = Path(tmp) / "out.zip"
@@ -222,6 +237,9 @@ def _validate(z: zipfile.ZipFile) -> dict[str, Any]:
     for n in files:
         parts = PurePosixPath(n).parts
         ok = n == DB_FILENAME or (len(parts) > 1 and parts[0] == CACHE_DIR)
+        folder, _, name = n.partition("/")
+        if folder in IMPORT_DIRS:
+            ok = IMPORT_DIRS[folder].fullmatch(name) is not None
         if not ok or ".." in parts or PurePosixPath(n).is_absolute() or "\\" in n:
             raise BackupError("backup.invalid_manifest", f"unsafe name {n!r}")
     for n, digest in files.items():
@@ -232,6 +250,37 @@ def _validate(z: zipfile.ZipFile) -> dict[str, Any]:
         if h.hexdigest() != digest:
             raise BackupError("backup.checksum_mismatch", n)
     return dict(manifest)
+
+
+@contextmanager
+def _replaced(
+    data_dir: Path, work: Path, folders: list[str], *, keep_others: bool
+) -> Iterator[None]:
+    """Move the staged ``folders`` into place; put the live ones back if anything fails."""
+    old = work / "replaced"
+    old.mkdir()
+    swapped: list[str] = []
+    try:
+        for folder in folders:
+            live, staged = data_dir / folder, work / folder
+            staged.mkdir(exist_ok=True)
+            if keep_others and live.is_dir():
+                for p in live.iterdir():
+                    if p.is_file() and not (staged / p.name).exists():
+                        shutil.copy2(p, staged / p.name)
+            if live.exists():
+                live.rename(old / folder)
+            swapped.append(folder)
+            staged.rename(live)
+        yield
+    except BaseException:
+        for folder in reversed(swapped):
+            live = data_dir / folder
+            if live.exists():
+                live.rename(work / folder)
+            if (old / folder).exists():
+                (old / folder).rename(live)
+        raise
 
 
 def restore_backup(engine: Engine, data_dir: Path, archive: Path) -> BackupInfo | None:
@@ -264,16 +313,21 @@ def restore_backup(engine: Engine, data_dir: Path, archive: Path) -> BackupInfo 
                 _run_migrations(staged)
             finally:
                 staged.dispose()
-            cache_files = [n for n in manifest["files"] if n != DB_FILENAME]
-            for n in cache_files:
-                z.extract(n, work)
+            # Everything is extracted before anything live is touched.
+            for n in manifest["files"]:
+                if n != DB_FILENAME:
+                    z.extract(n, work)
 
             pre = None
             if db_path(data_dir).is_file():
                 pre = _create(
                     data_dir, include_cache=manifest["includes_cache"], label="pre-restore"
                 )
-            _snapshot(work / DB_FILENAME, db_path(data_dir))
+            # Older archives hold no imported files: keep what is there. Without a database there
+            # is no pre-restore backup, so existing files are only added to, never removed.
+            folders = list(IMPORT_DIRS) if manifest.get("includes_imports") else []
+            with _replaced(data_dir, work, folders, keep_others=pre is None):
+                _snapshot(work / DB_FILENAME, db_path(data_dir))
             if manifest["includes_cache"]:
                 live = data_dir / CACHE_DIR
                 if live.exists():
