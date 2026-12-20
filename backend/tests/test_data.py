@@ -431,3 +431,80 @@ def test_update_all_uses_the_refresh(tmp_path: Path) -> None:
     update_all(engine, store, fake, NoFx(), day(42), now=datetime(2024, 2, 12, tzinfo=UTC), **kw)
     bars = store.bars("DE0007164600")
     assert {b.close * b.adj_factor for b in bars if b.adj_factor} == {D(50)}
+
+
+BARS = "date,close,adj_factor,volume\n"
+ACTIONS = "date,kind,value,child_instrument,cost_share,cash_per_share,fraction_price\n"
+
+
+def _read(tmp_path: Path, content: str) -> list[object]:
+    f = tmp_path / "s.csv"
+    f.write_text(content, encoding="utf-8")
+    ref = InstrumentRef("X", "EUR")
+    if content.startswith("date,kind") or content.startswith("value"):
+        p = CsvProvider(ref, tmp_path / "unused.csv", f)
+        return list(p.corporate_actions("X", date.min, date.max))
+    return list(CsvProvider(ref, f).bars("X", date.min, date.max))
+
+
+@pytest.mark.parametrize(
+    ("content", "line"),
+    [
+        ("date,close\n2024-01-02,100,5\n", 2),
+        ("date,close\n2024-01-02,1\n\n2024-01-03,100,5,\n", 4),
+        ("date,close,,\n2024-01-02,100,5\n", 2),
+        (BARS + "2024-01-02,100,5,0.98,1000\n", 2),
+        # the surplus cell is empty, the shift shows in the next column
+        (BARS + "2024-01-02,100,5,0.98,\n", 2),
+        (BARS + "2024-01-02,100.00,0,98,\n", 2),
+        ("date,close,volume\n2024-01-02,100,5,\n", 2),
+        ("date,kind,value\n2024-01-02,dividend,0,45\n", 2),
+        (ACTIONS + "2024-01-02,dividend,0,45,,,,\n", 2),
+        (ACTIONS + "2024-01-02,spin_off,1,C,0,4,,\n", 2),
+        (ACTIONS + "2024-01-02,stock_merger,1,N,,2,5,\n", 2),
+        (ACTIONS + "2024-01-02,stock_merger,1,N,,,2,5\n", 2),
+    ],
+)
+def test_csv_unquoted_decimal_comma_is_refused(tmp_path: Path, content: str, line: int) -> None:
+    with pytest.raises(ProviderError) as ei:
+        _read(tmp_path, content)
+    assert ei.value.key == "data.csv.surplus_cells"
+    assert f"s.csv:{line}" in str(ei.value)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "date,close\n2024-01-02,100,\n",
+        "date,close\n2024-01-02,100, ,\n",
+        "date,close,,\n2024-01-02,100,,\n",
+        "date,close,volume\n2024-01-02,100.00,1000,\n",
+        "date,close,volume\n2024-01-02,100,1000\n",
+        BARS + "2024-01-02,100\n",
+        ACTIONS + "2024-01-02,split,2,,,,,\n",
+        ACTIONS + "2024-01-02,stock_merger,1,N,,2.5,30,\n",
+    ],
+)
+def test_csv_complete_or_empty_trailing_cells_stay_accepted(tmp_path: Path, content: str) -> None:
+    assert len(_read(tmp_path, content)) == 1
+
+
+def test_csv_missing_required_cell_and_quoted_comma(tmp_path: Path) -> None:
+    for content, key in (
+        ("date,close\n2024-01-02\n", "data.csv.bad_number"),
+        ('date,close\n2024-01-02,"100,5"\n', "data.csv.bad_number"),
+        ("value,date,kind\n1\n", "data.csv.bad_date"),
+    ):
+        with pytest.raises(ProviderError) as ei:
+            _read(tmp_path, content)
+        assert ei.value.key == key
+
+
+def test_csv_surplus_cell_stores_nothing(tmp_path: Path) -> None:
+    f = tmp_path / "b.csv"
+    f.write_text("date,close\n2024-01-02,10\n2024-01-03,100,5\n", encoding="utf-8")
+    engine, store = setup(tmp_path)
+    p = CsvProvider(InstrumentRef("X", "EUR"), f)
+    with pytest.raises(ProviderError):
+        ingest(p, store, engine, "X", date(2024, 1, 1), date(2024, 1, 2), NOW)
+    assert store.bars("X") == []
