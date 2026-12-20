@@ -431,14 +431,115 @@ def test_opening_decision_is_explained(app: App) -> None:
         ("isin,quantity,avg_cost\nA,0,1", "2:quantity"),
         ("isin,quantity,avg_cost\nA,0.1234567,1", "2:quantity"),
         ("isin,quantity,avg_cost\nA,NaN,1", "2:quantity"),
-        ('isin,quantity,avg_cost\nA,1,"1,5"', "2:avg_cost"),
         ("isin,quantity,avg_cost\nA,1,-1", "2:avg_cost"),
-        ("isin,quantity,avg_cost,acquired\nA,1,1,17.05.2019", "2:acquired"),
     ],
 )
 def test_csv_rejections(content: str, error: str) -> None:
     with pytest.raises(OpeningCsvError, match=f"opening.csv_invalid:{error}$"):
         parse_opening_csv(content)
+
+
+# The three files of #328 and the form they have to equal.
+ISO_CSV = "isin,quantity,avg_cost,acquired\nIE00B4L5Y983,12.5,78.40,2021-03-15\n"
+GERMAN_CSV = (
+    "isin;quantity;avg_cost;acquired\nIE00B4L5Y983;12,5;78,40;15.03.2021\n",
+    "isin;quantity;avg_cost;acquired\nIE00B4L5Y983;12.5;78.40;2021-03-15\n",
+    'isin,quantity,avg_cost,acquired\nIE00B4L5Y983,"12,5","78,40",15.03.2021\n',
+    # BOM, CRLF, quoted header, blank rows of an Excel sheet before and after
+    '\ufeff;;;\r\n"isin";"quantity";"avg_cost";"acquired"\r\n'
+    "IE00B4L5Y983;12,5;78,40;15.03.2021\r\n;;;\r\n",
+)
+
+
+@pytest.mark.parametrize("content", GERMAN_CSV)
+def test_csv_of_a_german_excel(content: str) -> None:
+    assert parse_opening_csv(content) == parse_opening_csv(ISO_CSV)
+    row = parse_opening_csv(content)[0]
+    assert (str(row.quantity), str(row.avg_cost)) == ("12.5", "78.40")
+    assert row.acquired == date(2021, 3, 15)
+
+
+@pytest.mark.parametrize(
+    "sep,cell,value",
+    [
+        (",", "1.234", "1.234"),
+        (",", "1000.50", "1000.50"),
+        (",", '"0,125"', "0.125"),
+        (",", '"1234,567"', "1234.567"),
+        (";", "1234.567", "1234.567"),
+        (";", "1,234", "1.234"),
+        (";", "1000,50", "1000.50"),
+    ],
+)
+def test_csv_accepted_numbers(sep: str, cell: str, value: str) -> None:
+    content = sep.join(("isin", "quantity", "avg_cost")) + "\n" + sep.join(("A", cell, cell))
+    row = parse_opening_csv(content)[0]
+    assert (str(row.quantity), str(row.avg_cost)) == (value, value)
+
+
+@pytest.mark.parametrize(
+    "sep,cell,code",
+    [
+        (";", "1.234", "format"),
+        (";", "0.125", "format"),
+        (";", "1.000,50", "format"),
+        (";", "1,000.50", "format"),
+        (";", "1.000.000", "format"),
+        (";", "1 000", "format"),
+        (";", "78,40 €", "format"),
+        (";", "1e3", "format"),
+        (";", "12,", "format"),
+        (";", "", "format"),
+        (",", '"1,234"', "format"),
+        (",", '"1.000,50"', "format"),
+        (",", "abc", "format"),
+        (";", "-1,5", "range"),
+        (",", '"-1,5"', "range"),
+    ],
+)
+@pytest.mark.parametrize("column", ["quantity", "avg_cost"])
+def test_csv_refused_numbers(sep: str, cell: str, code: str, column: str) -> None:
+    cells = {"quantity": "1", "avg_cost": "1", column: cell}
+    content = sep.join(("isin", *cells)) + "\n" + sep.join(("A", *cells.values()))
+    error = f"{column}_format" if code == "format" else column
+    with pytest.raises(OpeningCsvError, match=f"opening.csv_invalid:2:{error}$"):
+        parse_opening_csv(content)
+
+
+@pytest.mark.parametrize(
+    "content,error",
+    [
+        ("isin;quantity;avg_cost\nA;0;1", "2:quantity"),
+        ("isin;quantity;avg_cost\nA;0,0000001;1", "2:quantity"),
+        ("isin;quantity;avg_cost\nA;1,1234567;1", "2:quantity"),
+        ("isin;quantity;avg_cost;acquired\nA;1;1;31.02.2021", "2:acquired"),
+        ("isin,quantity,avg_cost,acquired\nA,1,1,31.02.2021", "2:acquired"),
+        ("isin;quantity;avg_cost;acquired\nA;1;1;15.03.21", "2:acquired"),
+        ("isin;quantity,avg_cost\nA;1;1", "1:header"),
+        ("isin,quantity,avg_cost;acquired\nA,1,1", "1:header"),
+        ("isin;quantity;avg_cost\nA,1,1", "2:columns"),
+        ("isin,quantity,avg_cost\nA;1;1", "2:columns"),
+        ("isin;quantity;avg_cost\n\nA;1;1\nB;1.234;1", "4:quantity_format"),
+    ],
+)
+def test_csv_rejections_of_a_german_excel(content: str, error: str) -> None:
+    with pytest.raises(OpeningCsvError, match=f"opening.csv_invalid:{error}$"):
+        parse_opening_csv(content)
+
+
+@pytest.mark.parametrize("content", GERMAN_CSV)
+def test_german_csv_in_api(app: App, content: str) -> None:
+    app.instrument("ETF", "IE00B4L5Y983")
+    app.bars("ETF", {d: "80" for d in DAYS})
+    parsed = app.client.post("/api/opening-positions/csv", json={"csv": content})
+    assert parsed.json() == [
+        {"isin": "IE00B4L5Y983", "quantity": "12.5", "avg_cost": "78.40", "acquired": "2021-03-15"}
+    ]
+    # acquired has to lie before the start date of this portfolio
+    pid = app.create(opening_csv=content.replace("2021", "2020"))
+    (stored,) = app.get(pid)["config"]["opening_positions"]
+    assert (stored["quantity"], stored["avg_cost"]) == ("12.5", "78.40")
+    assert stored["acquired"] == "2020-03-15"
 
 
 def test_csv_import_in_api(app: App) -> None:

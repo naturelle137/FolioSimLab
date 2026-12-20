@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- The CSV of an existing depot (form, API, MCP) can be saved by a German Excel (#328): `;` as separator (the header row decides), a decimal comma, and `TT.MM.JJJJ` dates next to `JJJJ-MM-TT`. In files with `,` a decimal comma is accepted inside quotes; unquoted content is read as before. Thousands separators and ambiguous numbers (`1.234` with `;`, `"1,234"` with `,`) are refused, and an unreadable number is reported as such (`opening.csv_invalid:<line>:quantity_format` or `avg_cost_format`) instead of "greater than 0". Column names, the 500 row limit, API answers and stored data are unchanged.
+
 ## [1.2.7] - 2026-12-20
 Patch release (not a pre-release); tagged `v1.2.7`. Simulation only, not investment advice. Schema unchanged at 0020: v1.2.6 data directories open as they are. The upgrade matrix includes v1.2.6. No new features.
 

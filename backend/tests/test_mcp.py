@@ -16,7 +16,7 @@ from foliosimlab.data.ports import InstrumentType
 def test_stdio(tmp_path: Path) -> None:
     app = create_app(tmp_path)
     InstrumentMaster(app.state.engine).upsert(
-        Instrument("TEST", "Synthetic", "EUR", InstrumentType.EQUITY)
+        Instrument("TEST", "Synthetic", "EUR", InstrumentType.EQUITY, isin="DE000SYNTH01")
     )
     InstrumentMaster(app.state.engine).upsert(
         Instrument("USD", "Synthetic USD", "USD", InstrumentType.EQUITY)
@@ -135,6 +135,31 @@ def test_stdio(tmp_path: Path) -> None:
                 ).structuredContent
                 or {}
             )["data"]["job_id"]
+            taken_over = await session.call_tool(
+                "create_portfolio",
+                {
+                    "name": "German Excel",
+                    "config": {
+                        "instruments": [],
+                        "start_date": "2020-01-01",
+                        "start_capital": "0",
+                        "opening_csv": "isin;quantity;avg_cost;acquired\r\n"
+                        "DE000SYNTH01;12,5;78,40;15.03.2019\r\n",
+                    },
+                },
+            )
+            assert not taken_over.isError, taken_over.structuredContent
+            fetched = await session.call_tool(
+                "get_portfolio",
+                {"portfolio_id": (taken_over.structuredContent or {})["data"]["portfolio_id"]},
+            )
+            config = (fetched.structuredContent or {})["data"]["config"]
+            (position,) = config["opening_positions"]
+            assert (position["quantity"], position["avg_cost"], position["acquired"]) == (
+                "12.5",
+                "78.40",
+                "2019-03-15",
+            )
             missing = await session.call_tool("get_portfolio", {"portfolio_id": "missing"})
             assert missing.isError and (missing.structuredContent or {})["disclaimer"]
             assert (await session.list_resources()).resources

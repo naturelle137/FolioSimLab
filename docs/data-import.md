@@ -44,8 +44,9 @@ staleness, gaps (>5 calendar days between bars) and recent provider errors.
 ## Opening positions (existing depot)
 
 Used by the "take over an existing depot" option of the portfolio form, and by the API and MCP
-(`opening_csv`). UTF-8 (BOM allowed), header row, `,` separator, `.` decimal point; at most
-500 rows. Any invalid row rejects the whole file with its line number.
+(`opening_csv`). UTF-8 (BOM allowed), header row, at most 500 rows. Any invalid row rejects the
+whole file with its line number. The header row decides the separator, `,` or `;`; a German Excel
+saves `;`, decimal commas and `TT.MM.JJJJ` dates.
 
 ```csv
 isin,quantity,avg_cost,acquired
@@ -53,12 +54,28 @@ DE000SYNTH03,123.456789,71.20,2019-04-01
 DE000SYNTH01,40,35.50,
 ```
 
+```csv
+isin;quantity;avg_cost;acquired
+DE000SYNTH03;123,456789;71,20;01.04.2019
+DE000SYNTH01;40;35,50;
+```
+
 | column | required | meaning |
 | --- | --- | --- |
 | `isin` | yes | an instrument known to the app, in EUR; one row per ISIN |
 | `quantity` | yes | > 0, at most 6 decimals, as held at the start of the start date |
 | `avg_cost` | yes | average acquisition cost per share in EUR, fees included, >= 0 |
-| `acquired` | no | `YYYY-MM-DD` before the start date; empty = unknown, before the start |
+| `acquired` | no | `YYYY-MM-DD` or `DD.MM.YYYY`, before the start date; empty = unknown, before the start |
+
+Numbers never carry thousands separators (`1.000,50` is refused) or currency signs.
+
+| separator | decimal mark | refused as ambiguous |
+| --- | --- | --- |
+| `;` | comma or point: `12,5`, `12.5` | a point followed by exactly three digits after 1 to 3 digits (`1.234`, `0.125`; write `1234` or `0,125`), as in the German form fields |
+| `,` | point: `12.5` (`1.234` is 1.234); a comma only inside quotes: `"12,5"` | a quoted comma that could group thousands (`"1,234"`; write `1234` or `1.234`) |
+
+An unreadable or ambiguous number is reported as `opening.csv_invalid:<line>:quantity_format` or
+`avg_cost_format`.
 
 *Not tradable* and a manual price are set in the form, or per position in the API/MCP list
 `opening_positions` (`tradable`, `manual_price`).

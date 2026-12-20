@@ -124,3 +124,53 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 }
+
+// A German Excel (#328). The parser itself is covered in backend/tests/test_opening.py; the mock
+// answers as the API does for these two files.
+const EXCEL = '\ufeffisin;quantity;avg_cost;acquired\r\nDE000SYNTH03;12,5;78,40;15.03.2021\r\n'
+const AMBIGUOUS = 'isin;quantity;avg_cost\r\nDE000SYNTH03;1.234;78,40\r\n'
+
+for (const width of [1440, 390]) {
+  test(`import the CSV of a German Excel at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const created: Record<string, unknown>[] = []
+    await setup(page, 'light', created)
+    const sent: string[] = []
+    await page.route('**/api/opening-positions/csv', (route) => {
+      const { csv: content } = route.request().postDataJSON() as { csv: string }
+      sent.push(content)
+      return content === AMBIGUOUS
+        ? route.fulfill({ status: 422, json: { detail: 'opening.csv_invalid:2:quantity_format' } })
+        : route.fulfill({ json: [{ isin: 'DE000SYNTH03', quantity: '12.5', avg_cost: '78.40', acquired: '2021-03-15' }] })
+    })
+    await page.goto('/depots')
+    await page.getByLabel('Depotname').fill('Bestand')
+    await page.getByTestId('instrument-select').selectOption('SYN1')
+    await page.getByLabel('Startdatum').fill('2024-01-02')
+    await page.getByTestId('opening-enabled').check()
+
+    await page.getByTestId('opening-csv').setInputFiles(csv(AMBIGUOUS))
+    const refused = page.getByTestId('opening').getByRole('alert')
+    await expect(refused).toContainText('CSV abgelehnt, Zeile 2: Anzahl nicht lesbar oder mehrdeutig')
+    await expect(refused).toContainText('ohne Tausendertrennzeichen')
+    await noOverlap(page, width)
+    await page.screenshot({ path: shotPath(`csv-refused-${width}.png`), fullPage: true })
+
+    await page.getByTestId('opening-csv').setInputFiles(csv(EXCEL))
+    await expect(refused).toHaveCount(0)
+    const row = page.locator('fieldset.position')
+    await expect(row).toHaveCount(1)
+    await expect(row.getByLabel('Anzahl')).toHaveValue('12,5')
+    await expect(row.getByLabel('Durchschnittskosten')).toHaveValue('78,40')
+    await expect(row.getByLabel('Kaufdatum')).toHaveValue('2021-03-15')
+    expect(sent.map((c) => c.replace('\ufeff', ''))).toEqual([AMBIGUOUS, EXCEL.replace('\ufeff', '')])
+    await noOverlap(page, width)
+    await page.screenshot({ path: shotPath(`csv-imported-${width}.png`), fullPage: true })
+
+    await page.getByRole('button', { name: 'Depot erstellen' }).click()
+    await expect(page.getByRole('link', { name: 'Bestand' })).toBeVisible()
+    expect((created[0] as { config: Record<string, unknown> }).config.opening_positions).toEqual([
+      { isin: 'DE000SYNTH03', quantity: '12.5', avg_cost: '78.40', acquired: '2021-03-15', tradable: true, manual_price: null },
+    ])
+  })
+}
