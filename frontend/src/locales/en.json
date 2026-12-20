@@ -308,6 +308,7 @@
     "lateBooking": "Booked late, ex-date {date}",
     "lateKnown": "Known late, ex-date {date}",
     "lateUncorrected": "Dividends already booked were not corrected (ex-dates: {dates}).",
+    "leftOut": "Not sold, because the sale would have brought no more than its fee (and the tax withheld): {instruments}",
     "withdrawals": {
       "title": "Withdrawals per year",
       "disclaimer": "Simulation, not investment advice: taxes follow the simulation's model, without guarantee.",

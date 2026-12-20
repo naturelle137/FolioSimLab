@@ -539,19 +539,29 @@ notices nor for the drawdown rule.
   like savings, `start`/optional `end` as `YYYY-MM`; JSON in `sim_portfolio`, old configs
   without the key load unchanged, no schema change). On the due clock day, after
   corporate actions and before the strategy, free cash pays first. If short, holdings are
-  sold pro rata to market value (instrument-id order, quantities rounded up to 1e-6) so
+  sold pro rata to market value (largest sale first, quantities rounded up to 1e-6) so
   that after sell fees **and** the tax settlement of these sales (`TaxEngine`: FIFO gains,
   Teilfreistellung, allowance, loss pots; § 20 Abs. 2 und 4, § 32d EStG, § 20 InvStG) cash
   covers the amount: the gross sale value is raised by the remaining deficit and the
   sales are replayed on a deep copy of ledger state and tax engine (dry run) until covered
-  (at most 25 rounds, else the step stops with `withdrawal_gross_up_failed`). A `Withdrawal`
+  (at most 25 rounds, else the step stops with `withdrawal_gross_up_failed`).
+  No position is sold that would bring no more than its fee (#292), including the case that
+  the tax withheld before the fee is booked leaves too little for it: such parts are left out,
+  the smallest first, and the others raise the amount. A single remaining position sells more
+  than needed to get over its fee (the rest stays as cash); if the others cannot cover the
+  amount alone, every position that brings more than its fee is sold in full. The `withdrawal`
+  record lists what was not sold in `left_out`. The result does not depend on instrument ids
+  (ties: cost basis, then price). Days simulated before this rule keep pro-rata sales of every
+  position (`sale_rules_from` in the `sim_portfolio.config` JSON, written by the first
+  `advance`, carried into counterfactual forks). A `Withdrawal`
   with `causation_id` `withdrawal:YYYY-MM` is booked; missed months catch up. Decision
   records: `withdrawal_sale` per sale and one `withdrawal` (amount, paid, sales, fees,
   tax; reason `withdrawal_from_cash` / `withdrawal_sold_to_fund` / `withdrawal_shortfall`).
   A needed price that is stale or missing (or a non-EUR position) rejects the withdrawal
   for that day (`price_stale`, `price_missing`, `currency_not_modelled`; nothing
   interpolated) and it is retried on the next clock day. If the portfolio cannot fund the
-  amount, everything is sold, the remaining cash is withdrawn, the record outcome is
+  amount, everything that brings more than its fee is sold (the rest stays in the portfolio),
+  the remaining cash is withdrawn, the record outcome is
   `shortfall` and later withdrawals are skipped (`GET /api/portfolios/{id}` →
   `withdrawal_status` `active` | `shortfall`, `null` without a plan). `ConfigIn.withdrawal`
   (also MCP `create_portfolio`) accepts the plan.
@@ -572,7 +582,8 @@ notices nor for the drawdown rule.
   first clock day of each year, in the plan's first year on the first clock day on or after
   the plan start day; it is stored as decision `withdrawal_base` (`year`, `base`, `as_of`) and
   reloaded on resume, so replay and continuation are deterministic. A stale/missing price or
-  non-EUR position rejects the base (`withdrawal_base` `rejected`) and retries next day.
+  non-EUR position rejects the base (`withdrawal_base` `rejected`) and retries next day; only
+  `executed` records give a base, the rejected ones stay in the decision log.
   `indexed` (`amount` > 0, `indexation` in [0, 100] % p.a., a user input, no inflation data is
   fetched) raises the amount each January after the start year by the rate, rounding to cents
   half-even at every step. Withdrawal records carry `mode`, `base`/`rate` or `indexation`

@@ -132,6 +132,25 @@ for (const [width, scheme] of [[1440, 'light'], [390, 'light'], [1440, 'dark']] 
     })
   }
 }
+for (const [width, lang, text] of [[1440, 'de', 'Nicht verkauft'], [390, 'de', 'Nicht verkauft'], [390, 'en', 'Not sold']] as const) {
+  test(`positions left out of a withdrawal at ${width}px (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const sales = { key: 'withdrawal:2021-05', amount: '500.00', paid: '500.00', left_out: ['SYN-KLEINSTPOSITION-1', 'SYN2'] }
+    await setup(page, { created: [{}], decisions: [{ id: 'd', config_version: 1, day: '2021-05-15', kind: 'withdrawal', outcome: 'executed', reason_key: 'withdrawal_sold_to_fund', payload: sales }] })
+    await page.route('**/api/settings/language', r => r.fulfill({ json: { language: lang } }))
+    await page.addInitScript(l => localStorage.setItem('foliosimlab.language', l), lang)
+    await page.goto('/depots/p')
+    const note = page.getByTestId('left-out')
+    await expect(note).toContainText(text)
+    await expect(note).toContainText('SYN-KLEINSTPOSITION-1, SYN2')
+    const card = note.locator('xpath=ancestor::section[1]')
+    const [n, c] = [await note.boundingBox(), await card.boundingBox()]
+    expect(n!.x + n!.width).toBeLessThanOrEqual(c!.x + c!.width + 1)
+    expect(await note.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await card.screenshot({ path: shotPath(`left-out-${width}-${lang}.png`) })
+  })
+}
 test('plan ended after its last month', async ({ page }) => {
   await setup(page, { created: [{}], lastDay: '2022-12-30' })
   await page.route('**/api/portfolios', r => r.fulfill({ json: [{ portfolio_id: 'p', name: 'E', config: { strategy: { kind: 'passive' }, withdrawal: { ...plan, end: '2021-12' } }, withdrawal_status: 'active', last_day: '2022-12-30', total_value: '1', unpriced_positions: 0 }] }))

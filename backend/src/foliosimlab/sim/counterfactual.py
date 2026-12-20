@@ -168,6 +168,7 @@ def fork(
     branch.store_late_actions_from(portfolio_id, source.late_actions_from(portfolio_id))
     branch.store_order_rules_from(portfolio_id, source.order_rules_from(portfolio_id))
     branch.store_split_totals_from(portfolio_id, source.split_totals_from(portfolio_id))
+    branch.store_sale_rules_from(portfolio_id, source.sale_rules_from(portfolio_id))
     if alt.kind in ("hold", "strategy", "version"):
         # On the portfolio's first day no version precedes the fork: the initial one is the base.
         base = version_for(
