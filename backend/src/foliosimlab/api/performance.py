@@ -23,7 +23,8 @@ from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
 from foliosimlab.data.store import AsOfStatus, MarketStore
-from foliosimlab.perf.compare import portfolio_metrics
+from foliosimlab.perf.compare import external_flows, portfolio_metrics
+from foliosimlab.perf.metrics import daily_returns
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
 from foliosimlab.perf.projection import NOT_MODELLED, WithdrawalTax, project
 from foliosimlab.perf.withdrawals import Snapshot, withdrawal_report
@@ -405,8 +406,13 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
     values = [v["value"] for v in perf["valuations"]]
     if not values or values[-1] is None:
         return {"status": "no_valuation", "not_modelled": ["taxes", "fees", "inflation"]}
-    index = [Decimal(p["value"]) for p in perf["series"]]
-    returns = [b / a - 1 for a, b in zip(index, index[1:], strict=False) if a > 0]
+    returns: list[Decimal] = []
+    if None not in values:  # never join returns across an unpriced observation
+        # The day-to-day returns: the index also holds the one-off costs of putting money into
+        # an empty portfolio, which are no sample of the market.
+        series = [(date.fromisoformat(v["day"]), Decimal(v["value"])) for v in perf["valuations"]]
+        flows = external_flows(LedgerService(request.app.state.engine).events(pid))
+        returns = [r for _, r in daily_returns(series, flows)]
     source, price_only = "portfolio", False
     if len(returns) < 252 and body.benchmark:
         returns, adjusted = _benchmark_returns(store, body.benchmark)

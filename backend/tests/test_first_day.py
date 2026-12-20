@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from foliosimlab.perf import metrics as perf_metrics
 from foliosimlab.perf import projection
 from foliosimlab.research.walkforward import parse_spec, run_walkforward
 from foliosimlab.sim.counterfactual import Alternative, run_counterfactual
@@ -175,7 +176,7 @@ splits: {mode: expanding, train_size: 30, test_size: 20}
     report = run_walkforward(
         parse_spec(config), store, INSTRUMENTS, make_registry(tmp_path / "reg")
     )
-    assert report["report_version"] == 6 and len(report["folds"]) == 2
+    assert report["report_version"] == 7 and len(report["folds"]) == 2
     # Every fold is a new portfolio that pays 7.40 on its first of 20 days (19 days apart).
     cagr = (D("0.9926") ** (D(365) / 19) - 1).quantize(D("0.0000000001"))
     for fold in report["folds"]:
@@ -183,3 +184,169 @@ splits: {mode: expanding, train_size: 30, test_size: 20}
             m = fold[key]["metrics"]
             assert D(m["twr"]) == D(m["max_drawdown"]) == D("-0.0074"), (key, fold["index"])
             assert D(m["cagr"]) == cagr and D(m["volatility"]) == 0
+
+
+# -- money put into an empty portfolio (#289) ------------------------------------------
+
+# Filialbank: an instalment of 100 pays 1.50 + 1 % = 2.50; the price stays at 10.
+FEB, MAR, JAN22 = date(2021, 2, 4), date(2021, 3, 4), date(2022, 1, 4)
+END = date(2023, 1, 4)
+
+
+def saver(app: App, first: str, last: str | None = None, to: date = END, **config: Any) -> str:
+    app.bars("S", {d: "10" for d in (FEB, MAR, END)})
+    plan = {"id": "1", "instrument_id": "S", "amount": "100", "day": 4, "start": first}
+    plan |= {"end": last} if last else {}
+    return portfolio(app, to=to, savings_plans=[plan], broker_profile="filialbank", **config)
+
+
+def growth(total: str, days: int) -> D:
+    return ((1 + D(total)) ** (D(365) / days) - 1).quantize(D("0.0000000001"))
+
+
+@pytest.mark.parametrize(
+    ("first", "last", "to", "value", "fees", "twr", "since"),
+    [
+        # Day 1: 97.50 / 100 - 1 = -0.025. Day 2: (195 - 100) / 97.50 - 1 = -2.50 / 97.50.
+        # Linked: 0.975 * 95 / 97.5 - 1 = -0.05.
+        ("2021-02", "2021-03", MAR, "195.00", "5.00", "-0.05", FEB),
+        ("2022-01", None, D1, "97.50", "2.50", "-0.025", JAN22),
+    ],
+)
+def test_golden_first_instalment_after_the_first_day(
+    app: App, first: str, last: str | None, to: date, value: str, fees: str, twr: str, since: date
+) -> None:
+    app.bars("S", {D2: "10"})
+    pid = saver(app, first, last, to=to)
+    if to == D1:  # one more day, so the funded span can be annualised
+        app.run(pid, D2)
+        to = D2
+    perf = app.get(f"{pid}/performance")
+    m = perf["metrics"]
+    assert (perf["valuations"][-1]["value"], D(m["fees"])) == (value, D(fees))
+    assert D(m["twr"]) == D(m["max_drawdown"]) == D(twr)
+    # CAGR from the first instalment, not from the idle days before it.
+    assert D(m["cagr"]) == growth(twr, (to - since).days)
+    assert m["time_under_water_days"] == (to - since).days
+    assert D(perf["series"][0]["value"]) == 1
+    assert D(perf["series"][-1]["value"]).quantize(D("1e-10")) == 1 + D(twr)
+
+
+def test_one_off_stays_out_of_volatility_sharpe_sortino_and_projection(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid = saver(app, "2021-02", "2021-03")
+    seen: list[list[D]] = []
+
+    def spy(returns: list[D], **kw: Any) -> dict[str, Any]:
+        seen.append(list(returns))
+        return projection.project(returns, **kw)
+
+    monkeypatch.setattr("foliosimlab.api.performance.project", spy)
+    r = app.client.post(f"/api/portfolios/{pid}/projection", json={"target": "2000", "years": 1})
+    assert r.status_code == 200, r.text
+    # FEB..MAR: the second instalment opens with money (ordinary return), then a flat day. The
+    # first instalment, put into the empty portfolio, is in neither the sample nor the ratios.
+    second = D("-2.5") / D("97.5")
+    assert seen[0][0].quantize(D("1e-20")) == second.quantize(D("1e-20"))
+    assert len(seen[0]) > 1 and set(seen[0][1:]) == {D(0)}
+    perf = app.get(f"{pid}/performance")
+    values = [(date.fromisoformat(v["day"]), D(v["value"])) for v in perf["valuations"]]
+    flows = [(FEB, D(100)), (MAR, D(100))]
+    rets = [r for _, r in perf_metrics.daily_returns(values, flows)]
+    m = perf["metrics"]
+    for key, fn in (("volatility", perf_metrics.volatility), ("sharpe", perf_metrics.sharpe),
+                    ("sortino", perf_metrics.sortino)):  # fmt: skip
+        assert m[key] == (None if fn(rets) is None else str(fn(rets))), key
+
+
+APR = date(2021, 4, 6)
+IDLE = date(2021, 1, 11)  # after the first day, before the first instalment: value 0
+
+
+def emptied(app: App) -> str:
+    """Instalment in February, everything withdrawn in March, instalment again in April."""
+    app.bars("S", {d: "10" for d in (IDLE, FEB, MAR, APR)})
+    buy = {"instrument_id": "S", "amount": "100", "day": 4}
+    plans = [
+        buy | {"id": "1", "start": "2021-02", "end": "2021-02"},
+        buy | {"id": "2", "start": "2021-04"},
+    ]
+    withdrawal = {"amount": "1000", "day": 4, "start": "2021-03", "end": "2021-03"}
+    return portfolio(
+        app, to=APR, savings_plans=plans, withdrawal=withdrawal, broker_profile="filialbank"
+    )
+
+
+def test_emptied_and_paid_into_again(app: App) -> None:
+    pid = emptied(app)
+    perf = app.get(f"{pid}/performance")
+    assert [D(v["value"]) for v in perf["valuations"]][-4:] == [0, D("97.50"), 0, D("97.50")]
+    # FEB: 97.50 / 100. MAR: the sale of 97.50 is a single order (fee 9.90), 87.60 is paid
+    # out: (0 + 87.60) / 97.50. APR: 97.50 / 100 again. Linked: 0.876 * 0.975 - 1.
+    total = "-0.1459"
+    m = perf["metrics"]
+    assert D(m["twr"]).quantize(D("1e-8")) == D(total).quantize(D("1e-8"))
+    assert D(m["max_drawdown"]).quantize(D("1e-8")) == D(total).quantize(D("1e-8"))
+    # Annualised from the first instalment; the empty month counts.
+    assert close(D(m["cagr"]), str(growth(total, (APR - FEB).days)))
+    assert D(m["volatility"] or "0") == 0 or m["volatility"] is None
+
+
+def test_comparison_period_starting_while_empty(app: App) -> None:
+    pid = emptied(app)
+
+    def twr_from(start: date) -> D:
+        r = app.client.post(
+            "/api/comparison",
+            json={"portfolio_ids": [pid], "start": start.isoformat(), "export": False},
+        )
+        assert r.status_code == 200, r.text
+        return D(r.json()["report"]["agents"][0]["metrics"]["twr"]).quantize(D("1e-8"))
+
+    assert twr_from(IDLE) == D("-0.1459")
+    # From the day it was emptied (value 0): only the new instalment.
+    assert twr_from(MAR) == D("-0.025")
+
+
+def test_overview_chart_of_a_saver(app: App) -> None:
+    pid = saver(app, "2021-02", "2021-03", to=MAR)
+    r = app.client.get(f"/api/compare?ids={pid}")
+    assert r.status_code == 200, r.text
+    values = [D(p["value"]) for p in r.json()["portfolios"][0]["series"]]
+    assert values[0] == 1 and values[-1].quantize(D("1e-10")) == D("0.95")
+
+
+def test_replay_counterfactual_of_a_saver_equals_the_original(app: App) -> None:
+    pid = saver(app, "2021-02", "2021-03", to=MAR)
+    out = run_counterfactual(app.app.state.engine, app.store, pid, Alternative("replay"), D0)
+    assert out["actual"] == out["counterfactual"]
+    assert D(out["actual"]["metrics"]["twr"]) == D("-0.05")
+    assert D(out["deltas"]["twr"]) == 0
+
+
+def test_walk_forward_fold_with_its_first_instalment_after_its_first_day(tmp_path: Path) -> None:
+    store = constant_bars(tmp_path / "data", {"AAA": [D(10)] * 70, "BBB": [D(10)] * 70})
+    config = """
+sim:
+  instruments: [AAA, BBB]
+  start_capital: 0
+  savings_amount: 100
+  savings_day: 5
+  broker_profile: filialbank
+  strategy: {kind: target_weights, weights: {AAA: "1"}}
+benchmark: {id: bbb, version: 1}
+configured_at: "2024-04-01T00:00:00+00:00"
+splits: {mode: expanding, train_size: 30, test_size: 20}
+"""
+    report = run_walkforward(
+        parse_spec(config), store, INSTRUMENTS, make_registry(tmp_path / "reg")
+    )
+    assert report["report_version"] == 7 and len(report["folds"]) == 2
+    # Folds 2024-01-31..02-19 and 02-20..03-10: one instalment each, on 02-05 and 03-05.
+    for fold, days in zip(report["folds"], (14, 5), strict=True):
+        for key in ("strategy", "benchmark"):
+            m = fold[key]["metrics"]
+            assert D(m["twr"]) == D(m["max_drawdown"]) == D("-0.025"), (key, fold["index"])
+            assert D(m["cagr"]) == growth("-0.025", days)
+            assert D(m["volatility"]) == 0 and m["sharpe"] is None

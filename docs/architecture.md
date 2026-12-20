@@ -46,14 +46,19 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   performance. TWR, CAGR and drawdown measure from an index base of 1 before that day, XIRR
   from the inflow instead of the first value. Zero or negative inflow: no such return. A
   take-over counts with its take-over value. A period that starts later uses its first value
-  as base. Volatility, Sharpe, Sortino and the projection sample leave this one-off return
+  as base. **Empty portfolio**: a later period that opens with value 0 and has a positive net
+  external inflow returns value / inflow - 1 the same way (first instalment after the first
+  day, or money paid in again after everything was withdrawn); without such an inflow it has
+  no return and the index stays flat. CAGR and drawdown start at the first observation with
+  money in the portfolio; later empty days count. Volatility, Sharpe, Sortino and the
+  projection sample (`perf.metrics.daily_returns`) leave these one-off returns
   out. The crisis rule has its own index (`strategy/crisis.py`), which is unaffected.
 - `research/` — reproducible research runs. `walkforward.py`: expanding/rolling
   split generator with purge and embargo, runner over the `sim` engine per fold
   (clock bounded to the fold), per-fold `perf` metrics (CAGR and drawdown from the TWR
   index via `perf.metrics.index_growth`, shared with `perf/compare.py`, so external flows
-  are never performance; report version 6, where every fold includes the costs of its
-  first day), aggregate report with
+  are never performance; report version 7, where every fold includes the costs of its
+  first day and of money put into an empty portfolio), aggregate report with
   config hash and benchmark id/version/hash fixed before any result. CLI:
   `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
   `benchmarks.py` + `benchmarks.yaml`: benchmark registry. Definitions (id, version,

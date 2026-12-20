@@ -24,7 +24,9 @@ configuration out of sample, after fees and taxes.
   version 6 the fold TWR and drawdown left out the costs of the first day, which differ
   between variants, so it is refused for every fee profile that charges anything; before
   version 5 also with savings, savings plans, withdrawals or paid-out dividends, which the
-  drawdown gate counted as price movement.
+  drawdown gate counted as price movement. Before version 7 the same held for the costs of
+  money put into an empty portfolio, so it is refused if fees are charged and a fold can be
+  empty after its first day: no starting capital and no opening position, or a withdrawal plan.
 * **Adoption** appends a new strategy config version (``sim.versions``) effective from the
   next simulation step; earlier versions and the ledger are never touched. Adoption and
   rejection are stored as immutable decision rows citing the evaluation and gate result.
@@ -76,6 +78,7 @@ from foliosimlab.tax.fees import FeeProfile
 MAX_VARIANTS_LIMIT = 20
 FLOW_NEUTRAL_REPORT_VERSION = 5  # first walk-forward report version with flow-neutral drawdown
 FIRST_DAY_COSTS_REPORT_VERSION = 6  # first one whose fold returns include the first day's costs
+EMPTY_OPENING_REPORT_VERSION = 7  # first one with the costs of money put into an empty portfolio
 DEFAULT_MAX_VARIANTS = 8
 
 
@@ -367,13 +370,23 @@ def _charges_fees(profile: FeeProfile) -> bool:
     )
 
 
+def _can_be_empty(config: SimConfig) -> bool:
+    """Whether a fold can hold no money on a day after which money is paid in."""
+    return config.withdrawal is not None or (
+        config.start_capital == 0 and not config.opening_positions
+    )
+
+
 def _outdated(ev: Mapping[str, Any], engine: Engine, sim: Simulator, portfolio_id: str) -> bool:
     """Whether the gates of the evaluation judged values that are computed differently now."""
     # Evaluations stored without a version were all made before version 5.
     version = ev.get("report_version", 0)
-    if version >= FIRST_DAY_COSTS_REPORT_VERSION:
+    if version >= EMPTY_OPENING_REPORT_VERSION:
         return False
-    if _charges_fees(sim.base_config(portfolio_id).fees()):
+    base = sim.base_config(portfolio_id)
+    if _charges_fees(base.fees()) and (
+        version < FIRST_DAY_COSTS_REPORT_VERSION or _can_be_empty(base)
+    ):
         return True
     return version < FLOW_NEUTRAL_REPORT_VERSION and _has_external_flows(engine, sim, portfolio_id)
 

@@ -164,7 +164,11 @@ die Gebühren der ersten Käufe: Sie rechnen ab dem am ersten Tag eingezahlten G
 Übernehmen eines Depots: Übernahmewert plus Bargeld). Beispiel: 1.000 € eingezahlt, 7,40 €
 Gebühr, unveränderter Kurs ergibt −0,74 %. Das gilt ebenso im Vergleichsbericht, in der
 Nachrechnung (Counterfactual) und je Walk-forward-Testfenster. Ein später beginnender
-Zeitraum rechnet ab seinem ersten Wert. Volatilität, Sharpe, Sortino und die Zielprojektion
+Zeitraum rechnet ab seinem ersten Wert. Dieselbe Regel gilt, wenn Geld in ein leeres Depot
+fließt (erste Sparrate nach dem Starttag, erneute Einzahlung nach vollständiger Entnahme):
+Beispiel: 100 € Sparrate, 2,50 € Gebühr ergibt −2,5 %. CAGR und maximaler Rückgang beginnen
+mit dem ersten Tag, an dem Geld im Depot ist; spätere leere Tage zählen mit. Volatilität,
+Sharpe, Sortino und die Zielprojektion
 lassen diesen einmaligen Effekt aus. Im Vergleichsdiagramm beginnt ein an diesem Tag
 gestartetes Depot deshalb unter 1.
 
@@ -218,7 +222,9 @@ Ablehnungen und die Zahl der getesteten Varianten (Mehrfachtest) werden festgeha
 Auszahlungen zählen bei der Regel zum maximalen Verlust nicht mit. Nicht übernehmen lässt sich
 (`variants.evaluation_outdated`) eine ältere Auswertung (`report_version` unter 6 oder ohne),
 wenn das Gebührenprofil Kosten berechnet: Ihr fehlen die Kosten des ersten Tages, die sich je
-Variante unterscheiden. Ohne `report_version` gilt das auch für ein Portfolio mit Sparrate,
+Variante unterscheiden. Dasselbe gilt für `report_version` 6 bei einem Depot ohne
+Startkapital und ohne übernommene Positionen oder mit Entnahmeplan: Dort fehlen die Kosten
+von Einzahlungen in das leere Depot. Ohne `report_version` gilt das auch für ein Portfolio mit Sparrate,
 Sparplänen, Entnahmeplan oder ausgezahlten Dividenden: Diese Zahlungen zählten als
 Kursbewegung. Dann `evaluate` neu ausführen. Das Ergebnis ist ein
 Rechenbeispiel, keine Anlageberatung.
@@ -559,7 +565,8 @@ CAGR und maximaler Verlust je Testfenster rechnen wie TWR, Volatilität und Shar
 Auszahlungen (Sparrate, Sparpläne, Entnahmen, ausgezahlte Dividenden): Sie werden aus der
 zeitgewichteten Rendite bestimmt. Berichte vor Version 5 mit solchen Zahlungen zeigen
 verzerrte Werte für CAGR und maximalen Verlust. Seit Berichtsversion 6 enthalten die Kennzahlen
-jedes Testfensters auch die Kosten seines ersten Tages; bitte ältere Berichte neu rechnen.
+jedes Testfensters auch die Kosten seines ersten Tages, seit Version 7 auch die von Einzahlungen
+in ein leeres Depot; bitte ältere Berichte neu rechnen.
 
 Ohne `--output` erscheint der JSON-Bericht im Terminal. Ein fehlender oder veränderter
 Snapshot sowie ein nicht registrierter, veränderter oder zu spät registrierter Benchmark
