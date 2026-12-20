@@ -21,8 +21,12 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Engine, text
+
+if TYPE_CHECKING:
+    from _csv import Reader  # type of csv.reader(); exists for type checkers only
 
 # field -> accepted header names (lower case, the first present wins: English before German);
 # override per file with ``mapping``.
