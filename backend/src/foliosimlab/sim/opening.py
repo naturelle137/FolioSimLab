@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -22,6 +23,13 @@ CSV_OPTIONAL = ("acquired",)
 CSV_MAX_ROWS = 500
 _ANY_AGE = 100_000  # days: the last known close of a position without a market
 SplitKey = tuple[str, date]  # instrument id, ex-date
+# Numbers of a ``;`` file: a decimal comma or point, no thousands separators.
+_NUMBER = re.compile(r"[+-]?\d+(?:[.,]\d+)?", re.ASCII)
+# "1.234" in a ``;`` file may be a thousand, as in the German form fields.
+_AMBIGUOUS_POINT = re.compile(r"[+-]?\d{1,3}\.\d{3}", re.ASCII)
+# A quoted "1,234" in a ``,`` file may be an English thousand; "0,125" cannot.
+_AMBIGUOUS_COMMA = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}", re.ASCII)
+_GERMAN_DATE = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})", re.ASCII)
 
 
 class OpeningCsvError(ValueError):
@@ -40,8 +48,15 @@ class CsvRow:
 
 
 def parse_opening_csv(content: str) -> list[CsvRow]:
-    """``isin,quantity,avg_cost[,acquired]``: header row, ``.`` decimals, ISO dates."""
-    reader = csv.reader(io.StringIO(content.removeprefix("\ufeff")), strict=True)
+    """``isin,quantity,avg_cost[,acquired]``; the header row decides the separator, ``,`` or ``;``.
+
+    A German Excel saves ``;`` and a decimal comma. See ``docs/data-import.md`` for the numbers
+    and dates accepted with either separator.
+    """
+    content = content.removeprefix("\ufeff")
+    head = next((line for line in content.splitlines() if line.strip(' \t,;"')), "")
+    delimiter = ";" if ";" in head else ","
+    reader = csv.reader(io.StringIO(content), delimiter=delimiter, strict=True)
     out: list[CsvRow] = []
     header: list[str] = []
     try:
@@ -58,7 +73,8 @@ def parse_opening_csv(content: str) -> list[CsvRow]:
                 continue
             if len(values) != len(header):
                 raise OpeningCsvError(reader.line_num, "columns")
-            out.append(_row(reader.line_num, dict(zip(header, values, strict=True))))
+            row = dict(zip(header, values, strict=True))
+            out.append(_row(reader.line_num, row, delimiter))
             if len(out) > CSV_MAX_ROWS:
                 raise OpeningCsvError(reader.line_num, "too_many_rows")
     except csv.Error:
@@ -68,18 +84,41 @@ def parse_opening_csv(content: str) -> list[CsvRow]:
     return out
 
 
-def _row(line: int, row: dict[str, str]) -> CsvRow:
+def _number(text: str, delimiter: str) -> Decimal | None:
+    """The number of a cell, or None if it is unreadable or ambiguous."""
+    ambiguous = None
+    if delimiter == ";":
+        ambiguous = _AMBIGUOUS_POINT
+    elif "," in text:  # only possible in a quoted cell
+        ambiguous = _AMBIGUOUS_COMMA
+    if ambiguous and (not _NUMBER.fullmatch(text) or ambiguous.fullmatch(text)):
+        return None
+    try:
+        return Decimal(text.replace(",", "."))
+    except InvalidOperation:
+        return None
+
+
+def _day(text: str) -> date:
+    """``YYYY-MM-DD`` or ``DD.MM.YYYY``; raises ValueError."""
+    if german := _GERMAN_DATE.fullmatch(text):
+        day, month, year = map(int, german.groups())
+        return date(year, month, day)
+    return date.fromisoformat(text)
+
+
+def _row(line: int, row: dict[str, str], delimiter: str) -> CsvRow:
     isin = row["isin"].upper()
     if not isin:
         raise OpeningCsvError(line, "isin")
     numbers: dict[str, Decimal] = {}
     for name in ("quantity", "avg_cost"):
-        try:
-            numbers[name] = Decimal(row[name])
-        except InvalidOperation:
-            raise OpeningCsvError(line, name) from None
+        number = _number(row[name], delimiter)
+        if number is None:
+            raise OpeningCsvError(line, f"{name}_format")
+        numbers[name] = number
     try:
-        acquired = date.fromisoformat(row["acquired"]) if row.get("acquired") else None
+        acquired = _day(row["acquired"]) if row.get("acquired") else None
     except ValueError:
         raise OpeningCsvError(line, "acquired") from None
     for name, probe in (("quantity", (numbers["quantity"], Decimal(0))),
