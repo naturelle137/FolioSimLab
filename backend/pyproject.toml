@@ -1,6 +1,6 @@
 [project]
 name = "foliosimlab"
-version = "1.2.3"
+version = "1.2.4"
 description = "FolioSimLab: local investment simulator (no investment advice)"
 requires-python = ">=3.12,<3.13"
 license = { text = "EUPL-1.2" }

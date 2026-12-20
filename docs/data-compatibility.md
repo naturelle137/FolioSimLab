@@ -36,6 +36,10 @@ unchanged. Stored values and ledger events are not rewritten. A portfolio that a
 plan had stopped continues with the next simulation run. Backups of v1.2.2 stay restorable
 (below).
 
+v1.2.4 keeps schema 0019 (v1.2.3 is a tested matrix entry), so a v1.2.3 data directory opens
+unchanged. Stored values and ledger events are not rewritten. A fund whose first price of a year
+is dated after 10 January is now named in the tax notices, also for years already booked.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision

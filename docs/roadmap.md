@@ -167,6 +167,11 @@ unchanged). A withdrawal plan no longer stops a portfolio for good, a simulation
 by a missing year-end fund price says why, and backups contain imported documents and
 point-in-time figures. See `CHANGELOG.md`.
 
+## v1.2.4 — Patch
+Released 2026-12-20 (schema unchanged at revision 0019; v1.2.3 data opens
+unchanged). A fund without a price at the start of the year is named in the tax notices;
+the calculation is unchanged. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.
