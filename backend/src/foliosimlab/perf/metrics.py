@@ -20,8 +20,13 @@ Conventions (shared by all functions):
   first observation with money in the portfolio; empty days after it count. Volatility,
   Sharpe and Sortino use :func:`daily_returns`, which leaves these one-off returns out.
 * Day count: actual/365 (calendar days) for XIRR and CAGR.
-* Annualisation: 252 trading days per year for volatility, Sharpe and Sortino; the
-  annual risk-free rate is converted to a daily one by simple division ``rf / 252``.
+* Daily or not (:func:`is_daily`, the one rule for every reader of period returns): a series is
+  daily if at most 10 % of its steps are longer than 5 calendar days (a project threshold, not a
+  standard; weekends and ordinary holidays stay below it).
+* Annualisation: a daily series uses 252 trading days per year for volatility, Sharpe and
+  Sortino; any other series (e.g. weekly or monthly manual prices) uses its observed number of
+  steps per year, ``steps * 365 / calendar days`` (:func:`periods_per_year`). The annual
+  risk-free rate is converted to the period rate by simple division ``rf / periods``.
 * Standard deviation: sample (n - 1).
 * Not investment advice; these are descriptive statistics of a simulation.
 """
@@ -31,13 +36,17 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from datetime import date
-from decimal import Decimal, DecimalException
+from decimal import ROUND_HALF_EVEN, Decimal, DecimalException
+from typing import Any
 
 Series = Sequence[tuple[date, Decimal]]
 Flows = Sequence[tuple[date, Decimal]]
 
 TRADING_DAYS = 252
 DAYS_PER_YEAR = 365
+DAILY_MAX_STEP_DAYS = 5  # project threshold: a longer step is not a day-to-day step
+DAILY_MAX_LONG_SHARE = Decimal("0.1")  # project threshold: share of longer steps still "daily"
+NOT_DAILY = "performance.prices_not_daily"
 _Q = Decimal("0.0000000001")  # 10 decimal places for ratios
 
 
@@ -72,6 +81,36 @@ def daily_returns(series: Series, flows: Flows = ()) -> list[tuple[date, Decimal
             continue
         out.append((d, (cur - fl.get(d, Decimal(0))) / prev - 1))
     return out
+
+
+def step_days(series: Series) -> list[int]:
+    """Calendar days of each step that has a return in :func:`daily_returns`."""
+    return [(d - p).days for (p, prev), (d, _) in zip(series, series[1:], strict=False) if prev > 0]
+
+
+def date_steps(dates: Sequence[date]) -> list[int]:
+    """Calendar days between consecutive ``dates``."""
+    return [(b - a).days for a, b in zip(dates, dates[1:], strict=False)]
+
+
+def is_daily(steps: Sequence[int]) -> bool:
+    """Whether steps of these lengths form a daily series (see the module docstring).
+
+    No step at all counts as daily: there is nothing to annualise differently.
+    """
+    return sum(s > DAILY_MAX_STEP_DAYS for s in steps) <= len(steps) * DAILY_MAX_LONG_SHARE
+
+
+def periods_per_year(steps: Sequence[int]) -> Decimal | int:
+    """252 for a daily series, else the observed ``steps * 365 / calendar days``."""
+    if is_daily(steps):
+        return TRADING_DAYS
+    return Decimal(len(steps) * DAYS_PER_YEAR) / sum(steps)
+
+
+def observed_steps_per_year(steps: Sequence[int]) -> Decimal:
+    """:func:`periods_per_year` as shown to the user, half-even to two places."""
+    return Decimal(periods_per_year(steps)).quantize(Decimal("0.01"), ROUND_HALF_EVEN)
 
 
 def _opening_inflow(series: Series, flows: Flows) -> Decimal | None:
@@ -205,14 +244,14 @@ def _sample_std(xs: Sequence[Decimal]) -> Decimal:
     return (sum(((x - m) ** 2 for x in xs), Decimal(0)) / (len(xs) - 1)).sqrt()
 
 
-def volatility(returns: Sequence[Decimal]) -> Decimal | None:
-    """Annualised volatility: sample std of period returns times sqrt(252).
+def volatility(returns: Sequence[Decimal], periods: Decimal | int = TRADING_DAYS) -> Decimal | None:
+    """Annualised volatility: sample std of period returns times sqrt(``periods``).
 
-    ``None`` for fewer than two returns.
+    ``periods``: returns per year (:func:`periods_per_year`). ``None`` for fewer than two returns.
     """
     if len(returns) < 2:
         return None
-    return _q(_sample_std(returns) * Decimal(TRADING_DAYS).sqrt())
+    return _q(_sample_std(returns) * Decimal(periods).sqrt())
 
 
 def max_drawdown(series: Series, base: Decimal | None = None) -> tuple[Decimal, int]:
@@ -266,33 +305,65 @@ def index_growth(index: Series, series: Series) -> tuple[Decimal | None, Decimal
     return (growth, *max_drawdown(index, Decimal(1)))
 
 
-def sharpe(returns: Sequence[Decimal], risk_free: Decimal = Decimal(0)) -> Decimal | None:
-    """Annualised Sharpe: ``mean(r - rf/252) / sample_std(r - rf/252) * sqrt(252)``.
+def sharpe(
+    returns: Sequence[Decimal],
+    risk_free: Decimal = Decimal(0),
+    periods: Decimal | int = TRADING_DAYS,
+) -> Decimal | None:
+    """Annualised Sharpe: ``mean(r - rf/n) / sample_std(r - rf/n) * sqrt(n)``.
 
-    ``risk_free`` is an annual rate. ``None`` for fewer than two returns or zero std.
+    ``risk_free`` is an annual rate, ``n = periods`` the returns per year. ``None`` for fewer
+    than two returns or zero std.
     """
     if len(returns) < 2:
         return None
-    ex = [r - risk_free / TRADING_DAYS for r in returns]
+    ex = [r - risk_free / periods for r in returns]
     sd = _sample_std(ex)
     if sd == 0:
         return None
-    return _q(_mean(ex) / sd * Decimal(TRADING_DAYS).sqrt())
+    return _q(_mean(ex) / sd * Decimal(periods).sqrt())
 
 
-def sortino(returns: Sequence[Decimal], risk_free: Decimal = Decimal(0)) -> Decimal | None:
-    """Annualised Sortino: ``mean(ex) / downside_dev * sqrt(252)``.
+def sortino(
+    returns: Sequence[Decimal],
+    risk_free: Decimal = Decimal(0),
+    periods: Decimal | int = TRADING_DAYS,
+) -> Decimal | None:
+    """Annualised Sortino: ``mean(ex) / downside_dev * sqrt(n)``.
 
-    ``ex = r - rf/252``; downside deviation ``sqrt(mean(min(ex, 0)^2))`` over all
-    periods (target = risk-free). ``None`` for no returns or no downside.
+    ``ex = r - rf/n`` with ``n = periods`` returns per year; downside deviation
+    ``sqrt(mean(min(ex, 0)^2))`` over all periods (target = risk-free). ``None`` for no returns
+    or no downside.
     """
     if not returns:
         return None
-    ex = [r - risk_free / TRADING_DAYS for r in returns]
+    ex = [r - risk_free / periods for r in returns]
     dd = (sum((min(x, Decimal(0)) ** 2 for x in ex), Decimal(0)) / len(ex)).sqrt()
     if dd == 0:
         return None
-    return _q(_mean(ex) / dd * Decimal(TRADING_DAYS).sqrt())
+    return _q(_mean(ex) / dd * Decimal(periods).sqrt())
+
+
+def risk_figures(
+    series: Series, flows: Flows = (), risk_free: Decimal = Decimal(0)
+) -> dict[str, Any]:
+    """``volatility``, ``sharpe`` and ``sortino`` of a value series, annualised by its spacing.
+
+    A series that is not daily adds ``annualisation_flag`` (:data:`NOT_DAILY`) and
+    ``steps_per_year``, the number it was annualised with.
+    """
+    returns = [r for _, r in daily_returns(series, flows)]
+    steps = step_days(series)
+    periods = periods_per_year(steps)
+    out: dict[str, Any] = {
+        "volatility": volatility(returns, periods),
+        "sharpe": sharpe(returns, risk_free, periods),
+        "sortino": sortino(returns, risk_free, periods),
+    }
+    if not is_daily(steps):
+        out["annualisation_flag"] = NOT_DAILY
+        out["steps_per_year"] = observed_steps_per_year(steps)
+    return out
 
 
 def turnover(traded_values: Sequence[Decimal], series: Series) -> Decimal | None:

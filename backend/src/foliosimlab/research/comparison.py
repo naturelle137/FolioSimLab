@@ -72,7 +72,7 @@ from foliosimlab.sim.versions import (
     version_for,
 )
 
-REPORT_VERSION = 1
+REPORT_VERSION = 2  # 2: risk figures annualised by the spacing of the prices (#321)
 DISCLAIMER = "Descriptive statistics of a simulation; not investment advice."
 CONDITION_FIELDS = (
     "start_capital", "savings_amount", "savings_day", "savings_plans",
@@ -82,6 +82,7 @@ CONDITION_FIELDS = (
 )  # fmt: skip
 METRIC_KEYS = ("twr", "xirr", "cagr", "volatility", "max_drawdown", "sharpe", "sortino",
                "turnover", "fees", "taxes", "dividends")  # fmt: skip
+SPACING_KEYS = ("annualisation_flag", "steps_per_year")  # only if not daily
 
 
 class ComparisonError(ValueError):
@@ -184,7 +185,7 @@ def _entry(
         metrics, _ = portfolio_metrics(
             series, events, risk_free, inception=series[0][0] == win.first_day
         )
-        entry.update(metrics={k: metrics[k] for k in METRIC_KEYS},
+        entry.update(metrics={k: metrics[k] for k in (*METRIC_KEYS, *SPACING_KEYS) if k in metrics},
                      start_value=series[0][1], final_value=series[-1][1])  # fmt: skip
     records = list_decisions(engine, pid)
     entry["decisions"] = _decision_summary(records, win)

@@ -43,7 +43,7 @@ for (const width of [1440, 390]) {
     await panel.getByRole('button', { name: 'Projektion berechnen' }).click()
     await expect(page.getByTestId('projection-probability')).toContainText('61,3')
     expect(sent).toEqual([{ target: '100000', years: 20, monthly_contribution: '200', benchmark: null }])
-    await expect(panel).toContainText('Vergleichsinstruments SYN-BM')
+    await expect(panel).toContainText('Vergleichsinstruments SYN-BM (Depothistorie zu kurz oder nicht täglich)')
     await expect(panel).toContainText('Steuern, Gebühren und Inflation sind nicht modelliert')
     const canvas = panel.locator('.chart canvas').first()
     await expect(canvas).toBeVisible()
@@ -130,4 +130,45 @@ for (const width of [1440, 390]) {
     expect(axe.violations).toEqual([])
     await panel.screenshot({ path: shotPath(`projection-tax-${width}.png`) })
   })
+}
+
+// Prices that are not daily (#321): the panel names the reason and the benchmark field as the way out.
+const notDaily = {
+  portfolio: {
+    body: { status: 'prices_not_daily', steps_per_year: '12.17', return_source: 'portfolio', benchmark: null },
+    de: ['nicht täglich vor (etwa 12 Kursschritte pro Jahr)', '„Vergleichsinstrument“'],
+    en: ['not daily (about 12 price steps a year)', '“Benchmark instrument”'],
+  },
+  benchmark: {
+    body: { status: 'prices_not_daily', steps_per_year: '52.14', return_source: 'benchmark', benchmark: 'SYN-BM' },
+    de: ['Auch das Vergleichsinstrument SYN-BM hat keine täglichen Kurse (etwa 52 ', 'ein anderes Vergleichsinstrument'],
+    en: ['The benchmark SYN-BM has no daily prices either (about 52 ', 'another benchmark'],
+  },
+}
+
+for (const language of ['de', 'en'] as const) {
+  for (const width of [1440, 390]) {
+    for (const [source, c] of Object.entries(notDaily)) {
+      test(`projection says why prices that are not daily (${source}) do not run at ${width}px (${language})`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 })
+        await mock(page, { status: 200, body: c.body })
+        await page.route('**/api/settings/language', route => route.fulfill({ json: { language } }))
+        await page.goto('/depots/p')
+        const panel = page.getByTestId('projection')
+        await panel.locator('button').click()
+        const notice = page.getByTestId('projection-prices-not-daily')
+        for (const text of c[language]) await expect(notice).toContainText(text)
+        await expect(panel.locator('canvas')).toHaveCount(0)
+        await expect(page.getByTestId('projection-probability')).toHaveCount(0)
+        await expect(panel.getByLabel(language === 'de' ? 'Vergleichsinstrument (optional' : 'Benchmark instrument (optional')).toBeEditable()
+        const box = (await notice.boundingBox())!, outer = (await panel.boundingBox())!
+        expect(box.x).toBeGreaterThanOrEqual(outer.x)
+        expect(box.x + box.width).toBeLessThanOrEqual(Math.min(width, outer.x + outer.width))
+        expect((await panel.locator('form').boundingBox())!.y + (await panel.locator('form').boundingBox())!.height).toBeLessThanOrEqual(box.y + 1)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        expect((await new AxeBuilder({ page }).include('[data-testid="projection"]').analyze()).violations).toEqual([])
+        await panel.screenshot({ path: shotPath(`projection-not-daily-${source}-${width}-${language}.png`) })
+      })
+    }
+  }
 }

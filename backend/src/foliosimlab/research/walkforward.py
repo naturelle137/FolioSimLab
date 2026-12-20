@@ -60,7 +60,7 @@ from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.received import announced_instruments
 
 CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
-REPORT_VERSION = 7
+REPORT_VERSION = 8  # 8: risk figures annualised by the spacing of the prices (#321)
 
 
 class Mode(StrEnum):
@@ -308,16 +308,24 @@ METRIC_NAMES = ("twr", "cagr", "volatility", "max_drawdown", "sharpe")
 
 
 def _metrics(series: metrics.Series, flows: metrics.Flows) -> dict[str, str | None]:
-    rets = [r for _, r in metrics.daily_returns(series, flows)]
+    risk = metrics.risk_figures(series, flows)
     # Every fold is a new portfolio: its first day is part of the return.
     index = metrics.twr_index(series, flows, inception=True)
     growth, drawdown, _ = metrics.index_growth(index, series)
     return {
         "twr": _dec(metrics.twr(series, flows, inception=True)),
         "cagr": _dec(growth),
-        "volatility": _dec(metrics.volatility(rets)),
+        "volatility": _dec(risk["volatility"]),
         "max_drawdown": _dec(drawdown),
-        "sharpe": _dec(metrics.sharpe(rets)),
+        "sharpe": _dec(risk["sharpe"]),
+        **(
+            {
+                "annualisation_flag": risk["annualisation_flag"],
+                "steps_per_year": _dec(risk["steps_per_year"]),
+            }
+            if "annualisation_flag" in risk
+            else {}
+        ),
     }
 
 

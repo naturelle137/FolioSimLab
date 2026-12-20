@@ -1,6 +1,7 @@
 """Long-only portfolio optimisation (research/suggestion tool; never places orders).
 
-Objectives, on annualised quantities (``TRADING_DAYS`` = 252 daily returns per year):
+Objectives, on annualised quantities (``TRADING_DAYS`` = 252 daily returns per year; the caller
+stops with ``prices_not_daily`` when the returns are not daily, ``perf.metrics.is_daily``):
 
 * ``min_variance``:  minimise ``w' S w``
 * ``mean_variance``: minimise ``(lambda / 2) * w' S w - m' w`` with risk aversion ``lambda > 0``

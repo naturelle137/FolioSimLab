@@ -130,7 +130,7 @@ Die US-Aktien des Startuniversums kommen mit ihrer Notierung in EUR (Xetra, Exxo
 ### Eigene Instrumente
 Unter **Daten → Instrument hinzufügen** legst du Aktien und ETFs per ISIN an (die Prüfziffer wird geprüft). „Ticker vorschlagen“ sucht bei Yahoo nach Notierungen; prüfe Name und Anteilsklasse selbst. Vor dem Speichern muss der Ticker Tageskurse in EUR liefern. Bei Aktien aus Ländern ohne Euro ist zusätzlich der Ticker der Heimatbörse nötig: Von dort stammen Dividenden und Splits, und die Kurse beider Plätze werden verglichen. Weicht die EUR-Notierung in älteren Jahren stark ab, beginnen die Kurse erst danach (Hinweis beim Speichern). ETFs brauchen die Fondsart für die Teilfreistellung. Schüttet ein in Deutschland notierter ETF in Fremdwährung aus, gib auch hier die Heimatbörse an, sonst sind die Dividendenbeträge ungenau. Ohne Heimatbörse findet kein Kursvergleich statt.
 
-**Ohne Marktdaten:** Lass den Ticker leer und erfasse unter **Kurse von Hand erfassen** Datum und Kurs in EUR (ohne Tausendertrennzeichen). Solche Kurse sind als „manuell“ gekennzeichnet. Gehandelt wird nur an Tagen mit Kurs; ist der letzte Kurs zu alt, ist die Position unbewertet. Dividenden und Splits gibt es für diese Instrumente nicht.
+**Ohne Marktdaten:** Lass den Ticker leer und erfasse unter **Kurse von Hand erfassen** Datum und Kurs in EUR (ohne Tausendertrennzeichen). Solche Kurse sind als „manuell“ gekennzeichnet. Gehandelt wird nur an Tagen mit Kurs; ist der letzte Kurs zu alt, ist die Position unbewertet. Dividenden und Splits gibt es für diese Instrumente nicht. Hat ein Depot nur wöchentliche oder monatliche Kurse, rechnen Volatilität, Sharpe und Sortino (API/MCP) mit der tatsächlichen Zahl der Kursschritte pro Jahr und sagen das; Zielprojektion und Optimierer laufen auf solchen Kursen nicht.
 
 **Fonds und ETFs brauchen für jedes Jahr einen Kurs vom Anfang und vom Ende:** Die Vorabpauschale (§ 18 InvStG) wird aus beiden berechnet. Erfasse für jedes Jahr mindestens einen Kurs aus den ersten Januartagen (1. bis 10. Januar) **und** einen mit Datum vom 27. bis 31. Dezember.
 
@@ -262,6 +262,11 @@ Erfolgswahrscheinlichkeit (Anteil der simulierten Pfade, die im Horizont nie ers
 und die Reichweite (Median sowie 25-%- und 5-%-Perzentil des Erschöpfungsmonats; „nicht
 erschöpft im Horizont“, wenn der Pfad bis zum Ende reicht). Die Sparrate läuft bis zum
 Entnahmebeginn. Gebühren und Inflation sind nicht modelliert.
+
+Die Projektion braucht **tägliche Kurse**. Als täglich gilt eine Kursreihe, wenn höchstens 10 %
+ihrer Schritte länger als 5 Kalendertage sind (Schwelle dieses Projekts). Sonst, etwa bei
+wöchentlich oder monatlich von Hand erfassten Kursen, rechnet die Projektion nicht und nennt
+den Grund. Ausweg: unter *Vergleichsinstrument* ein Instrument mit täglichen Kursen angeben.
 
 Mit **Steuer auf Entnahmen berücksichtigen** wird die Abgeltungsteuer auf Entnahmen
 simuliert (Modell „Gewinnanteil“): Jeder Verkauf realisiert den Gewinnanteil der Position
@@ -593,6 +598,8 @@ zeitgewichteten Rendite bestimmt. Berichte vor Version 5 mit solchen Zahlungen z
 verzerrte Werte für CAGR und maximalen Verlust. Seit Berichtsversion 6 enthalten die Kennzahlen
 jedes Testfensters auch die Kosten seines ersten Tages, seit Version 7 auch die von Einzahlungen
 in ein leeres Depot; bitte ältere Berichte neu rechnen.
+Seit Version 8 werden Volatilität und Sharpe bei nicht täglichen Kursen mit deren tatsächlichem
+Abstand annualisiert.
 
 Ohne `--output` erscheint der JSON-Bericht im Terminal. Ein fehlender oder veränderter
 Snapshot sowie ein nicht registrierter, veränderter oder zu spät registrierter Benchmark
