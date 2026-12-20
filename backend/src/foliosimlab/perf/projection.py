@@ -43,6 +43,8 @@ This is a projection of the past return distribution, not a forecast. Taxes (unl
 model is on), fees, inflation and currency effects are not modelled; the result says so
 (``not_modelled``).
 Too little history stops the run (``insufficient_history``): no returns are invented.
+The returns must be daily (``perf.metrics.is_daily``); the caller checks this and answers
+``prices_not_daily`` otherwise, because a block of 21 weekly returns is not one month.
 """
 
 from __future__ import annotations

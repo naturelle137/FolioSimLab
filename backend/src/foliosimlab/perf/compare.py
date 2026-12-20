@@ -20,14 +20,11 @@ from foliosimlab.core.events import (
 from foliosimlab.core.money import round_cents
 from foliosimlab.perf.metrics import (
     Series,
-    daily_returns,
     index_growth,
-    sharpe,
-    sortino,
+    risk_figures,
     turnover,
     twr,
     twr_index,
-    volatility,
     xirr,
 )
 from foliosimlab.research.benchmarks import (
@@ -107,22 +104,24 @@ def portfolio_metrics(
 
     ``inception``: the series starts on the portfolio's first day, so TWR, XIRR, CAGR and
     drawdown include what that day cost (``perf.metrics``). Volatility, Sharpe and Sortino
-    describe the day-to-day returns and leave this one-off out.
+    describe the day-to-day returns and leave this one-off out; a series that is not daily is
+    annualised by its observed spacing and flagged (:func:`perf.metrics.risk_figures`).
     An empty ``series`` (e.g. an unpriced observation) yields ``None`` metrics.
     """
     flows = external_flows(events)
-    returns = [r for _, r in daily_returns(series, flows)]
+    risk = risk_figures(series, flows, risk_free)
     index = twr_index(series, flows, inception=inception)
     annual_growth, drawdown, underwater = index_growth(index, series)
     metrics: dict[str, Any] = {
         "twr": twr(series, flows, inception=inception),
         "xirr": xirr(series, flows, inception=inception),
         "cagr": annual_growth,
-        "volatility": volatility(returns),
+        "volatility": risk.pop("volatility"),
         "max_drawdown": drawdown if index else None,
         "time_under_water_days": underwater if index else None,
-        "sharpe": sharpe(returns, risk_free),
-        "sortino": sortino(returns, risk_free),
+        "sharpe": risk.pop("sharpe"),
+        "sortino": risk.pop("sortino"),
+        **risk,  # annualisation flag of a series that is not daily
         "turnover": turnover(
             [round_cents(e.quantity * e.price) for e in events if isinstance(e, Buy | Sell)], series
         ),

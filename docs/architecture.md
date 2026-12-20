@@ -53,11 +53,22 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   money in the portfolio; later empty days count. Volatility, Sharpe, Sortino and the
   projection sample (`perf.metrics.daily_returns`) leave these one-off returns
   out. The crisis rule has its own index (`strategy/crisis.py`), which is unaffected.
+  **Daily or not** (`perf.metrics.is_daily`, the one rule for all readers of period
+  returns, #321): a series is daily if at most 10 % of its steps are longer than 5 calendar
+  days (a project threshold, not a standard). A daily series is annualised with 252 days. Any
+  other series (e.g. weekly or monthly manual prices): volatility, Sharpe and Sortino use the
+  observed `steps * 365 / calendar days`, also for the risk-free rate, and the metrics carry
+  `annualisation_flag: performance.prices_not_daily` and `steps_per_year`; the projection
+  answers `prices_not_daily` (or runs on a daily benchmark, as for a short history); the
+  optimiser stops with `prices_not_daily`. A daily-priced ETF next to a fund with monthly
+  prices gives a daily portfolio series; the optimiser judges the dates common to its
+  instruments. No price is interpolated.
 - `research/` — reproducible research runs. `walkforward.py`: expanding/rolling
   split generator with purge and embargo, runner over the `sim` engine per fold
   (clock bounded to the fold), per-fold `perf` metrics (CAGR and drawdown from the TWR
   index via `perf.metrics.index_growth`, shared with `perf/compare.py`, so external flows
-  are never performance; report version 7, where every fold includes the costs of its
+  are never performance; report version 8, risk figures annualised by the spacing of the
+  prices; since version 7 every fold includes the costs of its
   first day and of money put into an empty portfolio), aggregate report with
   config hash and benchmark id/version/hash fixed before any result. CLI:
   `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
@@ -718,6 +729,11 @@ the net withdrawal is paid: `s = w` if `h*w <= A`, else `s = (w - tau*A) / (1 - 
 response carries `tax_model`, `tax_flags` (`vorabpauschale_not_modelled`, `loss_pots_simplified`,
 `rules_extrapolated`, `fund_type_unknown`), `tax_paid_median` and `not_modelled` without `taxes`.
 Foreign-currency lots or a missing price give `status: tax_not_modelled` (nothing approximated).
+
+Portfolio returns that are not daily (see `perf/` above) are not used: the answer is
+`status: prices_not_daily` with `steps_per_year`, `return_source` and `benchmark`, because a
+block of 21 weekly returns is not a month. A given benchmark is used instead if its own prices
+are daily.
 
 ## Portfolio optimisation (`perf/optimise.py`, `app/optimise_service.py`)
 `POST /api/portfolios/{id}/optimise` (body: `objective` `min_variance` | `mean_variance`,

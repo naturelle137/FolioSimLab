@@ -126,6 +126,13 @@ is the highest any metric reaches. Missing or stale data makes a metric
 unavailable (never approximated); if none is measurable a `skipped` record
 (`crisis_data_missing`) is written once and the level stays as it was.
 
+The window counts returns between stored benchmark closes, not calendar days, and
+`annualisation_days` is used as you set it: it is not adjusted to the prices. For a benchmark
+with only weekly prices set `annualisation_days: 52` (monthly: 12), and note that
+`volatility_window_days: 20` then spans about 20 weeks; with 252 the volatility would be far too
+high. A benchmark whose latest close is older than 5 days is unavailable, so monthly prices are
+measurable only on the few days after each price.
+
 - `observe`: only the decision record (kind `crisis`) with all measured values.
 - `review`: the same with an explanation; neither changes the ledger.
 - `act`: the strategy-defined rule applies to that day's proposals.

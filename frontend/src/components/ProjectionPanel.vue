@@ -7,10 +7,10 @@ import { apiSend } from '@/api/client'
 import { useFormat } from '@/i18n/format'
 
 interface Projection {
-  status: 'ok' | 'insufficient_history' | 'no_valuation' | 'tax_not_modelled'
+  status: 'ok' | 'insufficient_history' | 'prices_not_daily' | 'no_valuation' | 'tax_not_modelled'
   months?: number; paths?: number; seed?: number; probability?: string; target?: string
   percentiles?: Record<string, string[]>; success_probability?: string; depletion_month?: Record<string, number | null>; monthly_withdrawal?: string; return_source?: string; benchmark?: string | null
-  benchmark_price_return_only?: boolean; tax_model?: string | null; flags?: string[]; tax_flags?: string[]; tax_paid_median?: string; not_modelled?: string[]; returns?: number; required?: number; as_of?: string
+  benchmark_price_return_only?: boolean; tax_model?: string | null; flags?: string[]; tax_flags?: string[]; tax_paid_median?: string; not_modelled?: string[]; returns?: number; required?: number; steps_per_year?: string; as_of?: string
 }
 const props = defineProps<{ portfolioId: string }>()
 const { t } = useI18n()
@@ -169,6 +169,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
         class="error"
       >
         {{ $t('portfolio.projection.insufficient', { have: result.returns, need: result.required }) }}
+      </p>
+      <p
+        v-else-if="result.status === 'prices_not_daily'"
+        class="error"
+        data-testid="projection-prices-not-daily"
+      >
+        {{ $t(result.return_source === 'benchmark' ? 'portfolio.projection.benchmarkNotDaily' : 'portfolio.projection.notDaily', { id: result.benchmark, steps: number(result.steps_per_year, { maximumFractionDigits: 0 }) }) }}
       </p>
       <p
         v-else-if="result.status === 'tax_not_modelled'"

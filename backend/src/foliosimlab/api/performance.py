@@ -25,9 +25,14 @@ from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.compare import external_flows, portfolio_metrics
-from foliosimlab.perf.metrics import daily_returns
+from foliosimlab.perf.metrics import (
+    daily_returns,
+    is_daily,
+    observed_steps_per_year,
+    step_days,
+)
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
-from foliosimlab.perf.projection import NOT_MODELLED, WithdrawalTax, project
+from foliosimlab.perf.projection import MIN_RETURNS, NOT_MODELLED, WithdrawalTax, project
 from foliosimlab.perf.withdrawals import Snapshot, withdrawal_report
 from foliosimlab.sim import basis as price_basis
 from foliosimlab.sim.config import SimConfig
@@ -388,11 +393,15 @@ class ProjectionIn(BaseModel):
     tax_model: Literal["gain_share"] | None = None  # German tax on withdrawals (#172)
 
 
-def _benchmark_returns(store: MarketStore, instrument_id: str) -> tuple[list[Decimal], bool]:
-    """Daily returns of the benchmark and whether they are total returns (adjusted)."""
+def _benchmark_returns(
+    store: MarketStore, instrument_id: str
+) -> tuple[list[Decimal], bool, list[int]]:
+    """Returns of the benchmark, whether they are total returns (adjusted) and their steps in
+    calendar days."""
     by_day, adjusted = return_closes(store, instrument_id, date.max)
     closes = list(by_day.values())
-    return [b / a - 1 for a, b in zip(closes, closes[1:], strict=False) if a > 0], adjusted
+    returns = [b / a - 1 for a, b in zip(closes, closes[1:], strict=False) if a > 0]
+    return returns, adjusted, step_days(list(by_day.items()))
 
 
 def _withdrawal_tax(
@@ -449,16 +458,26 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
     if not values or values[-1] is None:
         return {"status": "no_valuation", "not_modelled": ["taxes", "fees", "inflation"]}
     returns: list[Decimal] = []
+    steps: list[int] = []  # calendar days behind each return
     if None not in values:  # never join returns across an unpriced observation
         # The day-to-day returns: the index also holds the one-off costs of putting money into
         # an empty portfolio, which are no sample of the market.
         series = [(date.fromisoformat(v["day"]), Decimal(v["value"])) for v in perf["valuations"]]
         flows = external_flows(LedgerService(request.app.state.engine).events(pid))
         returns = [r for _, r in daily_returns(series, flows)]
+        steps = step_days(series)
     source, price_only = "portfolio", False
-    if len(returns) < 252 and body.benchmark:
-        returns, adjusted = _benchmark_returns(store, body.benchmark)
+    if (len(returns) < MIN_RETURNS or not is_daily(steps)) and body.benchmark:
+        returns, adjusted, steps = _benchmark_returns(store, body.benchmark)
         source, price_only = "benchmark", not adjusted
+    if not is_daily(steps):  # a block of 21 returns would not be a month
+        return {
+            "status": "prices_not_daily",
+            "steps_per_year": str(observed_steps_per_year(steps)),
+            "return_source": source,
+            "benchmark": body.benchmark if source == "benchmark" else None,
+            "not_modelled": NOT_MODELLED,
+        }
     tax: WithdrawalTax | None = None
     tax_flags: list[str] = []
     if body.tax_model:
