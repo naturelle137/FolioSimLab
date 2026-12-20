@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- `data holdings import` (ETF look-through) reads a CSV as a German Excel saves it (#333): without `--delimiter`, `;` is tried if the required columns are not found with `,`; weights accept a decimal comma; a file that is not valid UTF-8 is read as Windows-1252; German default column names (`Gewicht`, `Gewichtung`, `Währung`, `Sektor`, `Branche`, `Land`, `Standort`). A weight with a thousands separator or more than one separator is refused with its line number. Stored data is unchanged and no schema change.
+
 ### Fixed
 - Market data CSV (bars and corporate actions): an unquoted decimal comma (`100,5`) no longer imports the cut-off value (100) without a message (#335). A row with a non-empty cell beyond the header, or showing shifted decimals before an empty surplus cell, is refused with file and line; other empty trailing cells stay accepted. A row that lacks a required cell is refused with its line instead of crashing. Already cached rows are not changed: import a corrected file again.
 

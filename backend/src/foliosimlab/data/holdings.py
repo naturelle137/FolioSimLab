@@ -5,13 +5,16 @@ imported a file. Every import stores its ``as_of`` date, a source label and the 
 changed file for the same date becomes a new version, an identical file is a no-op. A version is
 selected for a date ``d`` by the latest ``as_of <= d`` (ties: the newest import).
 
-CSV format: see ``docs/data-import.md``. Weights are percentages with ``.`` as decimal point.
+CSV format: see ``docs/data-import.md``. Weights are percentages with a decimal point or comma;
+a file as a German Excel saves it (``;``, Windows-1252, German headers) is accepted.
 """
 
 from __future__ import annotations
 
+import codecs
 import csv
 import hashlib
+import io
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -19,15 +22,19 @@ from pathlib import Path
 
 from sqlalchemy import Engine, text
 
-# field -> accepted header names (lower case); override per file with ``mapping``.
+# field -> accepted header names (lower case, the first present wins: English before German);
+# override per file with ``mapping``.
 DEFAULT_COLUMNS: dict[str, tuple[str, ...]] = {
     "isin": ("isin", "constituent_isin"),
     "name": ("name", "constituent", "holding", "security"),
-    "weight": ("weight", "weight %", "weight (%)", "weight_percent", "% of net assets"),
-    "currency": ("currency", "ccy"),
-    "sector": ("sector",),
-    "country": ("country", "location"),
-}
+    "weight": (
+        "weight", "weight %", "weight (%)", "weight_percent", "% of net assets",
+        "gewicht", "gewicht %", "gewicht (%)", "gewichtung", "gewichtung %", "gewichtung (%)",
+    ),
+    "currency": ("currency", "ccy", "währung"),
+    "sector": ("sector", "sektor", "branche"),
+    "country": ("country", "location", "land", "standort"),
+}  # fmt: skip
 MAX_TOTAL_PERCENT = Decimal("100.5")
 
 
@@ -58,54 +65,96 @@ class HoldingsVersion:
     constituents: tuple[Constituent, ...]
 
 
+def _read_text(path: Path) -> str:
+    """UTF-8 (BOM allowed), else Windows-1252 (the "CSV" of a German Excel)."""
+    data = path.read_bytes()
+    encodings = ["utf-8-sig"]
+    if not data.startswith(codecs.BOM_UTF8):  # a BOM declares UTF-8: no fallback
+        encodings.append("cp1252")
+    for encoding in encodings:
+        try:
+            content = data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        if "\0" not in content:  # e.g. UTF-16, which Windows-1252 would "decode"
+            return content
+    raise HoldingsError("holdings file is not readable: save it as UTF-8 or Windows-1252")
+
+
+def _columns(headers: dict[str, str], mapping: dict[str, str] | None) -> dict[str, str | None]:
+    """The header of each field; raises if a mapped or a required column is not there."""
+    column: dict[str, str | None] = {}
+    for field, aliases in DEFAULT_COLUMNS.items():
+        wanted = (mapping or {}).get(field)
+        if wanted is not None:
+            column[field] = headers.get(wanted.strip().lower())
+            if column[field] is None:
+                raise HoldingsError(f"mapped column for {field!r} not found: {wanted!r}")
+        else:
+            column[field] = next((headers[a] for a in aliases if a in headers), None)
+    if column["weight"] is None or (column["isin"] is None and column["name"] is None):
+        raise HoldingsError("holdings file needs a weight column and an ISIN or name column")
+    return column
+
+
+def _open(
+    content: str, mapping: dict[str, str] | None, delimiter: str | None
+) -> tuple[csv.DictReader[str], dict[str, str | None]]:
+    """Reader and columns. An explicit separator wins; else ``,``, then ``;``."""
+    errors: list[HoldingsError] = []
+    for candidate in (delimiter,) if delimiter is not None else (",", ";"):
+        reader = csv.DictReader(io.StringIO(content, newline=""), delimiter=candidate)
+        headers = {h.strip().lower(): h for h in reader.fieldnames or [] if h}
+        try:
+            return reader, _columns(headers, mapping)
+        except HoldingsError as exc:
+            errors.append(exc)
+    # Report what is missing under the separator the header row appears to use.
+    raise errors[-1] if ";" in content.partition("\n")[0] else errors[0]
+
+
+def _weight(raw: str, line: int) -> Decimal:
+    """Percent with a decimal point or comma. At most 100, so no thousands separator exists."""
+    try:
+        if raw.count(",") + raw.count(".") > 1:
+            raise InvalidOperation
+        weight = Decimal(raw.replace(",", "."))
+    except InvalidOperation:
+        raise HoldingsError(f"line {line}: invalid weight {raw!r}") from None
+    if not weight.is_finite() or weight < 0 or weight > 100:
+        raise HoldingsError(f"line {line}: weight {raw!r} outside 0..100 %")
+    return weight
+
+
 def parse_holdings(
-    path: Path, mapping: dict[str, str] | None = None, delimiter: str = ","
+    path: Path, mapping: dict[str, str] | None = None, delimiter: str | None = None
 ) -> list[Constituent]:
     """Parse and validate a holdings CSV; any bad row rejects the whole file."""
-    with path.open(encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f, delimiter=delimiter)
-        headers = {h.strip().lower(): h for h in reader.fieldnames or [] if h}
-        column: dict[str, str | None] = {}
-        for field, aliases in DEFAULT_COLUMNS.items():
-            wanted = (mapping or {}).get(field)
-            if wanted is not None:
-                column[field] = headers.get(wanted.strip().lower())
-                if column[field] is None:
-                    raise HoldingsError(f"mapped column for {field!r} not found: {wanted!r}")
-            else:
-                column[field] = next((headers[a] for a in aliases if a in headers), None)
-        if column["weight"] is None or (column["isin"] is None and column["name"] is None):
-            raise HoldingsError("holdings file needs a weight column and an ISIN or name column")
+    reader, column = _open(_read_text(path), mapping, delimiter)
 
-        def cell(row: dict[str, str], field: str) -> str | None:
-            col = column[field]
-            return (row.get(col) or "").strip() or None if col else None
+    def cell(row: dict[str, str], field: str) -> str | None:
+        col = column[field]
+        return (row.get(col) or "").strip() or None if col else None
 
-        out: list[Constituent] = []
-        seen: set[str] = set()
-        for row in reader:
-            line = reader.line_num
-            raw = (cell(row, "weight") or "").rstrip("%").strip()
-            try:
-                weight = Decimal(raw)
-            except InvalidOperation:
-                raise HoldingsError(f"line {line}: invalid weight {raw!r}") from None
-            if not weight.is_finite() or weight < 0 or weight > 100:
-                raise HoldingsError(f"line {line}: weight {raw!r} outside 0..100 %")
-            c = Constituent(
-                cell(row, "isin"),
-                cell(row, "name"),
-                weight / 100,
-                (cell(row, "currency") or "").upper() or None,
-                cell(row, "sector"),
-                (cell(row, "country") or "").upper() or None,
-            )
-            if not c.key:
-                raise HoldingsError(f"line {line}: constituent has neither ISIN nor name")
-            if c.key in seen:
-                raise HoldingsError(f"line {line}: duplicate constituent {c.key!r}")
-            seen.add(c.key)
-            out.append(c)
+    out: list[Constituent] = []
+    seen: set[str] = set()
+    for row in reader:
+        line = reader.line_num
+        weight = _weight((cell(row, "weight") or "").rstrip("%").strip(), line)
+        c = Constituent(
+            cell(row, "isin"),
+            cell(row, "name"),
+            weight / 100,
+            (cell(row, "currency") or "").upper() or None,
+            cell(row, "sector"),
+            (cell(row, "country") or "").upper() or None,
+        )
+        if not c.key:
+            raise HoldingsError(f"line {line}: constituent has neither ISIN nor name")
+        if c.key in seen:
+            raise HoldingsError(f"line {line}: duplicate constituent {c.key!r}")
+        seen.add(c.key)
+        out.append(c)
     if not out:
         raise HoldingsError("holdings file has no rows")
     if sum((c.weight for c in out), Decimal(0)) * 100 > MAX_TOTAL_PERCENT:
@@ -124,7 +173,7 @@ class HoldingsStore:
         as_of: date,
         source: str,
         mapping: dict[str, str] | None = None,
-        delimiter: str = ",",
+        delimiter: str | None = None,
     ) -> tuple[int, int, bool]:
         """Store a holdings version; returns ``(version_id, rows, created)``."""
         rows = parse_holdings(path, mapping, delimiter)
