@@ -60,7 +60,7 @@ from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.received import announced_instruments
 
 CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
-REPORT_VERSION = 5
+REPORT_VERSION = 6
 
 
 class Mode(StrEnum):
@@ -307,9 +307,11 @@ METRIC_NAMES = ("twr", "cagr", "volatility", "max_drawdown", "sharpe")
 
 def _metrics(series: metrics.Series, flows: metrics.Flows) -> dict[str, str | None]:
     rets = [r for _, r in metrics.daily_returns(series, flows)]
-    growth, drawdown, _ = metrics.index_growth(metrics.twr_index(series, flows))
+    # Every fold is a new portfolio: its first day is part of the return.
+    index = metrics.twr_index(series, flows, inception=True)
+    growth, drawdown, _ = metrics.index_growth(index)
     return {
-        "twr": _dec(metrics.twr(series, flows)),
+        "twr": _dec(metrics.twr(series, flows, inception=True)),
         "cagr": _dec(growth),
         "volatility": _dec(metrics.volatility(rets)),
         "max_drawdown": _dec(drawdown),

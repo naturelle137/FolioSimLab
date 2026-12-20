@@ -146,7 +146,7 @@ def test_external_flows_are_not_performance(tmp_path: Path, flows: str) -> None:
     store = constant_bars(tmp_path / "data", {"AAA": [D(100)] * 90, "BBB": [D(50)] * 90})
     spec = parse_spec(FLOWS_CONFIG.replace("FLOWS", flows).replace("FREE", FREE_FEES))
     report = run_walkforward(spec, store, INSTRUMENTS, make_registry(tmp_path / "reg"))
-    assert report["report_version"] == 5 and len(report["folds"]) == 3
+    assert report["report_version"] == 6 and len(report["folds"]) == 3
     for fold in report["folds"]:
         for key in ("strategy", "benchmark"):
             m = fold[key]["metrics"]
@@ -252,7 +252,7 @@ def test_report_references_snapshot_and_is_reproducible(tmp_path: Path) -> None:
     b = run_walkforward(parse_spec(_with_snapshot(sid)), store, INSTRUMENTS, reg)
     assert report_json(a) == report_json(b)
     feats = [{"name": "ret_1m", "version": 1}, {"name": "vol_60d", "version": 1}]
-    assert a["report_version"] == 5
+    assert a["report_version"] == 6
     assert a["feature_snapshot"] == {"snapshot_id": sid, "features": feats}
     assert all(f["snapshot_id"] == sid and f["features"] == feats for f in a["folds"])
     assert a["spec"]["feature_snapshot"] == sid

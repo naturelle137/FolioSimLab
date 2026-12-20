@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Fixed
+- Return figures contain the costs of the first day (#283): for a series that starts on a portfolio's first day, TWR, XIRR, CAGR and maximum drawdown are measured from the money paid in that day, not from the value left after the first fees. This applies to the performance API, comparison report, counterfactuals, the overview comparison chart and every walk-forward fold, so these figures are lower than before wherever the first purchase cost something. Volatility, Sharpe, Sortino, the projection sample, the crisis rule and everything stored are unchanged. Walk-forward report version 6. A stored variant evaluation of an earlier version is not adoptable if the fee profile charges fees: evaluate again (`variants.evaluation_outdated`). No schema change.
 - The net liquidation value deducts the fee of the hypothetical sale from the taxable gain, as a real sale does (§ 20 Abs. 4 Satz 1 EStG), so it is slightly higher than before wherever tax is due or a loss is realised (#279).
 - On days that v1.2.0 and older stored wrong for a split on a closed day, the net liquidation value starts from the correct positions value (#279). The stored and displayed values stay.
 - A split that a data update brings before the next simulation run no longer divides the price of shares that are not split yet: holdings, risk, optimiser, projection and net liquidation value stay as they were until the run books it (#279).

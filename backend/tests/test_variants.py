@@ -246,8 +246,8 @@ def test_old_calculation_passed_a_variant_that_now_fails(
     assert old["gates"] == ALL_GATES and old["passed"]
 
 
-def _store_old_evaluation(engine: Engine) -> None:
-    """An evaluation as stored before the fix: a passing, selected variant, no report version."""
+def _store_old_evaluation(engine: Engine, version: int | None = None) -> None:
+    """An evaluation as stored before a fix: a passing, selected variant, an older version."""
     result = {
         "portfolio_id": "main",
         "base_version": 1,
@@ -259,6 +259,8 @@ def _store_old_evaluation(engine: Engine) -> None:
              "guardrails": {}},
         ],
     }  # fmt: skip
+    if version is not None:
+        result["report_version"] = version
     with engine.begin() as c:
         c.execute(
             text("INSERT INTO variant_evaluation VALUES ('old','main',1,'t',2,'h',1,:r)"),
@@ -299,17 +301,39 @@ def test_old_evaluation_is_refused_after_the_savings_plan_was_removed(tmp_path: 
         adopt_variant(engine, store, "main", "old", "v1")
 
 
-def test_old_evaluation_without_external_flows_is_still_adoptable(tmp_path: Path) -> None:
-    engine, store, _ = setup(tmp_path, FLAT)
-    _store_old_evaluation(engine)
+@pytest.mark.parametrize("version", [None, 5])
+def test_old_evaluation_without_flows_and_fees_is_still_adoptable(
+    tmp_path: Path, version: int | None
+) -> None:
+    engine, store, _ = setup(tmp_path, FLAT, fee_profile=FREE_FEES)
+    _store_old_evaluation(engine, version)
     assert adopt_variant(engine, store, "main", "old", "v1")["version"] == 2
+
+
+@pytest.mark.parametrize(
+    "fees",
+    [
+        {},
+        {"fee_profile": FeeProfile("venue", venue_fee=D("2"), free_savings_plans=True)},
+        {"fee_profile": FeeProfile("percent", percent=D("0.001"), free_savings_plans=True)},
+    ],
+    ids=["example-profile", "venue-fee", "percent"],
+)
+def test_evaluation_without_first_day_costs_is_refused(
+    tmp_path: Path, fees: dict[str, Any]
+) -> None:
+    engine, store, _ = setup(tmp_path, FLAT, **fees)
+    _store_old_evaluation(engine, 5)
+    with pytest.raises(VariantError, match="variants.evaluation_outdated"):
+        adopt_variant(engine, store, "main", "old", "v1")
+    assert len(list_versions(engine, "main")) == 1
 
 
 def test_new_evaluation_of_a_portfolio_with_savings_is_adoptable(tmp_path: Path) -> None:
     engine, store, registry = setup(tmp_path, FLAT, savings_amount=D(50), savings_day=5)
     cfg = CONFIG.replace('"weights.AAA": ["0.6"]', '"weights.BBB": ["0.5"]')
     result = run(engine, store, registry, cfg)
-    assert result["report_version"] == 5
+    assert result["report_version"] == 6
     (v,) = result["variants"]
     assert adopt_variant(engine, store, "main", result["id"], v["id"])["version"] == 2
 

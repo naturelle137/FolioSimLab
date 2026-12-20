@@ -97,19 +97,26 @@ def external_flows(events: Sequence[LedgerEvent]) -> list[tuple[date, Decimal]]:
 
 
 def portfolio_metrics(
-    series: Series, events: Sequence[LedgerEvent], risk_free: Decimal = Decimal(0)
+    series: Series,
+    events: Sequence[LedgerEvent],
+    risk_free: Decimal = Decimal(0),
+    *,
+    inception: bool,
 ) -> tuple[dict[str, Any], list[tuple[Any, Decimal]]]:
     """Performance metrics of a value series and its ledger events, plus the TWR index.
 
+    ``inception``: the series starts on the portfolio's first day, so TWR, XIRR, CAGR and
+    drawdown include what that day cost (``perf.metrics``). Volatility, Sharpe and Sortino
+    describe the day-to-day returns and leave this one-off out.
     An empty ``series`` (e.g. an unpriced observation) yields ``None`` metrics.
     """
     flows = external_flows(events)
     returns = [r for _, r in daily_returns(series, flows)]
-    index = twr_index(series, flows)
+    index = twr_index(series, flows, inception=inception)
     annual_growth, drawdown, underwater = index_growth(index)
     metrics: dict[str, Any] = {
-        "twr": twr(series, flows),
-        "xirr": xirr(series, flows),
+        "twr": twr(series, flows, inception=inception),
+        "xirr": xirr(series, flows, inception=inception),
         "cagr": annual_growth,
         "volatility": volatility(returns),
         "max_drawdown": drawdown if index else None,

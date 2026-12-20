@@ -1327,6 +1327,6 @@
     "positionNamed": "Position {n} · {name}"
   },
   "variants": {
-    "evaluation_outdated": "Diese Auswertung wurde mit einer früheren Berechnung erstellt, die Ein- und Auszahlungen als Kursbewegung zählte. Bitte die Varianten neu auswerten."
+    "evaluation_outdated": "Diese Auswertung wurde mit einer früheren Berechnung erstellt, die die Kosten des ersten Tages ausließ oder Ein- und Auszahlungen als Kursbewegung zählte. Bitte die Varianten neu auswerten."
   }
 }
