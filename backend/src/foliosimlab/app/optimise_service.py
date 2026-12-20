@@ -23,9 +23,9 @@ from foliosimlab.perf.optimise import (
     OptimiseError,
     optimise,
 )
+from foliosimlab.sim.basis import day_prices
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
-from foliosimlab.sim.opening import Splits, booked_splits, price_at
 
 NOT_MODELLED = ["taxes", "fees", "fx", "liquidity"]
 MAX_GAP_DAYS = 7  # longer holes in the shared price dates are missing data, not a holiday
@@ -92,11 +92,12 @@ def run_optimise(
         return {**base, **result}
     weights: dict[str, Decimal] = result["weights"]
     out = {**base, **result, "weights": {k: str(v) for k, v in weights.items()}}
-    out["trades"] = _trades(ledger, store, cfg, pid, day, instruments, weights)
+    out["trades"] = _trades(engine, ledger, store, cfg, pid, day, instruments, weights)
     return out
 
 
 def _trades(
+    engine: Engine,
     ledger: LedgerService,
     store: MarketStore,
     cfg: SimConfig,
@@ -108,14 +109,20 @@ def _trades(
     """Informational difference to the current holdings (invested value, cash excluded)."""
     state = ledger.state(pid, datetime.combine(day, time.max, UTC))
     held = state.positions()
+    # The prices of the stored value of that day, of all held positions (#314).
+    prices = day_prices(
+        engine, store, cfg, pid, MAX_STALENESS_DAYS, ledger.events(pid),
+        ledger.get_portfolio(pid).allow_negative_cash, held, day,
+    )  # fmt: skip
+    if prices is None:
+        return {"status": "price_changed", "items": []}
     values: dict[str, Decimal] = {}
-    unbooked = Splits(store, cfg).uncounted(held, booked_splits(ledger.events(pid), day))
     for iid in sorted(target):
         quantity = held.get(iid, Decimal(0))
         if quantity == 0:
             values[iid] = Decimal(0)
             continue
-        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
+        price = prices[iid]
         if price.close is None:
             return {"status": "unpriced", "items": []}
         values[iid] = round_cents(quantity * price.close)

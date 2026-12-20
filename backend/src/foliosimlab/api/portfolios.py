@@ -42,11 +42,7 @@ from foliosimlab.sim.config import (
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.opening import (
     OpeningCsvError,
-    Splits,
-    StoredSplitCheck,
-    booked_splits,
     parse_opening_csv,
-    price_at,
 )
 from foliosimlab.sim.versions import (
     ConfigVersion,
@@ -528,36 +524,15 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
     opening = {e.sequence: e for e in events if isinstance(e, TransferIn)}
     cfg = sim.config(pid)
     store = MarketStore(request.app.state.data_dir).cached()
-    with request.app.state.engine.connect() as c:
-        row = c.execute(
-            text(
-                "SELECT day, positions_cents, total_cents, unpriced FROM valuation_snapshot "
-                "WHERE portfolio_id=:p ORDER BY day DESC LIMIT 1"
-            ),
-            {"p": pid},
-        ).one_or_none()
     positions = state.positions()
     # Every figure rests on the prices of the stored value of the last day (#310).
-    prices: dict[str, AsOfResult] = {}
-    total = None
-    changed = False
-    if row:
-        day = date.fromisoformat(row.day)
-        allow_negative = ledger.get_portfolio(pid).allow_negative_cash
-        check = StoredSplitCheck(store, cfg, MAX_STALENESS_DAYS)
-        wrong = check.days(pid, allow_negative, events, [row]).get(day)
-        # A value stored wrong for a split (#273): the correct one, as for the net value.
-        positions_cents = wrong.positions_cents if wrong else row.positions_cents
-        if not row.unpriced:
-            total = Decimal(row.total_cents + positions_cents - row.positions_cents).scaleb(-2)
-        booked_prices = price_basis.BookedPrices(
-            request.app.state.engine, store, cfg, pid, MAX_STALENESS_DAYS
-        )
-        unbooked = Splits(store, cfg).uncounted(positions, booked_splits(events))
-        try:
-            prices = booked_prices(positions, day, unbooked, positions_cents, row.unpriced)
-        except price_basis.PricesChanged:
-            changed = True
+    stored = price_basis.stored_day(
+        request.app.state.engine, store, cfg, pid, MAX_STALENESS_DAYS, events,
+        ledger.get_portfolio(pid).allow_negative_cash, positions,
+    )  # fmt: skip
+    prices: dict[str, AsOfResult] = (stored.prices or {}) if stored else {}
+    total = stored.total if stored else None
+    changed = stored is not None and stored.prices is None
     result = []
     for iid, quantity in sorted(positions.items()):
         lots = [lot for lot in state.lots if lot.instrument_id == iid]
@@ -616,16 +591,20 @@ def get_risk(
     if day is None:
         return {"as_of": None, **compute_risk([], look_through)}
     state = ledger.state(pid, datetime.combine(day, time.max, UTC))
-    store = MarketStore(request.app.state.data_dir)
+    store = MarketStore(request.app.state.data_dir).cached()
     holdings = HoldingsStore(request.app.state.engine)
-    positions = []
     cfg = sim.config(pid)
-    unbooked = Splits(store, cfg).uncounted(
-        state.positions(), booked_splits(ledger.events(pid), day)
-    )
+    # The prices of the stored value of that day, as in the holdings table (#314).
+    prices = price_basis.day_prices(
+        request.app.state.engine, store, cfg, pid, MAX_STALENESS_DAYS, ledger.events(pid),
+        ledger.get_portfolio(pid).allow_negative_cash, state.positions(), day,
+    )  # fmt: skip
+    if prices is None:
+        return {"as_of": day.isoformat(), "status": "price_changed", "unpriced": []}
+    positions = []
     for iid, quantity in sorted(state.positions().items()):
         inst = ledger.get_instrument(iid)
-        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
+        price = prices[iid]
         value = round_cents(quantity * price.close) if price.close is not None else None
         kind = "equity" if inst.type is InstrumentType.STOCK else "fund"
         # No sector: the instrument master carries none yet, so it is reported as "unknown".

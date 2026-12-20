@@ -367,6 +367,7 @@
       "notModelled": "Steuern, Gebühren und Inflation sind nicht modelliert.",
       "tax": "Steuer auf Entnahmen berücksichtigen",
       "taxNotModelled": "Die Steuer auf Entnahmen ist für dieses Depot nicht modellierbar (Fremdwährung oder fehlender Kurs).",
+      "taxPriceChanged": "Die Steuer auf Entnahmen ist nicht modellierbar: Ein Kurs des letzten simulierten Tages wurde nachträglich geändert, und der Kurs der Simulation ist nicht gespeichert. Sobald ein neuer Tag simuliert ist, geht es wieder; die Projektion ohne Steuer ist weiter möglich.",
       "taxModel": "Steuermodell „Gewinnanteil“ (Simulation): Verkäufe werden so hochgerechnet, dass die Netto-Entnahme gezahlt wird. Gezahlte Steuer im Median: {paid}.",
       "notModelledTax": "Gebühren und Inflation sind nicht modelliert.",
       "taxFlags": {
@@ -382,6 +383,7 @@
       "asOf": "Stand {date}",
       "empty": "Keine Positionen vorhanden.",
       "incomplete": "Für mindestens eine Position fehlt ein verwendbarer Kurs; die Kennzahlen werden nicht berechnet: {ids}",
+      "priceChanged": "Ein Kurs dieses Tages wurde nachträglich geändert, und der Kurs der Simulation ist nicht gespeichert. Die Kennzahlen werden nicht berechnet, damit sich keine zwei Kurse mischen. Sie erscheinen wieder, sobald ein neuer Tag simuliert ist.",
       "unavailable": "Die Risikokennzahlen konnten nicht geladen werden.",
       "top": "Größte {n} Positionen",
       "herfindahl": "Herfindahl-Index",
