@@ -17,6 +17,7 @@ import codecs
 import csv
 import hashlib
 import io
+import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -167,7 +168,9 @@ def parse_holdings(
         # An empty surplus cell hides the shift: digits where text belongs reveal it.
         # A numeric sector or country code alone is legitimate, a numeric currency never.
         shifted = after_weight == "currency" or len(cells) > width
-        if after_weight and shifted and (cell(row, after_weight) or "").isdecimal():
+        after = (cell(row, after_weight) or "") if after_weight else ""
+        # Digits with a percent sign are never a legitimate value there ("4,5%" cut off).
+        if after_weight and (re.fullmatch(r"\d+\s*%", after) or (shifted and after.isdecimal())):
             raise HoldingsError(
                 f"line {line}: number in the {after_weight} column (unquoted decimal comma?)"
             )
