@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-20
+Patch release (not a pre-release); tagged `v1.2.5`. Simulation only, not investment advice. Schema 0020 (no table changes): data of v1.2.4 and older is migrated on first start after an automatic backup, and v1.2.4 and older cannot open it afterwards. The upgrade matrix includes v1.2.4. No new features.
+
+### Changed
+- Version 1.2.5 (backend, packaging specs, installer script, guides, READMEs).
+
 ### Fixed
 - A price added or corrected later no longer changes a Vorabpauschale that is already booked (#304). It is now recorded in the ledger (event `Vorabpauschale` per fund and year, shown in the journal) and a later sale deducts that record; the notice about a late start price stays. Years booked up to v1.2.4 are read with the prices the booking run saw (stored since v1.1.7). Schema 0020 (no table changes): older versions cannot open the data afterwards.
 
@@ -350,7 +356,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.4...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.5...HEAD
+[1.2.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.1...v1.2.2
