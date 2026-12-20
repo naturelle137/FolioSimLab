@@ -1437,9 +1437,7 @@ class _Day:
                 return None if funded is None else (funded, False)
             except LedgerError:
                 pass
-        everything = self._largest_first(
-            (i, q) for i, q in held.items() if self._beats_fee(i, q)
-        )
+        everything = self._largest_first((i, q) for i, q in held.items() if self._beats_fee(i, q))
         while True:
             try:
                 reachable = self._dry_cash(everything)

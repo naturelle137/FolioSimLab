@@ -162,7 +162,8 @@ def test_a_part_below_its_fee_is_left_out(tmp_path: Path, small: str, large: str
 @pytest.mark.parametrize(
     "plan,amounts",
     [
-        # base 101 * 100.00 = 10100.00; 6 % / 12 = 50.50 (2024); 2025: 9997.00 left -> 49.98 (half-even)
+        # base 101 * 100.00 = 10100.00; 6 % / 12 = 50.50 (2024)
+        # 2025: 9997.00 left, 49.985 -> 49.98 (half-even)
         (WithdrawalPlan(D(0), 1, "2024-11", None, WithdrawalMode.PERCENT, D("6")),
          ["50.50", "50.50", "49.98"]),
         (WithdrawalPlan(D("50"), 1, "2024-11", None, WithdrawalMode.INDEXED, None, D("10")),
@@ -264,7 +265,10 @@ def test_days_simulated_before_the_fix_keep_their_sales(tmp_path: Path) -> None:
         bars(w, iid, {d: "100.00" for d in MONTHS})
     cfg = SimConfig(
         ("A", "B"), START, D("10"),
-        opening_positions=(OpeningPosition("A", D(1), D(100)), OpeningPosition("B", D(100), D(100))),
+        opening_positions=(
+            OpeningPosition("A", D(1), D(100)),
+            OpeningPosition("B", D(100), D(100)),
+        ),
         withdrawal=WithdrawalPlan(D("50"), 1, "2024-02"),
     )  # fmt: skip
     w.sim.create("p", "t", cfg, NOW)
@@ -364,26 +368,29 @@ def random_case(seed: int) -> tuple[SimConfig, dict[str, dict[date, str]], list[
     return cfg, prices, actions, stops
 
 
+def random_world(
+    path: Path, cfg: SimConfig, prices: dict[str, dict[date, str]], actions: list[Any]
+) -> World:
+    path.mkdir()
+    w = world(path, ("A", "B"))
+    w.ledger.add_instrument(Instrument("E", InstrumentType.ETF, "EUR", fund_type=FundType.EQUITY))
+    for iid, series in prices.items():
+        bars(w, iid, series)
+    for a in actions:
+        action(w, *a)
+    w.sim.create("p", "t", cfg, NOW)
+    return w
+
+
 def test_random_runs_in_steps_equal_one_run(tmp_path: Path) -> None:
     left_out = shortfalls = rejected_bases = 0
     for seed in range(14):
         cfg, prices, actions, stops = random_case(seed)
 
-        def make(name: str) -> World:
-            path = tmp_path / f"{seed}-{name}"
-            path.mkdir()
-            w = world(path, ("A", "B"))
-            w.ledger.add_instrument(
-                Instrument("E", InstrumentType.ETF, "EUR", fund_type=FundType.EQUITY)
-            )
-            for iid, series in prices.items():
-                bars(w, iid, series)
-            for a in actions:
-                action(w, *a)
-            w.sim.create("p", "t", cfg, NOW)
-            return w
-
-        once, steps = make("once"), make("steps")
+        once, steps = (
+            random_world(tmp_path / f"{seed}-{name}", cfg, prices, actions)
+            for name in ("once", "steps")
+        )
         once.sim.advance("p")
         for d in stops:
             steps.sim.advance("p", d)
@@ -391,10 +398,10 @@ def test_random_runs_in_steps_equal_one_run(tmp_path: Path) -> None:
         assert outcome(steps) == outcome(once), f"seed {seed}"
         assert all(row[2] >= 0 for row in snapshots(once)), f"negative cash, seed {seed}"
         once.ledger.rebuild("p")  # replays every event: the ledger rejects negative cash
-        for d in list_decisions(once.engine, "p"):
-            left_out += bool(d.payload.get("left_out"))
-            shortfalls += d.outcome == "shortfall"
-            rejected_bases += d.kind == "withdrawal_base" and d.outcome == "rejected"
+        for rec in list_decisions(once.engine, "p"):
+            left_out += bool(rec.payload.get("left_out"))
+            shortfalls += rec.outcome == "shortfall"
+            rejected_bases += rec.kind == "withdrawal_base" and rec.outcome == "rejected"
         once.engine.dispose()
         steps.engine.dispose()
     # The cases of #292 do occur in these runs.
