@@ -184,6 +184,11 @@ corrected after a day was simulated no longer changes the figures of that day, n
 accept a decimal comma, and amounts with fractions of a cent are refused when a portfolio is
 created. See `CHANGELOG.md`.
 
+## v1.2.7 — Patch
+Released 2026-12-20 (schema unchanged at revision 0020; v1.2.6 data opens unchanged). Weekly,
+twice-weekly and monthly prices are no longer treated as daily ones in volatility, Sharpe,
+Sortino, goal projection and optimiser. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

@@ -5,7 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-20
+Patch release (not a pre-release); tagged `v1.2.7`. Simulation only, not investment advice. Schema unchanged at 0020: v1.2.6 data directories open as they are. The upgrade matrix includes v1.2.6. No new features.
+
+### Changed
+- Version 1.2.7 (backend, packaging specs, installer script, guides, READMEs).
+
 ### Fixed
+- Weekly or monthly prices (for example typed in by hand) are no longer treated as daily ones (#321), which gave far too high volatility, Sharpe, Sortino, projection values and optimiser returns. A series is daily if at most 10 % of its steps are longer than 5 calendar days (project threshold); daily series give the same results as before. Otherwise volatility, Sharpe and Sortino are annualised with the observed number of steps per year and flagged (`performance.prices_not_daily`, `steps_per_year`; also in compare, counterfactual, comparison report version 2 and walk-forward report version 8), the goal projection answers `prices_not_daily` unless a benchmark with daily prices is given, and the optimiser stops with `prices_not_daily`. No schema change; ledger, booked taxes and stored values are unchanged.
 - Prices entered two or three times a week no longer count as daily ones (#325), which gave too high volatility, Sharpe, Sortino, projection values and optimiser returns. A series is now daily only if, besides the step rule of #321, not more than 20 % **and** more than 5 of the weekdays between its first and last day are without a price (project thresholds). Otherwise the behaviour of #321 applies (observed steps per year, flag, `prices_not_daily`, benchmark as way out). Daily series with exchange holidays, a few days around Christmas and time with an empty portfolio give the same results as before. Comparison report version 3 and walk-forward report version 9. No schema change; ledger, booked taxes and stored values are unchanged.
 
 ## [1.2.6] - 2026-12-20
@@ -16,7 +23,6 @@ Patch release (not a pre-release); tagged `v1.2.6`. Simulation only, not investm
 - Number fields accept a decimal comma or point (#318): portfolio wizard, first start, savings plans, existing depot, guardrails, allowance share and fee profiles. Thousands separators are refused, and in German `1.234` is refused as ambiguous, also where `0.001` was accepted before (type `0,001`). A refused value is named at the field; stored values show the comma in German. API, CSV formats and stored data are unchanged.
 
 ### Fixed
-- Weekly or monthly prices (for example typed in by hand) are no longer treated as daily ones (#321), which gave far too high volatility, Sharpe, Sortino, projection values and optimiser returns. A series is daily if at most 10 % of its steps are longer than 5 calendar days (project threshold); daily series give the same results as before. Otherwise volatility, Sharpe and Sortino are annualised with the observed number of steps per year and flagged (`performance.prices_not_daily`, `steps_per_year`; also in compare, counterfactual, comparison report version 2 and walk-forward report version 8), the goal projection answers `prices_not_daily` unless a benchmark with daily prices is given, and the optimiser stops with `prices_not_daily`. No schema change; ledger, booked taxes and stored values are unchanged.
 - A start capital, savings amount or withdrawal with fractions of a cent is now rejected when the portfolio is created over the API or MCP (HTTP 422), as savings plans already were (#317). Before, the portfolio was stored and every simulation run stopped. Non-finite and absurdly large amounts, including savings plan amounts, get a 422 instead of an internal error. Portfolios created earlier with such an amount stay readable; their run now names the reason and asks for a new portfolio. No schema change.
 - Risk figures, the optimiser's trade list (current weights, invested value) and the withdrawal projection with tax use the same prices as the stored portfolio value (#314). A close corrected after the day was simulated no longer changes them. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), they are left out with the reason (risk status `price_changed`, trade list status `price_changed`, projection flag `tax_price_changed`). No schema change.
 - Weight and profit/loss in the holdings table use the same prices as the stored portfolio value (#310). A close corrected after the day was simulated no longer changes only the table. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), the table leaves weight and profit/loss out and says why. No schema change.
@@ -373,7 +379,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.6...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.7...HEAD
+[1.2.7]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.6...v1.2.7
 [1.2.6]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.3...v1.2.4
