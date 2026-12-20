@@ -11,7 +11,10 @@ Per entry (period ``start`` .. ``end``):
 * metrics from ``perf.compare.portfolio_metrics``; valuations already contain every fee and
   tax booked in the ledger, so the figures are after costs and taxes. Ledger events count for
   the period when they fall after ``start`` (the value of ``start`` already contains them) or,
-  if ``start`` is the first valuation day of the portfolio, on or after it.
+  if ``start`` is the first valuation day of the portfolio, on or after it. In that case TWR,
+  XIRR, CAGR and drawdown include the costs of that day (``perf.metrics``, inception); a period
+  that starts later is measured from the value of ``start``. A benchmark is always a new
+  portfolio and pays for its first purchases.
 * decision counts by kind and outcome from the decision records of the period; "do nothing" is
   the number of strategy decisions that held (``strategy`` / ``hold``).
 * crisis-rule triggers: the ``crisis`` records of the period (one per level change).
@@ -178,7 +181,9 @@ def _entry(
     else:
         series = [(date.fromisoformat(r.day), Decimal(r.total_cents).scaleb(-2)) for r in rows]
         events: list[LedgerEvent] = [e for e in ledger.events(pid) if win.has(e.event_time.date())]
-        metrics, _ = portfolio_metrics(series, events, risk_free)
+        metrics, _ = portfolio_metrics(
+            series, events, risk_free, inception=series[0][0] == win.first_day
+        )
         entry.update(metrics={k: metrics[k] for k in METRIC_KEYS},
                      start_value=series[0][1], final_value=series[-1][1])  # fmt: skip
     records = list_decisions(engine, pid)

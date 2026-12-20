@@ -39,12 +39,21 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - `strategy/` — `StrategyAgent.observe/propose/explain`; versioned YAML
   configs; hard risk guardrails enforced outside strategies.
 - `perf/` — TWR, XIRR, CAGR, volatility, max drawdown, Sharpe/Sortino,
-  turnover, costs, taxes, net liquidation value, benchmark comparison.
+  turnover, costs, taxes, net liquidation value, benchmark comparison. **First day** (one
+  rule for performance API, comparison report, counterfactual and walk-forward): a series
+  that starts on the portfolio's first day has a first period return of value at the end of
+  that day / net external inflow of that day - 1, so the costs of the first purchases are
+  performance. TWR, CAGR and drawdown measure from an index base of 1 before that day, XIRR
+  from the inflow instead of the first value. Zero or negative inflow: no such return. A
+  take-over counts with its take-over value. A period that starts later uses its first value
+  as base. Volatility, Sharpe, Sortino and the projection sample leave this one-off return
+  out. The crisis rule has its own index (`strategy/crisis.py`), which is unaffected.
 - `research/` — reproducible research runs. `walkforward.py`: expanding/rolling
   split generator with purge and embargo, runner over the `sim` engine per fold
   (clock bounded to the fold), per-fold `perf` metrics (CAGR and drawdown from the TWR
   index via `perf.metrics.index_growth`, shared with `perf/compare.py`, so external flows
-  are never performance; report version 5), aggregate report with
+  are never performance; report version 6, where every fold includes the costs of its
+  first day), aggregate report with
   config hash and benchmark id/version/hash fixed before any result. CLI:
   `foliosimlab research walkforward --config <yaml|json> [--output report.json]`.
   `benchmarks.py` + `benchmarks.yaml`: benchmark registry. Definitions (id, version,
@@ -70,9 +79,11 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   (`sim/versions.py`, effective the day after `last_day`) whose reason cites evaluation
   and gate; ledger and earlier versions stay untouched. Evaluations and adopt/reject
   decisions are immutable rows (migration 0014, `variant_evaluation`, `variant_decision`).
-  The result carries the walk-forward `report_version`; an evaluation without it (made before
-  version 5) is refused for a portfolio with external flows (`variants.evaluation_outdated`),
-  because its drawdown gate judged distorted values.
+  The result carries the walk-forward `report_version` (none: made before version 5). A
+  stored evaluation is refused (`variants.evaluation_outdated`) if it is older than version 6
+  and the fee profile charges anything, because its gates compared fold returns without the
+  first-day costs, which differ between variants; or older than version 5 for a portfolio
+  with external flows, because its drawdown gate judged distorted values.
 - `research/conformal.py` — conformalised quantile regression (Romano et al. 2019) on a
   calibration window carved from the end of each walk-forward training segment
   (`split_calibration`, purged by the label horizon; `assert_disjoint` refuses any overlap
@@ -750,7 +761,9 @@ Any unpriced snapshot makes the return series unavailable. The optional annual
 `risk_free` query parameter sets the Sharpe/Sortino rate; the default is zero
 because the ECB adapter currently supplies FX rates, not interest rates.
 `GET /api/compare?ids=a,b` returns TWR indices rebased to one on the first
-common observation date. Ratios and monetary values are decimal strings.
+common observation date. A portfolio whose own first day is that date is measured from its
+base of one before it, so its first point shows the first-day costs; a portfolio with
+earlier history starts at exactly one. Ratios and monetary values are decimal strings.
 These statistics describe simulations, not investment advice.
 
 ## Background scheduler (implemented, `app/scheduler.py`)

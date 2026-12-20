@@ -222,7 +222,8 @@ def _series(engine: Engine, pid: str) -> list[tuple[date, Decimal]]:
 
 def _summary(engine: Engine, pid: str, risk_free: Decimal) -> dict[str, Any]:
     series = _series(engine, pid)
-    metrics, _ = portfolio_metrics(series, LedgerService(engine).events(pid), risk_free)
+    events = LedgerService(engine).events(pid)
+    metrics, _ = portfolio_metrics(series, events, risk_free, inception=True)  # whole history
     return {"final_value": series[-1][1] if series else None, "metrics": metrics}
 
 

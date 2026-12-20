@@ -117,3 +117,24 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: shotPath(`import/overview-${width}.png`), fullPage: true })
   })
 }
+
+// Indices just below 1 (first-day costs, #283) must stay distinguishable.
+test('overview comparison shows first-day costs below the common base', async ({ page }) => {
+  const portfolios = ['a', 'b'].map(id => ({ portfolio_id: id, name: `Depot ${id}`, config: { strategy: { kind: 'passive' } }, last_day: '2021-01-04', total_value: '990', unpriced_positions: 0 }))
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    const responses: Record<string, unknown> = {
+      '/api/settings/disclaimer': { accepted: true },
+      '/api/portfolios': portfolios,
+      '/api/data/status': { instruments: [] },
+      ...Object.fromEntries(portfolios.map(p => [`/api/portfolios/${p.portfolio_id}/performance`, { metrics: {}, valuations: [], series: [] }])),
+      ...Object.fromEntries(portfolios.map(p => [`/api/portfolios/${p.portfolio_id}/decisions`, []])),
+      '/api/compare': { portfolios: [{ portfolio_id: 'a', series: [{ day: '2021-01-04', value: '0.9926' }] }, { portfolio_id: 'b', series: [{ day: '2021-01-04', value: '0.99' }] }] },
+    }
+    await route.fulfill({ json: responses[path] ?? {}, status: path in responses ? 200 : 404 })
+  })
+  await page.goto('/')
+  await page.getByText('Diagrammdaten als Tabelle').click()
+  await expect(page.getByRole('cell', { name: '0,9926', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: '0,99', exact: true })).toBeVisible()
+})

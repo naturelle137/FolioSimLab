@@ -6,6 +6,7 @@ from decimal import Decimal as D
 from foliosimlab.perf.metrics import (
     cagr,
     daily_returns,
+    index_growth,
     max_drawdown,
     sharpe,
     sortino,
@@ -141,3 +142,34 @@ def test_daily_returns_rejects_unordered() -> None:
 
     with pytest.raises(ValueError):
         daily_returns([(D0, D(1)), (D0, D(2))])
+
+
+def test_inception_return_of_the_first_day() -> None:
+    # 100 in on day 1, 99 at its end, then +10 %: 0.99 * 1.1 - 1 = 0.089
+    s, f = ser("99", "108.9"), [(D0, D("100"))]
+    assert twr(s, f) == D("0.1")
+    assert twr(s, f, inception=True) == D("0.089")
+    assert [v for _, v in twr_index(s, f, inception=True)] == [D("0.99"), D("1.089")]
+    assert [r for _, r in daily_returns(s, f)] == [D("0.1")]  # the sample stays as it was
+
+
+def test_inception_counts_flows_booked_before_the_first_value() -> None:
+    # Money booked the day before the first value belongs to the first period.
+    f = [(D0 - timedelta(days=1), D("100"))]
+    assert twr(ser("99"), f, inception=True) == D("-0.01")
+
+
+def test_inception_without_positive_inflow_has_no_first_return() -> None:
+    s = ser("0", "100", "110")
+    for first in ([], [(D0, D("-5"))], [(D0, D("5")), (D0, D("-5"))]):
+        f = [*first, (D0 + timedelta(days=1), D("100"))]
+        assert twr(s, f, inception=True) == twr(s, f) == D("0.1")
+        assert twr_index(s, f, inception=True) == twr_index(s, f)
+        assert xirr(s, f, inception=True) == xirr(s, f)
+
+
+def test_drawdown_and_growth_measure_from_the_base_of_the_index() -> None:
+    # Index 0.9 -> 0.99 after 365 days: depth -0.1 from the base 1, never regained.
+    index = [(D0, D("0.9")), (D0 + timedelta(days=365), D("0.99"))]
+    growth, depth, days = index_growth(index)
+    assert (growth, depth, days) == (D("-0.01"), D("-0.1"), 365)

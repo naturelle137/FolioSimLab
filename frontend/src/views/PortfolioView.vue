@@ -203,7 +203,9 @@ const jobError = computed(() => {
   const noDay = /sim\.opening_no_trading_day:(\d{4}-\d{2}-\d{2})/.exec(job.value?.error ?? '')
   return noDay ? t('portfolio.openingNoTradingDay', { date: day(noDay[1]!) }) : t('portfolio.failed')
 })
-const cell = (v: unknown) => v === null || v === undefined ? '–' : number(v as string | number)
+// Overview rows are indices around 1, where first-day costs show only beyond two decimals.
+const chartNumber = (v: string | number) => number(v, { maximumFractionDigits: id.value ? 2 : 4 })
+const cell = (v: unknown) => v === null || v === undefined ? '–' : chartNumber(v as string | number)
 const chartData = computed(() => {
   const series = id.value ? [{ name: selected.value?.name, data: performance.value[id.value]?.valuations.map(v => [v.day, v.value]) ?? [] }] : comparison.value.map(p => ({ name: `${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.name ?? ''}${portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' ? ` (${t('portfolio.benchmark')})` : ''}`, data: p.series.map(x => [x.day, x.value]), benchmark: portfolios.value.find(x => x.portfolio_id === p.portfolio_id)?.config.strategy.kind === 'passive' }))
   const days = [...new Set(series.flatMap(s => s.data.map(point => point[0] as string)))].sort()
@@ -218,7 +220,7 @@ function draw() {
   plot.setOption(chartBase())
   const styles = getComputedStyle(document.documentElement)
   const { series, days } = chartData.value
-  plot.setOption({ animation: false, color: Array.from({ length: 6 }, (_, i) => styles.getPropertyValue(`--chart-${i + 1}`)), tooltip: { trigger: 'axis' }, legend: { type: 'scroll', top: 0, textStyle: { color: styles.getPropertyValue('--color-text') } }, grid: { left: 10, right: 15, bottom: 20, top: 50, containLabel: true }, xAxis: { type: 'category', data: days, axisLabel: { hideOverlap: true, formatter: (value: string) => day(value) } }, yAxis: { type: 'value', scale: true, axisLabel: { formatter: (value: number) => number(value) } }, series: series.map(s => ({ name: s.name, data: days.map(d => s.data.find(point => point[0] === d)?.[1] ?? null), type: 'line', showSymbol: true, itemStyle: { borderWidth: 0 }, showAllSymbol: true, symbolSize: 7, connectNulls: false, lineStyle: { width: 'benchmark' in s && s.benchmark ? 4 : 2 } })) })
+  plot.setOption({ animation: false, color: Array.from({ length: 6 }, (_, i) => styles.getPropertyValue(`--chart-${i + 1}`)), tooltip: { trigger: 'axis' }, legend: { type: 'scroll', top: 0, textStyle: { color: styles.getPropertyValue('--color-text') } }, grid: { left: 10, right: 15, bottom: 20, top: 50, containLabel: true }, xAxis: { type: 'category', data: days, axisLabel: { hideOverlap: true, formatter: (value: string) => day(value) } }, yAxis: { type: 'value', scale: true, axisLabel: { formatter: (value: number) => chartNumber(value) } }, series: series.map(s => ({ name: s.name, data: days.map(d => s.data.find(point => point[0] === d)?.[1] ?? null), type: 'line', showSymbol: true, itemStyle: { borderWidth: 0 }, showAllSymbol: true, symbolSize: 7, connectNulls: false, lineStyle: { width: 'benchmark' in s && s.benchmark ? 4 : 2 } })) })
 }
 async function poll() {
   if (!job.value) return

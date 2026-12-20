@@ -159,6 +159,15 @@ historischen Startdatum und für die Fortführung bis heute.
 
 ![Depot](screenshots/portfolio.png)
 
+**Kosten des ersten Tages:** TWR, XIRR, CAGR und maximaler Rückgang enthalten alle Kosten, auch
+die Gebühren der ersten Käufe: Sie rechnen ab dem am ersten Tag eingezahlten Geld (beim
+Übernehmen eines Depots: Übernahmewert plus Bargeld). Beispiel: 1.000 € eingezahlt, 7,40 €
+Gebühr, unveränderter Kurs ergibt −0,74 %. Das gilt ebenso im Vergleichsbericht, in der
+Nachrechnung (Counterfactual) und je Walk-forward-Testfenster. Ein später beginnender
+Zeitraum rechnet ab seinem ersten Wert. Volatilität, Sharpe, Sortino und die Zielprojektion
+lassen diesen einmaligen Effekt aus. Im Vergleichsdiagramm beginnt ein an diesem Tag
+gestartetes Depot deshalb unter 1.
+
 Die Depotseite zeigt Wert und kumulierte Kennzahlen (TWR, XIRR, maximaler Rückgang),
 den Wertverlauf, Positionen mit Steuerlosen, das Transaktionsjournal (filterbar) und die
 Entscheidungen. Der Reiter **Strategie** zeigt die aktuelle Konfiguration; eine Änderung
@@ -206,10 +215,12 @@ der Information. Eine bestandene Variante übernimmt `foliosimlab strategy varia
 --portfolio <ID> --evaluation <Auswertung> --variant <Variante>` als neue Strategieversion ab
 dem nächsten Simulationsschritt; frühere Versionen und das Journal bleiben unverändert.
 Ablehnungen und die Zahl der getesteten Varianten (Mehrfachtest) werden festgehalten. Ein- und
-Auszahlungen zählen bei der Regel zum maximalen Verlust nicht mit. Eine ältere Auswertung (ohne
-`report_version` im Ergebnis) lässt sich für ein Portfolio mit Sparrate, Sparplänen, Entnahmeplan oder
-ausgezahlten Dividenden nicht übernehmen (`variants.evaluation_outdated`): Sie hat diese
-Zahlungen als Kursbewegung gezählt. Dann `evaluate` neu ausführen. Das Ergebnis ist ein
+Auszahlungen zählen bei der Regel zum maximalen Verlust nicht mit. Nicht übernehmen lässt sich
+(`variants.evaluation_outdated`) eine ältere Auswertung (`report_version` unter 6 oder ohne),
+wenn das Gebührenprofil Kosten berechnet: Ihr fehlen die Kosten des ersten Tages, die sich je
+Variante unterscheiden. Ohne `report_version` gilt das auch für ein Portfolio mit Sparrate,
+Sparplänen, Entnahmeplan oder ausgezahlten Dividenden: Diese Zahlungen zählten als
+Kursbewegung. Dann `evaluate` neu ausführen. Das Ergebnis ist ein
 Rechenbeispiel, keine Anlageberatung.
 
 
@@ -546,8 +557,9 @@ foliosimlab research walkforward --config walkforward.yaml --output report.json
 
 CAGR und maximaler Verlust je Testfenster rechnen wie TWR, Volatilität und Sharpe ohne Ein- und
 Auszahlungen (Sparrate, Sparpläne, Entnahmen, ausgezahlte Dividenden): Sie werden aus der
-zeitgewichteten Rendite bestimmt (Berichtsversion 5). Berichte früherer Versionen mit solchen
-Zahlungen zeigen verzerrte Werte für CAGR und maximalen Verlust; bitte neu rechnen.
+zeitgewichteten Rendite bestimmt. Berichte vor Version 5 mit solchen Zahlungen zeigen
+verzerrte Werte für CAGR und maximalen Verlust. Seit Berichtsversion 6 enthalten die Kennzahlen
+jedes Testfensters auch die Kosten seines ersten Tages; bitte ältere Berichte neu rechnen.
 
 Ohne `--output` erscheint der JSON-Bericht im Terminal. Ein fehlender oder veränderter
 Snapshot sowie ein nicht registrierter, veränderter oder zu spät registrierter Benchmark
