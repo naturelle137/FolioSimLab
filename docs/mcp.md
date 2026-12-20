@@ -6,6 +6,11 @@ and are not investment, tax or legal advice; each tool result includes
 persistent simulations. Backtests and advances return a job ID; poll `get_job` for
 completion or errors. Decimal amounts should be supplied as strings.
 
+EUR amounts (`start_capital`, `savings_amount`, `withdrawal.amount`, `savings_plans[].amount`)
+take at most two decimals and must be below 1,000,000,000,000. Anything else is rejected before
+it is stored (`sim.invalid_config:<field> must ...`); nothing is rounded. To split an amount,
+send whole cents (100 EUR in three parts: `33.34`, `33.33`, `33.33`).
+
 ## Stdio
 
 Install the backend with `uv sync --frozen` in `backend`, then configure Claude Desktop

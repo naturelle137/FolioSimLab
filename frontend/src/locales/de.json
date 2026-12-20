@@ -717,6 +717,7 @@
     "yes": "Ja",
     "no": "Nein",
     "openingPriceMissing": "Übernahme nicht möglich: Für {id} gibt es weder am {date} noch kurz davor (höchstens 5 Tage) einen Kurs. Kursdaten laden, ein anderes Startdatum wählen oder die Position als nicht handelbar anlegen.",
+    "amountNotCentExact": "Die Simulation hält an: Ein Betrag dieses Depots (Startkapital, Sparrate oder Entnahme) hat Bruchteile eines Cents. Bitte ein neues Depot mit höchstens zwei Nachkommastellen anlegen.",
     "vorabPriceMissing": "Die Simulation hält an: Für {name} ({instrument_id}) fehlt ein Kurs vom Jahresende {year}; ohne ihn lässt sich die Vorabpauschale nicht berechnen. Einen Kurs mit Datum vom 27. bis 31.12.{year} ergänzen (manueller Kurs unter „Daten“ oder Datenaktualisierung) und die Simulation erneut fortsetzen.",
     "openingNoTradingDay": "Es wurde nichts gebucht: Ab dem {date} enthalten die Kursdaten dieses Depots keinen Handelstag. Kursdaten laden oder das Depot neu anlegen – mit früherem Startdatum oder zusätzlich mit einem Instrument mit Kursdaten.",
     "openingValued": "{id}: übernommen mit {value}, Kurs vom {date}.",
