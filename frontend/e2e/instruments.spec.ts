@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from './test'
+import type { Page } from '@playwright/test'
 import { shotPath } from './screenshot'
 
 // Synthetic data; the backend contract is covered by backend/tests/test_instruments.py.

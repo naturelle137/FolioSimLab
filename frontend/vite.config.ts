@@ -12,6 +12,8 @@ export default defineConfig({
     host: '127.0.0.1',
     proxy: { '/api': { target: backend, changeOrigin: false } },
   },
+  // No proxy in `vite preview` (the browser tests): it must not reach a running app.
+  preview: { proxy: {} },
   build: { outDir: 'dist', emptyOutDir: true },
   test: { environment: 'jsdom', include: ['tests/**/*.test.ts'] },
 })

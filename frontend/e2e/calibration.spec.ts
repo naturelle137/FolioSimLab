@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from './test'
+import type { Page } from '@playwright/test'
 import { shotPath } from './screenshot'
 
 // The API is mocked (synthetic data); the backend contract is covered by backend/tests/test_research_api.py.
@@ -62,7 +63,6 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     }
     await page.screenshot({ path: shotPath(`research-${width}.png`), fullPage: true })
 
-    await page.unroute('**/api/**')
     await mockApi(page, true)
     await page.reload()
     await expect(page.getByText('Noch nichts registriert')).toBeVisible()

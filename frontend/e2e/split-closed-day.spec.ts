@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { shotPath } from './screenshot'
 
 // Stored values that are wrong for a split on a closed day (#273). Mocked, synthetic data.

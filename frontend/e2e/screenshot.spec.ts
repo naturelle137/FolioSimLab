@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { shotPath } from './screenshot'
 
 const saved = process.env.E2E_SCREENSHOT_DIR

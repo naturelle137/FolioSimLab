@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { shotPath } from './screenshot'
 
 // Custom broker fee profiles (#187): create a profile in Settings, create a portfolio with it, simulate,
