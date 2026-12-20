@@ -86,6 +86,7 @@ def create_app(
                 yield
         finally:
             await app.state.scheduler.stop()
+            engine.dispose()  # folds the WAL into the database
 
     app = FastAPI(title="FolioSimLab", version=__version__, lifespan=lifespan)
     app.state.engine = engine

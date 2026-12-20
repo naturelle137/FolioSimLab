@@ -119,6 +119,15 @@ def _snapshot(src: Path, dest: Path) -> None:
         s.close()
 
 
+def _self_contained(db_file: Path) -> None:
+    """Drop the WAL flag copied from the source: an archive is one plain database file."""
+    con = sqlite3.connect(db_file)
+    try:
+        con.execute("PRAGMA journal_mode=DELETE")
+    finally:
+        con.close()
+
+
 def _prune(data_dir: Path, keep_name: str | None = None) -> None:
     files = sorted(backups_dir(data_dir).glob("foliosimlab-*.zip"), reverse=True)
     for old in files[retention() :]:
@@ -145,6 +154,7 @@ def _create(data_dir: Path, include_cache: bool, label: str) -> BackupInfo:
     with tempfile.TemporaryDirectory(dir=out_dir, prefix=".tmp-") as tmp:
         snap = Path(tmp) / DB_FILENAME
         _snapshot(source, snap)
+        _self_contained(snap)
         files: dict[str, Path] = {DB_FILENAME: snap}
         cache = data_dir / CACHE_DIR
         if cache.is_dir():

@@ -40,6 +40,12 @@ Restart the app after restoring. Back up other data directory contents separatel
 archives do not include documents, observations, models or secrets. Manually entered
 prices are always included.
 
+The database uses SQLite write-ahead logging where the drive supports it. While
+the app runs, and after a crash, recent data is in `foliosimlab.sqlite-wal` next
+to the database. Before copying the data directory by hand, close the app (and
+any running `foliosimlab` command) and copy the whole directory. The schema is
+unchanged, and older app versions open the database after a clean exit.
+
 From v0.9.0, schema changes must be additive where possible and preserve existing
 data and replay. Removal or incompatible changes require a documented deprecation
 window of at least one minor release and a tested migration. Downgrading a data
