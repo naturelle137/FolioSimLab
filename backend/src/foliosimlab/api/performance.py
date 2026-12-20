@@ -23,12 +23,13 @@ from foliosimlab.core.ledger import LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
-from foliosimlab.data.store import AsOfStatus, MarketStore
+from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
 from foliosimlab.perf.compare import external_flows, portfolio_metrics
 from foliosimlab.perf.metrics import daily_returns
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
 from foliosimlab.perf.projection import NOT_MODELLED, WithdrawalTax, project
 from foliosimlab.perf.withdrawals import Snapshot, withdrawal_report
+from foliosimlab.sim import basis as price_basis
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.counterfactual import (
     CounterfactualError,
@@ -114,6 +115,9 @@ def performance(
         pid, ledger.get_portfolio(pid).allow_negative_cash, events, rows
     )
     master = InstrumentMaster(request.app.state.engine)
+    # The closes the simulation runs saw: a day's sale uses the price its value was built with.
+    basis = price_basis.load(request.app.state.engine, pid) if liquidation != "none" else {}
+    seen = price_basis.ReplayStore(store.data_dir, basis) if basis else None
     for row in rows:
         day = date.fromisoformat(row.day)
         at = datetime.combine(day, time.max, tzinfo=UTC)
@@ -148,14 +152,22 @@ def performance(
                 sales: list[Sell] = []
                 stale = False
                 locked = False
-                unbooked = splits.uncounted(state.positions(), booked)
-                for iid, qty in sorted(state.positions().items()):
+                positions = state.positions()
+                unbooked = splits.uncounted(positions, booked)
+                prices = _booked_prices(
+                    seen or store,
+                    cfg,
+                    positions,
+                    day,
+                    unbooked,
+                    wrong.positions_cents if wrong else row.positions_cents,
+                )
+                for iid, qty in sorted(positions.items()):
                     if iid in cfg.locked():  # cannot be sold: stays at its carrying value
                         locked = True
                         continue
-                    price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
-                    if price.close is None:
-                        raise ValueError("performance.price_missing")
+                    price = prices[iid]
+                    assert price.close is not None
                     if qty <= 0 or price.close <= 0:  # the ledger refuses such a sale
                         raise ValueError("performance.liquidation_not_modelled")
                     stale = stale or price.status is AsOfStatus.STALE
@@ -200,6 +212,8 @@ def performance(
                     flags.append("performance.price_stale")
                 if locked:
                     flags.append("performance.not_tradable_not_liquidated")
+            except _PricesChanged:
+                flags = ["performance.liquidation_price_changed"]
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]
         if wrong:
@@ -236,6 +250,46 @@ def performance(
         "series": [{"day": d.isoformat(), "value": str(v)} for d, v in index],
         "tax_notices": _tax_notices(replayed, master),
     }
+
+
+class _PricesChanged(Exception):
+    """No known closes give the stored positions value of a day."""
+
+
+def _booked_prices(
+    store: MarketStore,
+    cfg: SimConfig,
+    positions: dict[str, Decimal],
+    day: date,
+    unbooked: set[SplitKey],
+    positions_cents: int,
+) -> dict[str, AsOfResult]:
+    """The prices that give the stored positions value of ``day`` (#309).
+
+    ``store``: a :class:`~foliosimlab.sim.basis.ReplayStore` shows the closes of the runs of
+    ``day``, latest first (late bookings revalue a day). Without a price basis (simulated before
+    #246) the cache is read as it is. If neither gives the stored value, a price was changed
+    since and no sale is valued: two prices are never mixed.
+    """
+    batches = store.batches(day) if isinstance(store, price_basis.ReplayStore) else [0]
+    missing = False
+    for batch in reversed(batches):
+        if isinstance(store, price_basis.ReplayStore):
+            store.set_day(day, batch)
+        prices = {
+            iid: price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
+            for iid in positions
+        }
+        closes = {iid: r.close for iid, r in prices.items() if r.close is not None}
+        if len(closes) < len(positions):
+            missing = True
+            continue
+        value = sum((round_cents(q * closes[i]) for i, q in positions.items()), Decimal(0))
+        if value == Decimal(positions_cents).scaleb(-2):
+            return prices
+    if missing:
+        raise ValueError("performance.price_missing")
+    raise _PricesChanged
 
 
 def _tax_notices(tax: TaxEngine | None, master: InstrumentMaster) -> list[dict[str, Any]]:

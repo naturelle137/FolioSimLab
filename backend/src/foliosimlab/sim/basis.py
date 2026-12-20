@@ -111,6 +111,12 @@ class ReplayStore(CachedMarketStore):
         self._daily.clear()
         return True
 
+    def batches(self, day: date) -> list[int]:
+        """The runs of ``day`` that found new closes: 0 (its regular run) and late batches."""
+        prefix = f"{day.isoformat()}#"
+        late = [int(c[len(prefix) :]) for c in self._changes if c.startswith(prefix)]
+        return [0, *late]
+
     def _known(self, bar: Bar, closes: dict[str, list[list[str]]], run: str) -> Bar | None:
         """``bar`` as known in ``run``, or ``None`` if no run had found it by then."""
         value = None

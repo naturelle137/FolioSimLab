@@ -513,6 +513,8 @@ Entscheidungen bleiben, ausgefallene Käufe werden nicht nachgeholt. Haben sich 
 Marktdaten seither geändert und lässt sich der gespeicherte Wert nicht mehr nachvollziehen,
 wird der Tag weder genannt noch korrigiert.
 
+**Nachträglich korrigierte Kurse:** Marktwert, Wert und Liquidationswert eines simulierten Tages bleiben bei den Kursen, mit denen simuliert wurde. Depots, die vor Version 1.1.7 simuliert wurden, haben diese Kurse nicht gespeichert: Ändert sich ein Kurs eines solchen Tages, zeigt der Tag keinen Liquidationswert und die Depotseite nennt den Grund.
+
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
 Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das
 Startuniversum ist klein; Ticker können sich ändern (dann *Keine Daten*). macOS-Pakete
