@@ -17,6 +17,7 @@ from sqlalchemy import text
 from foliosimlab.api.settings import fee_profiles
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService, encode_event
+from foliosimlab.app.stop_reasons import stop_reason
 from foliosimlab.core.events import TransferIn
 from foliosimlab.core.instruments import InstrumentType, simulatable
 from foliosimlab.core.ledger import LedgerError
@@ -175,6 +176,7 @@ class JobOut(BaseModel):
     last_day: date | None = None
     error_key: str | None = None
     error: str | None = None
+    error_params: dict[str, str] | None = None  # for an explained stop, e.g. name and year
     result: dict[str, int] | None = None  # extraction jobs: outcome counts
 
 
@@ -188,13 +190,15 @@ class _Job:
     last_day: date | None = None
     error_key: str | None = None
     error: str | None = None
+    error_params: dict[str, str] | None = None
     result: dict[str, int] | None = None
 
     def out(self) -> JobOut:
         return JobOut(
             job_id=self.id, portfolio_id=self.portfolio_id, state=self.state,
             done_days=self.done, total_days=self.total, last_day=self.last_day,
-            error_key=self.error_key, error=self.error, result=self.result,
+            error_key=self.error_key, error=self.error, error_params=self.error_params,
+            result=self.result,
         )  # fmt: skip
 
 
@@ -266,6 +270,8 @@ def _start(request: Request, sim: Simulator, pid: str, to: date | None) -> JobOu
             job.last_day = res.last_day
             job.state = "done"
         except (SimNotModelled, LedgerError, ValueError) as exc:
+            stop = stop_reason(sim.db, exc)
+            job.error_params = stop.params if stop else None
             job.error_key, job.error, job.state = "sim.step_failed", str(exc), "failed"
         except Exception as exc:  # keep the job inspectable instead of a dead thread
             job.error_key, job.error, job.state = "sim.internal_error", repr(exc), "failed"

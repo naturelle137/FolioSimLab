@@ -705,6 +705,7 @@
     "yes": "Ja",
     "no": "Nein",
     "openingPriceMissing": "Übernahme nicht möglich: Für {id} gibt es weder am {date} noch kurz davor (höchstens 5 Tage) einen Kurs. Kursdaten laden, ein anderes Startdatum wählen oder die Position als nicht handelbar anlegen.",
+    "vorabPriceMissing": "Die Simulation hält an: Für {name} ({instrument_id}) fehlt ein Kurs vom Jahresende {year}; ohne ihn lässt sich die Vorabpauschale nicht berechnen. Einen Kurs mit Datum vom 27. bis 31.12.{year} ergänzen (manueller Kurs unter „Daten“ oder Datenaktualisierung) und die Simulation erneut fortsetzen.",
     "openingNoTradingDay": "Es wurde nichts gebucht: Ab dem {date} enthalten die Kursdaten dieses Depots keinen Handelstag. Kursdaten laden oder das Depot neu anlegen – mit früherem Startdatum oder zusätzlich mit einem Instrument mit Kursdaten.",
     "openingValued": "{id}: übernommen mit {value}, Kurs vom {date}.",
     "openingValuedManual": "{id}: übernommen mit {value}, manueller Kurs."
@@ -1225,6 +1226,7 @@
     "addedManual": "„{name}“ gespeichert. Bitte unten Kurse erfassen.",
     "manualTitle": "Kurse von Hand erfassen",
     "manualIntro": "Für eigene Instrumente ohne Marktdaten. Kurse in EUR, als „manuell“ gekennzeichnet. Gehandelt wird nur an Tagen mit Kurs; ein erneuter Eintrag für denselben Tag ersetzt den Kurs.",
+    "fundYearEnd": "Fonds und ETFs brauchen aus den letzten Tagen jedes Jahres einen Kurs (27. bis 31.12.). Ohne ihn hält die Simulation an, weil sich die Vorabpauschale nicht berechnen lässt.",
     "instrument": "Instrument",
     "day": "Datum",
     "price": "Kurs in EUR",

@@ -127,6 +127,15 @@ class TaxNotModelled(ValueError):
     """A case the engine cannot tax without guessing; the step must stop."""
 
 
+class FundPriceMissing(TaxNotModelled):
+    """No fund price for the Vorabpauschale of ``year`` (§ 18 Abs. 1 InvStG); the text is a
+    message key with instrument and year."""
+
+    def __init__(self, instrument_id: str, year: int) -> None:
+        super().__init__(f"sim.vorab_price_missing:{instrument_id}:{year}")
+        self.instrument_id, self.year = instrument_id, year
+
+
 @dataclass(frozen=True, slots=True)
 class TaxFlag:
     code: str  # UI message key: ``tax.flag.<code>``
@@ -484,9 +493,7 @@ class TaxEngine:
                 self._flag_at(VORABPAUSCHALE, y + 1, lot.instrument_id)  # no market any more
                 continue
             if prices is None:
-                raise TaxNotModelled(
-                    f"fund price missing for Vorabpauschale {lot.instrument_id} {y}"
-                )
+                raise FundPriceMissing(lot.instrument_id, y)
             start, end = prices
             basis = start * lot.quantity * BASISERTRAG_FACTOR * zins
             distributed = dist.get(lot.lot_id, ZERO) * lot.quantity

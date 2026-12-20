@@ -88,6 +88,8 @@ Under **Data → Add an instrument** you add shares and ETFs by ISIN (the check 
 
 **Without market data:** leave the ticker empty and enter date and EUR price under **Enter prices by hand** (no thousands separators). Such prices are marked "manual". Trades happen only on days with a price; when the latest price is too old, the position is unpriced. There are no dividends or splits for these instruments.
 
+**Funds and ETFs need a year-end price:** the advance lump sum (Vorabpauschale, § 18 InvStG) is calculated from the price at the end of the year. Enter at least one price dated 27 to 31 December for every year. Without one the simulation stops at the start of the following year and names the fund and the year. Add the price (by hand or by a data update) and continue the simulation; it resumes where it stopped. No price is ever estimated. Taken-over positions marked as not tradable do not stop the simulation; they are only flagged.
+
 Your instruments and manual prices live in the data directory, survive updates and are part of every backup. An instrument can be changed by adding it again as long as no portfolio uses it.
 
 ## 5. Creating portfolios

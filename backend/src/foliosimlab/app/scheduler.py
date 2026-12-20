@@ -21,8 +21,10 @@ from typing import Any
 from sqlalchemy import Engine, text
 
 from foliosimlab.app import updatecheck
+from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.notifications import Transport, notify_run, urllib_transport
+from foliosimlab.app.stop_reasons import stop_reason, stop_text
 from foliosimlab.data.ports import FxProvider, MarketDataProvider
 from foliosimlab.data.store import MarketStore
 from foliosimlab.data.update import UpdateError, UpdateProgress, update_all
@@ -108,7 +110,12 @@ class Scheduler:
             rows = c.execute(
                 text("SELECT * FROM scheduler_run ORDER BY id DESC LIMIT :n"), {"n": limit}
             ).mappings()
-            return [{**r, "detail": json.loads(r["detail"])} for r in rows]
+            runs = [{**r, "detail": json.loads(r["detail"])} for r in rows]
+        lang = get_language(self.engine)
+        for item in (p for r in runs for p in r["detail"].get("portfolios", [])):
+            if "message_key" in item:  # in today's language, also for older runs
+                item["message"] = stop_text(item["message_key"], item["params"], lang)
+        return runs
 
     def _ran_since(self, due: datetime, ok_only: bool) -> bool:
         sql = "SELECT 1 FROM scheduler_run WHERE started_at >= :d"
@@ -235,6 +242,8 @@ class Scheduler:
                         "last_day": res.last_day.isoformat() if res.last_day else None}  # fmt: skip
             except Exception as exc:  # one portfolio must not stop the others
                 item = {"portfolio_id": pid, "status": "failed", "error": str(exc) or repr(exc)}
+                if stop := stop_reason(self.engine, exc):
+                    item |= {"message_key": stop.message_key, "params": stop.params}
                 # A depot just taken over is only waiting for its first prices. There is no
                 # exchange calendar: weekends and holidays stay within the staleness limit.
                 if (
