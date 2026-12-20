@@ -225,8 +225,10 @@ const openingPrice = (d: Decision) => {
   const values = { id: String(d.payload.instrument_id), value: money(String(d.payload.value)) }
   return date ? t('portfolio.openingValued', { ...values, date: day(String(date)) }) : t('portfolio.openingValuedManual', values)
 }
-// A missing price names the instrument and the day or year; other failures stay generic.
+// A missing price names the instrument and the day or year, a sub-cent amount the way out;
+// other failures stay generic.
 const jobError = computed(() => {
+  if (job.value?.error?.startsWith('sim.amount_not_cent_exact:')) return t('portfolio.amountNotCentExact')
   if (job.value?.error?.startsWith('sim.vorab_price_missing:') && job.value.error_params) return t('portfolio.vorabPriceMissing', job.value.error_params)
   const missing = /sim\.opening_price_missing:(.+):(\d{4}-\d{2}-\d{2})/.exec(job.value?.error ?? '')
   if (missing) return t('portfolio.openingPriceMissing', { id: missing[1], date: day(missing[2]!) })

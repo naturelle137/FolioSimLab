@@ -37,6 +37,7 @@ from foliosimlab.sim.config import (
     SimNotModelled,
     WithdrawalMode,
     WithdrawalPlan,
+    check_input_amount,
 )
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.opening import (
@@ -91,6 +92,7 @@ class SavingsPlanIn(BaseModel):
     pause_end: str | None = None  # ... to here (None: until changed)
 
     def to_plan(self, plan_id: str) -> SavingsPlan:
+        check_input_amount("savings plan amount", self.amount)
         return SavingsPlan(**{**self.model_dump(), "id": plan_id})
 
 
@@ -139,6 +141,10 @@ class ConfigIn(BaseModel):
         opening: tuple[OpeningPosition, ...] = (),
     ) -> SimConfig:
         """``fee_profile``: the values of ``broker_profile``, snapshotted into the config."""
+        check_input_amount("start_capital", self.start_capital)
+        check_input_amount("savings_amount", self.savings_amount)
+        if self.withdrawal is not None:
+            check_input_amount("withdrawal amount", self.withdrawal.amount)
         d = self.model_dump()
         d["fee_profile"] = fee_profile
         yaml_text = d.pop("strategy_yaml")
@@ -272,9 +278,12 @@ def _start(request: Request, sim: Simulator, pid: str, to: date | None) -> JobOu
             job.last_day = res.last_day
             job.state = "done"
         except (SimNotModelled, LedgerError, ValueError) as exc:
-            stop = stop_reason(sim.db, exc)
+            stop = stop_reason(sim.db, pid, exc)
             job.error_params = stop.params if stop else None
-            job.error_key, job.error, job.state = "sim.step_failed", str(exc), "failed"
+            error = str(exc)
+            if stop and not error.startswith(stop.message_key):  # the UI reads the key here
+                error = f"{stop.message_key}:{error}"
+            job.error_key, job.error, job.state = "sim.step_failed", error, "failed"
         except Exception as exc:  # keep the job inspectable instead of a dead thread
             job.error_key, job.error, job.state = "sim.internal_error", repr(exc), "failed"
 

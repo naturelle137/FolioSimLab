@@ -7,11 +7,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 from starlette.types import Scope
 
 from foliosimlab import __version__
@@ -64,6 +66,19 @@ class Health(BaseModel):
     data_dir: str
 
 
+async def _invalid_request(request: Request, exc: Exception) -> Response:
+    """FastAPI's 422, also for a bare ``NaN`` or ``Infinity`` in the body (#317).
+
+    The default answer repeats the input, which is not valid JSON then and ends in a 500.
+    """
+    assert isinstance(exc, RequestValidationError)
+    try:
+        return await request_validation_exception_handler(request, exc)
+    except ValueError:
+        errors = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+        return JSONResponse({"detail": errors}, status_code=422)
+
+
 def create_app(
     data_dir: Path | None = None, static_dir: Path | None = None, *, mcp_http: bool = False
 ) -> FastAPI:
@@ -89,6 +104,7 @@ def create_app(
             engine.dispose()  # folds the WAL into the database
 
     app = FastAPI(title="FolioSimLab", version=__version__, lifespan=lifespan)
+    app.add_exception_handler(RequestValidationError, _invalid_request)
     app.state.engine = engine
     app.state.data_dir = data_dir
     app.state.jobs = Jobs()

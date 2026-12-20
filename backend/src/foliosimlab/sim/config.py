@@ -8,6 +8,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
+from foliosimlab.core.money import CENT
 from foliosimlab.tax.fees import EXAMPLE_PROFILES, FeeProfile
 from foliosimlab.tax.profile import TaxProfile
 
@@ -18,6 +19,24 @@ GUARDRAIL_FIELDS = (
     "min_cash_weight",
     "max_monthly_turnover",
 )
+
+
+MAX_AMOUNT = Decimal("1e12")  # EUR; amounts entered by a user stay below this
+
+
+def check_cents(name: str, amount: Decimal) -> None:
+    """The ledger books whole cents only; a finer amount is refused, never rounded."""
+    if amount != amount.quantize(CENT):
+        raise ValueError(f"{name} must have at most 2 decimal places")
+
+
+def check_input_amount(name: str, amount: Decimal) -> None:
+    """A new EUR amount. Not for ``__post_init__``: stored configs must keep loading."""
+    if not amount.is_finite():
+        raise ValueError(f"{name} must be a finite number")
+    if abs(amount) >= MAX_AMOUNT:  # before ``quantize``, which fails on huge numbers
+        raise ValueError(f"{name} must be below {MAX_AMOUNT:f}")
+    check_cents(name, amount)
 
 
 class SimNotModelled(ValueError):
@@ -186,8 +205,7 @@ class SavingsPlan:
             raise ValueError("savings plan needs an instrument")
         if not (self.amount.is_finite() and self.amount > 0):
             raise ValueError("savings plan amount must be greater than 0")
-        if self.amount != self.amount.quantize(Decimal("0.01")):
-            raise ValueError("savings plan amount must have at most 2 decimal places")
+        check_cents("savings plan amount", self.amount)
         if not 1 <= self.day <= 31:
             raise ValueError("savings plan day must be within 1..31")
         first = parse_month(self.start)

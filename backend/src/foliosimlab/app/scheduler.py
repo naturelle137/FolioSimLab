@@ -242,7 +242,7 @@ class Scheduler:
                         "last_day": res.last_day.isoformat() if res.last_day else None}  # fmt: skip
             except Exception as exc:  # one portfolio must not stop the others
                 item = {"portfolio_id": pid, "status": "failed", "error": str(exc) or repr(exc)}
-                if stop := stop_reason(self.engine, exc):
+                if stop := stop_reason(self.engine, pid, exc):
                     item |= {"message_key": stop.message_key, "params": stop.params}
                 # A depot just taken over is only waiting for its first prices. There is no
                 # exchange calendar: weekends and holidays stay within the staleness limit.
