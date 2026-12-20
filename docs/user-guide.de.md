@@ -689,7 +689,7 @@ Dokumente werden nie verändert (SHA-256, nur anhängen).
 Unter **Einstellungen → Sprachmodell** wählst du Ollama oder llama.cpp. Der Endpunkt muss
 auf diesem Rechner liegen (`127.0.0.1`/`localhost`); nichts verlässt den PC. Erlaubt sind
 nur Modelle mit Apache-2.0- oder MIT-Gewichten (Liste: `llm/models.yaml`, z. B.
-`qwen3:4b`, `phi4-mini:3.8b`). FolioSimLab lädt keine Gewichte herunter; bei Ollama z. B.
+`qwen3:4b`, `qwen3.5:9b`, `gpt-oss:20b`, `phi4-mini:3.8b`). FolioSimLab lädt keine Gewichte herunter; bei Ollama z. B.
 `ollama pull qwen3:4b`, bei llama.cpp den Server mit `--alias <Modell-ID>` starten. Ohne
 Modell funktioniert die gesamte App; das Installationspaket startet ohne installiertes LLM.
 
