@@ -17,7 +17,7 @@ for (const width of [1440, 390]) {
         '/api/portfolios': [portfolio],
         '/api/data/status': { instruments: [{ state: 'stale' }] },
         '/api/portfolios/p/performance': { metrics: { twr: '0.1', xirr: '0.08', max_drawdown: '-0.03' }, valuations: [{ day: '2021-06-04', value: '1600', flags: ['vorabpauschale_not_modelled'] }], series: [{ day: '2021-06-04', value: '1' }] },
-        '/api/compare': { portfolios: [{ portfolio_id: 'p', series: [{ day: '2021-06-04', value: '1' }] }] },
+        '/api/compare': { portfolios: [{ portfolio_id: 'p', series: [{ day: '2021-06-04', value: '1' }], metrics: { twr: '0.1', xirr: '0.08', max_drawdown: '-0.03' }, split_closed_day_valuations: [] }] },
         '/api/portfolios/p/holdings': [{ instrument_id: 'SYN', quantity: '160', cost: '1500', value: '1600', pnl: '100', weight: '1', price_status: 'ok', lots: [{ id: 1, acquired_at: '2021-01-01T00:00:00Z', quantity: '160', cost: '1500', currency: 'EUR' }] }],
         '/api/portfolios/p/journal': [{ sequence: 1, event_time: '2021-01-01T00:00:00Z', type: 'Deposit', payload: { amount: '1500', instrument: 'SYN' } }, { sequence: 2, event_time: '2021-01-02T00:00:00Z', type: 'Buy', payload: { instrument: 'SYN' } }],
         '/api/portfolios/p/decisions': [{ id: '1', day: '2021-06-04', kind: 'strategy', outcome: 'hold', reason_key: 'strategy.hold', payload: { rationale: 'synthetic', alternatives: [{ action: 'sell', instrument_id: 'SYN', excess: '12.5', reason_key: 'taxable_sell_avoided' }] } }],
@@ -127,9 +127,8 @@ test('overview comparison shows first-day costs below the common base', async ({
       '/api/settings/disclaimer': { accepted: true },
       '/api/portfolios': portfolios,
       '/api/data/status': { instruments: [] },
-      ...Object.fromEntries(portfolios.map(p => [`/api/portfolios/${p.portfolio_id}/performance`, { metrics: {}, valuations: [], series: [] }])),
       ...Object.fromEntries(portfolios.map(p => [`/api/portfolios/${p.portfolio_id}/decisions`, []])),
-      '/api/compare': { portfolios: [{ portfolio_id: 'a', series: [{ day: '2021-01-04', value: '0.9926' }] }, { portfolio_id: 'b', series: [{ day: '2021-01-04', value: '0.99' }] }] },
+      '/api/compare': { portfolios: ['0.9926', '0.99'].map((value, i) => ({ portfolio_id: portfolios[i]!.portfolio_id, series: [{ day: '2021-01-04', value }], metrics: {}, split_closed_day_valuations: [] })) },
     }
     await route.fulfill({ json: responses[path] ?? {}, status: path in responses ? 200 : 404 })
   })

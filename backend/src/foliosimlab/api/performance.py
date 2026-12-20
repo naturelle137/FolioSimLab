@@ -27,6 +27,7 @@ from foliosimlab.perf.compare import portfolio_metrics
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
 from foliosimlab.perf.projection import NOT_MODELLED, WithdrawalTax, project
 from foliosimlab.perf.withdrawals import Snapshot, withdrawal_report
+from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.counterfactual import (
     CounterfactualError,
     alternative_from_dict,
@@ -47,10 +48,27 @@ from foliosimlab.tax.rules import TEILFREISTELLUNG
 router = APIRouter()
 
 
+# What ``performance`` derives from the hypothetical sale of all positions on each stored day:
+# the net liquidation value and its notices, only the notices, or nothing.
+Liquidation = Literal["values", "flags", "none"]
+
+
 def performance(
-    request: Request, pid: str, risk_free: Decimal, store: MarketStore | None = None
+    request: Request,
+    pid: str,
+    risk_free: Decimal,
+    store: MarketStore | None = None,
+    liquidation: Liquidation = "values",
 ) -> dict[str, Any]:
-    """``store``: the cached market view of the current request (default: a new one)."""
+    """``store``: the cached market view of the current request (default: a new one).
+
+    ``flags``: every day carries the same ``flags`` as with ``values``, but no
+    ``net_liquidation_value``. The sale's notices and whether it can be taxed depend only on
+    the tax year, the instruments and currencies of the lots sold and the flag codes the ledger
+    has raised so far, so one trial sale per combination answers for all its days.
+    ``none``: no tax replay and no liquidation notices; ``metrics`` and ``series`` are
+    unaffected.
+    """
     sim = _sim(request)
     try:
         cfg = sim.config(pid)
@@ -72,14 +90,18 @@ def performance(
     state = LedgerState(pid, ledger.get_portfolio(pid).allow_negative_cash)
     # ``None`` once an event cannot be taxed: every later day includes that event.
     rules_from = sim.split_rules_from(pid)
-    tax: TaxEngine | None = TaxEngine(
-        pid,
-        instruments,
-        cfg.tax_profile(),
-        fund_prices(store, rules_from),
-        rules_from,
-        sim.credit_rules_from(pid),
-    )
+    tax: TaxEngine | None = None
+    if liquidation != "none":
+        tax = TaxEngine(
+            pid,
+            instruments,
+            cfg.tax_profile(),
+            fund_prices(store, rules_from),
+            rules_from,
+            sim.credit_rules_from(pid),
+        )
+    # ``flags`` mode: notices of the trial sale per combination, ``None`` if not modelled.
+    trials: dict[tuple[Any, ...], list[str] | None] = {}
     applied = 0
     splits = Splits(store, cfg)
     booked: set[SplitKey] = set()
@@ -113,12 +135,13 @@ def performance(
         flags = []
         if row.unpriced:
             flags = ["performance.price_missing"]
+        elif liquidation == "none":
+            pass
         elif tax is None:
             flags = ["performance.liquidation_not_modelled"]
         else:
             try:
-                liquidation = tax.fork()  # the hypothetical sale must not change ``tax``
-                costs = Decimal(0)
+                sales: list[Sell] = []
                 stale = False
                 locked = False
                 unbooked = splits.uncounted(state.positions(), booked)
@@ -129,43 +152,50 @@ def performance(
                     price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
                     if price.close is None:
                         raise ValueError("performance.price_missing")
+                    if qty <= 0 or price.close <= 0:  # the ledger refuses such a sale
+                        raise ValueError("performance.liquidation_not_modelled")
                     stale = stale or price.status is AsOfStatus.STALE
-                    sale = Sell(
-                        portfolio_id=pid,
-                        event_time=at,
-                        instrument_id=iid,
-                        quantity=qty,
-                        price=price.close,
-                        currency=instruments[iid].currency,
-                    )
-                    fee = cfg.fees().fee(round_cents(qty * price.close))
-                    costs += fee
-                    # As ``Simulator._sell``: the fee follows its sale and reduces the taxable
-                    # gain (§ 20 Abs. 4 Satz 1 EStG).
-                    booked_tax = liquidation.process(sale)
-                    if fee > 0:
-                        booked_tax += liquidation.process(
-                            Fee(
-                                portfolio_id=pid,
-                                event_time=at,
-                                amount=Money(fee, sale.currency),
-                                instrument_id=iid,
-                            )
+                    sales.append(
+                        Sell(
+                            portfolio_id=pid,
+                            event_time=at,
+                            instrument_id=iid,
+                            quantity=qty,
+                            price=price.close,
+                            currency=instruments[iid].currency,
                         )
-                    for event in booked_tax:
-                        if isinstance(event, TaxPaid):
-                            costs += event.amount.amount
-                        elif isinstance(event, TaxRefund):
-                            costs -= event.amount.amount
-                flags = sorted({f.code for f in liquidation.flags})
+                    )
+                if liquidation == "values":
+                    costs, codes = _sell_all(tax, cfg, sales)
+                    total = row.total_cents
+                    if wrong:  # start from the correct value; the stored one stays as it is
+                        total += wrong.positions_cents - row.positions_cents
+                    net = str(Decimal(total).scaleb(-2) - costs)
+                else:
+                    sold = {s.instrument_id for s in sales}
+                    key = (
+                        day.year,
+                        frozenset(f.code for f in tax.flags),
+                        frozenset(
+                            (x.instrument_id, x.currency)
+                            for x in state.lots
+                            if x.instrument_id in sold
+                        ),
+                    )
+                    if key not in trials:
+                        try:
+                            trials[key] = _sell_all(tax, cfg, sales)[1]
+                        except (TaxNotModelled, ValueError):
+                            trials[key] = None
+                    known = trials[key]
+                    if known is None:
+                        raise TaxNotModelled("sale not modelled")
+                    codes = known
+                flags = list(codes)
                 if stale:
                     flags.append("performance.price_stale")
                 if locked:
                     flags.append("performance.not_tradable_not_liquidated")
-                total = row.total_cents
-                if wrong:  # start from the correct value; the stored one stays as it is
-                    total += wrong.positions_cents - row.positions_cents
-                net = str(Decimal(total).scaleb(-2) - costs)
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]
         if wrong:
@@ -178,7 +208,7 @@ def performance(
                 if row.unpriced
                 else str(Decimal(row.positions_cents).scaleb(-2)),
                 "value": None if row.unpriced else str(Decimal(row.total_cents).scaleb(-2)),
-                "net_liquidation_value": net,
+                **({"net_liquidation_value": net} if liquidation == "values" else {}),
                 "flags": flags,
             }
         )
@@ -203,9 +233,39 @@ def performance(
     }
 
 
+def _sell_all(tax: TaxEngine, cfg: SimConfig, sales: list[Sell]) -> tuple[Decimal, list[str]]:
+    """Fees plus taxes of selling ``sales`` now, and the tax notices; ``tax`` stays unchanged."""
+    trial = tax.fork()
+    costs = Decimal(0)
+    for sale in sales:
+        fee = cfg.fees().fee(round_cents(sale.quantity * sale.price))
+        costs += fee
+        # As ``Simulator._sell``: the fee follows its sale and reduces the taxable
+        # gain (§ 20 Abs. 4 Satz 1 EStG).
+        booked_tax = trial.process(sale)
+        if fee > 0:
+            booked_tax += trial.process(
+                Fee(
+                    portfolio_id=sale.portfolio_id,
+                    event_time=sale.event_time,
+                    amount=Money(fee, sale.currency),
+                    instrument_id=sale.instrument_id,
+                )
+            )
+        for event in booked_tax:
+            if isinstance(event, TaxPaid):
+                costs += event.amount.amount
+            elif isinstance(event, TaxRefund):
+                costs -= event.amount.amount
+    return costs, sorted({f.code for f in trial.flags})
+
+
 @router.get("/api/portfolios/{pid}/performance")
-def get_performance(request: Request, pid: str, risk_free: Decimal = Decimal(0)) -> dict[str, Any]:
-    return performance(request, pid, risk_free)
+def get_performance(
+    request: Request, pid: str, risk_free: Decimal = Decimal(0), net_values: bool = True
+) -> dict[str, Any]:
+    """``net_values=false`` leaves out ``net_liquidation_value``; all notices stay (much faster)."""
+    return performance(request, pid, risk_free, liquidation="values" if net_values else "flags")
 
 
 @router.get("/api/portfolios/{pid}/withdrawals")
@@ -236,12 +296,16 @@ def get_withdrawals(request: Request, pid: str) -> dict[str, Any]:
 
 
 @router.get("/api/compare")
-def compare(request: Request, ids: str, risk_free: Decimal = Decimal(0)) -> dict[str, Any]:
+def compare(
+    request: Request, ids: str, risk_free: Decimal = Decimal(0), details: bool = False
+) -> dict[str, Any]:
+    """``details``: also each portfolio's metrics and its days with a wrong stored split value,
+    so that the overview needs no second computation per portfolio."""
     pids = ids.split(",")
     if not ids or any(not p for p in pids) or len(set(pids)) != len(pids):
         raise HTTPException(422, "performance.invalid_ids")
     store = MarketStore(request.app.state.data_dir).cached()
-    portfolios = [performance(request, pid, risk_free, store) for pid in pids]
+    portfolios = [performance(request, pid, risk_free, store, "none") for pid in pids]
     common = set.intersection(
         *(set(p["day"] for p in portfolio["series"]) for portfolio in portfolios)
     )
@@ -264,6 +328,11 @@ def compare(request: Request, ids: str, risk_free: Decimal = Decimal(0)) -> dict
                 else [],
             }
         )
+        if details:
+            result[-1]["metrics"] = portfolio["metrics"]
+            result[-1]["split_closed_day_valuations"] = [
+                v for v in portfolio["valuations"] if "split_closed_day_instruments" in v
+            ]
     return {"portfolios": result}
 
 
@@ -332,7 +401,7 @@ def post_projection(request: Request, pid: str, body: ProjectionIn) -> dict[str,
     if body.withdrawal_start_month > body.years * 12:
         raise HTTPException(422, "withdrawal_start_month beyond horizon")
     store = MarketStore(request.app.state.data_dir).cached()
-    perf = performance(request, pid, Decimal(0), store)
+    perf = performance(request, pid, Decimal(0), store, "none")
     values = [v["value"] for v in perf["valuations"]]
     if not values or values[-1] is None:
         return {"status": "no_valuation", "not_modelled": ["taxes", "fees", "inflation"]}

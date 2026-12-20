@@ -23,6 +23,7 @@ interface FeeProfile { name: string; flat: string; percent: string; minimum: str
 interface Portfolio { portfolio_id: string; name: string; config: { start_date?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[]; split_closed_day_instruments?: { instrument_id: string; name: string }[] }[]; series: Point[] }
+interface Compared { portfolio_id: string; series: Point[]; metrics: Performance['metrics']; split_closed_day_valuations: Performance['valuations'] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Risk { status: 'ok' | 'empty' | 'incomplete'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
@@ -163,31 +164,50 @@ const overviewSplitLines = computed(() => portfolios.value.flatMap(p => splitLin
 const money = (v: string | number | null | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | number | null | undefined) => number(v, { style: 'percent' })
 const day = (v: string | null) => v ? formatDay(v) : '–'
+// A slower, older load must not overwrite the page the user has moved on to.
+let generation = 0
 async function load() {
+  const current = ++generation
+  const pid = id.value
   loading.value = true
   failed.value = false
   try {
-    portfolios.value = await apiGet<Portfolio[]>('/portfolios')
+    const list = await apiGet<Portfolio[]>('/portfolios')
+    if (current !== generation) return
+    portfolios.value = list
+    // The portfolio page needs its own portfolio only; on the overview one comparison
+    // request computes each portfolio once. Neither needs the daily net liquidation values.
     const [stats, status] = await Promise.all([
-      Promise.all(portfolios.value.map(p => apiGet<Performance>(`/portfolios/${p.portfolio_id}/performance`))),
+      pid
+        ? apiGet<Performance>(`/portfolios/${pid}/performance?net_values=false`).then(own => ({ own: { [pid]: own }, series: [] }))
+        : overview(list),
       apiGet<{ instruments: { state: string }[] }>('/data/status'),
     ])
-    performance.value = Object.fromEntries(portfolios.value.map((p, i) => [p.portfolio_id, stats[i]]))
+    if (current !== generation) return
+    performance.value = stats.own
+    comparison.value = stats.series
     freshness.value = status.instruments.some(i => i.state !== 'ok')
-    if (!id.value) {
-      const logs = await Promise.all(portfolios.value.map(p => apiGet<Decision[]>(`/portfolios/${p.portfolio_id}/decisions`)))
-      latestDecisions.value = Object.fromEntries(portfolios.value.map((p, i) => [p.portfolio_id, logs[i]?.filter(d => d.kind === 'strategy').at(-1)]))
-    }
-    if (id.value) {
+    if (!pid) {
+      const logs = await Promise.all(list.map(p => apiGet<Decision[]>(`/portfolios/${p.portfolio_id}/decisions`)))
+      if (current !== generation) return
+      latestDecisions.value = Object.fromEntries(list.map((p, i) => [p.portfolio_id, logs[i]?.filter(d => d.kind === 'strategy').at(-1)]))
+    } else {
       await loadRisk()
-      ;[holdings.value, journal.value, decisions.value] = await Promise.all([
-        apiGet<Holding[]>(`/portfolios/${id.value}/holdings`), apiGet<Event[]>(`/portfolios/${id.value}/journal`), apiGet<Decision[]>(`/portfolios/${id.value}/decisions`),
+      const details = await Promise.all([
+        apiGet<Holding[]>(`/portfolios/${pid}/holdings`), apiGet<Event[]>(`/portfolios/${pid}/journal`), apiGet<Decision[]>(`/portfolios/${pid}/decisions`),
       ])
-    } else if (portfolios.value.length) {
-      const result = await apiGet<{ portfolios: typeof comparison.value }>(`/compare?ids=${portfolios.value.map(p => p.portfolio_id).join(',')}`)
-      comparison.value = result.portfolios
+      if (current !== generation) return
+      ;[holdings.value, journal.value, decisions.value] = details
     }
-  } catch { failed.value = true } finally { loading.value = false }
+  } catch { if (current === generation) failed.value = true } finally { if (current === generation) loading.value = false }
+}
+async function overview(list: Portfolio[]) {
+  if (!list.length) return { own: {}, series: [] }
+  const result = await apiGet<{ portfolios: Compared[] }>(`/compare?ids=${list.map(p => p.portfolio_id).join(',')}&details=true`)
+  return {
+    own: Object.fromEntries(result.portfolios.map(p => [p.portfolio_id, { metrics: p.metrics, valuations: p.split_closed_day_valuations, series: [] }])),
+    series: result.portfolios.map(p => ({ portfolio_id: p.portfolio_id, series: p.series })),
+  }
 }
 /** The price date a take-over was valued with; a manual price has neither date nor bar. */
 const openingPrice = (d: Decision) => {

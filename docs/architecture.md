@@ -763,7 +763,20 @@ because the ECB adapter currently supplies FX rates, not interest rates.
 `GET /api/compare?ids=a,b` returns TWR indices rebased to one on the first
 common observation date. A portfolio whose own first day is that date is measured from its
 base of one before it, so its first point shows the first-day costs; a portfolio with
-earlier history starts at exactly one. Ratios and monetary values are decimal strings.
+earlier history starts at exactly one.
+`details=true` adds each portfolio's metrics and its days with a wrong stored split value
+(`split_closed_day_valuations`). Ratios and monetary values are decimal strings.
+
+The hypothetical sale on every stored day is by far the most expensive part, so it only runs
+where its result is used (#284). `net_values=false` leaves out `net_liquidation_value` and
+keeps every day's flags: a sale's flags and whether it can be taxed depend only on the tax
+year, the instruments and currencies of the lots sold and the flag codes raised so far, so one
+trial sale per combination answers for all its days. A new tax rule whose notice or refusal
+depends on something else (amounts, the day within the year) must extend that key.
+`compare` and the projection run no tax replay and no sale. The default answers of REST and
+MCP `get_performance` are complete. The overview sends one `compare?details=true` request;
+a portfolio page requests only its own `performance?net_values=false`. Nothing is cached
+across requests.
 These statistics describe simulations, not investment advice.
 
 ## Background scheduler (implemented, `app/scheduler.py`)
