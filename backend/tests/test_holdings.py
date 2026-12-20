@@ -205,6 +205,56 @@ def test_decimal_comma_that_cannot_shift_is_accepted(
     assert [(c.isin, c.weight) for c in parse_holdings(f)] == [("X1", D(weight))]
 
 
+@pytest.mark.parametrize(
+    ("body", "field"),
+    (
+        ("isin,name,weight,currency\nX1,A,4,5%\n", "currency"),
+        ("isin,name,weight,currency,sector\nX1,A,4,5%,USD,\n", "currency"),
+        ("isin,weight,sector\nX1,4,5%\n", "sector"),
+        ("isin,name,weight,sector,country\nX1,A,4,5 %,Tech,\n", "sector"),
+        ("name,weight,isin\nA,4,5%\n", "isin"),
+        ("isin,weight,name\nX1,4,5 %\n", "name"),
+        ("isin,name,weight,country\nX1,A,4,5%\n", "country"),
+    ),
+)
+def test_unquoted_decimal_comma_with_percent_is_refused(
+    tmp_path: Path, body: str, field: str
+) -> None:
+    f = tmp_path / "h.csv"
+    f.write_text(body, encoding="utf-8")
+    with pytest.raises(HoldingsError, match=f"line 2: number in the {field}"):
+        parse_holdings(f)
+
+
+@pytest.mark.parametrize(
+    ("body", "weight"),
+    (
+        ("isin,name,weight,currency\nX1,A,4.5%,USD\n", "0.045"),
+        ("isin,name,weight,currency\nX1,A,4.5 %,USD\n", "0.045"),
+        ('isin,name,weight,currency\nX1,A,"4,5%",USD\n', "0.045"),
+        ("isin;name;weight;currency\nX1;A;4,5%;USD\n", "0.045"),
+        ("isin,name,weight,currency,sector\nX1,A,4.5%,,\n", "0.045"),
+    ),
+)
+def test_percent_weights_that_cannot_shift_are_accepted(
+    tmp_path: Path, body: str, weight: str
+) -> None:
+    f = tmp_path / "h.csv"
+    f.write_text(body, encoding="utf-8")
+    assert [(c.isin, c.weight) for c in parse_holdings(f)] == [("X1", D(weight))]
+
+
+def test_percent_decimal_comma_stores_nothing(tmp_path: Path) -> None:
+    w = world(tmp_path, ())
+    w.ledger.add_instrument(Instrument("E", InstrumentType.ETF, "EUR", "IE0000000001"))
+    f = tmp_path / "h.csv"
+    f.write_text("isin,name,weight,currency\nX1,A,4,5%\n", encoding="utf-8")
+    store = HoldingsStore(w.engine)
+    with pytest.raises(HoldingsError, match="line 2: number in the currency"):
+        store.import_file("IE0000000001", f, date(2021, 1, 1), "s")
+    assert store.as_of("E", date(2021, 6, 1)) is None
+
+
 def test_cli_refuses_a_cut_off_weight_and_stores_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
