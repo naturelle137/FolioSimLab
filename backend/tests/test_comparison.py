@@ -110,10 +110,11 @@ def test_golden_report_matches_hand_computed_values(
     # active: buy fee 1.00, 1999/10 = 199.9 sh; D1 value 8000 + 1999 = 9999.00. D2: sell 100 @ 25,
     # cost 1000.50 incl. buy fee, proceeds 2499 after sell fee, gain 1498.50 - 801 allowance =
     # 697.50: KapESt 174.38 + Soli 9.59 = 183.97, fee 1.00; cash
-    # 10315.03 + 99.9 sh * 25 = 12812.53 (D2 and D3). TWR = 12812.53 / 9999 - 1.
+    # 10315.03 + 99.9 sh * 25 = 12812.53 (D2 and D3). TWR = 12812.53 / 10000 - 1
+    # (the period starts on the first day, so the buy fee counts).
     a = e["active"]
     assert (a["start_value"], a["final_value"]) == ("9999.00", "12812.53")
-    assert a["metrics"]["twr"] == "0.2813811381"
+    assert a["metrics"]["twr"] == "0.2812530000"
     assert (a["metrics"]["fees"], a["metrics"]["taxes"]) == ("2.00", "183.97")
     assert a["decisions"] == {
         "total": 2, "do_nothing": 0,
@@ -126,11 +127,11 @@ def test_golden_report_matches_hand_computed_values(
     assert cf["deltas"]["final_value"] == "184.97"
     assert (cf["deltas"]["taxes"], cf["deltas"]["fees"]) == ("-183.97", "-1.00")
     # passive and the registered benchmark: all in on D1, fee 1.00, 9999 / 10 = 999.9 sh ->
-    # 9999.00 on D1, 999.9 * 25 = 24997.50 from D2; TWR 1.5.
+    # 9999.00 on D1, 999.9 * 25 = 24997.50 from D2; TWR 24997.50 / 10000 - 1 = 1.49975.
     for key in ("passive", "syn-s@1"):
         x = e[key]
         assert (x["start_value"], x["final_value"]) == ("9999.00", "24997.50")
-        assert x["metrics"]["twr"] == "1.5000000000"
+        assert x["metrics"]["twr"] == "1.4997500000"
         assert (x["metrics"]["fees"], x["metrics"]["taxes"]) == ("1.00", "0")
         assert x["rank"] == 1  # equal TWR, equal rank
     assert e["syn-s@1"]["kind"] == "benchmark" and len(e["syn-s@1"]["content_hash"]) == 64
@@ -140,9 +141,9 @@ def test_golden_report_matches_hand_computed_values(
     ]  # fmt: skip
     assert e["passive"]["counterfactual"]["deltas"]["final_value"] == "0.00"
     # cautious: D1 buys 8999 (fee 1.00): 899.9 sh + 1000 cash = 9999.00; D2: 899.9 * 25 + 1000 =
-    # 23497.50; TWR 23497.50 / 9999 - 1. Holds on D2 and D3: two "do nothing" decisions.
+    # 23497.50; TWR 23497.50 / 10000 - 1. Holds on D2 and D3: two "do nothing" decisions.
     c = e["cautious"]
-    assert (c["final_value"], c["metrics"]["twr"]) == ("23497.50", "1.3499849985")
+    assert (c["final_value"], c["metrics"]["twr"]) == ("23497.50", "1.3497500000")
     assert c["decisions"]["do_nothing"] == 2 and c["decisions"]["total"] == 4
     assert c["decisions"]["by_type"] == [
         {"kind": "proposal", "outcome": "executed", "count": 1},
@@ -244,8 +245,8 @@ def test_export_writes_german_markdown_and_html_once(
     assert md == render_markdown(r)
     assert md.startswith("# Vergleichsbericht\n")
     assert "Zeitraum: 2021-03-01 – 2021-05-03" in md
-    assert "| 4 | active | Depot | scripted | ok | 28.14 % |" in md
-    assert "| 1 | syn-s | Benchmark | target_weights | ok | 150.00 % |" in md
+    assert "| 4 | active | Depot | scripted | ok | 28.13 % |" in md
+    assert "| 1 | syn-s | Benchmark | target_weights | ok | 149.98 % |" in md
     assert "| active | 2 | 0 | 0 | 0 | +184.97 |" in md  # decisions, do nothing, crisis, variants
     assert "| cautious | 4 | 2 | 0 | 0 | +0.00 |" in md
     assert "| cautious | Strategie | nichts getan | 2 |" in md

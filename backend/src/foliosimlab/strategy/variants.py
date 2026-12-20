@@ -19,10 +19,12 @@ configuration out of sample, after fees and taxes.
   reported for information only and never decides.
 * **Multiple testing**: the number of variants tried is stored in the result; only the
   variant with the best mean fold score among those passing all gates is adoptable.
-* **External flows**: fold CAGR and drawdown are flow-neutral from report version 5 on.
-  A stored evaluation is immutable; one made before is not adoptable for a portfolio with
-  savings, savings plans, withdrawals or paid-out dividends, whose drawdown gate it judged
-  on distorted values (``variants.evaluation_outdated``).
+* **Outdated evaluations**: a stored evaluation is immutable. It is not adoptable
+  (``variants.evaluation_outdated``) if its gates judged distorted values: before report
+  version 6 the fold TWR and drawdown left out the costs of the first day, which differ
+  between variants, so it is refused for every fee profile that charges anything; before
+  version 5 also with savings, savings plans, withdrawals or paid-out dividends, which the
+  drawdown gate counted as price movement.
 * **Adoption** appends a new strategy config version (``sim.versions``) effective from the
   next simulation step; earlier versions and the ledger are never touched. Adoption and
   rejection are stored as immutable decision rows citing the evaluation and gate result.
@@ -69,9 +71,11 @@ from foliosimlab.sim.versions import (
 )
 from foliosimlab.strategy.factory import make_strategy
 from foliosimlab.strategy.inputs import check_references, check_targets
+from foliosimlab.tax.fees import FeeProfile
 
 MAX_VARIANTS_LIMIT = 20
 FLOW_NEUTRAL_REPORT_VERSION = 5  # first walk-forward report version with flow-neutral drawdown
+FIRST_DAY_COSTS_REPORT_VERSION = 6  # first one whose fold returns include the first day's costs
 DEFAULT_MAX_VARIANTS = 8
 
 
@@ -353,6 +357,27 @@ def _has_external_flows(engine: Engine, sim: Simulator, portfolio_id: str) -> bo
     )
 
 
+def _charges_fees(profile: FeeProfile) -> bool:
+    """Whether any order can cost something (probed with a large order, so no fee rounds to 0)."""
+    order = Decimal(10**9)
+    return any(
+        profile.fee(order, savings_plan=plan, stock=stock) > 0
+        for plan in (False, True)
+        for stock in (False, True)
+    )
+
+
+def _outdated(ev: Mapping[str, Any], engine: Engine, sim: Simulator, portfolio_id: str) -> bool:
+    """Whether the gates of the evaluation judged values that are computed differently now."""
+    # Evaluations stored without a version were all made before version 5.
+    version = ev.get("report_version", 0)
+    if version >= FIRST_DAY_COSTS_REPORT_VERSION:
+        return False
+    if _charges_fees(sim.base_config(portfolio_id).fees()):
+        return True
+    return version < FLOW_NEUTRAL_REPORT_VERSION and _has_external_flows(engine, sim, portfolio_id)
+
+
 def adopt_variant(
     engine: Engine, store: MarketStore, portfolio_id: str, evaluation_id: str, variant_id: str,
     now: datetime | None = None,
@@ -371,10 +396,7 @@ def adopt_variant(
     if versions[-1].version != ev["base_version"]:
         raise VariantError("variants.stale_evaluation")  # the configuration changed meanwhile
     sim = Simulator(LedgerService(engine), store, engine)
-    # Evaluations stored before the version was recorded were all made before the fix.
-    if ev.get("report_version", 0) < FLOW_NEUTRAL_REPORT_VERSION and _has_external_flows(
-        engine, sim, portfolio_id
-    ):
+    if _outdated(ev, engine, sim, portfolio_id):
         raise VariantError("variants.evaluation_outdated")
     if not variant["selected"]:
         with engine.begin() as c:

@@ -84,12 +84,12 @@ def test_do_nothing_vs_scripted_sell_matches_hand_computed_values(
     # Delta 184.97 = 183.97 tax + 1.00 fee saved.
     assert r["deltas"]["final_value"] == "184.97"
     assert (r["deltas"]["taxes"], r["deltas"]["fees"]) == ("-183.97", "-1.00")
-    # TWR: day 1 value 9999.00 (8000 cash + 199.9 * 10); day 2 and 3 are flat at the new value.
-    # actual 12812.53/9999 - 1 = 0.28138..., do nothing 12997.50/9999 - 1 = 0.29987...
-    assert D(r["actual"]["metrics"]["twr"]) == (D("12812.53") / D("9999") - 1).quantize(
+    # TWR from the 10000 paid in, so the buy fee of day 1 counts; day 2 and 3 are flat.
+    # actual 12812.53/10000 - 1 = 0.281253, do nothing 12997.50/10000 - 1 = 0.29975.
+    assert D(r["actual"]["metrics"]["twr"]) == (D("12812.53") / D("10000") - 1).quantize(
         D(r["actual"]["metrics"]["twr"])
     )
-    assert D(r["counterfactual"]["metrics"]["twr"]) == (D("12997.50") / D("9999") - 1).quantize(
+    assert D(r["counterfactual"]["metrics"]["twr"]) == (D("12997.50") / D("10000") - 1).quantize(
         D(r["counterfactual"]["metrics"]["twr"])
     )
     assert D(r["deltas"]["twr"]) > 0

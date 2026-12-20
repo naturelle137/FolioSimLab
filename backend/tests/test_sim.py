@@ -394,11 +394,11 @@ def test_performance_and_comparison(tmp_path: Path) -> None:
     # (§ 20 Abs. 4 Satz 1 EStG) - cost 1000 incl. buy fee = 997; 2021 allowance 801: base 196.
     # 25 % = 49.00, solidarity 5.5 % = 2.695 -> 2.70. 1998 - 51.70 - 1 = 1945.30.
     assert result["valuations"][1]["net_liquidation_value"] == "1945.30"
-    assert D(result["metrics"]["twr"]) == D("1")
+    assert D(result["metrics"]["twr"]) == D("0.998")  # 1998 / 1000 paid in - 1
     assert result["risk_free_source"] == "zero_no_ecb_rate"
     compare = client.get("/api/compare?ids=p,q").json()["portfolios"]
-    assert D(compare[0]["series"][0]["value"]) == 1
-    assert D(compare[1]["series"][1]["value"]) == 2
+    assert D(compare[0]["series"][0]["value"]) == D("0.999")  # first day: the buy fee of 1
+    assert D(compare[1]["series"][1]["value"]) == D("1.998")
     assert client.get("/api/portfolios/unknown/performance").status_code == 404
 
 

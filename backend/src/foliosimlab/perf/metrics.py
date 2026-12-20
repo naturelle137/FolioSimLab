@@ -10,6 +10,10 @@ Conventions (shared by all functions):
 * A *flow* is ``(date, amount)``: an external cash flow, positive = deposit into the
   portfolio, negative = withdrawal. A flow on day ``t`` is assumed to occur at the end
   of day ``t`` and is already contained in ``V_t``.
+* Inception: a series that starts on the portfolio's first day (``inception=True``) has one
+  more period, ``r_0 = V_0 / F_0 - 1`` with ``F_0`` the net external inflow up to the end of
+  that day, so the costs of the first purchases are part of the return. ``F_0 <= 0`` gives no
+  ``r_0``. Any other series (a period inside the history) uses ``V_0`` as its base.
 * Day count: actual/365 (calendar days) for XIRR and CAGR.
 * Annualisation: 252 trading days per year for volatility, Sharpe and Sortino; the
   annual risk-free rate is converted to a daily one by simple division ``rf / 252``.
@@ -65,11 +69,32 @@ def daily_returns(series: Series, flows: Flows = ()) -> list[tuple[date, Decimal
     return out
 
 
-def twr_index(series: Series, flows: Flows = ()) -> list[tuple[date, Decimal]]:
-    """Daily-linked TWR wealth index starting at 1 on the first date."""
+def _opening_inflow(series: Series, flows: Flows) -> Decimal | None:
+    """Net external inflow ``F_0`` up to the end of the first day; ``None`` unless positive."""
+    if not series:
+        return None
+    total = sum((a for d, a in flows if d <= series[0][0]), Decimal(0))
+    return total if total > 0 else None
+
+
+def _opening_return(series: Series, flows: Flows) -> Decimal | None:
+    """``r_0 = V_0 / F_0 - 1`` of a series that starts on the portfolio's first day."""
+    inflow = _opening_inflow(series, flows)
+    return None if inflow is None else series[0][1] / inflow - 1
+
+
+def twr_index(
+    series: Series, flows: Flows = (), *, inception: bool = False
+) -> list[tuple[date, Decimal]]:
+    """Daily-linked TWR wealth index with base 1, one point per observation.
+
+    The first point is 1, or ``1 + r_0`` with ``inception``: the base 1 then stands before the
+    first day, and :func:`index_growth` measures from it.
+    """
     if not series:
         return []
-    idx = Decimal(1)
+    first = _opening_return(series, flows) if inception else None
+    idx = Decimal(1) if first is None else 1 + first
     out = [(series[0][0], idx)]
     for d, r in daily_returns(series, flows):
         idx *= 1 + r
@@ -77,12 +102,15 @@ def twr_index(series: Series, flows: Flows = ()) -> list[tuple[date, Decimal]]:
     return out
 
 
-def twr(series: Series, flows: Flows = ()) -> Decimal | None:
+def twr(series: Series, flows: Flows = (), *, inception: bool = False) -> Decimal | None:
     """Time-weighted return: product of ``1 + r_t`` minus 1 (neutral to external flows).
 
-    ``None`` for fewer than two points or when no period return is defined.
+    ``None`` when no period return is defined: fewer than two points, unless ``inception``
+    adds the return of the first day.
     """
     rets = daily_returns(series, flows)
+    if inception and (first := _opening_return(series, flows)) is not None:
+        rets = [(series[0][0], first), *rets]
     if not rets:
         return None
     idx = Decimal(1)
@@ -95,18 +123,20 @@ def _xnpv(rate: float, cfs: list[tuple[float, float]]) -> float:
     return float(sum(a / (1 + rate) ** t for t, a in cfs))
 
 
-def xirr(series: Series, flows: Flows = ()) -> Decimal | None:
+def xirr(series: Series, flows: Flows = (), *, inception: bool = False) -> Decimal | None:
     """Money-weighted annual return (XIRR), actual/365, investor perspective.
 
     Cash flows: the first value as an outflow, every external flow negated (deposit =
-    outflow), the last value as inflow. Returns ``None`` when there are fewer than two
+    outflow), the last value as inflow. With ``inception`` the net inflow of the first day
+    replaces the first value (if it is positive). Returns ``None`` when there are fewer than two
     points, no sign change, or no root in ``(-0.9999, 1e6)``. Root found by bisection.
     """
     _check(series)
     if len(series) < 2:
         return None
+    paid_in = _opening_inflow(series, flows) if inception else None
     return xirr_cashflows(
-        [(series[0][0], -series[0][1])]
+        [(series[0][0], -(series[0][1] if paid_in is None else paid_in))]
         + [(d, -a) for d, a in flows if series[0][0] < d <= series[-1][0]]
         + [(series[-1][0], series[-1][1])]
     )
@@ -168,22 +198,25 @@ def volatility(returns: Sequence[Decimal]) -> Decimal | None:
     return _q(_sample_std(returns) * Decimal(TRADING_DAYS).sqrt())
 
 
-def max_drawdown(series: Series) -> tuple[Decimal, int]:
+def max_drawdown(series: Series, base: Decimal | None = None) -> tuple[Decimal, int]:
     """Maximum drawdown and longest time under water.
 
     Drawdown ``V_t / max(V_0..V_t) - 1`` (<= 0). Returns ``(depth, days)``: the worst
     drawdown (``0`` when none) and the longest calendar-day span from a peak until a
     value at or above it is regained (or the series end if never regained).
+    ``base``: a value held on the first date before its observation, so it is the first peak.
     Pass :func:`twr_index` values to make it neutral to external flows.
     """
     _check(series)
     if not series:
         return Decimal(0), 0
     peak_d, peak = series[0]
+    if base is not None:
+        peak = base
     depth = Decimal(0)
     longest = 0
     underwater = False
-    for d, v in series[1:]:
+    for d, v in series if base is not None else series[1:]:
         if v >= peak:
             if peak_d != d and underwater:
                 longest = max(longest, (d - peak_d).days)
@@ -202,12 +235,13 @@ def index_growth(index: Series) -> tuple[Decimal | None, Decimal, int]:
     Deposits and withdrawals are not performance, so CAGR and drawdown of a portfolio with
     external flows are read from the index, never from its value series. ``cagr`` is ``None``
     where it is undefined or too large to represent (a short span with a large gain).
+    Both measure from the base 1 of the index, which lies before a first point other than 1.
     """
     try:
-        growth = cagr(index)
+        growth = cagr([(index[0][0], Decimal(1)), *index[1:]] if index else index)
     except DecimalException:
         growth = None
-    return (growth, *max_drawdown(index))
+    return (growth, *max_drawdown(index, Decimal(1)))
 
 
 def sharpe(returns: Sequence[Decimal], risk_free: Decimal = Decimal(0)) -> Decimal | None:

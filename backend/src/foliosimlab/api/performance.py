@@ -221,7 +221,8 @@ def performance(
     series = (
         [(date.fromisoformat(v["day"]), Decimal(v["value"])) for v in valuations] if valid else []
     )
-    metrics, index = portfolio_metrics(series, events, risk_free)
+    # The snapshots start on the portfolio's first day.
+    metrics, index = portfolio_metrics(series, events, risk_free, inception=True)
     return {
         "portfolio_id": pid,
         "valuations": valuations,
@@ -312,7 +313,11 @@ def compare(
     result = []
     for portfolio in portfolios:
         points = {p["day"]: p["value"] for p in portfolio["series"]}
-        base = points[days[0]] if days else None
+        # A portfolio that starts on the first common day is measured from its base 1, so its
+        # first-day costs stay visible; one with earlier history is rebased to 1 on that day.
+        base = None
+        if days:
+            base = "1" if days[0] == portfolio["series"][0]["day"] else points[days[0]]
         result.append(
             {
                 "portfolio_id": portfolio["portfolio_id"],
