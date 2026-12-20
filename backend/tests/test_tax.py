@@ -6,7 +6,16 @@ from typing import Any
 
 import pytest
 
-from foliosimlab.core.events import Buy, DividendPaid, Fee, LedgerEvent, Sell, TaxPaid, TaxRefund
+from foliosimlab.core.events import (
+    Buy,
+    DividendPaid,
+    Fee,
+    LedgerEvent,
+    Sell,
+    TaxPaid,
+    TaxRefund,
+    Vorabpauschale,
+)
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.money import Money
 from foliosimlab.tax import engine as E
@@ -68,6 +77,8 @@ class Feed:
 def amounts(events: list[LedgerEvent]) -> list[tuple[str, str, D]]:
     out = []
     for e in events:
+        if isinstance(e, Vorabpauschale):  # the record of the calculation, no money
+            continue
         assert isinstance(e, TaxPaid | TaxRefund)
         out.append((type(e).__name__, e.kind, e.amount.amount))
     return out

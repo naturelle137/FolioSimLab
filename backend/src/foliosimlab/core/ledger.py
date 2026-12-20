@@ -40,6 +40,7 @@ from foliosimlab.core.events import (
     TaxPaid,
     TaxRefund,
     TransferIn,
+    Vorabpauschale,
     Withdrawal,
 )
 from foliosimlab.core.money import Money, round_cents
@@ -176,6 +177,9 @@ class LedgerState:
             case Withdrawal(amount=a) | TaxPaid(amount=a):
                 positive(a)
                 credit(Money(-a.amount, a.currency))
+            case Vorabpauschale(amount=a):  # a tax record: no money, no shares
+                if a.amount < 0:
+                    raise LedgerError("amount must not be negative")
             case DividendPaid(gross=g, withholding=w, net=n):
                 if not (g.currency == w.currency == n.currency):
                     raise LedgerError("dividend currencies differ")
@@ -235,7 +239,7 @@ class LedgerState:
         self.fee_attributed = attributed
         if isinstance(e, Buy | Sell | Delisting | CashMerger):
             self.open_order = (e.sequence, e.instrument_id, isinstance(e, Buy))
-        elif not isinstance(e, TaxPaid | TaxRefund):
+        elif not isinstance(e, TaxPaid | TaxRefund | Vorabpauschale):
             self.open_order = None
         self.last_sequence = e.sequence
         self.last_event_time = e.event_time

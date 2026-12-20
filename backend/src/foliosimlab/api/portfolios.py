@@ -496,7 +496,8 @@ def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
             "sequence": e.sequence,
             "event_time": e.event_time.isoformat(),
             "type": type(e).__name__,
-            "payload": encode_event(e),
+            # The lot ids of a Vorabpauschale are internal to the tax replay.
+            "payload": {k: v for k, v in encode_event(e).items() if k != "lots"},
             "causation_id": e.causation_id,  # names the savings plan of a plan's bookings
         }
         for e in LedgerService(request.app.state.engine).events(pid)

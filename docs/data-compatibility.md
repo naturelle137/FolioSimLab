@@ -36,6 +36,12 @@ unchanged. Stored values and ledger events are not rewritten. A portfolio that a
 plan had stopped continues with the next simulation run. Backups of v1.2.2 stay restorable
 (below).
 
+The next version (unreleased) moves to schema 0020. No table changes: the ledger
+gains the event `Vorabpauschale` (#304), and the revision makes older versions
+refuse such data and backups instead of failing on the unknown event. v1.2.3 data
+directories are migrated on first start after an automatic backup; existing ledger
+events are not rewritten.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision

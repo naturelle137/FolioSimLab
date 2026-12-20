@@ -509,7 +509,13 @@ def test_late_fund_distribution_counts_for_lots_held_before(
     action(w, "F", date(ex_year, 12, 15) if flagged else date(2024, 1, 15), DIV, "1")
     w.sim.advance("p")
     tax = TaxEngine("p", {"F": w.ledger.get_instrument("F")})
-    tax.run([e for e in w.ledger.events("p") if type(e).__name__ not in ("TaxPaid", "TaxRefund")])
+    tax.run(
+        [
+            e
+            for e in w.ledger.events("p")
+            if type(e).__name__ not in ("TaxPaid", "TaxRefund", "Vorabpauschale")
+        ]
+    )
     ex = date(ex_year, 12, 15) if flagged else date(2024, 1, 15)
     # Start capital and instalment are separate lots (#242).
     before = [x.lot_id for x in w.ledger.state("p").lots if x.acquired_at.date() < ex]
@@ -538,7 +544,13 @@ def test_late_fund_distribution_and_merged_lots(
     action(w, "F", date(2024, 1, 15), DIV, "1")
     w.sim.advance("p", WEEKS[2])
     tax = TaxEngine("p", {i: w.ledger.get_instrument(i) for i in ("F", "G")})
-    tax.run([e for e in w.ledger.events("p") if type(e).__name__ not in ("TaxPaid", "TaxRefund")])
+    tax.run(
+        [
+            e
+            for e in w.ledger.events("p")
+            if type(e).__name__ not in ("TaxPaid", "TaxRefund", "Vorabpauschale")
+        ]
+    )
     lots_f = [x.lot_id for x in w.ledger.state("p").lots if x.instrument_id == "F"]
     assert len(lots_f) == 2
     assert tax._dist == dict.fromkeys(lots_f[:entitled], D(1))

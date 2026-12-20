@@ -81,6 +81,8 @@ LABELS = {
     "acquired_before": "Nur Bestand mit Kauf vor dem", "per_unit": "Ausschüttung je Anteil",
     "cost": "Anschaffungskosten", "acquired_on": "Kaufdatum",
     "tradable": "Handelbar",
+    "lots": "Beträge je Kauf", "start_price": "Kurs am Jahresanfang",
+    "end_price": "Kurs am Jahresende", "start_price_day": "Datum des Anfangskurses",
     "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
     "received_share_dividends": "Ohne diese Anteile gebuchte Dividenden des erhaltenen "
     "Anteils (Ex-Tage)",
@@ -108,6 +110,7 @@ EVENTS = {
     "Withdrawal": "Auszahlung", "Split": "Aktiensplit",
     "SpinOff": "Abspaltung", "StockMerger": "Aktientausch",
     "CashMerger": "Barabfindung", "Delisting": "Delisting", "InterestPaid": "Zinsen",
+    "Vorabpauschale": "Vorabpauschale",
 }  # fmt: skip
 SIDES = {"buy": "Kauf", "sell": "Verkauf", "hold": "Halten"}
 RATIONALES = {
@@ -289,6 +292,9 @@ _EN = {
         "acquired_before": "Only shares bought before", "per_unit": "Distribution per unit",
         "cost": "Acquisition cost", "acquired_on": "Acquired on",
         "tradable": "Tradable",
+        "lots": "Amounts per purchase",
+        "start_price": "Price at the start of the year",
+        "end_price": "Price at the end of the year", "start_price_day": "Date of the start price",
         "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
         "received_share_dividends": "Dividends of the received share booked without these "
         "shares (ex-dates)",
@@ -316,6 +322,7 @@ _EN = {
         "Withdrawal": "Withdrawal", "Split": "Stock split",
         "SpinOff": "Spin-off", "StockMerger": "Stock merger",
         "CashMerger": "Cash merger", "Delisting": "Delisting", "InterestPaid": "Interest",
+        "Vorabpauschale": "Advance lump sum",
     },
     "SIDES": {"buy": "Buy", "sell": "Sell", "hold": "Hold"},
     "RATIONALES": {

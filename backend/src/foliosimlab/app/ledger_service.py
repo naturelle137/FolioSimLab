@@ -47,6 +47,8 @@ def encode_event(e: LedgerEvent) -> dict[str, Any]:
         v = getattr(e, f.name)
         if v is None and f.name in _LATE_FIELDS:
             continue  # only events booked late carry these
+        if f.name == "lots":
+            v = [[lot, str(amount)] for lot, amount in v]
         if isinstance(v, date) and not isinstance(v, datetime):
             v = v.isoformat()
         out[f.name] = (
@@ -67,6 +69,8 @@ def decode_event(row: Any) -> LedgerEvent:
         if f.name not in payload and f.default is not MISSING:
             continue  # written before the field existed, or not booked late
         v = payload[f.name]
+        if f.name == "lots":
+            v = tuple((lot, Decimal(amount)) for lot, amount in v)
         if v is not None and f.type == date | None:
             v = date.fromisoformat(v)
         if f.type is Money:

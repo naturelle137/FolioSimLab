@@ -22,6 +22,7 @@ from foliosimlab.core.events import (
     Sell,
     Split,
     TaxPaid,
+    Vorabpauschale,
 )
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.money import Money
@@ -396,14 +397,12 @@ def test_liquidation_value_across_two_year_changes_without_events(tmp_path: Path
     ]
 
 
-def test_missing_price_for_the_vorabpauschale_is_flagged(tmp_path: Path) -> None:
+def test_booked_vorabpauschale_does_not_need_the_prices_again(tmp_path: Path) -> None:
     w = held_fund(tmp_path, date(2024, 1, 3))
+    before = net(tmp_path, "2024-01-01", "2024-01-03")
     (tmp_path / "market" / "bars" / "t__F.parquet").unlink()
     bars(w, "F", {date(2024, 1, d): "110" for d in (1, 2, 3)})  # no price of 2023 is left
-    got = valuations(tmp_path)
-    for day in ("2024-01-01", "2024-01-03"):
-        assert got[day]["net_liquidation_value"] is None
-        assert got[day]["flags"] == ["performance.liquidation_not_modelled"]
+    assert net(tmp_path, "2024-01-01", "2024-01-03") == before
 
 
 # -- tax larger than the free cash (#249) ----------------------------------------
@@ -445,11 +444,12 @@ def test_tax_above_the_free_cash_is_paid_in(
 
     events = w.ledger.events("p")
     turn = [e for e in events if e.event_time.date() == date(2024, 1, 2)]
-    deposit, *taxes = turn
+    deposit, assessed, *taxes = turn
     assert isinstance(deposit, Deposit) and deposit.amount.amount == D(missing)
+    assert isinstance(assessed, Vorabpauschale) and assessed.year == 2023
     assert [type(e) for e in taxes] == [TaxPaid, TaxPaid]
     assert sum((e.amount.amount for e in taxes if isinstance(e, TaxPaid)), D(0)) == D(tax)
-    assert {e.decision_id for e in turn} == {deposit.decision_id}
+    assert {e.decision_id for e in [deposit, *taxes]} == {deposit.decision_id}
     assert w.ledger.state("p").cash["EUR"] == 0
     assert not [e for e in events if isinstance(e, Sell)]
     [record] = shortfalls(w)

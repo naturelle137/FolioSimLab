@@ -51,6 +51,7 @@ from foliosimlab.app.db import relaxed_durability
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
+    TAX_BOOKINGS,
     Buy,
     CashMerger,
     Delisting,
@@ -549,16 +550,18 @@ class Simulator:
 
         def tax_state(events: list[LedgerEvent], until: date | None) -> TaxEngine:
             """Rebuild by replay with the prices now readable; its outputs are already booked."""
+            basis = self.replay_prices.basis if self.replay_prices else None
             tax = TaxEngine(
                 portfolio_id,
                 instruments,
                 cfg.tax_profile(),
-                fund_prices(self.reads, rules_from),
+                booked_fund_prices(self.db, self.reads, portfolio_id, rules_from, until, basis),
                 rules_from,
                 credit_from,
+                events,
             )
             for e in events:
-                if not isinstance(e, TaxPaid | TaxRefund):
+                if not isinstance(e, TAX_BOOKINGS):
                     tax.process(e)
             if until is not None:
                 tax.start_day(until)  # the Vorabpauschale due by then is already booked
@@ -751,6 +754,47 @@ def fund_prices(store: MarketStore, split_rules_from: int = 0) -> FundPrices:
     return prices
 
 
+def booked_fund_prices(
+    db: Engine,
+    store: MarketStore,
+    portfolio_id: str,
+    split_rules_from: int,
+    last_day: date | None,
+    basis: price_basis.Basis | None = None,
+) -> FundPrices:
+    """:func:`fund_prices` for a replay of a portfolio simulated up to ``last_day``.
+
+    Booked years normally come from their ``Vorabpauschale`` events. Versions up to 1.2.3
+    recorded none: such a year is read as the run that booked it saw the prices
+    (``sim.basis``), so that prices added or corrected later do not change it (#304). A
+    portfolio without a price basis (simulated before #246) reads the prices held now.
+    """
+    now = fund_prices(store, split_rules_from)
+    seen: dict[int, FundPrices] = {}
+
+    def as_booked(year: int) -> FundPrices:
+        if last_day is None or year >= last_day.year:
+            return now  # not settled yet
+        with db.connect() as c:
+            day = c.execute(  # the first simulated day of the next year booked it
+                text("SELECT MIN(day) FROM valuation_snapshot WHERE portfolio_id=:p AND day>=:d"),
+                {"p": portfolio_id, "d": date(year + 1, 1, 1).isoformat()},
+            ).scalar()
+        if day is None:
+            return now
+        known = price_basis.load(db, portfolio_id) if basis is None else basis
+        view = price_basis.ReplayStore(store.data_dir, known)
+        view.set_day(date.fromisoformat(day))
+        return fund_prices(view, split_rules_from)
+
+    def prices(iid: str, year: int) -> FundYear | None:
+        if year not in seen:
+            seen[year] = as_booked(year)
+        return seen[year](iid, year)
+
+    return prices
+
+
 def _cost_basis(w: LedgerState) -> dict[str, Decimal]:
     out: dict[str, Decimal] = {}
     for lot in w.lots:
@@ -871,7 +915,15 @@ class _Day:
             causation_id=f"tax_shortfall:{self.day.isoformat()}",
             decision_id=did,
         )
-        self._book([deposit, *(replace(t, decision_id=did) for t in taxes)])
+        self._book(
+            [
+                deposit,
+                *(
+                    replace(t, decision_id=did) if isinstance(t, TaxPaid | TaxRefund) else t
+                    for t in taxes
+                ),
+            ]
+        )
         self._record(did, "tax_shortfall", "executed", "vorabpauschale_shortfall",
                      {"as_of": self.day.isoformat(), "year": ", ".join(years), "tax": str(due),
                       "cash_before": str(cash), "amount": str(missing),

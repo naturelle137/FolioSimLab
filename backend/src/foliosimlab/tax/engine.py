@@ -1,8 +1,8 @@
 """Deterministic German capital-income tax settlement over ledger events.
 
 ``TaxEngine.process(event)`` is fed the (tax-free) ledger events in order and
-returns the ``TaxPaid``/``TaxRefund`` events (sequence 0, to be recorded by
-the caller) that bring the tax withheld in the current tax year to the
+returns the ``TaxPaid``/``TaxRefund``/``Vorabpauschale`` events (sequence 0, to be
+recorded by the caller) that bring the tax withheld in the current tax year to the
 cumulative liability, as a German custodian bank does. A tax year is the
 calendar year of ``event_time`` as given. At a year change the Sparer-
 Pauschbetrag usage resets and unused loss pots carry forward.
@@ -44,7 +44,9 @@ Vorabpauschale (§ 18 InvStG): at the first event or trading day of a year the
 previous year's Vorabpauschale of every fund lot is computed from the fund
 prices (``fund_prices``), taxed like other income after Teilfreistellung
 (§ 20 InvStG) and recorded on the lot; a later sale subtracts the recorded
-amount from the gain (§ 19 Abs. 1 InvStG).
+amount from the gain (§ 19 Abs. 1 InvStG). Each calculation is returned as a
+``Vorabpauschale`` event per fund, to be recorded like the taxes; a replay gets
+these records (``booked``) and applies them without reading prices again (#304).
 Opening positions (``TransferIn``, an existing depot taken over): a later sale deducts the
 given average acquisition cost (§ 20 Abs. 4 Satz 1 EStG), one lot per position, so FIFO
 (§ 20 Abs. 4 Satz 7 EStG) cannot order purchases inside it (flag
@@ -59,7 +61,7 @@ allowance and empty pots.
 Non-EUR amounts raise :class:`TaxNotModelled` (no FX in v1).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
@@ -67,6 +69,7 @@ from decimal import Decimal
 from typing import NamedTuple
 
 from foliosimlab.core.events import (
+    TAX_BOOKINGS,
     Buy,
     CashMerger,
     Delisting,
@@ -81,10 +84,11 @@ from foliosimlab.core.events import (
     TaxPaid,
     TaxRefund,
     TransferIn,
+    Vorabpauschale,
     effective_day,
 )
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
-from foliosimlab.core.ledger import LedgerState, RealisedLot
+from foliosimlab.core.ledger import LedgerState, Lot, RealisedLot
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.tax.profile import TaxProfile
 from foliosimlab.tax.rules import (
@@ -197,8 +201,13 @@ class TaxEngine:
         fund_prices: FundPrices | None = None,
         split_rules_from: int = 0,  # earlier years: rebuilt as booked up to v1.1.5
         credit_rules_from: date = date.min,  # earlier dividends: credit as booked before #235
+        booked: Iterable[LedgerEvent] = (),  # recorded ledger: its Vorabpauschalen are applied
     ) -> None:
         self.fund_prices = fund_prices
+        self._booked: dict[int, dict[str, Vorabpauschale]] = {}  # year -> fund -> record
+        for b in booked:
+            if isinstance(b, Vorabpauschale):
+                self._booked.setdefault(b.year, {})[b.instrument_id] = b
         self.split_rules_from = split_rules_from
         self.credit_rules_from = credit_rules_from
         self._locked: set[str] = set()  # opening positions marked not tradable
@@ -253,7 +262,7 @@ class TaxEngine:
 
     def process(self, e: LedgerEvent) -> list[LedgerEvent]:
         n_real = len(self._state.realised)
-        if isinstance(e, TaxPaid | TaxRefund):
+        if isinstance(e, TAX_BOOKINGS):
             raise TaxNotModelled("input ledger must not already contain tax events")
         out = self._vorab_roll(e.event_time.year, e.event_time)
         self._last_seq = e.sequence
@@ -481,49 +490,48 @@ class TaxEngine:
         out: list[LedgerEvent] = []
         for y in range(last if last is not None else year, year):
             when = at if y + 1 == year else datetime(y + 1, 1, 1, tzinfo=UTC)
-            if self._vorab_for_year(y):
+            records, added = self._vorab_for_year(y, when)
+            out += records
+            if added:
                 out += self._settle(f"vorabpauschale:{y}", when)
         return out
 
-    def _vorab_for_year(self, y: int) -> bool:
-        """Add the Vorabpauschale of year ``y`` to the open year; True when income was added."""
+    def _vorab_for_year(self, y: int, at: datetime) -> tuple[list[LedgerEvent], bool]:
+        """Add the Vorabpauschale of year ``y`` to the open year: from the recorded events if
+        the year is booked, else calculated. Returns the events newly calculated (to be
+        recorded) and whether income was added."""
         dist, self._dist = self._dist, {}
         funds = [x for x in self._state.lots if self._is_fund(x.instrument_id)]
         if y < FUND_REGIME_FROM or not funds:
-            return False
-        zins = basiszins_for(y)
-        if zins is None or self.fund_prices is None:
-            for iid in sorted({x.instrument_id for x in funds}):
-                self.flags.append(TaxFlag(VORABPAUSCHALE, y + 1, self._last_seq, iid))
-            return False
-        if zins <= 0:  # § 18 Abs. 1 InvStG: no Basisertrag, hence no Vorabpauschale
-            return False
+            return [], False
+        records = self._booked.get(y)
+        new: list[LedgerEvent] = []
+        if records is None:
+            zins = basiszins_for(y)
+            if zins is None or self.fund_prices is None:
+                for iid in sorted({x.instrument_id for x in funds}):
+                    self.flags.append(TaxFlag(VORABPAUSCHALE, y + 1, self._last_seq, iid))
+                return [], False
+            if zins <= 0:  # § 18 Abs. 1 InvStG: no Basisertrag, hence no Vorabpauschale
+                return [], False
+            records = self._assess(y, at, zins, funds, dist)
+            new = list(records.values())
         self._roll_year(y + 1)
         cur = self._cur
         assert cur is not None
         added = False
         for lot in funds:
-            self._need_eur(lot.currency)
-            prices = self.fund_prices(lot.instrument_id, y)
-            if prices is None and lot.instrument_id in self._locked:
-                self._flag_at(VORABPAUSCHALE, y + 1, lot.instrument_id)  # no market any more
+            record = records.get(lot.instrument_id)
+            if record is None:  # nothing was booked for this fund, so nothing is deducted
                 continue
-            if prices is None:
-                raise FundPriceMissing(lot.instrument_id, y)
-            start, end, start_day = prices
-            if start_day > date(y, *START_PRICE_LATEST):
+            if record.start_price_day is None:  # no market any more
+                self._flag_at(VORABPAUSCHALE, y + 1, lot.instrument_id)
+                continue
+            if record.start_price_day > date(y, *START_PRICE_LATEST):
                 # Also when the result is 0: with one price in the year, gain and tax vanish.
                 # The first later price stays in use; none is substituted.
                 self._flag_at(VORAB_START_LATE, y, lot.instrument_id)
-            basis = start * lot.quantity * BASISERTRAG_FACTOR * zins
-            distributed = dist.get(lot.lot_id, ZERO) * lot.quantity
-            gain = (end - start) * lot.quantity
-            vorab = max(ZERO, min(basis, gain + distributed) - distributed)
-            if (
-                lot.acquired_at.year == y
-            ):  # § 18 Abs. 2 InvStG: 1/12 less per full month before purchase
-                vorab = vorab * (13 - lot.acquired_at.month) / 12
-            vorab = round_cents(vorab)
+            vorab = dict(record.lots).get(lot.lot_id, ZERO)
             if vorab == 0:
                 continue
             self._taxed[lot.lot_id] = self._taxed.get(lot.lot_id, ZERO) + vorab
@@ -533,7 +541,49 @@ class TaxEngine:
             rate = TEILFREISTELLUNG[inst.fund_type or FundType.OTHER]
             cur.other += round_cents(vorab * (1 - rate))  # § 20 InvStG
             added = True
-        return added
+        return new, added
+
+    def _assess(
+        self, y: int, at: datetime, zins: Decimal, funds: list[Lot], dist: dict[int, Decimal]
+    ) -> dict[str, Vorabpauschale]:
+        """§ 18 Abs. 1-2 InvStG: the Vorabpauschale of every fund lot, one record per fund."""
+        assert self.fund_prices is not None
+        found: dict[str, FundYear | None] = {}
+        amounts: dict[str, list[tuple[int, Decimal]]] = {}
+        for lot in funds:
+            self._need_eur(lot.currency)
+            prices = self.fund_prices(lot.instrument_id, y)
+            if prices is None and lot.instrument_id not in self._locked:
+                raise FundPriceMissing(lot.instrument_id, y)
+            found[lot.instrument_id] = prices
+            vorab = ZERO
+            if prices is not None:
+                start, end, _ = prices
+                basis = start * lot.quantity * BASISERTRAG_FACTOR * zins
+                distributed = dist.get(lot.lot_id, ZERO) * lot.quantity
+                gain = (end - start) * lot.quantity
+                vorab = max(ZERO, min(basis, gain + distributed) - distributed)
+                if (
+                    lot.acquired_at.year == y
+                ):  # § 18 Abs. 2 InvStG: 1/12 less per full month before purchase
+                    vorab = vorab * (13 - lot.acquired_at.month) / 12
+                vorab = round_cents(vorab)
+            amounts.setdefault(lot.instrument_id, []).append((lot.lot_id, vorab))
+        return {
+            iid: Vorabpauschale(
+                portfolio_id=self._state.portfolio_id,
+                event_time=at,
+                causation_id=f"{self._state.portfolio_id}:vorabpauschale:{y}",
+                instrument_id=iid,
+                year=y,
+                amount=Money(sum((a for _, a in lots), ZERO), EUR),
+                lots=tuple(lots),
+                start_price=prices.start if (prices := found[iid]) else None,
+                end_price=prices.end if prices else None,
+                start_price_day=prices.start_day if prices else None,
+            )
+            for iid, lots in sorted(amounts.items())
+        }
 
     def _flag_at(self, code: str, year: int, iid: str) -> None:
         f = TaxFlag(code, year, self._last_seq, iid)
