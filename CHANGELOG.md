@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- `data holdings import` (ETF look-through) reads a CSV as a German Excel saves it (#333): without `--delimiter`, `;` is tried if the required columns are not found with `,`; weights accept a decimal comma; a file that is not valid UTF-8 is read as Windows-1252; German default column names (`Gewicht`, `Gewichtung`, `Währung`, `Sektor`, `Branche`, `Land`, `Standort`). A weight with a thousands separator or more than one separator is refused with its line number. Stored data is unchanged and no schema change.
+
 ## [1.2.8] - 2026-12-20
 Patch release (not a pre-release); tagged `v1.2.8`. Simulation only, not investment advice. Schema unchanged at 0020: v1.2.7 data directories open as they are. The upgrade matrix includes v1.2.7. No other changes to features.
 
