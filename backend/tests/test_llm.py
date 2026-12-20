@@ -110,6 +110,10 @@ def test_allowlist_is_permissive_licences_only() -> None:
     models = allowed_models()
     assert models and {m.license for m in models} <= {"Apache-2.0", "MIT"}
     assert all(m.source_url.startswith("https://") for m in models)
+    ids = [m.id for m in models]
+    assert len(ids) == len(set(ids))
+    # Current Ollama tags (licences checked on the Hugging Face model cards 2026-12-20).
+    assert {"qwen3.5:4b", "qwen3.5:9b", "gpt-oss:20b"} <= set(ids)
 
 
 @pytest.mark.parametrize(

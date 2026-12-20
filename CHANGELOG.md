@@ -8,7 +8,11 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ### Added
 - Dividend reinvestment only above a minimum net amount (#342): optional `reinvest_min_amount` (EUR, net after tax) with `dividend_mode=reinvest`. A dividend whose net amount is below it is paid out; at or above it is reinvested (equity reinvest fee applies as before). Set at creation (wizard, REST, MCP `create_portfolio`) and changed as a new config version (strategy tab, `POST /api/portfolios/{id}/strategy-versions`, effective from the next simulation step; omitted in `guardrails` it stays, `null` removes it). The dividend decision records `rule` (`below_minimum` / `minimum_reached`) and the minimum. Refused with payout/split mode, 0, or sub-cent amounts. Configs and versions without a minimum behave and hash as before; no schema change.
 
+## [1.2.9] - 2026-12-20
+Patch release (not a pre-release); tagged `v1.2.9`. Simulation only, not investment advice. Schema unchanged at 0020 (checked on `main`): v1.2.8 data directories open as they are, including an imported fund holdings version. The upgrade matrix includes v1.2.8. No other changes to features.
+
 ### Changed
+- Version 1.2.9 (backend, packaging specs, installer script, guides, READMEs).
 - `data holdings import` (ETF look-through) reads a CSV as a German Excel saves it (#333): without `--delimiter`, `;` is tried if the required columns are not found with `,`; weights accept a decimal comma; a file that is not valid UTF-8 is read as Windows-1252; German default column names (`Gewicht`, `Gewichtung`, `Währung`, `Sektor`, `Branche`, `Land`, `Standort`). A weight with a thousands separator or more than one separator is refused with its line number. Stored data is unchanged and no schema change.
 
 ### Fixed
