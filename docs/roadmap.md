@@ -189,6 +189,11 @@ Released 2026-12-20 (schema unchanged at revision 0020; v1.2.6 data opens unchan
 twice-weekly and monthly prices are no longer treated as daily ones in volatility, Sharpe,
 Sortino, goal projection and optimiser. See `CHANGELOG.md`.
 
+## v1.2.8 — Patch
+Released 2026-12-20 (schema unchanged at revision 0020; v1.2.7 data opens unchanged). The CSV
+of an existing depot is also accepted as a German Excel saves it (`;`, decimal comma,
+`TT.MM.JJJJ`). See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.
