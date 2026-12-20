@@ -3,6 +3,7 @@
 Basiszins: 2023 = 2.55 % -> Basisertrag rate 0.7 * 2.55 % = 1.785 %.
 """
 
+import asyncio
 import json
 import time
 from datetime import date, timedelta
@@ -27,6 +28,7 @@ from foliosimlab.core.money import Money
 from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
 from foliosimlab.data.store import MarketStore
 from foliosimlab.decisions.records import list_decisions
+from foliosimlab.mcp.server import make_mcp
 from foliosimlab.sim.config import DividendMode, SimConfig
 from foliosimlab.sim.engine import fund_prices
 from foliosimlab.tax import engine as E
@@ -41,7 +43,7 @@ NO_ALLOWANCE = TaxProfile(freistellungsauftrag_share=D(0))
 
 def feed(start: int, end: int, profile: TaxProfile | None = None) -> Feed:
     """Every fund costs ``start`` at the beginning and ``end`` at the end of every year."""
-    return Feed(profile, lambda iid, year: (D(start), D(end)))
+    return Feed(profile, lambda iid, year: E.FundYear(D(start), D(end), date(year, 1, 2)))
 
 
 def year_start(f: Feed, year: int) -> list[LedgerEvent]:
@@ -236,7 +238,7 @@ def test_split_and_partial_sale_after_a_distribution() -> None:
 
 
 def test_years_booked_before_the_fix_are_rebuilt_as_booked() -> None:
-    f = Feed(None, lambda iid, year: (D(100), D(110)))
+    f = Feed(None, lambda iid, year: E.FundYear(D(100), D(110), date(year, 1, 2)))
     f.engine.split_rules_from = 2024  # 2023 was settled by v1.1.5
     f.buy("OT", 10, 200, 2022, 6)
     distribute(f, "10")
@@ -267,7 +269,7 @@ def test_split_reported_by_two_providers_is_applied_once(tmp_path: Path) -> None
         {date(2023, 1, 2): "100", date(2023, 12, 29): "55"},
         [(date(2023, 7, 3), "csv"), (date(2023, 7, 3), "yahoo")],
     )
-    assert fund_prices(store)("OT", 2023) == (D("50"), D("55"))
+    assert fund_prices(store)("OT", 2023) == (D("50"), D("55"), date(2023, 1, 2))
     f = Feed(None, fund_prices(store))
     f.buy("OT", 10, 100, 2022, 6)
     split(f, 2, 1)
@@ -285,7 +287,7 @@ def test_split_up_to_the_first_bar_does_not_change_the_start_price(
     )
     # The first close is already a post-split price (§ 18 Abs. 1 Satz 2 InvStG: first
     # redemption price of the year)
-    assert fund_prices(store)("OT", 2023) == (D("100"), D("110"))
+    assert fund_prices(store)("OT", 2023) == (D("100"), D("110"), date(2023, 1, 2))
 
 
 # -- liquidation value across year changes (#226) --------------------------------
@@ -509,10 +511,119 @@ def test_split_after_the_last_bar_of_the_year_restates_the_year_end_price(tmp_pa
         tmp_path, {date(2023, 1, 2): "100", date(2023, 12, 28): "110"}, [(date(2023, 12, 29), "a")]
     )
     # No bar on the ex-date (#270): both prices per new share, 100 / 2 and 110 / 2.
-    assert fund_prices(store)("OT", 2023) == (D("50"), D("55"))
+    assert fund_prices(store)("OT", 2023) == (D("50"), D("55"), date(2023, 1, 2))
     f = Feed(None, fund_prices(store))
     f.buy("OT", 10, 100, 2022, 6)
     split(f, 2, 1)
     # 20 units * 50 * 2.55 % * 0.7 = 17.85 (§ 18 Abs. 1 InvStG), below the gain 20 * 5 = 100
     year_start(f, 2024)
     assert f.summ().other_income == D("17.85")
+
+
+# -- no price at the start of the year (#302) -----------------------------------
+#
+# § 18 Abs. 1 Satz 2 InvStG takes the price at the beginning of the calendar year. 10,000 EUR
+# less 1.00 fee buy 99.99 units of an equity ETF at 100 on 2023-12-01, no allowance. 2024:
+# Basiszins 2.29 % (rate 1.603 %), last price 150, Teilfreistellung 30 %.
+# First 2024 price 101: 101 * 99.99 * 1.603 % = 161.89, TF -> 113.32: KapESt 28.33 + Soli 1.56.
+# First 2024 price 140: 224.39, TF -> 157.07: KapESt 39.27 + Soli 2.16.
+# Only the price of 2024-12-31: start = end, no gain, no Vorabpauschale.
+# 2023 is flagged in every case: the first price of that year is the purchase's (2023-12-01).
+
+LATE = "vorabpauschale_start_price_late"
+
+
+def december_fund(tmp_path: Path, start_2024: dict[date, str]) -> World:
+    w = world(tmp_path)
+    w.ledger.add_instrument(Instrument("F", InstrumentType.ETF, "EUR", fund_type=FundType.EQUITY))
+    bars(w, "F", {
+        date(2023, 12, 1): "100", date(2023, 12, 29): "101", **start_2024,
+        date(2024, 12, 31): "150", date(2025, 1, 2): "150",
+    })  # fmt: skip
+    cfg = SimConfig(
+        ("F",), date(2023, 12, 1), D("10000"), D(0), 1,
+        freistellungsauftrag_share=D(0), strategy={"kind": "passive", "instrument": "F"},
+    )  # fmt: skip
+    w.sim.create("p", "t", cfg, NOW)
+    w.sim.advance("p")
+    return w
+
+
+def performance(data_dir: Path, **params: Any) -> dict[str, Any]:
+    client = TestClient(create_app(data_dir))
+    response = client.get("/api/portfolios/p/performance", params=params)
+    assert response.status_code == 200
+    return dict(response.json())
+
+
+def late_years(data: dict[str, Any]) -> list[tuple[str, str, int]]:
+    assert all(n["code"] == LATE for n in data["tax_notices"])
+    return [(n["instrument_id"], n["name"], n["year"]) for n in data["tax_notices"]]
+
+
+def booked_for(w: World, year: int) -> list[D]:
+    return [
+        e.amount.amount
+        for e in w.ledger.events("p")
+        if isinstance(e, TaxPaid) and str(e.causation_id).endswith(f"vorabpauschale:{year}")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("start_2024", "booked", "net_value", "years"),
+    [
+        ({date(2024, 1, 2): "101"}, ["28.33", "1.56"], "14106.27", [2023]),
+        ({date(2024, 7, 1): "140"}, ["39.27", "2.16"], "14117.81", [2023, 2024]),
+        ({}, [], "14076.38", [2023, 2024]),
+    ],
+)
+def test_late_start_price_is_named_and_changes_no_amount(
+    tmp_path: Path, start_2024: dict[date, str], booked: list[str], net_value: str, years: list[int]
+) -> None:
+    w = december_fund(tmp_path, start_2024)
+    assert booked_for(w, 2024) == [D(x) for x in booked]
+    assert booked_for(w, 2023) == [D("1.46"), D("0.08")]
+    for params in ({}, {"net_values": False}):
+        data = performance(tmp_path, **params)
+        assert late_years(data) == [("F", "F", y) for y in years]
+        assert data["valuations"][-1]["flags"] == [LATE]
+    # Net liquidation value as before the notice existed.
+    assert performance(tmp_path)["valuations"][-1]["net_liquidation_value"] == net_value
+
+
+def test_late_start_price_notice_reaches_mcp(tmp_path: Path) -> None:
+    december_fund(tmp_path, {})
+    server = make_mcp(create_app(tmp_path))
+    got: Any = asyncio.run(server.call_tool("get_performance", {"portfolio_id": "p"}))
+    payload = got[1] if isinstance(got, tuple) else json.loads(got[0].text)
+    assert late_years(payload["data"]) == [("F", "F", 2023), ("F", "F", 2024)]
+
+
+def test_late_start_price_added_afterwards_leaves_booked_events(tmp_path: Path) -> None:
+    w = december_fund(tmp_path, {date(2024, 7, 1): "140"})
+    before = w.ledger.events("p")
+    bars(w, "F", {date(2024, 1, 2): "101", date(2025, 1, 3): "150"})
+    w.sim.advance("p")
+    assert w.ledger.events("p") == before
+    assert booked_for(w, 2024) == [D("39.27"), D("2.16")]
+
+
+@pytest.mark.parametrize(
+    ("first", "year", "flagged"),
+    [
+        (date(2024, 1, 10), 2024, False),
+        (date(2024, 1, 11), 2024, True),
+        (date(2022, 7, 1), 2022, False),  # Basiszins -0.05 %: no Vorabpauschale (§ 18 Abs. 1)
+    ],
+)
+def test_latest_date_of_a_start_price(
+    tmp_path: Path, first: date, year: int, flagged: bool
+) -> None:
+    store = market(tmp_path, {first: "100", date(year, 12, 30): "100"}, [])
+    f = Feed(None, fund_prices(store))
+    f.buy("OT", 10, 100, year, 1)
+    year_start(f, year + 1)
+    # End = start price, so the Vorabpauschale is 0 and the notice does not depend on an amount.
+    assert [(x.tax_year, x.instrument_id) for x in f.engine.flags_with(E.VORAB_START_LATE)] == (
+        [(year, "OT")] if flagged else []
+    )

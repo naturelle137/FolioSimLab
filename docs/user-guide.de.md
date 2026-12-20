@@ -132,7 +132,13 @@ Unter **Daten → Instrument hinzufügen** legst du Aktien und ETFs per ISIN an 
 
 **Ohne Marktdaten:** Lass den Ticker leer und erfasse unter **Kurse von Hand erfassen** Datum und Kurs in EUR (ohne Tausendertrennzeichen). Solche Kurse sind als „manuell“ gekennzeichnet. Gehandelt wird nur an Tagen mit Kurs; ist der letzte Kurs zu alt, ist die Position unbewertet. Dividenden und Splits gibt es für diese Instrumente nicht.
 
-**Fonds und ETFs brauchen einen Kurs zum Jahresende:** Die Vorabpauschale (§ 18 InvStG) wird aus dem Kurs am Jahresende berechnet. Erfasse für jedes Jahr mindestens einen Kurs mit Datum vom 27. bis 31. Dezember. Fehlt er, hält die Simulation zu Beginn des Folgejahres an und nennt Fonds und Jahr. Ergänze den Kurs (von Hand oder durch eine Datenaktualisierung) und setze die Simulation fort; sie macht dort weiter, wo sie angehalten hat. Es wird nie ein Kurs geschätzt. Übernommene, als nicht handelbar angelegte Positionen halten die Simulation nicht an; sie werden nur gekennzeichnet.
+**Fonds und ETFs brauchen für jedes Jahr einen Kurs vom Anfang und vom Ende:** Die Vorabpauschale (§ 18 InvStG) wird aus beiden berechnet. Erfasse für jedes Jahr mindestens einen Kurs aus den ersten Januartagen (1. bis 10. Januar) **und** einen mit Datum vom 27. bis 31. Dezember.
+
+- **Kein Dezemberkurs:** Die Simulation hält zu Beginn des Folgejahres an und nennt Fonds und Jahr. Ergänze den Kurs (von Hand oder durch eine Datenaktualisierung) und setze die Simulation fort; sie macht dort weiter, wo sie angehalten hat. Übernommene, als nicht handelbar angelegte Positionen halten die Simulation nicht an; sie werden nur gekennzeichnet.
+- **Kein Januarkurs** (der erste Kurs des Jahres ist nach dem 10. Januar datiert): Die Simulation läuft weiter, rechnet mit dem ersten späteren Kurs, und die Depotseite nennt Fonds und Jahr. Die Steuer kann zu hoch oder zu niedrig sein; bei nur einem Kurs im Jahr ist sie 0. Ein Fonds, der erst im Laufe des Jahres aufgelegt oder erstmals bewertet wurde, behält diesen Hinweis, weil es keinen früheren Kurs gibt.
+- **Ein später ergänzter Januarkurs ändert bereits gebuchte Jahre nicht.** Die gebuchten Steuern bleiben, wie sie sind. Neu berechnete Zahlen verwenden aber den neuen Kurs: Der Hinweis verschwindet, und der Abzug der Vorabpauschale bei einem späteren Verkauf (§ 19 Abs. 1 InvStG, auch im Liquidationswert) passt nicht mehr zur gebuchten Steuer. Erfasse deshalb beide Kurse, bevor du das Jahresende simulierst.
+
+Es wird nie ein Kurs geschätzt.
 
 Eigene Instrumente und manuelle Kurse liegen im Datenverzeichnis, bleiben bei Updates erhalten und sind in jeder Sicherung. Ein Instrument lässt sich durch erneutes Anlegen ändern, solange es kein Depot verwendet.
 

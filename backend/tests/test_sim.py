@@ -451,8 +451,12 @@ def test_resumed_run_keeps_the_tax_basis_booked_before_the_split_fix(tmp_path: P
         c.execute(text("UPDATE sim_portfolio SET config=json_remove(config, '$.split_rules_from'), "
                        "last_day='2024-01-02'"))  # fmt: skip
     assert w.sim.split_rules_from("p") == 2024
-    assert fund_prices(w.store, 2024)("F", 2023) == (D("25"), D("55"))  # as booked
-    assert fund_prices(w.store, 2023)("F", 2023) == (D("50"), D("55"))
+    assert fund_prices(w.store, 2024)("F", 2023) == (
+        D("25"),
+        D("55"),
+        date(2023, 1, 2),
+    )  # as booked
+    assert fund_prices(w.store, 2023)("F", 2023) == (D("50"), D("55"), date(2023, 1, 2))
     w.sim.advance("p")
     assert w.sim.split_rules_from("p") == 2024  # stored: stays after the clock moves on
     # A counterfactual branch taxes the shared history the same way, not by its own fork year.

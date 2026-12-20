@@ -43,7 +43,7 @@ from foliosimlab.sim.opening import (
     price_at,
 )
 from foliosimlab.sim.received import instrument_map
-from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
+from foliosimlab.tax.engine import VORAB_START_LATE, TaxEngine, TaxNotModelled
 from foliosimlab.tax.rules import TEILFREISTELLUNG
 
 router = APIRouter()
@@ -104,6 +104,7 @@ def performance(
     # ``flags`` mode: notices of the trial sale per combination, ``None`` if not modelled.
     trials: dict[tuple[Any, ...], list[str] | None] = {}
     applied = 0
+    replayed = tax  # keeps the notices raised up to the point where ``tax`` is given up
     splits = Splits(store, cfg)
     booked: set[SplitKey] = set()
     valuations: list[dict[str, Any]] = []
@@ -231,7 +232,27 @@ def performance(
         "risk_free_rate": str(risk_free),
         "risk_free_source": "configured" if risk_free else "zero_no_ecb_rate",
         "series": [{"day": d.isoformat(), "value": str(v)} for d, v in index],
+        "tax_notices": _tax_notices(replayed, master),
     }
+
+
+def _tax_notices(tax: TaxEngine | None, master: InstrumentMaster) -> list[dict[str, Any]]:
+    """Tax flags that need the instrument and the year to be understood."""
+    if tax is None:
+        return []
+    out = []
+    found = {(f.instrument_id, f.tax_year) for f in tax.flags_with(VORAB_START_LATE)}
+    for iid, year in sorted((str(i), y) for i, y in found):
+        m = master.get(iid)
+        out.append(
+            {
+                "code": VORAB_START_LATE,
+                "instrument_id": iid,
+                "name": m.name if m else iid,
+                "year": year,
+            }
+        )
+    return out
 
 
 def _sell_all(tax: TaxEngine, cfg: SimConfig, sales: list[Sell]) -> tuple[Decimal, list[str]]:
