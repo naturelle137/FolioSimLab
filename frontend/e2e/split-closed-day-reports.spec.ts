@@ -31,7 +31,7 @@ async function mockApi(page: Page, lang: string, affected: boolean) {
       '/api/data/status': { instruments: [] },
       '/api/portfolios/p/performance': { metrics: {}, series: [], valuations: [valuation('2021-03-01', false), valuation('2021-03-02', affected)] },
       '/api/portfolios/p/decisions': [],
-      '/api/compare': { portfolios: [] },
+      '/api/compare': { portfolios: [{ portfolio_id: 'p', series: [], metrics: {}, split_closed_day_valuations: affected ? [valuation('2021-03-02', true)] : [] }] },
       '/api/research/benchmarks': [],
       '/api/comparison': {
         report: { period: { start: '2021-03-01', end: '2021-03-03' }, conditions: { identical: true, differences: [] }, agents: [entry(affected)], benchmarks: [] },

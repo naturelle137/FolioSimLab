@@ -210,6 +210,23 @@ def test_marked_day_names_the_instrument(app: App) -> None:
     ]
 
 
+def test_overview_and_page_requests_keep_the_marked_days(app: App) -> None:
+    """The requests the UI sends instead of the full performance answer (#284)."""
+    pid = depot(app, {MAR[0]: "30", MAR[2]: "15"}, MAR[1], "2")
+    app.run(pid)
+    store_value(app, pid, MAR[1], "6570.00")
+    full = app.get(f"{pid}/performance")["valuations"]
+    expected = [v for v in full if FLAG in v["flags"]]
+    compare = app.client.get(f"/api/compare?ids={pid}&details=true").json()["portfolios"][0]
+    wrong = compare["split_closed_day_valuations"]
+    assert [(v["day"], v["split_closed_day_instruments"]) for v in wrong] == [
+        (v["day"], v["split_closed_day_instruments"]) for v in expected
+    ]
+    assert all(v["flags"] == [FLAG] for v in wrong)
+    page = app.get(f"{pid}/performance?net_values=false")["valuations"]
+    assert page == [{k: x for k, x in v.items() if k != "net_liquidation_value"} for v in full]
+
+
 def test_value_matching_neither_is_not_marked(app: App) -> None:
     """Market data changed since the day was stored."""
     pid = depot(app, {MAR[0]: "30", MAR[2]: "15"}, MAR[1], "2")

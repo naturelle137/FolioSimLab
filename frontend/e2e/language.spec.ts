@@ -53,7 +53,7 @@ async function mockApi(page: Page, initial: 'de' | 'en', puts: string[] = []) {
       case 'GET /api/data/update': return json({ state: 'idle', total: 0, done: 0, current: null, errors: [] })
       case 'GET /api/portfolios': return json([portfolio])
       case 'GET /api/portfolios/p/performance': return json({ metrics: { twr: '0.1', xirr: '0.08', max_drawdown: '-0.03' }, valuations: [{ day: '2021-06-04', value: '1600', flags: ['vorabpauschale_not_modelled'] }], series: [{ day: '2021-06-04', value: '1' }] })
-      case 'GET /api/compare': return json({ portfolios: [{ portfolio_id: 'p', series: [{ day: '2021-06-04', value: '1' }] }] })
+      case 'GET /api/compare': return json({ portfolios: [{ portfolio_id: 'p', series: [{ day: '2021-06-04', value: '1' }], metrics: { twr: '0.1', xirr: '0.08', max_drawdown: '-0.03' }, split_closed_day_valuations: [] }] })
       case 'GET /api/portfolios/p/holdings': return json([{ instrument_id: 'SYN', quantity: '160', cost: '1500', value: '1600', pnl: '100', weight: '1', price_status: 'ok', lots: [] }])
       case 'GET /api/portfolios/p/journal': return json([{ sequence: 1, event_time: '2021-01-01T00:00:00Z', type: 'Deposit', payload: { amount: '1500', instrument: 'SYN' } }])
       case 'GET /api/portfolios/p/decisions': return json([{ id: '1', day: '2021-06-04', kind: 'strategy', outcome: 'hold', reason_key: 'taxable_sell_avoided', payload: { alternatives: [] } }])

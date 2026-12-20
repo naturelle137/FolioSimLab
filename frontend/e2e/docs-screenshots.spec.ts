@@ -54,7 +54,7 @@ async function mockApi(page: Page, lang: Lang) {
     'GET /api/data/update': { state: 'done', total: 2, done: 2, current: null, errors: [] },
     'GET /api/portfolios': [{ ...portfolio, name: n.portfolio }],
     'GET /api/portfolios/p/performance': { metrics: { twr: '0.1', xirr: '0.08', max_drawdown: '-0.03' }, valuations: [{ day: '2021-06-04', value: '1600', flags: ['opening_cost_basis_averaged', 'vorabpauschale_not_modelled'] }], series: [{ day: '2021-06-04', value: '1' }] },
-    'GET /api/compare': { portfolios: [{ portfolio_id: 'p', series: [{ day: '2021-06-04', value: '1' }] }] },
+    'GET /api/compare': { portfolios: [{ portfolio_id: 'p', series: [{ day: '2021-06-04', value: '1' }], metrics: { twr: '0.1', xirr: '0.08', max_drawdown: '-0.03' }, split_closed_day_valuations: [] }] },
     'GET /api/portfolios/p/holdings': [{ instrument_id: 'SYN', quantity: '160', cost: '1500', value: '1600', pnl: '100', weight: '1', price_status: 'ok', lots: [{ id: 1, acquired_at: '2021-01-01T00:00:00Z', quantity: '160', cost: '1500', currency: 'EUR' }] }],
     'GET /api/portfolios/p/journal': [{ sequence: 2, event_time: '2021-01-02T00:00:00Z', type: 'Buy', payload: { instrument: 'SYN' } }],
     'GET /api/portfolios/p/decisions': [{ id: '1', config_version: 1, day: '2021-06-04', kind: 'strategy', outcome: 'hold', reason_key: 'taxable_sell_avoided', payload: { alternatives: [{ action: 'sell', instrument_id: 'SYN', excess: '12.5', reason_key: 'taxable_sell_avoided' }] } }],

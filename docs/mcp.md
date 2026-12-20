@@ -56,6 +56,12 @@ can be simulated; `create_portfolio` and `run_backtest` with any other one fail 
 `{"kind": "replay"}` and returns metric deltas and the diverging orders. The portfolio's
 real history is not changed.
 
+## Performance
+
+`get_performance(portfolio_id, risk_free?)` always returns the complete answer, including the
+daily `net_liquidation_value`; for long portfolios it takes several seconds. Only REST has
+`net_values=false` to leave that value out.
+
 ## Projection
 
 `project_portfolio(portfolio_id, projection)` runs the Monte-Carlo projection (a projection, not

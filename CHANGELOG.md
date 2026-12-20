@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Fixed
+- The overview and the portfolio page open in under a second instead of up to a minute with several long portfolios (#284): the overview computes each portfolio once, a portfolio page only its own, and neither runs the hypothetical sale of all positions on every day. Figures and notices are unchanged. REST: `performance?net_values=false` and `compare?details=true`; the default answers are unchanged, `compare` and the projection are just faster.
 - The net liquidation value deducts the fee of the hypothetical sale from the taxable gain, as a real sale does (§ 20 Abs. 4 Satz 1 EStG), so it is slightly higher than before wherever tax is due or a loss is realised (#279).
 - On days that v1.2.0 and older stored wrong for a split on a closed day, the net liquidation value starts from the correct positions value (#279). The stored and displayed values stay.
 - A split that a data update brings before the next simulation run no longer divides the price of shares that are not split yet: holdings, risk, optimiser, projection and net liquidation value stay as they were until the run books it (#279).
