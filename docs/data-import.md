@@ -103,6 +103,13 @@ The ISIN must belong to an ETF instrument used in a portfolio. UTF-8 (BOM allowe
 | `sector` | no | `sector` |
 | `country` | no | `country`, `location` |
 
+A decimal comma is not a decimal point: in a `,` separated file an unquoted `4,5` splits into two
+cells. Such a row is refused with its line number if it has a non-empty cell beyond the last named
+header column, or if the column right after the weight then holds a bare number (`currency` always;
+`isin`, `name`, `sector`, `country` when the row also has more cells than the header). Empty
+trailing cells are accepted. Versions imported before this check are kept as stored: if a source
+file may have contained decimal commas, correct it and import it again.
+
 `--map FIELD=HEADER` overrides the header of a field. A row with an invalid weight (outside
 0..100), a duplicate constituent, or a file whose weights sum to more than 100.5 % rejects the
 whole file; nothing is stored then. Missing currency/sector/country stay `unknown`, never guessed.
