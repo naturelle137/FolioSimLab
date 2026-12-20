@@ -10,7 +10,7 @@ interface Projection {
   status: 'ok' | 'insufficient_history' | 'no_valuation' | 'tax_not_modelled'
   months?: number; paths?: number; seed?: number; probability?: string; target?: string
   percentiles?: Record<string, string[]>; success_probability?: string; depletion_month?: Record<string, number | null>; monthly_withdrawal?: string; return_source?: string; benchmark?: string | null
-  benchmark_price_return_only?: boolean; tax_model?: string | null; tax_flags?: string[]; tax_paid_median?: string; not_modelled?: string[]; returns?: number; required?: number; as_of?: string
+  benchmark_price_return_only?: boolean; tax_model?: string | null; flags?: string[]; tax_flags?: string[]; tax_paid_median?: string; not_modelled?: string[]; returns?: number; required?: number; as_of?: string
 }
 const props = defineProps<{ portfolioId: string }>()
 const { t } = useI18n()
@@ -175,7 +175,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
         class="error"
         data-testid="projection-tax-not-modelled"
       >
-        {{ $t('portfolio.projection.taxNotModelled') }}
+        {{ $t(result.flags?.includes('tax_price_changed') ? 'portfolio.projection.taxPriceChanged' : 'portfolio.projection.taxNotModelled') }}
       </p>
       <template v-else>
         <p data-testid="projection-probability">

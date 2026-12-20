@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Fixed
+- Risk figures, the optimiser's trade list (current weights, invested value) and the withdrawal projection with tax use the same prices as the stored portfolio value (#314). A close corrected after the day was simulated no longer changes them. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), they are left out with the reason (risk status `price_changed`, trade list status `price_changed`, projection flag `tax_price_changed`). No schema change.
 - Weight and profit/loss in the holdings table use the same prices as the stored portfolio value (#310). A close corrected after the day was simulated no longer changes only the table. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), the table leaves weight and profit/loss out and says why. No schema change.
 - The net liquidation value of a past day uses the same prices as its market value (#309). A close corrected after the day was simulated no longer changes only the net value. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), the day has no net liquidation value and the flag `performance.liquidation_price_changed` says why. No schema change.
 

@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import json
 from bisect import bisect_right
-from collections.abc import Collection, Iterable, Iterator, Mapping
-from dataclasses import replace
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from functools import cached_property
@@ -25,11 +25,12 @@ from pathlib import Path
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.core.events import LedgerEvent
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.ports import Bar
 from foliosimlab.data.store import AsOfResult, CachedMarketStore, MarketStore
 from foliosimlab.sim.config import SimConfig
-from foliosimlab.sim.opening import SplitKey, price_at
+from foliosimlab.sim.opening import SplitKey, Splits, StoredSplitCheck, booked_splits, price_at
 
 Basis = dict[str, dict[str, list[list[str]]]]  # instrument -> close key -> [from, close]
 
@@ -223,3 +224,82 @@ class BookedPrices:
         for batch in reversed(self.seen.batches(day)):
             self.seen.set_day(day, batch)
             yield self.seen
+
+
+@dataclass(frozen=True, slots=True)
+class StoredDay:
+    """A stored valuation of a portfolio and the prices behind it."""
+
+    day: date
+    total: Decimal | None  # ``None``: a position is unpriced
+    prices: dict[str, AsOfResult] | None  # ``None``: no known closes give the stored value
+
+
+def stored_day(
+    engine: Engine,
+    store: MarketStore,
+    cfg: SimConfig,
+    portfolio_id: str,
+    max_staleness: int,
+    events: Sequence[LedgerEvent],
+    allow_negative_cash: bool,
+    positions: Mapping[str, Decimal],
+    day: date | None = None,
+) -> StoredDay | None:
+    """The stored valuation of ``day`` (default: the latest); ``None``: that day has none.
+
+    ``positions``: the quantities of that day. A value stored wrong for a split (#273) is
+    replaced by the correct one; the stored row stays as it is.
+    """
+    with engine.connect() as c:
+        row = c.execute(
+            text(
+                "SELECT day, positions_cents, total_cents, unpriced FROM valuation_snapshot "
+                "WHERE portfolio_id=:p AND (:d IS NULL OR day=:d) ORDER BY day DESC LIMIT 1"
+            ),
+            {"p": portfolio_id, "d": None if day is None else day.isoformat()},
+        ).one_or_none()
+    if row is None:
+        return None
+    day = date.fromisoformat(row.day)
+    check = StoredSplitCheck(store, cfg, max_staleness)
+    wrong = check.days(portfolio_id, allow_negative_cash, events, [row]).get(day)
+    positions_cents = wrong.positions_cents if wrong else row.positions_cents
+    total = None
+    if not row.unpriced:
+        total = Decimal(row.total_cents + positions_cents - row.positions_cents).scaleb(-2)
+    booked = BookedPrices(engine, store, cfg, portfolio_id, max_staleness)
+    unbooked = Splits(store, cfg).uncounted(positions, booked_splits(events, day))
+    try:
+        prices = booked(positions, day, unbooked, positions_cents, row.unpriced)
+    except PricesChanged:
+        return StoredDay(day, total, None)
+    return StoredDay(day, total, prices)
+
+
+def day_prices(
+    engine: Engine,
+    store: MarketStore,
+    cfg: SimConfig,
+    portfolio_id: str,
+    max_staleness: int,
+    events: Sequence[LedgerEvent],
+    allow_negative_cash: bool,
+    positions: Mapping[str, Decimal],
+    day: date,
+) -> dict[str, AsOfResult] | None:
+    """The prices of every figure about ``positions`` on ``day`` (#314).
+
+    A day with a stored value: the prices of that value, ``None`` if no known closes give it.
+    A day without one: the current cache.
+    """
+    stored = stored_day(
+        engine, store, cfg, portfolio_id, max_staleness, events, allow_negative_cash,
+        positions, day,
+    )  # fmt: skip
+    if stored is not None:
+        return stored.prices
+    unbooked = Splits(store, cfg).uncounted(positions, booked_splits(events, day))
+    return {
+        iid: price_at(store, cfg, iid, day, max_staleness, unbooked=unbooked) for iid in positions
+    }
