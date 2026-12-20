@@ -194,6 +194,11 @@ Released 2026-12-20 (schema unchanged at revision 0020; v1.2.7 data opens unchan
 of an existing depot is also accepted as a German Excel saves it (`;`, decimal comma,
 `TT.MM.JJJJ`). See `CHANGELOG.md`.
 
+## v1.2.9 — Patch
+Released 2026-12-20 (schema unchanged at revision 0020; v1.2.8 data opens unchanged). The fund
+holdings CSV is also accepted as a German Excel saves it, and rows with a cut-off decimal comma
+in fund holdings and market data files are refused. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

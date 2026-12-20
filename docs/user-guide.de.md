@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v1.2.8)
+# FolioSimLab – Benutzerhandbuch (v1.2.9)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -25,7 +25,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Version 1.2.0 bildet ein echtes Depot besser ab: bestehendes Depot übernehmen, eigene Instrumente, US-Aktien in EUR und Sparpläne je Wertpapier. Version 1.2.1 korrigiert Werte an Tagen, an denen eine Börse geschlossen ist. Version 1.2.2 korrigiert Renditekennzahlen (Ein- und Auszahlungen, Kosten des ersten Tages und von Geld, das in ein leeres Depot eingezahlt wird) und den Liquidationswert und ist bei langen Depots deutlich schneller. Version 1.2.3 lässt Entnahmepläne weiterlaufen, erklärt einen fehlenden Fondspreis zum Jahresende und sichert importierte Dokumente und Kennzahlen mit. Version 1.2.4 nennt in den Steuerhinweisen jeden Fonds, dem ein Preis zum Jahresbeginn fehlt. Version 1.2.5 lässt eine gebuchte Vorabpauschale unverändert, wenn Kurse später ergänzt oder korrigiert werden. Version 1.2.6 hält auch Liquidationswert, Positionstabelle, Risikokennzahlen, Handelsliste und Entnahmeprognose mit Steuer bei den Kursen des gespeicherten Werts und nimmt in Zahlenfeldern das Dezimalkomma an. Version 1.2.7 behandelt wöchentliche und monatliche Kurse nicht mehr als tägliche und korrigiert damit Risikokennzahlen, Zielprojektion und Optimierer. Version 1.2.8 nimmt die CSV eines bestehenden Depots auch so an, wie ein deutsches Excel sie speichert (`;`, Dezimalkomma, `TT.MM.JJJJ`). Frühere Versionen und ihre Korrekturen stehen im [Änderungsprotokoll](../CHANGELOG.md). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Version 1.2.0 bildet ein echtes Depot besser ab: bestehendes Depot übernehmen, eigene Instrumente, US-Aktien in EUR und Sparpläne je Wertpapier. Version 1.2.1 korrigiert Werte an Tagen, an denen eine Börse geschlossen ist. Version 1.2.2 korrigiert Renditekennzahlen (Ein- und Auszahlungen, Kosten des ersten Tages und von Geld, das in ein leeres Depot eingezahlt wird) und den Liquidationswert und ist bei langen Depots deutlich schneller. Version 1.2.3 lässt Entnahmepläne weiterlaufen, erklärt einen fehlenden Fondspreis zum Jahresende und sichert importierte Dokumente und Kennzahlen mit. Version 1.2.4 nennt in den Steuerhinweisen jeden Fonds, dem ein Preis zum Jahresbeginn fehlt. Version 1.2.5 lässt eine gebuchte Vorabpauschale unverändert, wenn Kurse später ergänzt oder korrigiert werden. Version 1.2.6 hält auch Liquidationswert, Positionstabelle, Risikokennzahlen, Handelsliste und Entnahmeprognose mit Steuer bei den Kursen des gespeicherten Werts und nimmt in Zahlenfeldern das Dezimalkomma an. Version 1.2.7 behandelt wöchentliche und monatliche Kurse nicht mehr als tägliche und korrigiert damit Risikokennzahlen, Zielprojektion und Optimierer. Version 1.2.8 nimmt die CSV eines bestehenden Depots auch so an, wie ein deutsches Excel sie speichert (`;`, Dezimalkomma, `TT.MM.JJJJ`). Version 1.2.9 nimmt auch die CSV der Fondsbestände so an und lehnt Zeilen mit einem abgeschnittenen Dezimalkomma ab. Frühere Versionen und ihre Korrekturen stehen im [Änderungsprotokoll](../CHANGELOG.md). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
     shasum -a 256 -c SHA256SUMS --ignore-missing  # macOS
@@ -421,7 +421,7 @@ nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle V
 frühere Versionen und Entscheidungen bleiben unverändert.
 
 ### Datenkompatibilität
-Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.2.8) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Version 1.2.5 ändert das Schema erneut (0020, keine Tabellenänderungen): Daten aus v1.2.4 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; v1.2.4 und älter können sie danach nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
+Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.2.9) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Version 1.2.5 ändert das Schema erneut (0020, keine Tabellenänderungen): Daten aus v1.2.4 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; v1.2.4 und älter können sie danach nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
 
 ### Datensicherung
 `foliosimlab backup create` legt ein ZIP im Datenordner an,
@@ -466,7 +466,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 1.2.8 ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 1.2.9 ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,

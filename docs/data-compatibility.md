@@ -61,6 +61,12 @@ unchanged, and v1.2.7 opens it again after a clean exit. Stored values and ledge
 rewritten, and figures are the same as in v1.2.7; only the reading of the existing depot CSV
 changed (see the [changelog](../CHANGELOG.md)).
 
+v1.2.9 keeps schema 0020 (checked on `main`; v1.2.8 is a tested matrix entry), so a v1.2.8 data
+directory opens unchanged, and v1.2.8 opens it again after a clean exit. Stored values, ledger
+events and imported fund holdings versions are not rewritten, and figures are the same as in
+v1.2.8; only the reading of fund holdings and market data CSV files changed (see the
+[changelog](../CHANGELOG.md)).
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision
