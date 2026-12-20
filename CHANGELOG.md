@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-20
+Patch release (not a pre-release); tagged `v1.2.2`. Simulation only, not investment advice. Schema unchanged at 0019: v1.2.1 data directories open as they are, and v1.2.1 opens them again after a clean exit. The upgrade matrix includes v1.2.1. No new features.
+
+### Changed
+- Version 1.2.2 (backend, packaging specs, installer script, guides, READMEs).
+
 ### Fixed
 - Return figures contain the costs of money put into an empty portfolio (#289): a first instalment after the first day, or paying in again after everything was withdrawn, is measured from the money paid in, so TWR, CAGR and maximum drawdown no longer show 0 % (or too little loss) there. CAGR annualises from the first day with money in the portfolio. Volatility, Sharpe, Sortino, the projection sample, the crisis rule and everything stored are unchanged; portfolios that were never empty at the start of a day keep their figures. Walk-forward report version 7. A stored variant evaluation of version 6 is not adoptable if the fee profile charges fees and the portfolio has no starting capital and no taken-over positions, or has a withdrawal plan: evaluate again (`variants.evaluation_outdated`). No schema change.
 - The overview and the portfolio page open in under a second instead of up to a minute with several long portfolios (#284): the overview computes each portfolio once, a portfolio page only its own, and neither runs the hypothetical sale of all positions on every day. Figures and notices are unchanged. REST: `performance?net_values=false` and `compare?details=true`; the default answers are unchanged, `compare` and the projection are just faster.
@@ -320,7 +326,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.8...v1.2.0
 [1.1.8]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.7...v1.1.8
