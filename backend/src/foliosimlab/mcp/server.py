@@ -141,8 +141,8 @@ def make_mcp(app: FastAPI) -> FastMCP:
         Returns percentile paths, success probability and depletion-month percentiles
         (``null`` = not depleted within the horizon). Fees and inflation are not modelled; taxes
         only with ``tax_model: "gain_share"`` (assumptions listed in ``tax_flags``). Status
-        ``prices_not_daily``: the prices are weekly, monthly or similar; give a ``benchmark``
-        with daily prices.
+        ``prices_not_daily``: the prices are weekly, a few a week or similar; give a
+        ``benchmark`` with daily prices.
         """
         return result(performance.post_projection(request, portfolio_id, projection))
 

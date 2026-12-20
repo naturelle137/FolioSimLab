@@ -60,7 +60,7 @@ from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.received import announced_instruments
 
 CREATED_AT = datetime(2000, 1, 1, tzinfo=UTC)  # fixed: reports must be reproducible
-REPORT_VERSION = 8  # 8: risk figures annualised by the spacing of the prices (#321)
+REPORT_VERSION = 9  # 8, 9: risk figures annualised by the spacing of the prices (#321, #325)
 
 
 class Mode(StrEnum):

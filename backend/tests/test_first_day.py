@@ -179,7 +179,7 @@ splits: {mode: expanding, train_size: 30, test_size: 20}
     report = run_walkforward(
         parse_spec(config), store, INSTRUMENTS, make_registry(tmp_path / "reg")
     )
-    assert report["report_version"] == 8 and len(report["folds"]) == 2
+    assert report["report_version"] == 9 and len(report["folds"]) == 2
     # Every fold is a new portfolio that pays 7.40 on its first of 20 days (19 days apart).
     cagr = (D("0.9926") ** (D(365) / 19) - 1).quantize(D("0.0000000001"))
     for fold in report["folds"]:
@@ -349,7 +349,7 @@ splits: {mode: expanding, train_size: 30, test_size: 20}
     report = run_walkforward(
         parse_spec(config), store, INSTRUMENTS, make_registry(tmp_path / "reg")
     )
-    assert report["report_version"] == 8 and len(report["folds"]) == 2
+    assert report["report_version"] == 9 and len(report["folds"]) == 2
     # Folds 2024-01-31..02-19 and 02-20..03-10: one instalment each, on 02-05 and 03-05.
     for fold, days in zip(report["folds"], (14, 5), strict=True):
         for key in ("strategy", "benchmark"):

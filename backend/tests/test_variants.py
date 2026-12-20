@@ -359,7 +359,7 @@ def test_new_evaluation_of_a_portfolio_with_savings_is_adoptable(tmp_path: Path)
     engine, store, registry = setup(tmp_path, FLAT, savings_amount=D(50), savings_day=5)
     cfg = CONFIG.replace('"weights.AAA": ["0.6"]', '"weights.BBB": ["0.5"]')
     result = run(engine, store, registry, cfg)
-    assert result["report_version"] == 8
+    assert result["report_version"] == 9
     (v,) = result["variants"]
     assert adopt_variant(engine, store, "main", result["id"], v["id"])["version"] == 2
 

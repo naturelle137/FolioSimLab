@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- Prices entered two or three times a week no longer count as daily ones (#325), which gave too high volatility, Sharpe, Sortino, projection values and optimiser returns. A series is now daily only if, besides the step rule of #321, not more than 20 % **and** more than 5 of the weekdays between its first and last day are without a price (project thresholds). Otherwise the behaviour of #321 applies (observed steps per year, flag, `prices_not_daily`, benchmark as way out). Daily series with exchange holidays, a few days around Christmas and time with an empty portfolio give the same results as before. Comparison report version 3 and walk-forward report version 9. No schema change; ledger, booked taxes and stored values are unchanged.
+
 ## [1.2.6] - 2026-12-20
 Patch release (not a pre-release); tagged `v1.2.6`. Simulation only, not investment advice. Schema unchanged at 0020: v1.2.5 data directories open as they are. The upgrade matrix includes v1.2.5. No new features.
 
