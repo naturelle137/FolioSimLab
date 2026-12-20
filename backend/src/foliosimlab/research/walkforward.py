@@ -270,25 +270,27 @@ def _run_portfolio(
     instruments: Mapping[str, Instrument],
     work: Path,
 ) -> dict[str, Any]:
-    engine = make_engine(work)
-    run_migrations(engine)
-    ledger = LedgerService(engine)
-    received = [i for i in announced_instruments(store, config.instruments) if i in instruments]
-    for iid in (*config.instruments, *received):
-        ledger.add_instrument(instruments[iid])
-    sim = Simulator(ledger, store, engine)
-    sim.create("p", "walkforward", config, CREATED_AT)
-    sim.advance("p", end)
-    with engine.connect() as c:
-        rows = c.execute(
-            text(
-                "SELECT day, total_cents, unpriced FROM valuation_snapshot "
-                "WHERE portfolio_id='p' ORDER BY day"
-            )
-        ).all()
-    ledger_events = ledger.events("p")
-    flows = external_flows(ledger_events)
-    engine.dispose()
+    engine = make_engine(work, scratch=True)
+    try:
+        run_migrations(engine)
+        ledger = LedgerService(engine)
+        received = [i for i in announced_instruments(store, config.instruments) if i in instruments]
+        for iid in (*config.instruments, *received):
+            ledger.add_instrument(instruments[iid])
+        sim = Simulator(ledger, store, engine)
+        sim.create("p", "walkforward", config, CREATED_AT)
+        sim.advance("p", end)
+        with engine.connect() as c:
+            rows = c.execute(
+                text(
+                    "SELECT day, total_cents, unpriced FROM valuation_snapshot "
+                    "WHERE portfolio_id='p' ORDER BY day"
+                )
+            ).all()
+        ledger_events = ledger.events("p")
+        flows = external_flows(ledger_events)
+    finally:
+        engine.dispose()  # Windows: the directory cannot be removed while it is open
     if any(r.unpriced for r in rows):
         return {"status": "unpriced_positions", "metrics": None}
     if len(rows) < 2:

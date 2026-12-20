@@ -172,12 +172,29 @@ app serves its bundled one (`_internal/web`), for `serve` and `desktop` alike. A
 a file answers `index.html` (client-side routes survive reload and bookmarks);
 unknown paths below `/api` and `/mcp` stay 404.
 
+## Journal mode and durability (implemented, `app/db.py`)
+The database uses write-ahead logging (`-wal` and `-shm` files next to it), set
+for every connection by `make_engine`. Every commit is synced
+(`synchronous=FULL`), except inside `relaxed_durability()`, which only
+`Simulator.advance` enters (`synchronous=NORMAL`, this thread only). Each
+simulated day stays one transaction. A crash of the app loses nothing; a power
+cut can lose the last simulated days, never a part of one, and the next run
+simulates them again. User entries (portfolio, take-over, savings plans,
+strategy versions, settings, instruments) are written outside that block, so
+they are as durable as before; a new write is synced unless it opts out. Where
+WAL cannot be set or read (some network or removable drives), the previous mode
+stays and every commit is synced. Scratch databases of comparison and
+walk-forward runs (`scratch=True`) are never synced. A clean exit closes the
+pooled connections, which folds the WAL into the database; older app versions
+open it. After a crash, or an exit while a background job held a connection, the
+`-wal` file holds committed data: keep it with the database.
+
 ## Backup and restore (implemented, `app/backup.py`)
 `foliosimlab backup create [--include-cache] | list | restore PATH` and
 `/api/backups` (`GET`, `POST`, `POST /{name}/restore`). A backup is one zip in
 `<data_dir>/backups/`: `manifest.json` (app version, schema revision, SHA-256
 per file), the SQLite file copied with the online backup API (consistent while
-the app runs) and optionally the Parquet cache (`market/`). Restore validates
+the app runs; stored without the WAL flag) and optionally the Parquet cache (`market/`). Restore validates
 manifest, entry names and checksums, refuses a newer schema revision, migrates
 a staged copy of an older one, then overwrites the live database; the replaced
 state is saved first as a `pre-restore` backup. Every migration of an existing
