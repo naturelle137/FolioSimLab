@@ -312,6 +312,12 @@ onMounted(load)
     <p class="muted">
       {{ $t('instruments.manualIntro') }}
     </p>
+    <p
+      class="muted"
+      data-testid="fund-year-end-hint"
+    >
+      {{ $t('instruments.fundYearEnd') }}
+    </p>
     <form
       data-testid="price-form"
       @submit.prevent="savePrice"

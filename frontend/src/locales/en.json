@@ -704,6 +704,7 @@
     "yes": "Yes",
     "no": "No",
     "openingPriceMissing": "Take-over not possible: there is no price for {id} on {date} or shortly before (at most 5 days). Load price data, choose another start date or enter the position as not tradable.",
+    "vorabPriceMissing": "The simulation stops: there is no price for {name} ({instrument_id}) at the end of {year}, so the advance lump sum (Vorabpauschale) cannot be calculated. Add a price dated 27 to 31 December {year} (manual price under “Data”, or a data update) and continue the simulation.",
     "openingNoTradingDay": "Nothing was booked: the price data of this portfolio has no trading day from {date} on. Load price data, or create the portfolio again with an earlier start date or with an additional instrument that has price data.",
     "openingValued": "{id}: taken over at {value}, price of {date}.",
     "openingValuedManual": "{id}: taken over at {value}, manual price."
@@ -1224,6 +1225,7 @@
     "addedManual": "“{name}” saved. Please enter prices below.",
     "manualTitle": "Enter prices by hand",
     "manualIntro": "For your own instruments without market data. Prices in EUR, marked as manual. Trades happen only on days with a price; a new entry for the same day replaces it.",
+    "fundYearEnd": "Funds and ETFs need a price from the last days of each year (27 to 31 December). Without one the simulation stops, because the advance lump sum (Vorabpauschale) cannot be calculated.",
     "instrument": "Instrument",
     "day": "Date",
     "price": "Price in EUR",
