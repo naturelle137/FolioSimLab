@@ -88,7 +88,13 @@ Under **Data → Add an instrument** you add shares and ETFs by ISIN (the check 
 
 **Without market data:** leave the ticker empty and enter date and EUR price under **Enter prices by hand** (no thousands separators). Such prices are marked "manual". Trades happen only on days with a price; when the latest price is too old, the position is unpriced. There are no dividends or splits for these instruments.
 
-**Funds and ETFs need a year-end price:** the advance lump sum (Vorabpauschale, § 18 InvStG) is calculated from the price at the end of the year. Enter at least one price dated 27 to 31 December for every year. Without one the simulation stops at the start of the following year and names the fund and the year. Add the price (by hand or by a data update) and continue the simulation; it resumes where it stopped. No price is ever estimated. Taken-over positions marked as not tradable do not stop the simulation; they are only flagged.
+**Funds and ETFs need a price at the start and at the end of every year:** the advance lump sum (Vorabpauschale, § 18 InvStG) is calculated from both. Enter for every year at least one price in the first days of January (1 to 10 January) **and** one dated 27 to 31 December.
+
+- **No December price:** the simulation stops at the start of the following year and names the fund and the year. Add the price (by hand or by a data update) and continue the simulation; it resumes where it stopped. Taken-over positions marked as not tradable do not stop the simulation; they are only flagged.
+- **No January price** (the first price of the year is dated after 10 January): the simulation continues, calculates with the first later price, and the portfolio page names the fund and the year. The tax can be too high or too low; with a single price in the year it is 0. A fund launched or first priced during the year keeps this note, because no earlier price exists.
+- **A January price added later does not change years that are already booked.** The booked taxes stay as they are. Figures that are recalculated afterwards do use the new price: the note disappears, and the deduction of the advance lump sum at a later sale (§ 19 (1) InvStG, also in the net liquidation value) no longer matches the booked tax. So enter both prices before you simulate the year's end.
+
+No price is ever estimated.
 
 Your instruments and manual prices live in the data directory, survive updates and are part of every backup. An instrument can be changed by adding it again as long as no portfolio uses it.
 

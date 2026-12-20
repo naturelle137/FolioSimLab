@@ -8,7 +8,7 @@ from typing import Any
 from foliosimlab.core.events import Buy, DividendPaid, Fee, LedgerEvent, Sell
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.money import Money
-from foliosimlab.tax.engine import TaxEngine
+from foliosimlab.tax.engine import FundYear, TaxEngine
 
 
 def state(engine: TaxEngine) -> dict[str, Any]:
@@ -24,7 +24,9 @@ def test_processing_a_fork_leaves_the_original_unchanged() -> None:
     at = datetime(2023, 3, 1, tzinfo=UTC)
     next_year = datetime(2024, 3, 1, tzinfo=UTC)
     instruments = {"E": Instrument("E", InstrumentType.ETF, "EUR", fund_type=FundType.EQUITY)}
-    engine = TaxEngine("p", instruments, fund_prices=lambda iid, year: (D(10), D(30)))
+    engine = TaxEngine(
+        "p", instruments, fund_prices=lambda iid, year: FundYear(D(10), D(30), date(year, 1, 2))
+    )
     history: list[LedgerEvent] = [
         Buy(portfolio_id="p", event_time=at, sequence=1, instrument_id="E",
             quantity=D(100000), price=D(10), currency="EUR"),

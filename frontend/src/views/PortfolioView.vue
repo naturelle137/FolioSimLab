@@ -22,7 +22,9 @@ interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string
 interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean; venue_fee?: string; stock_savings_plan_flat?: string; stock_savings_plan_percent?: string; stock_reinvest_flat?: string; stock_reinvest_percent?: string }
 interface Portfolio { portfolio_id: string; name: string; config: { start_date?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
-interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[]; split_closed_day_instruments?: { instrument_id: string; name: string }[] }[]; series: Point[] }
+/** A tax flag that names its instrument and year. */
+interface TaxNotice { code: string; instrument_id: string; name: string; year: number }
+interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[]; split_closed_day_instruments?: { instrument_id: string; name: string }[] }[]; series: Point[]; tax_notices?: TaxNotice[] }
 interface Compared { portfolio_id: string; series: Point[]; metrics: Performance['metrics']; split_closed_day_valuations: Performance['valuations'] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
@@ -115,7 +117,10 @@ const selected = computed(() => portfolios.value.find(p => p.portfolio_id === id
 const metrics = computed(() => performance.value[id.value]?.metrics ?? {})
 // The stored split error gets its own notice with days and instruments (#273).
 const SPLIT_FLAG = 'performance.split_closed_day_value'
-const flags = computed(() => [...new Set(performance.value[id.value]?.valuations.flatMap(v => v.flags) ?? [])].filter(f => f !== SPLIT_FLAG))
+// Flags shown with their instrument and year instead of as a general note (#302).
+const START_PRICE_FLAG = 'vorabpauschale_start_price_late'
+const startPriceNotices = computed(() => performance.value[id.value]?.tax_notices?.filter(n => n.code === START_PRICE_FLAG) ?? [])
+const flags = computed(() => [...new Set(performance.value[id.value]?.valuations.flatMap(v => v.flags) ?? [])].filter(f => f !== SPLIT_FLAG && f !== START_PRICE_FLAG))
 const types = computed(() => [...new Set(journal.value.map(e => e.type))])
 const filtered = computed(() => journal.value.filter(e => !filter.value || e.type === filter.value))
 const { number, day: formatDay } = useFormat()
@@ -367,6 +372,14 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           class="error"
         >
           {{ $t('portfolio.flag') }}{{ punctuation.colon }} {{ label(`portfolio.flags.${flag.replaceAll('.', '_')}`) }}
+        </p>
+        <p
+          v-for="n in startPriceNotices"
+          :key="`${n.instrument_id}-${n.year}`"
+          class="error"
+          data-testid="vorab-start-price"
+        >
+          {{ $t('portfolio.flag') }}{{ punctuation.colon }} {{ $t('portfolio.vorabStartPrice', { name: n.name, id: n.instrument_id, year: String(n.year) }) }}
         </p>
       </div>
     </section>

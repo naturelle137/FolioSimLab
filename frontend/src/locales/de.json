@@ -419,6 +419,7 @@
     "run": "Simulation fortsetzen",
     "progress": "Fortschritt: {done} von {total} ({state})",
     "flag": "Nicht modelliert oder Datenhinweis",
+    "vorabStartPrice": "Für {name} ({id}) fehlt der Kurs vom Jahresanfang {year}. Die Vorabpauschale {year} wurde mit dem ersten späteren Kurs berechnet; die Steuer kann zu hoch oder zu niedrig sein.",
     "splitClosedDay": {
       "title": "Gespeicherter Depotwert ist falsch: An folgenden Tagen wurde ein Aktiensplit an einem Tag ohne Kurs nicht berücksichtigt.",
       "effect": "Der gespeicherte Wert dieser Tage sowie Volatilität und maximaler Drawdown sind dadurch verzerrt. Ein neues Depot mit denselben Einstellungen berechnet diese Tage korrekt.",
@@ -1226,7 +1227,7 @@
     "addedManual": "„{name}“ gespeichert. Bitte unten Kurse erfassen.",
     "manualTitle": "Kurse von Hand erfassen",
     "manualIntro": "Für eigene Instrumente ohne Marktdaten. Kurse in EUR, als „manuell“ gekennzeichnet. Gehandelt wird nur an Tagen mit Kurs; ein erneuter Eintrag für denselben Tag ersetzt den Kurs.",
-    "fundYearEnd": "Fonds und ETFs brauchen aus den letzten Tagen jedes Jahres einen Kurs (27. bis 31.12.). Ohne ihn hält die Simulation an, weil sich die Vorabpauschale nicht berechnen lässt.",
+    "fundYearEnd": "Fonds und ETFs brauchen für jedes Jahr einen Kurs vom Jahresanfang (1. bis 10.1.) und einen vom Jahresende (27. bis 31.12.). Ohne den Januarkurs wird die Vorabpauschale mit dem ersten späteren Kurs berechnet, ohne den Dezemberkurs hält die Simulation an. Ein später ergänzter Januarkurs ändert bereits gebuchte Jahre nicht.",
     "instrument": "Instrument",
     "day": "Datum",
     "price": "Kurs in EUR",

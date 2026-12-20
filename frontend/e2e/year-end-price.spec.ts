@@ -44,13 +44,13 @@ const texts = {
     run: 'Bis zu den neuesten Daten fortsetzen',
     message: `Für ${fund.name} (${fund.instrument_id}) fehlt ein Kurs vom Jahresende 2023`,
     way: 'vom 27. bis 31.12.2023 ergänzen',
-    hint: 'Fonds und ETFs brauchen aus den letzten Tagen jedes Jahres einen Kurs (27. bis 31.12.).',
+    hint: 'Fonds und ETFs brauchen für jedes Jahr einen Kurs vom Jahresanfang (1. bis 10.1.) und einen vom Jahresende (27. bis 31.12.).',
   },
   en: {
     run: 'Continue up to the latest data',
     message: `there is no price for ${fund.name} (${fund.instrument_id}) at the end of 2023`,
     way: 'Add a price dated 27 to 31 December 2023',
-    hint: 'Funds and ETFs need a price from the last days of each year (27 to 31 December).',
+    hint: 'Funds and ETFs need for every year a price from its start (1 to 10 January) and one from its end (27 to 31 December).',
   },
 }
 

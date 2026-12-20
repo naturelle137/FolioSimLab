@@ -428,7 +428,9 @@ notices nor for the drawdown rule.
 - Vorabpauschale (§ 18 InvStG, `rules.BASISZINS` per year with the BMF letter
   cited): on the first event/trading day of a year (`TaxEngine.start_day`) the
   previous year's amount is computed per fund lot from `fund_prices` (first and
-  last close of the year), after Teilfreistellung added to the open year's
+  last close of the year; a first close dated after 10 January is flagged
+  `vorabpauschale_start_price_late` with instrument and calculation year and listed in
+  the performance response's `tax_notices`, #302), after Teilfreistellung added to the open year's
   income and recorded on the lot (`_taxed`); a sale subtracts it from the gain
   (§ 19 Abs. 1). Missing prices stop the step (`TaxNotModelled`).
 - Tax on the Vorabpauschale above the free cash (#249): no money flows with the

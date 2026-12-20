@@ -116,7 +116,7 @@ from foliosimlab.strategy.crisis import (
     stored_snapshots,
 )
 from foliosimlab.strategy.factory import make_strategy
-from foliosimlab.tax.engine import FundPrices, TaxEngine
+from foliosimlab.tax.engine import FundPrices, FundYear, TaxEngine
 from foliosimlab.tax.fees import FeeProfile
 from foliosimlab.tax.withholding import rule_for as withholding_rule
 
@@ -726,7 +726,7 @@ def fund_prices(store: MarketStore, split_rules_from: int = 0) -> FundPrices:
     booked (:meth:`Simulator.split_rules_from`).
     """
 
-    def prices(iid: str, year: int) -> tuple[Decimal, Decimal] | None:
+    def prices(iid: str, year: int) -> FundYear | None:
         end = store.price_as_of(iid, date(year, 12, 31), MAX_STALENESS_DAYS)
         first = next((b for b in store.bars(iid) if b.day >= date(year, 1, 1)), None)
         if end.close is None or first is None or first.day > date(year, 12, 31):
@@ -746,7 +746,7 @@ def fund_prices(store: MarketStore, split_rules_from: int = 0) -> FundPrices:
             for a in actions:
                 if a.kind is CorporateActionKind.SPLIT and a.value > 0 and a.ex_date > end.bar_date:
                     close = close / a.value
-        return start, close
+        return FundYear(start, close, first.day)
 
     return prices
 

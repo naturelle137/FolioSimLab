@@ -64,6 +64,7 @@ from copy import copy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
+from typing import NamedTuple
 
 from foliosimlab.core.events import (
     Buy,
@@ -118,9 +119,24 @@ OPENING_NOT_TRADABLE = "opening_position_not_tradable"
 PRE_2009 = "pre_2009_acquisition_not_modelled"
 
 
-# (value at first trading day, value at last trading day) per unit of a fund in a
-# calendar year; ``None`` when a price is missing (stops the step, no invented prices).
-FundPrices = Callable[[str, int], tuple[Decimal, Decimal] | None]
+# The price used for the start of the year is dated after ``START_PRICE_LATEST`` (#302). The
+# flag's ``tax_year`` is the calendar year of the Vorabpauschale, the one lacking the price.
+VORAB_START_LATE = "vorabpauschale_start_price_late"
+# (month, day): the latest first price of a year that passes as the price "zu Beginn des
+# Kalenderjahres" (§ 18 Abs. 1 Satz 2 InvStG). Project threshold, not a legal limit.
+START_PRICE_LATEST = (1, 10)
+
+
+class FundYear(NamedTuple):
+    """Value per unit of a fund in a calendar year."""
+
+    start: Decimal  # at the first trading day with a price
+    end: Decimal  # at the last trading day
+    start_day: date  # date of the price behind ``start``
+
+
+# ``None`` when a price is missing (stops the step, no invented prices).
+FundPrices = Callable[[str, int], FundYear | None]
 
 
 class TaxNotModelled(ValueError):
@@ -494,7 +510,11 @@ class TaxEngine:
                 continue
             if prices is None:
                 raise FundPriceMissing(lot.instrument_id, y)
-            start, end = prices
+            start, end, start_day = prices
+            if start_day > date(y, *START_PRICE_LATEST):
+                # Also when the result is 0: with one price in the year, gain and tax vanish.
+                # The first later price stays in use; none is substituted.
+                self._flag_at(VORAB_START_LATE, y, lot.instrument_id)
             basis = start * lot.quantity * BASISERTRAG_FACTOR * zins
             distributed = dist.get(lot.lot_id, ZERO) * lot.quantity
             gain = (end - start) * lot.quantity

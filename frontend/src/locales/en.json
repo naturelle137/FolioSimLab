@@ -419,6 +419,7 @@
     "run": "Continue simulation",
     "progress": "Progress: {done} of {total} ({state})",
     "flag": "Not modelled or data note",
+    "vorabStartPrice": "For {name} ({id}) the price at the start of {year} is missing. The Vorabpauschale {year} was calculated with the first later price; the tax can be too high or too low.",
     "splitClosedDay": {
       "title": "The stored portfolio value is wrong: on the following days a stock split on a day without a price was not taken into account.",
       "effect": "This distorts the stored value of these days, the volatility and the maximum drawdown. A new portfolio with the same settings calculates these days correctly.",
@@ -1226,7 +1227,7 @@
     "addedManual": "“{name}” saved. Please enter prices below.",
     "manualTitle": "Enter prices by hand",
     "manualIntro": "For your own instruments without market data. Prices in EUR, marked as manual. Trades happen only on days with a price; a new entry for the same day replaces it.",
-    "fundYearEnd": "Funds and ETFs need a price from the last days of each year (27 to 31 December). Without one the simulation stops, because the advance lump sum (Vorabpauschale) cannot be calculated.",
+    "fundYearEnd": "Funds and ETFs need for every year a price from its start (1 to 10 January) and one from its end (27 to 31 December). Without the January price the Vorabpauschale is calculated with the first later price; without the December price the simulation stops. A January price added later does not change years that are already booked.",
     "instrument": "Instrument",
     "day": "Date",
     "price": "Price in EUR",
