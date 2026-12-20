@@ -51,6 +51,11 @@ unchanged, and v1.2.5 opens it again after a clean exit. Stored values and ledge
 rewritten. Figures calculated on request can differ from v1.2.5 where the
 [changelog](../CHANGELOG.md) names a correction.
 
+v1.2.7 keeps schema 0020 (v1.2.6 is a tested matrix entry), so a v1.2.6 data directory opens
+unchanged, and v1.2.6 opens it again after a clean exit. Stored values and ledger events are not
+rewritten. Risk figures, projection and optimiser results calculated on request differ from v1.2.6
+where prices are not daily (see the [changelog](../CHANGELOG.md)).
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision
