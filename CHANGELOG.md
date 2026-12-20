@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- `data holdings import` (ETF look-through) reads a CSV as a German Excel saves it (#333): without `--delimiter`, `;` is tried if the required columns are not found with `,`; weights accept a decimal comma; a file that is not valid UTF-8 is read as Windows-1252; German default column names (`Gewicht`, `Gewichtung`, `Währung`, `Sektor`, `Branche`, `Land`, `Standort`). A weight with a thousands separator or more than one separator is refused with its line number. Stored data is unchanged and no schema change.
+
 ### Fixed
 - Fund holdings import: an unquoted decimal comma in a `,` separated file (`4,5`) no longer stores the cut-off weight (4 %) without a message (#334). A row with a non-empty cell beyond the header, or showing the shifted decimals in the column after the weight, is refused with its line number and nothing is stored; empty trailing cells stay accepted. Already imported versions are not changed: import a corrected file again.
 

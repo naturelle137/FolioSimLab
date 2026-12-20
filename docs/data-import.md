@@ -84,30 +84,41 @@ An unreadable or ambiguous number is reported as `opening.csv_invalid:<line>:qua
 
 For the optional look-through in the risk analysis (`GET /api/portfolios/{id}/risk?look_through=true`,
 toggle in the risk panel). FolioSimLab bundles and scrapes no holdings: only files you import
-are used (`backend/tests/fixtures/holdings/fund_a.csv`).
+are used (`backend/tests/fixtures/holdings/fund_a.csv`). There is no UI upload.
 
 ```
 foliosimlab data holdings import <ISIN> <file.csv> --as-of YYYY-MM-DD --source "<provenance>" \
-    [--delimiter ';'] [--map weight="Weight (%)" --map name=Security ...]
+    [--delimiter '|'] [--map weight="Anteil am Fonds" --map name=Wertpapier ...]
 ```
 
-The ISIN must belong to an ETF instrument used in a portfolio. UTF-8 (BOM allowed), header row,
-`.` decimal point.
+The ISIN must belong to an ETF instrument used in a portfolio. The first line is the header row
+(no preamble lines; no Excel files). A file as a German Excel saves it works as it is:
 
-| field | required | default header names (case-insensitive) |
+- **Separator:** `--delimiter` always wins. Without it `,` is tried first; if the required columns
+  are not found, `;`.
+- **Encoding:** UTF-8 (BOM allowed); a file that is not valid UTF-8 is read as Windows-1252. A file
+  that is neither is refused.
+- **Weight:** percent with a decimal point or a decimal comma. A weight is at most 100, so there
+  is no thousands separator: `4.123` and `4,123` both mean 4.123 %. A value with both characters,
+  or more than one of them (`1.234,5`, `1,2,3`), is refused with its line number.
+
+| field | required | default header names (case-insensitive; English wins over German) |
 | --- | --- | --- |
-| `weight` | yes | `weight`, `weight %`, `weight (%)`, `weight_percent`, `% of net assets` (percent, `%` suffix allowed) |
+| `weight` | yes | `weight`, `weight %`, `weight (%)`, `weight_percent`, `% of net assets`, `gewicht`, `gewichtung` (both also with ` %` or ` (%)`); percent, `%` suffix allowed, also after a space |
 | `isin` | one of `isin`/`name` | `isin`, `constituent_isin` |
 | `name` | one of `isin`/`name` | `name`, `constituent`, `holding`, `security` |
-| `currency` | no | `currency`, `ccy` |
-| `sector` | no | `sector` |
-| `country` | no | `country`, `location` |
+| `currency` | no | `currency`, `ccy`, `währung` |
+| `sector` | no | `sector`, `sektor`, `branche` |
+| `country` | no | `country`, `location`, `land`, `standort` |
 
-A decimal comma is not a decimal point: in a `,` separated file an unquoted `4,5` splits into two
-cells. Such a row is refused with its line number if it has a non-empty cell beyond the last named
-header column, or if the column right after the weight then holds a bare number (`currency` always;
-`isin`, `name`, `sector`, `country` when the row also has more cells than the header). Empty
-trailing cells are accepted. Versions imported before this check are kept as stored: if a source
+Sector and country names are not translated (country cells are upper-cased): `Deutschland` and `DE`
+count as two countries.
+
+In a `,` separated file an unquoted decimal comma (`4,5`) splits into two cells. With every
+separator a row with a non-empty cell beyond the last named header column is refused with its line
+number; in a `,` separated file so is a row whose column right after the weight holds a bare number
+(`currency` always; `isin`, `name`, `sector`, `country` when the row also has more cells than the
+header). Empty trailing cells are accepted. Versions imported before this check are kept as stored: if a source
 file may have contained decimal commas, correct it and import it again.
 
 `--map FIELD=HEADER` overrides the header of a field. A row with an invalid weight (outside

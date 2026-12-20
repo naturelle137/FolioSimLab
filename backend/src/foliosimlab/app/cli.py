@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     hi.add_argument("file", type=Path, help="holdings CSV (see docs/data-import.md)")
     hi.add_argument("--as-of", required=True, help="date of the holdings, YYYY-MM-DD")
     hi.add_argument("--source", required=True, help="provenance, e.g. the provider's file name/URL")
-    hi.add_argument("--delimiter", default=",", help="CSV delimiter (default ',')")
+    hi.add_argument("--delimiter", help="CSV delimiter (default: ',', else ';')")
     hi.add_argument(
         "--map",
         action="append",
