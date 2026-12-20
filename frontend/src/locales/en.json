@@ -367,6 +367,7 @@
       "notModelled": "Taxes, fees and inflation are not modelled.",
       "tax": "Include tax on withdrawals",
       "taxNotModelled": "Tax on withdrawals cannot be modelled for this portfolio (foreign currency or missing price).",
+      "taxPriceChanged": "Tax on withdrawals cannot be modelled: a price of the last simulated day was changed afterwards, and the price the simulation used is not stored. It works again once a new day is simulated; the projection without tax is still possible.",
       "taxModel": "Tax model \"gain share\" (simulation): sales are grossed up so the net withdrawal is paid. Median tax paid: {paid}.",
       "notModelledTax": "Fees and inflation are not modelled.",
       "taxFlags": {
@@ -382,6 +383,7 @@
       "asOf": "As of {date}",
       "empty": "No positions.",
       "incomplete": "At least one position has no usable price; the metrics are not calculated: {ids}",
+      "priceChanged": "A price of this day was changed afterwards, and the price the simulation used is not stored. The metrics are not calculated so that two prices are never mixed. They return once a new day is simulated.",
       "unavailable": "The risk metrics could not be loaded.",
       "top": "Largest {n} positions",
       "herfindahl": "Herfindahl index",

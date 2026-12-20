@@ -42,7 +42,6 @@ from foliosimlab.sim.opening import (
     Splits,
     StoredSplitCheck,
     booked_splits,
-    price_at,
 )
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.tax.engine import VORAB_START_LATE, TaxEngine, TaxNotModelled
@@ -411,12 +410,16 @@ def _withdrawal_tax(
         return None, ["tax_foreign_currency"]
     flags: list[str] = []
     weighted = total = Decimal(0)
-    unbooked = Splits(store, cfg).uncounted(
-        state.positions(), booked_splits(ledger.events(pid), day)
-    )
+    # The weights rest on the prices of the stored start value (#314).
+    prices = price_basis.day_prices(
+        request.app.state.engine, store, cfg, pid, MAX_STALENESS_DAYS, ledger.events(pid),
+        ledger.get_portfolio(pid).allow_negative_cash, state.positions(), day,
+    )  # fmt: skip
+    if prices is None:
+        return None, ["tax_price_changed"]
     for iid, qty in state.positions().items():
         inst = ledger.get_instrument(iid)
-        price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked).close
+        price = prices[iid].close
         if price is None:
             return None, ["performance.price_missing"]
         rate = Decimal(0)

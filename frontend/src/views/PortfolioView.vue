@@ -28,7 +28,7 @@ interface Performance { metrics: Record<string, string | null>; valuations: { da
 interface Compared { portfolio_id: string; series: Point[]; metrics: Performance['metrics']; split_closed_day_valuations: Performance['valuations'] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
-interface Risk { status: 'ok' | 'empty' | 'incomplete'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
+interface Risk { status: 'ok' | 'empty' | 'incomplete' | 'price_changed'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
 interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown>; causation_id?: string | null }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null; error_params?: Record<string, string> | null }
 defineProps<{ section?: string }>()
@@ -546,6 +546,12 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </p>
         <p v-else-if="risk.status === 'empty'">
           {{ $t('portfolio.risk.empty') }}
+        </p>
+        <p
+          v-else-if="risk.status === 'price_changed'"
+          data-testid="risk-price-changed"
+        >
+          {{ $t('portfolio.risk.priceChanged') }}
         </p>
         <p
           v-else-if="risk.status === 'incomplete'"
