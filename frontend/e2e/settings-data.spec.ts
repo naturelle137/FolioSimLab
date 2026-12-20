@@ -23,7 +23,8 @@ async function mockApi(page: Page) {
   }
   const fee = (id: string, name: string, flat: string) => ({
     id, name, flat, percent: '0', minimum: '0', maximum: null, savings_plan_flat: '0',
-    savings_plan_percent: '0', free_savings_plans: true, is_example: true,
+    savings_plan_percent: '0', free_savings_plans: true, is_example: true, venue_fee: '0',
+    stock_savings_plan_flat: null, stock_savings_plan_percent: null, stock_reinvest_flat: null, stock_reinvest_percent: null,
   })
   await page.route('**/api/**', async (route) => {
     const req = route.request()

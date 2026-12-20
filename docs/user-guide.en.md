@@ -101,6 +101,8 @@ Your instruments and manual prices live in the data directory, survive updates a
 ## 5. Creating portfolios
 Open **Portfolios** and fill in the **New portfolio** form:
 
+Number fields take a comma or a point as the decimal separator, without thousands separators (`1000.50`, not `1,000.50`); in German `1.234` is refused as ambiguous.
+
 | Field | Meaning |
 |---|---|
 | **Portfolio name** | Any name |

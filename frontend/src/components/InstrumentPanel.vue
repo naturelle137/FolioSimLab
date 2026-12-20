@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
-import { priceInput } from '@/instruments'
+import { decimalInput, shownDecimal } from '@/decimal'
 
 interface Own { instrument_id: string; name: string; ticker: string | null; home_ticker: string | null; data_from: string | null; manual_prices: boolean }
 interface Candidate { ticker: string; name: string; exchange: string }
@@ -116,7 +116,7 @@ async function write(send: () => Promise<unknown>) {
 }
 
 async function savePrice() {
-  const value = priceInput(price.value, locale.value)
+  const value = decimalInput(price.value, locale.value, { decimals: 8, zero: false })
   if (value === null) {
     priceError.value = t('errors.instrument.price_invalid')
     return
@@ -126,7 +126,7 @@ async function savePrice() {
 }
 
 const remove = (d: string) => write(() => apiSend('DELETE', `/instruments/${encodeURIComponent(chosen.value)}/prices/${d}`))
-const shown = (p: string) => (locale.value.startsWith('de') ? p.replace('.', ',') : p)
+const shown = (p: string) => shownDecimal(p, locale.value)
 
 onMounted(load)
 </script>

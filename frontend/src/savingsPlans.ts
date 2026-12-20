@@ -1,4 +1,6 @@
 /** Savings plans per instrument: form rows, validation and state; mirrors `SavingsPlan` (sim/config.py). */
+import { decimalInput, shownDecimal } from '@/decimal'
+
 export interface SavingsPlan {
   id: string | null
   instrument_id: string
@@ -23,23 +25,24 @@ export interface PlanRow {
 }
 export type PlanField = 'instrument_id' | 'amount' | 'day' | 'start' | 'end' | 'pause_start' | 'pause_end'
 
-const MONEY = /^[0-9]+([.][0-9]{1,2})?$/
+const AMOUNT = { decimals: 2, zero: false }
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 let lastKey = 0
 
-export function planRow(plan: Partial<SavingsPlan> = {}): PlanRow {
+/** A row of a stored plan (or a new one), its amount as shown in `locale`. */
+export function planRow(plan: Partial<SavingsPlan> = {}, locale = 'de'): PlanRow {
   lastKey += 1
   return {
-    key: lastKey, id: plan.id ?? null, instrument_id: plan.instrument_id ?? '', amount: plan.amount ?? '', day: plan.day ?? 1,
+    key: lastKey, id: plan.id ?? null, instrument_id: plan.instrument_id ?? '', amount: shownDecimal(plan.amount ?? '', locale), day: plan.day ?? 1,
     start: plan.start ?? '', end: plan.end ?? '', pause_start: plan.pause_start ?? '', pause_end: plan.pause_end ?? '',
   }
 }
 
 /** Message key (below `savingsPlans.errors`) per invalid field. */
-export function planErrors(row: PlanRow): Partial<Record<PlanField, string>> {
+export function planErrors(row: PlanRow, locale: string): Partial<Record<PlanField, string>> {
   const e: Partial<Record<PlanField, string>> = {}
   if (!row.instrument_id) e.instrument_id = 'instrument'
-  if (!MONEY.test(row.amount) || !(Number(row.amount) > 0)) e.amount = 'amount'
+  if (decimalInput(row.amount, locale, AMOUNT) === null) e.amount = 'amount'
   if (!Number.isInteger(row.day) || row.day < 1 || row.day > 31) e.day = 'day'
   if (!MONTH.test(row.start)) e.start = 'month'
   if (row.end && !MONTH.test(row.end)) e.end = 'month'
@@ -51,10 +54,11 @@ export function planErrors(row: PlanRow): Partial<Record<PlanField, string>> {
   return e
 }
 
-export const plansValid = (rows: PlanRow[]) => rows.every((r) => Object.keys(planErrors(r)).length === 0)
+export const plansValid = (rows: PlanRow[], locale: string) => rows.every((r) => Object.keys(planErrors(r, locale)).length === 0)
 
-export const planPayload = (rows: PlanRow[]): SavingsPlan[] => rows.map((r) => ({
-  id: r.id, instrument_id: r.instrument_id, amount: r.amount, day: r.day, start: r.start,
+/** The rows as sent to the API; call only for valid rows. */
+export const planPayload = (rows: PlanRow[], locale: string): SavingsPlan[] => rows.map((r) => ({
+  id: r.id, instrument_id: r.instrument_id, amount: decimalInput(r.amount, locale, AMOUNT) ?? '', day: r.day, start: r.start,
   end: r.end || null, pause_start: r.pause_start || null, pause_end: r.pause_end || null,
 }))
 

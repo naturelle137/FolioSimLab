@@ -2,6 +2,8 @@
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiGet, apiSend, ApiError } from '@/api/client'
+import DecimalField from '@/components/DecimalField.vue'
+import { decimalInput, shownDecimal } from '@/decimal'
 import { useFormat } from '@/i18n/format'
 
 interface Version { version: number; effective_from: string; created_at: string; reason: string; strategy: Record<string, unknown>; guardrails: Record<string, string | null> }
@@ -10,7 +12,7 @@ const GUARDRAILS = ['max_position_weight', 'max_single_stock_weight', 'max_direc
 
 const props = defineProps<{ portfolioId: string }>()
 const emit = defineEmits<{ changed: [] }>()
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const versions = ref<Version[]>([])
 const changes = ref<Record<number, Change[]>>({})
 const strategyText = ref('')
@@ -21,6 +23,14 @@ const errorKey = ref('')
 const errorName = ref('') // the instrument or parameter a rejection is about
 const saved = ref(false)
 const current = () => versions.value[versions.value.length - 1]
+const showErrors = ref(false)
+// Guardrails are optional (empty: unset); the backend checks their range. Only the cash floor may be 0.
+const guardRule = (g: string) => ({ decimals: 28, zero: g === 'min_cash_weight' })
+const guardValue = (g: string) => decimalInput(guards.value[g] ?? '', locale.value, guardRule(g))
+const guardError = (g: string) => {
+  if (!guards.value[g]?.trim() || guardValue(g) !== null) return null
+  return g === 'min_cash_weight' ? 'decimal.floor' : 'decimal.weight'
+}
 const { day } = useFormat()
 const show = (v: unknown) => v == null ? t('strategyConfig.unset') : typeof v === 'object' ? JSON.stringify(v) : String(v)
 const keyLabel = (c: Change) => te(`strategyConfig.params.${c.key}`) ? t(`strategyConfig.params.${c.key}`) : c.key
@@ -30,7 +40,7 @@ function reset() {
   if (!v) return
   // the YAML input requires "version"; portfolios created by the forms store none (it means 1)
   strategyText.value = JSON.stringify({ version: 1, ...v.strategy }, null, 2)
-  guards.value = Object.fromEntries(GUARDRAILS.map(k => [k, v.guardrails[k] ?? '']))
+  guards.value = Object.fromEntries(GUARDRAILS.map(k => [k, shownDecimal(v.guardrails[k] ?? '', locale.value)]))
 }
 async function load() {
   failed.value = false
@@ -53,13 +63,16 @@ async function submit() {
   failed.value = false
   errorKey.value = ''
   saved.value = false
+  showErrors.value = true
+  if (GUARDRAILS.some(guardError)) return
   try {
     await apiSend('POST', apiBase(), {
       reason: reason.value,
       strategy_yaml: strategyText.value,
-      guardrails: Object.fromEntries(GUARDRAILS.map(k => [k, guards.value[k]?.trim() ? guards.value[k].trim() : null])),
+      guardrails: Object.fromEntries(GUARDRAILS.map(k => [k, guards.value[k]?.trim() ? guardValue(k) : null])),
     })
     reason.value = ''
+    showErrors.value = false
     saved.value = true
     await load()
     emit('changed')
@@ -162,15 +175,13 @@ onMounted(load)
             spellcheck="false"
             required
           /></label>
-        <label
+        <DecimalField
           v-for="g in GUARDRAILS"
           :key="g"
-          class="field"
-        >{{ $t(`strategyConfig.params.${g}`) }}
-          <input
-            v-model="guards[g]"
-            inputmode="decimal"
-          ></label>
+          v-model="guards[g]!"
+          :label="$t(`strategyConfig.params.${g}`)"
+          :error="showErrors ? guardError(g) : null"
+        />
         <label class="field wide">{{ $t('strategyConfig.reason') }}
           <input
             v-model="reason"

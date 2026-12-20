@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import DecimalField from '@/components/DecimalField.vue'
+import { decimalInput, shownDecimal, type DecimalRule } from '@/decimal'
 import InstrumentOptions from '@/components/InstrumentOptions.vue'
 import OpeningPositions from '@/components/OpeningPositions.vue'
 import { openingConfig, openingErrors, openingRow } from '@/opening'
@@ -14,36 +16,50 @@ interface Portfolio { portfolio_id: string; name: string }
 interface Status { instruments: Instrument[] }
 interface FeeProfile { id: string; name: string; is_example: boolean }
 interface Tax { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const props = defineProps<{ section: 'overview' | 'portfolios' }>()
 const portfolios = ref<Portfolio[]>([])
 const instruments = ref<Instrument[]>([])
 const choosable = computed(() => instruments.value.some(canSimulate))
 const blocked = computed(() => instruments.value.some((i) => !canSimulate(i)))
 const rejectedId = ref('')
+const perInstrument = ref(false) // savings plans per instrument instead of one amount
 const EXAMPLE_IDS = ['neobroker', 'direktbank', 'filialbank']
 // Fallback until the stored profiles arrived (or when they cannot be loaded): the shipped examples.
 const feeProfiles = ref<FeeProfile[]>(EXAMPLE_IDS.map((id) => ({ id, name: id, is_example: true })))
 const feeLabel = (p: FeeProfile) => (p.is_example && EXAMPLE_IDS.includes(p.id) ? t(`wizard.${p.id}`) : t('wizard.feeCustom', { name: p.name }))
 const tax = ref<Tax>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
 const form = ref({ name: '', start_date: '', start_capital: '10000', savings_amount: '0', savings_day: 1,
-  dividend_mode: 'reinvest', reinvest_share: '0.5', broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
+  dividend_mode: 'reinvest', reinvest_share: shownDecimal('0.5', locale.value), broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
 const wd = ref({ enabled: false, mode: 'fixed', amount: '', rate: '', indexation: '', day: 1, start: '', end: '' })
 const existing = ref(false)
 const opening = ref([openingRow()])
 /** ISINs resolve against every known instrument, also one without prices (delisted). */
 const allInstruments = ref<Instrument[]>([])
-const MONEY = /^[0-9]+([.][0-9]{1,2})?$/
-const DECIMAL = /^[0-9]+([.][0-9]{1,4})?$/
+const CASH = { decimals: 2 }
+const SHARE = { decimals: 2, max: 1 }
+const AMOUNT = { decimals: 2, zero: false }
+const RATE = { decimals: 4, zero: false, max: 100 }
+const INDEXATION = { decimals: 4, max: 100 }
+const typed = (text: string, rule: DecimalRule) => decimalInput(text, locale.value, rule)
+/** Message keys of the capital, savings and reinvest share fields; hidden fields have none. */
+const amountErrors = computed(() => {
+  const f = form.value
+  return {
+    capital: typed(f.start_capital, CASH) === null ? 'decimal.cash' : null,
+    savings: !perInstrument.value && typed(f.savings_amount, CASH) === null ? 'decimal.cash' : null,
+    share: f.dividend_mode === 'split' && typed(f.reinvest_share, SHARE) === null ? 'decimal.share' : null,
+  }
+})
 /** Field errors of the withdrawal plan; mirrors `WithdrawalPlan.__post_init__` (sim/config.py). */
 const wdErrors = computed<Record<string, string>>(() => {
   const w = wd.value
   const e: Record<string, string> = {}
   if (!w.enabled) return e
   if (w.mode === 'percent') {
-    if (!DECIMAL.test(w.rate) || !(Number(w.rate) > 0 && Number(w.rate) <= 100)) e.rate = 'withdrawalRateInvalid'
-  } else if (!MONEY.test(w.amount) || !(Number(w.amount) > 0)) e.amount = 'withdrawalAmountInvalid'
-  if (w.mode === 'indexed' && (!DECIMAL.test(w.indexation) || Number(w.indexation) > 100)) e.indexation = 'withdrawalIndexationInvalid'
+    if (typed(w.rate, RATE) === null) e.rate = 'withdrawalRateInvalid'
+  } else if (typed(w.amount, AMOUNT) === null) e.amount = 'withdrawalAmountInvalid'
+  if (w.mode === 'indexed' && typed(w.indexation, INDEXATION) === null) e.indexation = 'withdrawalIndexationInvalid'
   if (!Number.isInteger(w.day) || w.day < 1 || w.day > 31) e.day = 'withdrawalDayInvalid'
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(w.start)) e.start = 'withdrawalStartInvalid'
   if (w.end && (!/^\d{4}-(0[1-9]|1[0-2])$/.test(w.end) || (e.start === undefined && w.end < w.start))) e.end = 'withdrawalEndInvalid'
@@ -52,11 +68,10 @@ const wdErrors = computed<Record<string, string>>(() => {
 const withdrawalConfig = () => {
   const w = wd.value
   if (!w.enabled) return {}
-  return { withdrawal: { mode: w.mode, amount: w.mode === 'percent' ? '0' : w.amount, rate: w.mode === 'percent' ? w.rate : null,
-    indexation: w.mode === 'indexed' ? w.indexation : null, day: w.day, start: w.start, end: w.end || null } }
+  return { withdrawal: { mode: w.mode, amount: w.mode === 'percent' ? '0' : typed(w.amount, AMOUNT), rate: w.mode === 'percent' ? typed(w.rate, RATE) : null,
+    indexation: w.mode === 'indexed' ? typed(w.indexation, INDEXATION) : null, day: w.day, start: w.start, end: w.end || null } }
 }
 const showErrors = ref(false)
-const perInstrument = ref(false) // savings plans per instrument instead of one amount
 const plans = ref<PlanRow[]>([])
 const startMonth = computed(() => form.value.start_date.slice(0, 7))
 function togglePlans() {
@@ -84,11 +99,11 @@ function toggleExisting() {
   if (existing.value && form.value.start_capital === '10000') form.value.start_capital = '0'
   else if (!existing.value && form.value.start_capital === '0') form.value.start_capital = '10000'
 }
-const openingInvalid = () => existing.value && openingErrors(opening.value, allInstruments.value.filter(canSimulate), form.value.start_date).some((e) => Object.keys(e).length)
+const openingInvalid = () => existing.value && openingErrors(opening.value, allInstruments.value.filter(canSimulate), form.value.start_date, locale.value).some((e) => Object.keys(e).length)
 async function submit() {
   showErrors.value = true
-  if (Object.keys(wdErrors.value).length || openingInvalid()) return
-  if (perInstrument.value && !plansValid(plans.value)) return
+  if (Object.values(amountErrors.value).some(Boolean) || Object.keys(wdErrors.value).length || openingInvalid()) return
+  if (perInstrument.value && !plansValid(plans.value, locale.value)) return
   saving.value = true
   error.value = ''
   const f = form.value
@@ -104,10 +119,10 @@ async function submit() {
       if (created.value.includes(strategy)) continue
       const name = f.comparison ? `${f.name} (${t(`wizard.${strategy}`)})` : f.name
       await apiSend('POST', '/portfolios', { name, config: {
-        instruments: [...new Set([f.instrument, ...satellites, ...(perInstrument.value ? plans.value.map((p) => p.instrument_id) : [])])], start_date: f.start_date, start_capital: f.start_capital,
-        ...(perInstrument.value ? { savings_plans: planPayload(plans.value) } : { savings_amount: f.savings_amount, savings_day: f.savings_day }), dividend_mode: f.dividend_mode,
-        reinvest_share: f.reinvest_share, broker_profile: f.broker_profile, ...tax.value, ...withdrawalConfig(),
-        ...(existing.value ? { opening_positions: openingConfig(opening.value) } : {}),
+        instruments: [...new Set([f.instrument, ...satellites, ...(perInstrument.value ? plans.value.map((p) => p.instrument_id) : [])])], start_date: f.start_date, start_capital: typed(f.start_capital, CASH),
+        ...(perInstrument.value ? { savings_plans: planPayload(plans.value, locale.value) } : { savings_amount: typed(f.savings_amount, CASH), savings_day: f.savings_day }), dividend_mode: f.dividend_mode,
+        reinvest_share: typed(f.reinvest_share, SHARE) ?? '0.5', broker_profile: f.broker_profile, ...tax.value, ...withdrawalConfig(),
+        ...(existing.value ? { opening_positions: openingConfig(opening.value, locale.value) } : {}),
         strategy: strategy === 'hold' ? { kind: 'hold' } : strategy === 'target_weights'
           ? { kind: 'target_weights', weights: { [f.instrument]: '1' } } : strategy === 'passive'
             ? { kind: 'passive', instrument: f.instrument } : strategy === 'hybrid'
@@ -118,6 +133,7 @@ async function submit() {
     }
     created.value = []
     f.name = ''
+    showErrors.value = false
     existing.value = false
     opening.value = [openingRow()]
     await load()
@@ -210,13 +226,12 @@ async function submit() {
           :start-date="form.start_date"
           :show-errors="showErrors"
         />
-        <label class="field">{{ $t(existing ? 'opening.cash' : 'wizard.capital') }}<input
+        <DecimalField
           v-model="form.start_capital"
-          type="text"
-          inputmode="decimal"
-          pattern="[0-9]+([.][0-9]{1,2})?"
-          required
-        ></label>
+          :label="$t(existing ? 'opening.cash' : 'wizard.capital')"
+          :error="showErrors ? amountErrors.capital : null"
+          aria-required="true"
+        />
         <label class="field check"><input
           v-model="perInstrument"
           type="checkbox"
@@ -233,13 +248,12 @@ async function submit() {
           />
         </template>
         <template v-else>
-          <label class="field">{{ $t('wizard.savings') }}<input
+          <DecimalField
             v-model="form.savings_amount"
-            type="text"
-            inputmode="decimal"
-            pattern="[0-9]+([.][0-9]{1,2})?"
-            required
-          ></label>
+            :label="$t('wizard.savings')"
+            :error="showErrors ? amountErrors.savings : null"
+            aria-required="true"
+          />
           <label class="field">{{ $t('wizard.savingsDay') }}<input
             v-model.number="form.savings_day"
             type="number"
@@ -256,51 +270,27 @@ async function submit() {
         <p>{{ $t('wizard.withdrawalNote') }}</p>
         <template v-if="wd.enabled">
           <label class="field">{{ $t('wizard.withdrawalMode') }}<select v-model="wd.mode"><option value="fixed">{{ $t('wizard.withdrawalFixed') }}</option><option value="percent">{{ $t('wizard.withdrawalPercent') }}</option><option value="indexed">{{ $t('wizard.withdrawalIndexed') }}</option></select></label>
-          <label
+          <DecimalField
             v-if="wd.mode !== 'percent'"
-            class="field"
-          >{{ $t('wizard.withdrawalAmount') }}<input
             v-model="wd.amount"
-            type="text"
-            inputmode="decimal"
-            :aria-invalid="showErrors && !!wdErrors.amount"
-            :aria-describedby="showErrors && wdErrors.amount ? 'wd-amount-error' : undefined"
-          ><span
-            v-if="showErrors && wdErrors.amount"
-            id="wd-amount-error"
-            class="error"
-            role="alert"
-          >{{ $t(`wizard.${wdErrors.amount}`) }}</span></label>
-          <label
+            :label="$t('wizard.withdrawalAmount')"
+            error-id="wd-amount-error"
+            :error="showErrors && wdErrors.amount ? `wizard.${wdErrors.amount}` : null"
+          />
+          <DecimalField
             v-if="wd.mode === 'percent'"
-            class="field"
-          >{{ $t('wizard.withdrawalRate') }}<input
             v-model="wd.rate"
-            type="text"
-            inputmode="decimal"
-            :aria-invalid="showErrors && !!wdErrors.rate"
-            :aria-describedby="showErrors && wdErrors.rate ? 'wd-rate-error' : undefined"
-          ><span
-            v-if="showErrors && wdErrors.rate"
-            id="wd-rate-error"
-            class="error"
-            role="alert"
-          >{{ $t(`wizard.${wdErrors.rate}`) }}</span></label>
-          <label
+            :label="$t('wizard.withdrawalRate')"
+            error-id="wd-rate-error"
+            :error="showErrors && wdErrors.rate ? `wizard.${wdErrors.rate}` : null"
+          />
+          <DecimalField
             v-if="wd.mode === 'indexed'"
-            class="field"
-          >{{ $t('wizard.withdrawalIndexation') }}<input
             v-model="wd.indexation"
-            type="text"
-            inputmode="decimal"
-            :aria-invalid="showErrors && !!wdErrors.indexation"
-            :aria-describedby="showErrors && wdErrors.indexation ? 'wd-indexation-error' : undefined"
-          ><span
-            v-if="showErrors && wdErrors.indexation"
-            id="wd-indexation-error"
-            class="error"
-            role="alert"
-          >{{ $t(`wizard.${wdErrors.indexation}`) }}</span></label>
+            :label="$t('wizard.withdrawalIndexation')"
+            error-id="wd-indexation-error"
+            :error="showErrors && wdErrors.indexation ? `wizard.${wdErrors.indexation}` : null"
+          />
           <label class="field">{{ $t('wizard.withdrawalDay') }}<input
             v-model.number="wd.day"
             type="number"
@@ -336,16 +326,13 @@ async function submit() {
           >{{ $t(`wizard.${wdErrors.end}`) }}</span></label>
         </template>
         <label class="field">{{ $t('wizard.dividend') }}<select v-model="form.dividend_mode"><option value="reinvest">{{ $t('wizard.reinvest') }}</option><option value="payout">{{ $t('wizard.payout') }}</option><option value="split">{{ $t('wizard.split') }}</option></select></label>
-        <label
+        <DecimalField
           v-if="form.dividend_mode === 'split'"
-          class="field"
-        >{{ $t('wizard.share') }}<input
           v-model="form.reinvest_share"
-          type="text"
-          inputmode="decimal"
-          pattern="(0([.][0-9]{1,2})?|1([.]0{1,2})?)"
-          required
-        ></label>
+          :label="$t('wizard.share')"
+          :error="showErrors ? amountErrors.share : null"
+          aria-required="true"
+        />
         <label class="field">{{ $t('wizard.broker') }}<select v-model="form.broker_profile"><option
           v-for="fp in feeProfiles"
           :key="fp.id"

@@ -145,6 +145,8 @@ Eigene Instrumente und manuelle Kurse liegen im Datenverzeichnis, bleiben bei Up
 ## 5. Depots anlegen
 Unter **Depots → Neues Depot**:
 
+Zahlenfelder nehmen Komma oder Punkt als Dezimalzeichen, ohne Tausendertrennzeichen (`1000,50`, nicht `1.000,50`); auf Deutsch wird `1.234` als mehrdeutig abgelehnt.
+
 | Feld | Bedeutung |
 |---|---|
 | Depotname | frei wählbar |

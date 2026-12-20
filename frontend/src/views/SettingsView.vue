@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
+import DecimalField from '@/components/DecimalField.vue'
+import { decimalInput, reshownDecimal, shownDecimal } from '@/decimal'
 import { THEME_SETTINGS, isThemeSetting, setThemeSetting, themeSetting, type ThemeSetting } from '@/theme'
 import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
 import { onboarding, restartOnboarding } from '@/onboarding'
@@ -54,6 +56,32 @@ const FEE_FIELDS = [
 ] as const
 // Unset (null) is a meaning of its own for these: no maximum, or no separate price.
 const OPTIONAL_FEE_FIELDS = ['maximum', 'stock_savings_plan_flat', 'stock_savings_plan_percent', 'stock_reinvest_flat', 'stock_reinvest_percent'] as const
+// As the backend accepts them (`Money`, `Rate` in api/settings.py).
+const FEE_MONEY = { decimals: 4, digits: 8 }
+const FEE_RATE = { decimals: 6, max: 1 }
+const TAX_SHARE = { decimals: 4, max: 1 }
+type FeeField = (typeof FEE_FIELDS)[number]
+const isRate = (f: FeeField) => f.endsWith('percent')
+const isOptional = (f: FeeField) => (OPTIONAL_FEE_FIELDS as readonly FeeField[]).includes(f)
+const feeValue = (p: FeeProfile, f: FeeField) => decimalInput(p[f] ?? '', locale.value, isRate(f) ? FEE_RATE : FEE_MONEY)
+function feeError(p: FeeProfile, f: FeeField): string | null {
+  if ((isOptional(f) && !p[f]?.trim()) || feeValue(p, f) !== null) return null
+  return `decimal.${isRate(f) ? 'feeRate' : 'feeMoney'}${isOptional(f) ? 'Optional' : ''}`
+}
+const taxShare = () => decimalInput(tax.value.freistellungsauftrag_share, locale.value, TAX_SHARE)
+const shownTax = (p: TaxProfile): TaxProfile => ({ ...p, freistellungsauftrag_share: shownDecimal(p.freistellungsauftrag_share, locale.value) })
+const showTaxErrors = ref(false)
+const showFeeErrors = ref(false)
+// Typed and stored values keep their meaning when the language changes on this page.
+watch(locale, (to, from) => {
+  tax.value.freistellungsauftrag_share = reshownDecimal(tax.value.freistellungsauftrag_share, from, to)
+  const e = editing.value
+  if (!e) return
+  for (const f of FEE_FIELDS) {
+    const text = e[f]
+    if (text !== null) e[f] = reshownDecimal(text, from, to)
+  }
+})
 
 onMounted(async () => {
   try {
@@ -63,6 +91,7 @@ onMounted(async () => {
       apiGet<Storage>('/settings/storage'),
       apiGet<Notify>('/notifications'),
     ])
+    tax.value = shownTax(tax.value)
     loaded.value = true
   } catch {
     loadError.value = true
@@ -116,8 +145,11 @@ async function saveUpdateCheck() {
 
 async function saveTax() {
   taxMsg.value = null
+  const share = taxShare()
+  showTaxErrors.value = share === null
+  if (share === null) return
   try {
-    tax.value = await apiSend<TaxProfile>('PUT', '/settings/tax-profile', tax.value)
+    tax.value = shownTax(await apiSend<TaxProfile>('PUT', '/settings/tax-profile', { ...tax.value, freistellungsauftrag_share: share }))
     taxMsg.value = { ok: true, text: t('settings.saved') }
   } catch (e) {
     taxMsg.value = { ok: false, text: e instanceof ApiError && e.status === 422 ? t('settings.invalid') : t('settings.saveFailed') }
@@ -173,10 +205,17 @@ async function saveLlm() {
 
 function edit(p: FeeProfile) {
   feeMsg.value = null
-  editing.value = { ...p, isNew: false }
+  showFeeErrors.value = false
+  const shown = { ...p, isNew: false }
+  for (const f of FEE_FIELDS) {
+    const stored = p[f]
+    if (stored !== null) shown[f] = shownDecimal(stored, locale.value)
+  }
+  editing.value = shown
 }
 function addProfile() {
   feeMsg.value = null
+  showFeeErrors.value = false
   editing.value = {
     id: '', name: '', flat: '0', percent: '0', minimum: '0', maximum: null,
     savings_plan_flat: '0', savings_plan_percent: '0', free_savings_plans: false, is_example: false, isNew: true,
@@ -194,8 +233,11 @@ async function saveFee() {
     feeMsg.value = { ok: false, text: t('settings.invalid') }
     return
   }
-  const body = { ...e }
-  for (const f of OPTIONAL_FEE_FIELDS) if (body[f] === '') body[f] = null
+  showFeeErrors.value = FEE_FIELDS.some((f) => feeError(e, f))
+  if (showFeeErrors.value) return
+  const body: FeeProfile & { isNew: boolean } = { ...e }
+  // Only an optional field can be empty here; it is sent as unset.
+  for (const f of FEE_FIELDS) (body as Record<FeeField, string | null>)[f] = feeValue(e, f)
   try {
     const saved = await apiSend<FeeProfile>('PUT', `/settings/fee-profiles/${id}`, body)
     const i = fees.value.findIndex((p) => p.id === saved.id)
@@ -325,14 +367,13 @@ async function saveFee() {
             >
             {{ $t('settings.tax.joint') }}
           </label>
-          <label class="field">
-            {{ $t('settings.tax.share') }}
-            <input
-              v-model="tax.freistellungsauftrag_share"
-              inputmode="decimal"
-            >
+          <DecimalField
+            v-model="tax.freistellungsauftrag_share"
+            :label="$t('settings.tax.share')"
+            :error="showTaxErrors && taxShare() === null ? 'decimal.taxShare' : null"
+          >
             <span class="muted">{{ $t('settings.tax.shareHint') }}</span>
-          </label>
+          </DecimalField>
           <button
             type="submit"
             class="primary"
@@ -451,17 +492,13 @@ async function saveFee() {
             maxlength="80"
           >
         </label>
-        <label
+        <DecimalField
           v-for="f in FEE_FIELDS"
           :key="f"
-          class="field"
-        >
-          {{ $t(`settings.fees.${f}`) }}
-          <input
-            v-model="editing[f]"
-            inputmode="decimal"
-          >
-        </label>
+          v-model="editing[f]"
+          :label="$t(`settings.fees.${f}`)"
+          :error="showFeeErrors ? feeError(editing, f) : null"
+        />
         <label class="field check">
           <input
             v-model="editing.free_savings_plans"

@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- Number fields accept a decimal comma or point (#318): portfolio wizard, first start, savings plans, existing depot, guardrails, allowance share and fee profiles. Thousands separators are refused, and in German `1.234` is refused as ambiguous, also where `0.001` was accepted before (type `0,001`). A refused value is named at the field; stored values show the comma in German. API, CSV formats and stored data are unchanged.
+
 ### Fixed
 - Risk figures, the optimiser's trade list (current weights, invested value) and the withdrawal projection with tax use the same prices as the stored portfolio value (#314). A close corrected after the day was simulated no longer changes them. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), they are left out with the reason (risk status `price_changed`, trade list status `price_changed`, projection flag `tax_price_changed`). No schema change.
 - Weight and profit/loss in the holdings table use the same prices as the stored portfolio value (#310). A close corrected after the day was simulated no longer changes only the table. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), the table leaves weight and profit/loss out and says why. No schema change.

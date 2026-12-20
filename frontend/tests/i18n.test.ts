@@ -72,7 +72,8 @@ describe('language setting', () => {
     const calls: { method: string; path: string; body?: string }[] = []
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       calls.push({ method: init?.method ?? 'GET', path: new URL(url).pathname, body: init?.body as string | undefined })
-      return { ok: true, status: 200, statusText: 'ok', json: async () => ({ language: 'en' }) }
+      // One body for every request; the settings page also reads the tax share from it.
+      return { ok: true, status: 200, statusText: 'ok', json: async () => ({ language: 'en', freistellungsauftrag_share: '1' }) }
     })
     const i18n = createAppI18n()
     const w = mount(SettingsView, { global: { plugins: [i18n] } })
