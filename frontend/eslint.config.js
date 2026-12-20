@@ -38,4 +38,14 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Specs take `test` from e2e/test.ts, which fails a test that leaves an `/api` request unanswered.
+    files: ['e2e/**/*.spec.ts', 'e2e/**/*.case.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [{ name: '@playwright/test', importNames: ['test'], message: "Import test from e2e/test.ts." }] },
+      ],
+    },
+  },
 )

@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test } from './test'
+import type { Locator, Page } from '@playwright/test'
 import { shotPath } from './screenshot'
 
 // Savings plans per instrument (#258): wizard, depot view, new version. Mocked API, synthetic data.

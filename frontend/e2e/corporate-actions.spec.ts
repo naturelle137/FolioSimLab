@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 // Synthetic data in the shape the journal and decision API return (#210).
 const event = (sequence: number, type: string, payload: Record<string, unknown>) => ({ sequence, event_time: '2024-02-05T00:00:00Z', type, payload })

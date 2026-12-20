@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { chronos, linear } from '../tests/forecastFixture'
 import { shotPath } from './screenshot'
 

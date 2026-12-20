@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from './test'
+import type { Page } from '@playwright/test'
 import { shotPath } from './screenshot'
 
 // WCAG 2.2 AA gate (#137): axe on every route and dialog in light and hc-dark. The API is mocked with

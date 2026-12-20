@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 
 // The decision log names which buy ran as savings plan (#242); synthetic data.
 for (const width of [1440, 390]) {

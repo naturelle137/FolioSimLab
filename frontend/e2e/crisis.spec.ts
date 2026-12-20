@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { shotPath } from './screenshot'
 
 const metric = (value: string, level: string | null) => ({ value, level })
@@ -59,7 +59,6 @@ test('crisis panel hidden without rules, shows empty state when enabled', async 
   await page.goto('/depots/p')
   await expect(page.getByRole('heading', { name: 'Positionen' })).toBeVisible()
   await expect(page.getByTestId('crisis')).toHaveCount(0)
-  await page.unroute('**/api/**')
   await mock(page, { enabled: true, level: 'none', history: [] })
   await page.reload()
   await expect(page.getByTestId('crisis')).toContainText('Noch keine Stufenwechsel')
