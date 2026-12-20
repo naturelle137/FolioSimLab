@@ -301,7 +301,8 @@
       "max_single_stock_weight": "Maximalgewicht je Einzelaktie",
       "max_direct_stock_allocation": "Maximalanteil Einzelaktien",
       "min_cash_weight": "Mindestkassenanteil",
-      "max_monthly_turnover": "Maximaler Monatsumsatz (Verkäufe)"
+      "max_monthly_turnover": "Maximaler Monatsumsatz (Verkäufe)",
+      "reinvest_min_amount": "Mindestbetrag für die Wiederanlage (netto nach Steuern, €)"
     }
   },
   "portfolio": {
@@ -768,6 +769,7 @@
     "payout": "Auszahlen",
     "split": "Aufteilen",
     "share": "Anteil wieder angelegt (0 bis 1)",
+    "reinvestMin": "Mindestbetrag für die Wiederanlage (€, netto nach Steuern; leer = jede Dividende)",
     "broker": "Broker-Beispielprofil",
     "feeSnapshot": "Die Gebühren des Profils werden beim Anlegen in das Depot übernommen. Spätere Änderungen in den Einstellungen wirken nicht auf bestehende Depots. Alle Werte sind Annahmen.",
     "strategy": "Strategie",
@@ -1356,6 +1358,7 @@
     "taxShare": "Bitte einen Anteil von 0 bis 1 mit höchstens vier Nachkommastellen eingeben, z. B. 0,5 (Komma als Dezimalzeichen).",
     "weight": "Bitte einen Anteil größer 0 eingeben, z. B. 0,4 (Komma als Dezimalzeichen, ohne Tausendertrennzeichen), oder leer lassen.",
     "floor": "Bitte einen Anteil ab 0 eingeben, z. B. 0,05 (Komma als Dezimalzeichen, ohne Tausendertrennzeichen), oder leer lassen.",
+    "amountOptional": "Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben (Komma oder Punkt, ohne Tausendertrennzeichen) oder leer lassen.",
     "feeMoney": "Bitte einen Betrag ab 0 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen).",
     "feeMoneyOptional": "Bitte einen Betrag ab 0 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen) oder leer lassen.",
     "feeRate": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen).",

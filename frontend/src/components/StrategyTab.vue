@@ -10,13 +10,20 @@ interface Version { version: number; effective_from: string; created_at: string;
 interface Change { section: string; key: string; old: unknown; new: unknown }
 const GUARDRAILS = ['max_position_weight', 'max_single_stock_weight', 'max_direct_stock_allocation', 'min_cash_weight', 'max_monthly_turnover'] as const
 
-const props = defineProps<{ portfolioId: string }>()
+const props = defineProps<{ portfolioId: string; dividendMode?: string }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t, te, locale } = useI18n()
 const versions = ref<Version[]>([])
 const changes = ref<Record<number, Change[]>>({})
 const strategyText = ref('')
 const guards = ref<Record<string, string>>({})
+// Versioned with the guardrails; only a portfolio that reinvests dividends has it (empty: none).
+const REINVEST_MIN = 'reinvest_min_amount'
+const hasReinvestMin = () => props.dividendMode === 'reinvest'
+const reinvestMin = ref('')
+const reinvestMinRule = { decimals: 2, zero: false, digits: 11 }
+const reinvestMinValue = () => decimalInput(reinvestMin.value, locale.value, reinvestMinRule)
+const reinvestMinError = () => hasReinvestMin() && reinvestMin.value.trim() && reinvestMinValue() === null ? 'decimal.amountOptional' : null
 const reason = ref('')
 const failed = ref(false)
 const errorKey = ref('')
@@ -41,6 +48,7 @@ function reset() {
   // the YAML input requires "version"; portfolios created by the forms store none (it means 1)
   strategyText.value = JSON.stringify({ version: 1, ...v.strategy }, null, 2)
   guards.value = Object.fromEntries(GUARDRAILS.map(k => [k, shownDecimal(v.guardrails[k] ?? '', locale.value)]))
+  reinvestMin.value = shownDecimal(v.guardrails[REINVEST_MIN] ?? '', locale.value)
 }
 async function load() {
   failed.value = false
@@ -64,12 +72,15 @@ async function submit() {
   errorKey.value = ''
   saved.value = false
   showErrors.value = true
-  if (GUARDRAILS.some(guardError)) return
+  if (GUARDRAILS.some(guardError) || reinvestMinError()) return
   try {
     await apiSend('POST', apiBase(), {
       reason: reason.value,
       strategy_yaml: strategyText.value,
-      guardrails: Object.fromEntries(GUARDRAILS.map(k => [k, guards.value[k]?.trim() ? guardValue(k) : null])),
+      guardrails: {
+        ...Object.fromEntries(GUARDRAILS.map(k => [k, guards.value[k]?.trim() ? guardValue(k) : null])),
+        ...(hasReinvestMin() ? { [REINVEST_MIN]: reinvestMin.value.trim() ? reinvestMinValue() : null } : {}),
+      },
     })
     reason.value = ''
     showErrors.value = false
@@ -121,6 +132,11 @@ onMounted(load)
                 <th scope="row">
                   {{ $t(`strategyConfig.params.${g}`) }}
                 </th><td>{{ show(current()!.guardrails[g]) }}</td>
+              </tr>
+              <tr v-if="hasReinvestMin()">
+                <th scope="row">
+                  {{ $t(`strategyConfig.params.${REINVEST_MIN}`) }}
+                </th><td>{{ show(current()!.guardrails[REINVEST_MIN]) }}</td>
               </tr>
             </tbody>
           </table>
@@ -181,6 +197,12 @@ onMounted(load)
           v-model="guards[g]!"
           :label="$t(`strategyConfig.params.${g}`)"
           :error="showErrors ? guardError(g) : null"
+        />
+        <DecimalField
+          v-if="hasReinvestMin()"
+          v-model="reinvestMin"
+          :label="$t(`strategyConfig.params.${REINVEST_MIN}`)"
+          :error="showErrors ? reinvestMinError() : null"
         />
         <label class="field wide">{{ $t('strategyConfig.reason') }}
           <input

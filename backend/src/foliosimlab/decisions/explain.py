@@ -76,6 +76,7 @@ LABELS = {
     "tax": "Steuer", "base": "Bezugswert", "rate": "Jahressatz in Prozent",
     "indexation": "Anpassung in Prozent je Jahr", "year": "Jahr", "payout": "Auszahlung",
     "reinvest": "Wiederanlage", "execution": "Ausführung",
+    "rule": "Angewandte Regel", "reinvest_min_amount": "Mindestbetrag für die Wiederanlage",
     "savings_plan_id": "Sparplan Nr.",
     "ex_date": "Ex-Tag", "booking": "Buchung", "price_date": "Kursdatum",
     "acquired_before": "Nur Bestand mit Kauf vor dem", "per_unit": "Ausschüttung je Anteil",
@@ -196,6 +197,10 @@ VALUES = {
         "split": "Aufteilen", "cashflow": "Nur mit Zuflüssen", "band": "Mit Toleranzband",
     },
     "execution": {"savings_plan": "Sparplan", "order": "Einzelorder"},
+    "rule": {
+        "below_minimum": "Netto unter dem Mindestbetrag: ausgezahlt",
+        "minimum_reached": "Netto erreicht den Mindestbetrag: wieder angelegt",
+    },
     "excluded": {"insufficient_history": "Kurshistorie zu kurz", "stale_data": "Kurs veraltet"},
     "unavailable": {
         "portfolio_drawdown": "Rückgang Depot", "benchmark_drawdown": "Rückgang Benchmark",
@@ -287,6 +292,7 @@ _EN = {
         "base": "Base value", "rate": "Annual rate in percent",
         "indexation": "Yearly indexation in percent", "year": "Year", "payout": "Payout",
         "reinvest": "Reinvested", "execution": "Execution",
+        "rule": "Rule applied", "reinvest_min_amount": "Minimum amount for reinvestment",
         "savings_plan_id": "Savings plan no.",
         "ex_date": "Ex-date", "booking": "Booking", "price_date": "Price date",
         "acquired_before": "Only shares bought before", "per_unit": "Distribution per unit",
@@ -416,6 +422,10 @@ _VALUES_EN = {
         "split": "Split", "cashflow": "Cash flows only", "band": "With tolerance band",
     },
     "execution": {"savings_plan": "Savings plan", "order": "Single order"},
+    "rule": {
+        "below_minimum": "Net below the minimum amount: paid out",
+        "minimum_reached": "Net reaches the minimum amount: reinvested",
+    },
     "excluded": {
         "insufficient_history": "Price history too short", "stale_data": "Price stale",
     },

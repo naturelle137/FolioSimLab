@@ -250,6 +250,9 @@ class SimConfig:
     savings_day: int = 1  # day of month; clamped to the month end, next trading day if closed
     dividend_mode: DividendMode = DividendMode.REINVEST
     reinvest_share: Decimal = Decimal("1")  # only used by DividendMode.SPLIT
+    # Only with DividendMode.REINVEST: a dividend whose net amount (EUR, after tax) is below this
+    # is paid out, at or above it reinvested. Versioned (``sim.versions``). ``None``: no minimum.
+    reinvest_min_amount: Decimal | None = None
     broker_profile: str = "neobroker"  # id of the profile; the values are in ``fee_profile``
     church_tax_rate: Decimal = Decimal("0")
     joint: bool = False
@@ -293,6 +296,12 @@ class SimConfig:
             raise ValueError("savings_day must be within 1..31")
         if not Decimal(0) <= self.reinvest_share <= Decimal(1):
             raise ValueError("reinvest_share must be within 0..1")
+        if self.reinvest_min_amount is not None:
+            if self.dividend_mode is not DividendMode.REINVEST:
+                raise ValueError("reinvest_min_amount needs dividend_mode reinvest")
+            if not Decimal(0) < self.reinvest_min_amount < MAX_AMOUNT:
+                raise ValueError("reinvest_min_amount must be greater than 0")
+            check_cents("reinvest_min_amount", self.reinvest_min_amount)
         if self.fee_profile is None and self.broker_profile not in EXAMPLE_PROFILES:
             raise ValueError(f"unknown broker profile {self.broker_profile!r}")
         for name in GUARDRAIL_FIELDS:
@@ -341,6 +350,11 @@ class SimConfig:
             "strategy": self.strategy,
             "withdrawal": None if self.withdrawal is None else self.withdrawal.to_dict(),
             # Omitted without a snapshot: configs of older portfolios stay byte-identical.
+            **(
+                {}
+                if self.reinvest_min_amount is None
+                else {"reinvest_min_amount": str(self.reinvest_min_amount)}
+            ),
             **({} if self.fee_profile is None else {"fee_profile": self.fee_profile.to_dict()}),
             **(
                 {}
@@ -366,6 +380,9 @@ class SimConfig:
             savings_day=int(d["savings_day"]),
             dividend_mode=DividendMode(d["dividend_mode"]),
             reinvest_share=Decimal(d["reinvest_share"]),
+            reinvest_min_amount=None
+            if d.get("reinvest_min_amount") is None
+            else Decimal(d["reinvest_min_amount"]),
             broker_profile=d["broker_profile"],
             church_tax_rate=Decimal(d["church_tax_rate"]),
             joint=bool(d["joint"]),
