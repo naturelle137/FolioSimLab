@@ -786,11 +786,11 @@ not investment advice.
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and
 selling all holdings at their as-of prices, applying the configured
-fee profile. The sale of a day is priced with the closes the simulation runs saw on it
-(`sim.basis.ReplayStore`, latest run of the day first), and only if they give the stored
-positions value, so market value and net liquidation value rest on one price (#309). Otherwise
-(no price basis, price changed since) the day carries `performance.liquidation_price_changed`
-and no net value. Each hypothetical sale is followed by its fee through the tax engine, as
+fee profile. The sale of a day is priced so that it gives the stored positions value, so
+market value and net liquidation value rest on one price (#309): from the cache, and where
+that no longer gives it, from the closes the simulation runs saw on the day
+(`sim.basis.ReplayStore`, latest run first). If neither does (no price basis, price changed
+since) the day carries `performance.liquidation_price_changed` and no net value. Each hypothetical sale is followed by its fee through the tax engine, as
 `Simulator._sell` books a real one, so the fee reduces the taxable gain (§ 20 Abs. 4 Satz 1
 EStG). Tax model flags accompany the estimate; unavailable prices or
 unmodelled taxation leave the estimate unavailable. Returns use gross value,
