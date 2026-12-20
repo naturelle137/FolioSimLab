@@ -210,11 +210,18 @@ open it. After a crash, or an exit while a background job held a connection, the
 `/api/backups` (`GET`, `POST`, `POST /{name}/restore`). A backup is one zip in
 `<data_dir>/backups/`: `manifest.json` (app version, schema revision, SHA-256
 per file), the SQLite file copied with the online backup API (consistent while
-the app runs; stored without the WAL flag) and optionally the Parquet cache (`market/`). Restore validates
+the app runs; stored without the WAL flag), the manual prices, the original documents
+(`documents/`), the point-in-time figures (`observations/`) and optionally the rest of the
+Parquet cache (`market/`). `secrets/`, `models/`, `cache/`, `features/` and reports are never
+read. Restore validates
 manifest, entry names and checksums, refuses a newer schema revision, migrates
 a staged copy of an older one, then overwrites the live database; the replaced
 state is saved first as a `pre-restore` backup. Every migration of an existing
-database is preceded by a `pre-migration-<rev>` backup. Backups, restore and
+database is preceded by a `pre-migration-<rev>` backup; automatic backups contain documents
+and figures too. A restore extracts everything first, then replaces `documents/` and
+`observations/` with the archive's state and puts them back if replacing fails. Archives of
+v1.2.2 and older hold neither, so existing files stay. Without a live database there is no
+`pre-restore` backup, so existing documents and figures are then kept. Backups, restore and
 migration share one process-wide lock. Retention: newest 5 archives, override
 with `FOLIOSIMLAB_BACKUP_RETENTION`. Restore over a running server replaces
 data in place; restart the app afterwards. No UI yet.

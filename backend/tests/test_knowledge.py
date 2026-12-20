@@ -49,6 +49,16 @@ def test_import_hash_identity_and_noop(store: KnowledgeStore, html: Path, tmp_pa
     assert len(store.documents()) == 1 and len(store.sections(doc.sha256)) == 2
 
 
+def test_reimport_restores_missing_original(
+    store: KnowledgeStore, html: Path, tmp_path: Path
+) -> None:
+    doc, _ = store.import_document(html, "muster", T0)
+    (tmp_path / "documents" / doc.sha256).unlink()
+    again, new = store.import_document(html, "other", datetime(2030, 1, 1, tzinfo=UTC))
+    assert not new and again == doc and store.documents() == [doc]
+    assert store.original(doc.sha256) == html.read_bytes()
+
+
 def test_sections_and_offsets(store: KnowledgeStore, html: Path) -> None:
     doc, _ = store.import_document(html, "muster", T0)
     s1, s2 = store.sections(doc.sha256)

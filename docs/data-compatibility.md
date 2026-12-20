@@ -42,7 +42,14 @@ restore archives; restore checks checksums and creates a pre-restore backup.
 Close other FolioSimLab processes using the same data directory before upgrading
 or restoring; the backup lock only coordinates operations within one process.
 Restart the app after restoring. Back up other data directory contents separately:
-archives do not include documents, observations, models or secrets. Manually entered
+archives do not include models, secrets, caches, feature snapshots or reports.
+
+Every archive, including the automatic ones, holds the original documents and the
+point-in-time figures; restoring replaces both directories with the archived state.
+Archives of v1.2.2 and older do not hold them: restoring one leaves the existing files as
+they are. If an original is already missing after such a restore, import the same file
+again. Archives that contain documents or figures cannot be restored with v1.2.2 or older
+(`backup.invalid_manifest`, nothing is changed). Manually entered
 prices are always included.
 
 The database uses SQLite write-ahead logging where the drive supports it. While
