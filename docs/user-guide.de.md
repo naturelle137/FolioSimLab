@@ -197,6 +197,9 @@ Auswertung unvollständig.
 **ETF-Durchschau (optional):** Wer die Bestandsliste eines Fonds selbst importiert
 (`foliosimlab data holdings import <ISIN> <Datei.csv> --as-of JJJJ-MM-TT --source <Quelle>`,
 Format: [Datenimport](data-import.md)), kann im Risikobereich die Durchschau einschalten.
+Die Datei darf so bleiben, wie ein deutsches Excel sie speichert: `;` als Trennzeichen,
+Dezimalkomma, Windows-1252 oder UTF-8 und deutsche Spaltennamen (z. B. `Gewichtung (%)`,
+`Währung`, `Branche`, `Land`). Namen von Branchen und Ländern werden nicht übersetzt.
 Dann werden Positionen, Währung, Branche und Land über die Bestandteile aggregiert; was
 unbekannt ist, erscheint als „unbekannt", Fonds ohne importierte Bestände sind markiert.
 
