@@ -25,6 +25,15 @@ the home listing has the declared amounts. Splits, dividends and the dividend pa
 reference rate of its ex-date (the last one published up to :data:`FX_LOOKBACK` before it;
 without one the update fails, no rate is assumed). ``data_from`` cuts off the years for which a
 listing's history is known to be wrong or absent.
+
+Shares without a EUR listing (#343): an instrument with only a home ticker has its EUR close
+derived per day as ``home close / unit / ECB reference rate of the same day``. A day without a
+rate of its own gets no close, never one from a neighbouring day (a day the ECB does not publish
+is a day without a price, like a closed exchange). These bars and the actions of the home
+listing are stored under the provider id :data:`~foliosimlab.data.store.DERIVED`, so that every
+reader can tell them from quotes (data status, valuations, journal). Dividends and splits come
+from the home listing exactly as above. Once a EUR listing is added, its bars are written
+under ``yahoo`` and win from their first day on; the derived history before stays.
 """
 
 from __future__ import annotations
@@ -48,6 +57,7 @@ from foliosimlab.data.ports import (
     ProviderCapabilities,
     ProviderError,
 )
+from foliosimlab.data.store import DERIVED
 
 PROVIDER_ID = "yahoo"
 RATE_LIMIT_PER_MINUTE = 30
@@ -285,10 +295,19 @@ class YahooProvider:
         )
 
     def instruments(self) -> list[InstrumentRef]:
+        listed = {**{i: h for i, h in self.home_tickers.items() if i not in self.tickers},
+                  **self.tickers}  # fmt: skip
         return [
             InstrumentRef(i, self.currencies.get(i, ""), ticker=t)
-            for i, t in sorted(self.tickers.items())
+            for i, t in sorted(listed.items())
         ]
+
+    def is_derived(self, instrument_id: str) -> bool:
+        """Whether the EUR closes come from the home listing (no EUR ticker)."""
+        return instrument_id in self.home_tickers and instrument_id not in self.tickers
+
+    def bar_provider_id(self, instrument_id: str) -> str:
+        return DERIVED if self.is_derived(instrument_id) else PROVIDER_ID
 
     # -- fetching -----------------------------------------------------------
     def _throttle(self) -> None:
@@ -315,7 +334,7 @@ class YahooProvider:
         return rows, asked
 
     def _rows(self, instrument_id: str, start: date, end: date) -> list[YahooRow]:
-        ticker = self.tickers.get(instrument_id)
+        ticker = self.tickers.get(instrument_id) or self.home_tickers.get(instrument_id)
         if ticker is None:
             raise ProviderError("data.error.unknown_instrument", instrument_id)
         start = max(start, self.data_from.get(instrument_id, start))
@@ -371,6 +390,8 @@ class YahooProvider:
 
     def bars(self, instrument_id: str, start: date, end: date) -> list[Bar]:
         rows = sorted(self._rows(instrument_id, start, end), key=lambda r: r.day)
+        if self.is_derived(instrument_id):
+            return self._derived_bars(instrument_id, rows)
         home = self._home_rows(instrument_id, rows) if instrument_id in self.home_tickers else None
         source = rows if home is None else home
         factor = self._later_split_factor(
@@ -389,6 +410,44 @@ class YahooProvider:
             vol = None if r.volume is None else (r.volume / f).quantize(_P0, ROUND_HALF_EVEN)
             where = f"{ref}:{r.day}" + (":regularMarketPrice" if r.from_metadata else "")
             out.append(Bar(instrument_id, r.day, raw, adj, vol, PROVIDER_ID, where))
+        return out
+
+    def _derived_bars(self, instrument_id: str, rows: list[YahooRow]) -> list[Bar]:
+        """EUR closes of a share without EUR listing: home close / ECB rate of the same day."""
+        if not rows:
+            return []
+        quoted = rows[-1].currency
+        currency, unit = SUBUNITS.get(quoted or "", (quoted or "", 1))
+        ticker = self.home_tickers[instrument_id]
+        if not currency:
+            raise ProviderError("data.error.fx_missing", f"{ticker}: unknown currency")
+        if currency == "EUR":  # a EUR listing is no home listing; it belongs in ``ticker``
+            raise ProviderError("data.error.fx_pair_not_modelled", f"{ticker}: EUR")
+        if self._fx is None:
+            raise ProviderError("data.error.fx_missing", f"EUR/{currency}: no FX provider")
+        days = [r.day for r in rows]
+        rates = {
+            r.day: r.rate
+            for r in self._fx_range(currency, min(days) - FX_LOOKBACK, max(days))
+            if r.rate > 0  # the range starts early so that one day cannot come back empty
+        }
+        factor = self._later_split_factor(days, [(r.day, r.split) for r in rows if r.split > 0])
+        out = []
+        for r in rows:
+            rate = rates.get(r.day)
+            if rate is None:  # no rate of that very day: no price, never interpolated
+                continue
+            f = factor[r.day]
+            quote = (r.close * f / unit).quantize(_P8, rounding=ROUND_HALF_EVEN)
+            close = (quote / rate).quantize(_P4, rounding=ROUND_HALF_EVEN)
+            if close <= 0:
+                continue
+            vol = None if r.volume is None else (r.volume / f).quantize(_P0, ROUND_HALF_EVEN)
+            where = f"{DERIVED}:{ticker}:{r.day}:{quote}{currency}/ecb:{r.day}:{rate}"
+            if r.from_metadata:
+                where += ":regularMarketPrice"
+            adj = self._home_adj_factor(rows, r.day, f)
+            out.append(Bar(instrument_id, r.day, close, adj, vol, DERIVED, where))
         return out
 
     @staticmethod
@@ -433,8 +492,13 @@ class YahooProvider:
         self._fx_memo[currency] = (start, end, rates)
         return rates
 
-    def _home_actions(self, instrument_id: str, listing: list[YahooRow]) -> list[CorporateAction]:
-        home = self._home_rows(instrument_id, listing)
+    def _home_actions(
+        self, instrument_id: str, listing: list[YahooRow], home: list[YahooRow] | None = None
+    ) -> list[CorporateAction]:
+        """Actions of the home listing from the first day of ``listing`` on. ``home`` given:
+        no EUR listing, ``listing`` is the home listing itself."""
+        provider = self.bar_provider_id(instrument_id)
+        home = self._home_rows(instrument_id, listing) if home is None else home
         if not listing:
             return []
         first, ticker = listing[0].day, self.home_tickers[instrument_id]
@@ -469,7 +533,7 @@ class YahooProvider:
                         r.day,
                         CorporateActionKind.DIVIDEND,
                         value,
-                        PROVIDER_ID,
+                        provider,
                         source,
                     )
                 )
@@ -480,7 +544,7 @@ class YahooProvider:
                         r.day,
                         CorporateActionKind.SPLIT,
                         r.split,
-                        PROVIDER_ID,
+                        provider,
                         f"{ref}:split",
                     )
                 )
@@ -490,6 +554,8 @@ class YahooProvider:
         self, instrument_id: str, start: date, end: date
     ) -> list[CorporateAction]:
         rows = sorted(self._rows(instrument_id, start, end), key=lambda r: r.day)
+        if self.is_derived(instrument_id):
+            return self._home_actions(instrument_id, rows, rows)
         if instrument_id in self.home_tickers:
             return self._home_actions(instrument_id, rows)
         factor = self._later_split_factor(

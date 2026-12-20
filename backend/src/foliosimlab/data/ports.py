@@ -130,6 +130,16 @@ class MarketDataProvider(Protocol):
     ) -> list[CorporateAction]: ...
 
 
+def bar_provider_id(provider: MarketDataProvider, instrument_id: str) -> str:
+    """The provider id the bars and actions of ``instrument_id`` are stored under.
+
+    Usually the provider's own id; an adapter that derives some instruments' prices says so
+    with ``bar_provider_id(instrument_id)``, so that they stay apart from real quotes.
+    """
+    own = getattr(provider, "bar_provider_id", None)
+    return str(own(instrument_id)) if callable(own) else provider.capabilities().provider_id
+
+
 @runtime_checkable
 class FxProvider(Protocol):
     def capabilities(self) -> ProviderCapabilities: ...

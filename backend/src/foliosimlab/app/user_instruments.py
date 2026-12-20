@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import Engine
@@ -23,9 +23,10 @@ from foliosimlab.data.listings import (
 )
 from foliosimlab.data.ports import Bar, FundTaxType, FxProvider, InstrumentType, ProviderError
 from foliosimlab.data.service import refresh
-from foliosimlab.data.store import MANUAL, MarketStore
+from foliosimlab.data.store import DERIVED, MANUAL, MarketStore
 from foliosimlab.data.universe import adopt_listing, isin_is_valid, read_universe
 from foliosimlab.data.update import DEFAULT_SINCE, yahoo_provider
+from foliosimlab.data.yahoo import SUBUNITS
 
 # Countries whose shares pay in EUR; others need a home listing for correct dividend amounts.
 EURO_AREA = frozenset(
@@ -86,8 +87,8 @@ def _validated(new: NewInstrument) -> Instrument:
         raise InstrumentError("instrument.country_invalid", country)
     ticker = (new.ticker or "").strip() or None
     home = (new.home_ticker or "").strip() or None
-    if home and not ticker:
-        raise InstrumentError("instrument.home_without_ticker")
+    if home and not ticker and kind is not InstrumentType.EQUITY:
+        raise InstrumentError("instrument.home_without_ticker")  # only shares can be derived
     if (
         ticker
         and not home
@@ -102,8 +103,25 @@ def _validated(new: NewInstrument) -> Instrument:
     )  # fmt: skip
 
 
-def _existing(engine: Engine, isin: str) -> Instrument | None:
-    """The stored instrument of a re-add; starter or already used ones cannot be changed."""
+def _is_switch(old: Instrument, new: Instrument) -> bool:
+    """Whether ``new`` adds the EUR listing to a share that so far had its EUR closes derived
+    from the same home listing."""
+    home = new.tickers.get("yahoo_home")
+    return (
+        "yahoo" not in old.tickers
+        and "yahoo" in new.tickers
+        and home is not None
+        and old.tickers.get("yahoo_home") == home
+        and old.type is new.type
+    )
+
+
+def _existing(engine: Engine, new: Instrument) -> Instrument | None:
+    """The stored instrument of a re-add; starter or already used ones cannot be changed.
+
+    The one change an instrument in use accepts is the switch from derived closes to the real
+    EUR listing (#343): its bookings and its derived history stay."""
+    isin = new.id
     starter = {i.id for i in read_universe()} | {i.isin for i in read_universe()}
     if isin in starter:
         raise InstrumentError("instrument.exists", isin, 409)
@@ -114,6 +132,8 @@ def _existing(engine: Engine, isin: str) -> Instrument | None:
         LedgerService(engine).get_instrument(isin)
     except LedgerError:
         return old
+    if _is_switch(old, new):
+        return old
     raise InstrumentError("instrument.in_use", isin, 409)
 
 
@@ -121,7 +141,9 @@ def _check_listing(
     inst: Instrument, lookup: Lookup, fx: FxProvider, today: date
 ) -> tuple[date | None, list[str]]:
     """Both tickers must deliver daily bars; returns ``data_from`` and warnings."""
-    ticker, home = inst.tickers["yahoo"], inst.tickers.get("yahoo_home")
+    ticker, home = inst.tickers.get("yahoo"), inst.tickers.get("yahoo_home")
+    if ticker is None:
+        return None, _check_home_only(inst, lookup, fx, today)
     try:
         _, currency = recent_rows(lookup.history, ticker, today)
     except ProviderError as exc:
@@ -154,6 +176,22 @@ def _check_listing(
     return None, warnings
 
 
+def _check_home_only(inst: Instrument, lookup: Lookup, fx: FxProvider, today: date) -> list[str]:
+    """A share without EUR listing: the home listing must deliver daily bars in a currency the
+    ECB publishes rates for. Returns the warnings (message keys)."""
+    home = inst.tickers["yahoo_home"]
+    try:
+        _, quoted = recent_rows(lookup.history, home, today)
+        currency, _ = SUBUNITS.get(quoted, (quoted, 1))
+        if currency == "EUR":
+            raise InstrumentError("instrument.home_is_eur", f"{home}: {quoted}")
+        fx.rates("EUR", currency, today - timedelta(days=14), today)
+    except ProviderError as exc:
+        keys = {"data.error.no_data": "instrument.home_no_data"}
+        raise InstrumentError(keys.get(exc.key, exc.key), f"{home}: {exc.detail}") from exc
+    return ["instrument.warning.derived_prices"]
+
+
 def add(
     engine: Engine,
     store: MarketStore,
@@ -166,21 +204,24 @@ def add(
     fx = fx or EcbFxProvider()
     today = today or date.today()
     inst = _validated(new)
-    old = _existing(engine, inst.id)
+    old = _existing(engine, inst)
     warnings: list[str] = []
-    if "yahoo" in inst.tickers:
+    if inst.tickers:
         start, warnings = _check_listing(inst, lookup, fx, today)
         inst = Instrument(**{**inst.__dict__, "data_from": start})
     adopt_listing(engine, store, old, inst)
     if old is not None and (old.tickers != inst.tickers or old.data_from != inst.data_from):
-        store.retire(inst.id, ["yahoo"])
-    if "yahoo" in inst.tickers and store.bars(inst.id, MANUAL):
+        gone = ["yahoo"]
+        if old.tickers.get("yahoo_home") != inst.tickers.get("yahoo_home"):
+            gone.append(DERIVED)  # closes derived from another share are never continued
+        store.retire(inst.id, gone)
+    if inst.tickers and store.bars(inst.id, MANUAL):
         # Left in place they would fill the gaps of the market data and could not be deleted.
         store.retire(inst.id, [MANUAL])
         warnings.append("instrument.warning.manual_retired")
     InstrumentMaster(engine).upsert(inst)
     bars = 0
-    if "yahoo" in inst.tickers:
+    if inst.tickers:
         provider = yahoo_provider([inst], fx, lookup.history)
         try:
             refresh(provider, store, engine, inst.id, DEFAULT_SINCE, today)
@@ -200,7 +241,11 @@ def _manual_instrument(engine: Engine, store: MarketStore, instrument_id: str) -
 
 def accepts_manual_prices(store: MarketStore, inst: Instrument) -> bool:
     """Only a user's instrument without market data from a provider or import."""
-    return inst.user_added and all(b.provider == MANUAL for b in store.bars(inst.id))
+    return (
+        inst.user_added
+        and "yahoo_home" not in inst.tickers  # its prices are derived, not typed in
+        and all(b.provider == MANUAL for b in store.bars(inst.id))
+    )
 
 
 def set_price(

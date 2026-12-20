@@ -236,7 +236,8 @@
       "ticker_not_eur": "Der Ticker notiert nicht in EUR.",
       "home_no_data": "Der Ticker der Heimatbörse liefert keine Tageskurse.",
       "home_ticker_required": "Für diese Aktie ist der Ticker der Heimatbörse nötig, sonst wären die Dividenden falsch.",
-      "home_without_ticker": "Die Heimatbörse braucht zusätzlich einen Ticker in EUR.",
+      "home_without_ticker": "Nur bei Aktien kann die Heimatbörse ohne Ticker in EUR angegeben werden.",
+      "home_is_eur": "Die Heimatbörse notiert in EUR. Bitte den Ticker unter „Notierung in EUR“ eintragen.",
       "listing_mismatch": "Die Kurse in EUR passen nicht zur Heimatbörse. Bitte Ticker prüfen oder eine andere Börse wählen.",
       "unknown": "Instrument unbekannt.",
       "has_market_data": "Für dieses Instrument gibt es Marktdaten; Kurse können nicht von Hand erfasst werden.",
@@ -246,7 +247,8 @@
         "history_cut": "Kurse erst ab {date} nutzbar: Davor weicht die Notierung in EUR stark von der Heimatbörse ab.",
         "dividends_unverified": "Yahoo rechnet Dividenden deutscher Notierungen mit einem einheitlichen Wechselkurs um. Zahlt das Instrument in Fremdwährung, die Heimatbörse angeben.",
         "update_failed": "Gespeichert, aber die Kurse konnten nicht geladen werden. „Daten aktualisieren“ versucht es erneut.",
-        "manual_retired": "Die bisherigen manuellen Kurse gelten nicht mehr und wurden nach „market/retired/“ verschoben."
+        "manual_retired": "Die bisherigen manuellen Kurse gelten nicht mehr und wurden nach „market/retired/“ verschoben.",
+        "derived_prices": "Ohne Ticker in EUR: Die Kurse in EUR werden aus der Heimatbörse und dem EZB-Referenzkurs desselben Tages abgeleitet. Ohne EZB-Kurs gibt es an dem Tag keinen Kurs."
       }
     }
   },
@@ -579,7 +581,8 @@
       "start_price": "Kurs am Jahresanfang",
       "end_price": "Kurs am Jahresende",
       "lots": "Beträge je Kauf",
-      "start_price_day": "Datum des Anfangskurses"
+      "start_price_day": "Datum des Anfangskurses",
+      "price_derived": "Kurs abgeleitet (Heimatbörse ÷ EZB-Kurs)"
     },
     "events": {
       "Deposit": "Einzahlung",
@@ -1233,7 +1236,7 @@
     "country": "Quellenland der Dividenden (z. B. US)",
     "ticker": "Yahoo-Ticker in EUR (z. B. .DE)",
     "homeTicker": "Yahoo-Ticker der Heimatbörse",
-    "tickerHint": "Bei Aktien aus Ländern ohne Euro ist die Heimatbörse Pflicht: Von dort stammen Dividenden und Splits, umgerechnet mit dem EZB-Kurs. Ohne Ticker werden Kurse von Hand erfasst.",
+    "tickerHint": "Bei Aktien aus Ländern ohne Euro ist die Heimatbörse Pflicht: Von dort stammen Dividenden und Splits, umgerechnet mit dem EZB-Kurs. Gibt es keine Notierung in EUR, nur die Heimatbörse eintragen: Die Kurse in EUR werden dann je Tag aus dem Schlusskurs und dem EZB-Referenzkurs desselben Tages abgeleitet und als „abgeleitet“ gekennzeichnet. Ohne beide Ticker werden Kurse von Hand erfasst.",
     "save": "Prüfen und speichern",
     "checking": "Ticker wird geprüft …",
     "failed": "Das hat nicht geklappt. Bitte erneut versuchen.",
@@ -1251,7 +1254,10 @@
     "removeDay": "Kurs vom {day} löschen",
     "own": "Eigenes",
     "manual": "Manuelle Kurse",
-    "manualPrice": "manueller Kurs"
+    "manualPrice": "manueller Kurs",
+    "derived": "Kurse abgeleitet",
+    "derivedPrice": "abgeleiteter Kurs",
+    "derivedDays": "{n} Tage mit abgeleitetem Kurs (Heimatbörse ÷ EZB-Referenzkurs)"
   },
   "savingsPlans": {
     "title": "Sparpläne",

@@ -24,7 +24,7 @@ from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.holdings import HoldingsStore
 from foliosimlab.data.instruments import InstrumentMaster
-from foliosimlab.data.store import MANUAL, AsOfResult, MarketStore
+from foliosimlab.data.store import DERIVED, MANUAL, AsOfResult, MarketStore
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.perf.risk import Position, compute_risk
 from foliosimlab.sim import basis as price_basis
@@ -492,6 +492,12 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
     )
 
 
+def _derived_flag(e: Any) -> dict[str, bool]:
+    """``price_derived`` on a booking whose price is a close derived from the home listing."""
+    ref = getattr(e, "data_ref", None) or ""
+    return {"price_derived": True} if ref.startswith(f"bar:{DERIVED}:") else {}
+
+
 @router.get("/api/portfolios/{pid}/journal")
 def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
     try:
@@ -504,7 +510,7 @@ def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
             "event_time": e.event_time.isoformat(),
             "type": type(e).__name__,
             # The lot ids of a Vorabpauschale are internal to the tax replay.
-            "payload": {k: v for k, v in encode_event(e).items() if k != "lots"},
+            "payload": {k: v for k, v in encode_event(e).items() if k != "lots"} | _derived_flag(e),
             "causation_id": e.causation_id,  # names the savings plan of a plan's bookings
         }
         for e in LedgerService(request.app.state.engine).events(pid)
@@ -551,6 +557,7 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
                 if changed
                 else "missing",
                 "price_manual": bool(price and price.provider == MANUAL),
+                "price_derived": bool(price and price.provider == DERIVED),
                 "pnl": str(value - cost) if value is not None else None,
                 "weight": str(value / total) if value is not None and total else None,
                 "tradable": iid not in cfg.locked(),

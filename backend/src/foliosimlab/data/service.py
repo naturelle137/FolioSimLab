@@ -16,9 +16,10 @@ from foliosimlab.data.ports import (
     CorporateActionKind,
     MarketDataProvider,
     ProviderError,
+    bar_provider_id,
 )
 from foliosimlab.data.quality import QualityIssue, check_bars, usable_bars
-from foliosimlab.data.store import MANUAL, MarketStore
+from foliosimlab.data.store import DERIVED, MANUAL, MarketStore
 
 MAX_GAP_DAYS = 5  # calendar days between bars; longer spans are reported as gaps
 STALE_AFTER_DAYS = 5  # last bar older than this (vs. as_of) is reported stale
@@ -109,7 +110,7 @@ def refresh(
     is written unless every request succeeded.
     """
     now = datetime.now(UTC) if now is None else now
-    pid = provider.capabilities().provider_id
+    pid = bar_provider_id(provider, instrument_id)
     stored = {b.day: b for b in store.bars(instrument_id, pid)}
     today = now.astimezone(UTC).date()
     if not stored:
@@ -252,6 +253,8 @@ class InstrumentStatus:
     errors: list[ProviderErrorInfo] = field(default_factory=list)
     user_added: bool = False
     manual: bool = False  # some prices were typed in by the user
+    derived: bool = False  # some closes are derived from the home listing and ECB rates
+    derived_days: int = 0  # days with such a close
 
 
 def find_gaps(days: list[date], max_gap_days: int = MAX_GAP_DAYS) -> list[Gap]:
@@ -283,6 +286,8 @@ def data_status(
         )
         st.user_added = inst.user_added
         st.manual = inst.user_added and bool(store.bars(inst.id, MANUAL))
+        st.derived_days = len([b for b in store.bars(inst.id, DERIVED) if b.day <= as_of])
+        st.derived = st.derived_days > 0
         if days:
             st.first_bar, st.last_bar, st.bar_count = days[0], days[-1], len(days)
             st.staleness_days = (as_of - days[-1]).days

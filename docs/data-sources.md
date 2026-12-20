@@ -95,6 +95,21 @@ is not earlier than the fetch time, so `as_of` never shows it in the past. Each 
 appended atomically; a network failure leaves its data unchanged and exits non-zero. Licence:
 ECB reuse policy (reuse with attribution): "Source: European Central Bank".
 
+### Shares without a EUR listing (#343)
+An instrument with only `yahoo_home` (no `yahoo`) has its EUR close derived per day: home close
+(`GBp`, `ZAc`, `ILA` divided by 100 first, split-adjusted history scaled back to the raw price) divided
+by the ECB reference rate (units per EUR) **of the same day**, rounded half-even to 4 decimals. A day
+without a rate of its own gets no close (no neighbouring rate, no interpolation); the update derives the
+whole history again, so a rate published later fills the day. Bars and actions of the home listing are
+stored under the provider id `yahoo-derived` and the source reference names quote, currency and rate
+(`yahoo-derived:SYN:2026-01-05:100.00000000USD/ecb:2026-01-05:1.25`). That id marks the instrument in the
+data status (`derived`, `derived_days`), holdings (`price_derived`) and the journal (`price_derived` on a
+booking made at such a close). Dividends and splits come from the home listing as below. A home listing
+in EUR is refused (`instrument.home_is_eur`). Adding the EUR ticker later (re-adding the same ISIN with the
+same home ticker, also while a portfolio holds it) writes the real bars under `yahoo`: they win from their
+first day on, the derived history before and its bookings stay. Another home ticker retires the derived
+data like any listing change.
+
 ### EUR listings of foreign shares (#257)
 An instrument with a second ticker `yahoo_home` takes raw closes from the EUR listing and splits,
 dividends and the dividend part of `adj_factor` from the home listing. Reason: Yahoo converts the
