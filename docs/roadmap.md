@@ -178,6 +178,12 @@ after an automatic backup, older versions cannot open it afterwards). A booked
 Vorabpauschale no longer changes with prices added or corrected later. See
 `CHANGELOG.md`.
 
+## v1.2.6 — Patch
+Released 2026-12-20 (schema unchanged at revision 0020; v1.2.5 data opens unchanged). A price
+corrected after a day was simulated no longer changes the figures of that day, number fields
+accept a decimal comma, and amounts with fractions of a cent are refused when a portfolio is
+created. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.
