@@ -1,6 +1,6 @@
 """Return figures contain the costs of the portfolio's first day (#283); hand-computed."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal as D
 from pathlib import Path
 from typing import Any
@@ -148,7 +148,10 @@ def test_overview_chart_with_different_start_dates(app: App) -> None:
 def test_projection_sample_leaves_the_first_day_out(
     app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pid = portfolio(app, to=D2, start_capital="1000")
+    # Daily prices: the projection runs on daily returns only (#321).
+    days = [D0 + timedelta(i) for i in range(3)]
+    app.bars("S", {d: "10" for d in days})
+    pid = portfolio(app, to=days[-1], start_capital="1000")
     seen: list[list[D]] = []
 
     def spy(returns: list[D], **kw: Any) -> dict[str, Any]:
@@ -176,7 +179,7 @@ splits: {mode: expanding, train_size: 30, test_size: 20}
     report = run_walkforward(
         parse_spec(config), store, INSTRUMENTS, make_registry(tmp_path / "reg")
     )
-    assert report["report_version"] == 7 and len(report["folds"]) == 2
+    assert report["report_version"] == 8 and len(report["folds"]) == 2
     # Every fold is a new portfolio that pays 7.40 on its first of 20 days (19 days apart).
     cagr = (D("0.9926") ** (D(365) / 19) - 1).quantize(D("0.0000000001"))
     for fold in report["folds"]:
@@ -235,7 +238,10 @@ def test_golden_first_instalment_after_the_first_day(
 def test_one_off_stays_out_of_volatility_sharpe_sortino_and_projection(
     app: App, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pid = saver(app, "2021-02", "2021-03")
+    # Daily prices: the projection runs on daily returns only (#321).
+    last = MAR + timedelta(6)
+    app.bars("S", {FEB + timedelta(i): "10" for i in range((last - FEB).days + 1)})
+    pid = saver(app, "2021-02", "2021-03", to=last)
     seen: list[list[D]] = []
 
     def spy(returns: list[D], **kw: Any) -> dict[str, Any]:
@@ -248,8 +254,9 @@ def test_one_off_stays_out_of_volatility_sharpe_sortino_and_projection(
     # FEB..MAR: the second instalment opens with money (ordinary return), then a flat day. The
     # first instalment, put into the empty portfolio, is in neither the sample nor the ratios.
     second = D("-2.5") / D("97.5")
-    assert seen[0][0].quantize(D("1e-20")) == second.quantize(D("1e-20"))
-    assert len(seen[0]) > 1 and set(seen[0][1:]) == {D(0)}
+    [only] = [r for r in seen[0] if r != 0]
+    assert only.quantize(D("1e-20")) == second.quantize(D("1e-20"))
+    assert len(seen[0]) == (last - FEB).days
     perf = app.get(f"{pid}/performance")
     values = [(date.fromisoformat(v["day"]), D(v["value"])) for v in perf["valuations"]]
     flows = [(FEB, D(100)), (MAR, D(100))]
@@ -342,7 +349,7 @@ splits: {mode: expanding, train_size: 30, test_size: 20}
     report = run_walkforward(
         parse_spec(config), store, INSTRUMENTS, make_registry(tmp_path / "reg")
     )
-    assert report["report_version"] == 7 and len(report["folds"]) == 2
+    assert report["report_version"] == 8 and len(report["folds"]) == 2
     # Folds 2024-01-31..02-19 and 02-20..03-10: one instalment each, on 02-05 and 03-05.
     for fold, days in zip(report["folds"], (14, 5), strict=True):
         for key in ("strategy", "benchmark"):
