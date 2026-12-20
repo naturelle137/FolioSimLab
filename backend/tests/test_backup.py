@@ -20,6 +20,9 @@ from foliosimlab.app.server import create_app
 from foliosimlab.core.events import Deposit
 from foliosimlab.core.instruments import Portfolio
 from foliosimlab.core.money import Money
+from foliosimlab.data.observations import ObservationStore
+from foliosimlab.data.ports import Observation
+from foliosimlab.knowledge import KnowledgeStore
 
 
 def _engine(data_dir: Path) -> Engine:
@@ -387,3 +390,203 @@ def test_newer_live_schema_rejected_without_changes(tmp_path: Path) -> None:
     assert backup._db_revision(db_path(d)) == "9999"
     assert _replay(d, "p1") == before
     assert not backup.list_backups(d)
+
+
+T0 = datetime(2024, 3, 1, tzinfo=UTC)
+TOKEN = "123456:SYNTHETIC-telegram-token"
+
+
+def _imports(data_dir: Path, name: str, revenue: str) -> str:
+    """Import one text document with an accepted fact and its figure; returns the document hash."""
+    engine = make_engine(data_dir)
+    store = KnowledgeStore(engine, data_dir)
+    src = data_dir / f"{name}.txt"
+    quote = f"Revenue was EUR {revenue} in 2023."
+    src.write_text(quote, encoding="utf-8")
+    doc, _ = store.import_document(src, name, T0)
+    fact = store.propose_fact(
+        document_sha256=doc.sha256, section=1, char_start=0, char_end=len(quote), quote=quote,
+        field="revenue", value=D(revenue), unit="EUR", period="2023", method="manual",
+    )  # fmt: skip
+    store.accept(fact.id)
+    ObservationStore(data_dir).append(
+        [Observation(name, "revenue", D(revenue), "EUR", T0, T0, "manual", doc.sha256, T0)]
+    )
+    src.unlink()
+    engine.dispose()
+    return doc.sha256
+
+
+def _knowledge(data_dir: Path, sha: str, entity: str) -> tuple[object, ...]:
+    engine = make_engine(data_dir)
+    try:
+        store = KnowledgeStore(engine, data_dir)
+        return (
+            store.original(sha),
+            store.documents(),
+            store.search("revenue", as_of=T0),
+            store.facts(),
+            ObservationStore(data_dir).reference_value(entity, "revenue", T0, T0),
+        )
+    finally:
+        engine.dispose()
+
+
+def _files(data_dir: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(data_dir).as_posix(): p.read_bytes()
+        for folder in backup.IMPORT_DIRS
+        for p in (data_dir / folder).rglob("*")
+        if p.is_file()
+    }
+
+
+@pytest.mark.parametrize("include_cache", [False, True])
+def test_round_trip_keeps_documents_and_figures(tmp_path: Path, include_cache: bool) -> None:
+    d, other = tmp_path / "d", tmp_path / "empty"
+    _fresh(d).dispose()
+    sha = _imports(d, "muster", "1234")
+    before = _knowledge(d, sha, "muster")
+    assert before[0] and before[2] and before[3] and before[4]
+    info = backup.create_backup(d, include_cache=include_cache)
+    engine = make_engine(other)  # no database yet, nothing but the archive
+    backup.restore_backup(engine, other, info.path)
+    assert _knowledge(other, sha, "muster") == before
+
+
+def test_restore_replaces_and_pre_restore_keeps_previous_state(tmp_path: Path) -> None:
+    d = tmp_path / "d"
+    engine = _fresh(d)
+    _imports(d, "one", "1")
+    saved = _files(d)
+    info = backup.create_backup(d)
+    _imports(d, "two", "2")
+    current = _files(d)
+    pre = backup.restore_backup(engine, d, info.path)
+    assert _files(d) == saved
+    assert pre is not None
+    backup.restore_backup(engine, d, pre.path)
+    assert _files(d) == current
+
+
+def test_restore_of_empty_state_removes_later_imports(tmp_path: Path) -> None:
+    d = tmp_path / "d"
+    engine = _fresh(d)
+    info = backup.create_backup(d)
+    _imports(d, "one", "1")
+    backup.restore_backup(engine, d, info.path)
+    assert _files(d) == {}
+
+
+def test_restore_without_database_removes_no_files(tmp_path: Path) -> None:
+    d, other = tmp_path / "d", tmp_path / "o"
+    _fresh(d).dispose()
+    _imports(d, "one", "1")
+    info = backup.create_backup(d)
+    (other / "observations").mkdir(parents=True)
+    (other / "observations" / "mine.parquet").write_bytes(b"not backed up anywhere")
+    backup.restore_backup(make_engine(other), other, info.path)
+    assert _files(other) == _files(d) | {"observations/mine.parquet": b"not backed up anywhere"}
+
+
+def test_v1_2_2_archive_keeps_existing_files(tmp_path: Path) -> None:
+    d = tmp_path / "d"
+    engine = _fresh(d)
+    info = backup.create_backup(d)  # nothing imported yet: only the database, as v1.2.2 wrote
+
+    def as_v1_2_2(n: str, b: bytes) -> bytes:
+        if n != "manifest.json":
+            return b
+        m = json.loads(b)
+        del m["includes_imports"]
+        m["app_version"] = "1.2.2"
+        return json.dumps(m).encode()
+
+    old = _rewrite(info.path, as_v1_2_2)
+    _imports(d, "one", "1")
+    current = _files(d)
+    backup.restore_backup(engine, d, old)
+    assert _files(d) == current
+
+
+@pytest.mark.parametrize("folder", ["documents", "observations"])
+@pytest.mark.parametrize("damage", ["tampered", "missing", "traversal", "nested", "temp"])
+def test_damaged_imports_rejected(tmp_path: Path, folder: str, damage: str) -> None:
+    d = tmp_path / "d"
+    engine = _fresh(d)
+    _imports(d, "one", "1")
+    info = backup.create_backup(d)
+    _imports(d, "two", "2")
+    live = _files(d)
+    (entry,) = [n for n in zipfile.ZipFile(info.path).namelist() if n.startswith(f"{folder}/")]
+    leaf = entry.split("/")[1]
+    renamed = {
+        "traversal": f"{folder}/../{leaf}",
+        "nested": f"{folder}/sub/{leaf}",
+        "temp": f"{folder}/.{leaf}",
+    }.get(damage)
+    bad = tmp_path / "bad.zip"
+    with zipfile.ZipFile(info.path) as src, zipfile.ZipFile(bad, "w") as dst:
+        for i in src.infolist():
+            name, data = i.filename, src.read(i.filename)
+            if name == entry:
+                if damage == "missing":
+                    continue
+                if damage == "tampered":
+                    data += b"x"
+                name = renamed or name
+            elif name == "manifest.json" and renamed:
+                m = json.loads(data)
+                m["files"][renamed] = m["files"].pop(entry)
+                data = json.dumps(m).encode()
+            dst.writestr(name, data)
+    with pytest.raises(backup.BackupError) as e:
+        backup.restore_backup(engine, d, bad)
+    assert e.value.key == (
+        "backup.checksum_mismatch" if damage == "tampered" else "backup.invalid_manifest"
+    )
+    assert _files(d) == live
+    assert not list(backup.backups_dir(d).glob("*pre-restore*"))
+
+
+def test_failed_replacement_puts_files_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    d = tmp_path / "d"
+    engine = _fresh(d)
+    _imports(d, "one", "1")
+    info = backup.create_backup(d)
+    _imports(d, "two", "2")
+    live = _files(d)
+    real = backup._snapshot
+
+    def fail(src: Path, dest: Path) -> None:
+        if dest == db_path(d):
+            raise OSError("disk full")
+        real(src, dest)
+
+    monkeypatch.setattr(backup, "_snapshot", fail)
+    with pytest.raises(OSError, match="disk full"):
+        backup.restore_backup(engine, d, info.path)
+    assert _files(d) == live
+
+
+def test_no_secret_in_any_archive(tmp_path: Path) -> None:
+    d = tmp_path / "d"
+    engine = _fresh(d)
+    _imports(d, "one", "1")
+    for folder in ("secrets", "cache", "features", "reports", "models"):
+        (d / folder).mkdir()
+        (d / folder / "telegram_token").write_text(TOKEN)
+    plain = backup.create_backup(d)
+    backup.create_backup(d, include_cache=True)
+    backup.restore_backup(engine, d, plain.path)  # adds a pre-restore backup
+    archives = list(backup.backups_dir(d).glob("*.zip"))
+    assert len(archives) == 3
+    for archive in archives:
+        with zipfile.ZipFile(archive) as z:
+            for n in z.namelist():
+                assert n.split("/")[0] in {
+                    "manifest.json", "foliosimlab.sqlite", "market", "documents", "observations"
+                }  # fmt: skip
+                assert TOKEN.encode() not in z.read(n)

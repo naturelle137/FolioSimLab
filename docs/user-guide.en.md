@@ -248,6 +248,10 @@ On every start the app upgrades an existing database automatically. Before a sch
 ### Backup
 `foliosimlab backup create` creates a ZIP in the data directory, `foliosimlab backup list` lists backups, and `foliosimlab backup restore <path-to-zip>` restores one after backing up the previous state.
 
+**Included** in every backup (automatic ones too): the database, manual prices, the original files of imported documents (`documents/`) and the point-in-time figures (`observations/`, including those from your own ESEF reports and accepted facts). `backup create --include-cache` adds the rest of the market data cache. **Not included:** API keys and the Telegram token (`secrets/`), downloaded models, `cache/`, feature snapshots (`features/`) and reports.
+
+A restore replaces documents and figures with the backed-up state; the automatic `pre-restore` backup holds the previous one. Backups of v1.2.2 and older contain neither, so existing files stay as they are. If the original file of a document is missing after such a restore, import the same file again. Backups that contain documents or figures cannot be restored with v1.2.2 or older.
+
 If you copy the data directory by hand instead, close the app first and copy the whole directory: while the app runs, and after a crash, recent data is in `foliosimlab.sqlite-wal`.
 
 ## 8. MCP for AI assistants

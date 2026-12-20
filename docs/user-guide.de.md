@@ -410,6 +410,20 @@ Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. 
 `backup list` listet, `backup restore <Pfad-zum-ZIP>` stellt wieder her (mit Sicherung des
 Vorzustands).
 
+**Enthalten** in jeder Sicherung (auch in den automatischen): die Datenbank, manuelle Kurse, die
+Originaldateien importierter Dokumente (`documents/`) und die zeitpunktbezogenen Kennzahlen
+(`observations/`, auch aus eigenen ESEF-Berichten und angenommenen Fakten). Mit
+`backup create --include-cache` zusätzlich der übrige Marktdaten-Cache. **Nicht enthalten:**
+Zugangsschlüssel und Telegram-Token (`secrets/`), heruntergeladene Modelle, `cache/`,
+Merkmals-Snapshots (`features/`) und Berichte.
+
+Die Wiederherstellung ersetzt Dokumente und Kennzahlen durch den Stand der Sicherung; den
+bisherigen Stand enthält die automatische `pre-restore`-Sicherung. Sicherungen aus v1.2.2 und
+älter enthalten beides nicht: Vorhandene Dateien bleiben dann unverändert. Fehlt nach so einer
+Wiederherstellung die Originaldatei eines Dokuments, importiere dieselbe Datei erneut.
+Sicherungen mit Dokumenten oder Kennzahlen lassen sich mit v1.2.2 und älter nicht
+wiederherstellen.
+
 Wer den Datenordner stattdessen von Hand kopiert, schließt vorher die App und kopiert den ganzen Ordner: Während die App läuft und nach einem Absturz stehen neue Daten in `foliosimlab.sqlite-wal`.
 
 ## 8. MCP für KI-Assistenten
