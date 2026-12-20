@@ -29,6 +29,7 @@ from foliosimlab.perf.metrics import daily_returns
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
 from foliosimlab.perf.projection import NOT_MODELLED, WithdrawalTax, project
 from foliosimlab.perf.withdrawals import Snapshot, withdrawal_report
+from foliosimlab.sim import basis as price_basis
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.counterfactual import (
     CounterfactualError,
@@ -114,6 +115,9 @@ def performance(
         pid, ledger.get_portfolio(pid).allow_negative_cash, events, rows
     )
     master = InstrumentMaster(request.app.state.engine)
+    booked_prices = price_basis.BookedPrices(
+        request.app.state.engine, store, cfg, pid, MAX_STALENESS_DAYS
+    )
     for row in rows:
         day = date.fromisoformat(row.day)
         at = datetime.combine(day, time.max, tzinfo=UTC)
@@ -148,14 +152,20 @@ def performance(
                 sales: list[Sell] = []
                 stale = False
                 locked = False
-                unbooked = splits.uncounted(state.positions(), booked)
-                for iid, qty in sorted(state.positions().items()):
+                positions = state.positions()
+                unbooked = splits.uncounted(positions, booked)
+                prices = booked_prices(
+                    positions,
+                    day,
+                    unbooked,
+                    wrong.positions_cents if wrong else row.positions_cents,
+                )
+                for iid, qty in sorted(positions.items()):
                     if iid in cfg.locked():  # cannot be sold: stays at its carrying value
                         locked = True
                         continue
-                    price = price_at(store, cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
-                    if price.close is None:
-                        raise ValueError("performance.price_missing")
+                    price = prices[iid]
+                    assert price.close is not None
                     if qty <= 0 or price.close <= 0:  # the ledger refuses such a sale
                         raise ValueError("performance.liquidation_not_modelled")
                     stale = stale or price.status is AsOfStatus.STALE
@@ -200,6 +210,12 @@ def performance(
                     flags.append("performance.price_stale")
                 if locked:
                     flags.append("performance.not_tradable_not_liquidated")
+            except price_basis.PricesChanged as e:
+                flags = [
+                    "performance.price_missing"
+                    if e.missing
+                    else "performance.liquidation_price_changed"
+                ]
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]
         if wrong:

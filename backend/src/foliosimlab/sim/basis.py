@@ -16,16 +16,20 @@ from __future__ import annotations
 
 import json
 from bisect import bisect_right
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
+from functools import cached_property
 from pathlib import Path
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.core.money import round_cents
 from foliosimlab.data.ports import Bar
-from foliosimlab.data.store import CachedMarketStore, MarketStore
+from foliosimlab.data.store import AsOfResult, CachedMarketStore, MarketStore
+from foliosimlab.sim.config import SimConfig
+from foliosimlab.sim.opening import SplitKey, price_at
 
 Basis = dict[str, dict[str, list[list[str]]]]  # instrument -> close key -> [from, close]
 
@@ -111,6 +115,12 @@ class ReplayStore(CachedMarketStore):
         self._daily.clear()
         return True
 
+    def batches(self, day: date) -> list[int]:
+        """The runs of ``day`` that found new closes: 0 (its regular run) and late batches."""
+        prefix = f"{day.isoformat()}#"
+        late = [int(c[len(prefix) :]) for c in self._changes if c.startswith(prefix)]
+        return [0, *late]
+
     def _known(self, bar: Bar, closes: dict[str, list[list[str]]], run: str) -> Bar | None:
         """``bar`` as known in ``run``, or ``None`` if no run had found it by then."""
         value = None
@@ -144,3 +154,72 @@ class ReplayStore(CachedMarketStore):
                 if closes is None or self._known(b, closes, _run(b.day, 0)) is not None
             )
         )
+
+
+class PricesChanged(Exception):
+    """No known closes give the stored positions value of a day.
+
+    ``missing``: at least one view lacks a price the stored value has.
+    """
+
+    def __init__(self, missing: bool) -> None:
+        super().__init__(missing)
+        self.missing = missing
+
+
+class BookedPrices:
+    """The prices that give the stored positions value of a day (#309, #310).
+
+    The one rule for every figure shown next to a stored value. The cache answers almost
+    every day. Where it does not give the stored value (a price added or changed since), the
+    closes the runs of that day saw are read, latest first, as late bookings revalue a day.
+    If those do not give it either (simulated before #246), there is no price: two prices are
+    never mixed.
+    """
+
+    def __init__(
+        self,
+        engine: Engine,
+        store: MarketStore,
+        cfg: SimConfig,
+        portfolio_id: str,
+        max_staleness: int,
+    ) -> None:
+        self.engine, self.store, self.cfg = engine, store, cfg
+        self.pid, self.max_staleness = portfolio_id, max_staleness
+
+    @cached_property
+    def seen(self) -> ReplayStore:
+        return ReplayStore(self.store.data_dir, load(self.engine, self.pid))
+
+    def __call__(
+        self,
+        positions: Mapping[str, Decimal],
+        day: date,
+        unbooked: Collection[SplitKey],
+        positions_cents: int,
+        unpriced: int = 0,
+    ) -> dict[str, AsOfResult]:
+        """``positions_cents`` and ``unpriced``: the stored figures of ``day``."""
+        missing = False
+        for store in self._views(day):
+            prices = {
+                iid: price_at(store, self.cfg, iid, day, self.max_staleness, unbooked=unbooked)
+                for iid in positions
+            }
+            values = [
+                round_cents(q * close)
+                for iid, q in positions.items()
+                if (close := prices[iid].close) is not None
+            ]
+            if len(positions) - len(values) != unpriced:
+                missing = missing or len(positions) - len(values) > unpriced
+            elif sum(values, Decimal(0)) == Decimal(positions_cents).scaleb(-2):
+                return prices
+        raise PricesChanged(missing)
+
+    def _views(self, day: date) -> Iterator[MarketStore]:
+        yield self.store
+        for batch in reversed(self.seen.batches(day)):
+            self.seen.set_day(day, batch)
+            yield self.seen

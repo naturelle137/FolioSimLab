@@ -459,10 +459,12 @@
       "hold": "Hold",
       "target_weights": "Target weights"
     },
+    "pricesChanged": "A price of the last simulated day was changed afterwards, and the price the simulation used is not stored. Weight and profit/loss are left out so that two prices are never mixed. They return once a new day is simulated.",
     "prices": {
       "ok": "Current",
       "stale": "Stale",
-      "missing": "Missing"
+      "missing": "Missing",
+      "changed": "Price changed later"
     },
     "noAlternatives": "No alternatives considered.",
     "explain": {
@@ -633,6 +635,7 @@
       "performance_price_stale": "Price stale",
       "performance_price_missing": "Price missing",
       "performance_liquidation_not_modelled": "Liquidation value not modelled",
+      "performance_liquidation_price_changed": "No liquidation value: a price changed after the simulation",
       "opening_cost_basis_averaged": "Positions taken over: acquisition costs are averages, not single purchases",
       "opening_acquisition_date_unknown": "Acquisition date of positions taken over is unknown",
       "opening_prior_vorabpauschale_not_modelled": "Vorabpauschalen and distributions before the take-over are not considered",

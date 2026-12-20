@@ -170,9 +170,14 @@ def test_next_run_and_request_see_data_written_in_between(tmp_path: Path) -> Non
     bars(w, "S", {days[19]: "99.00", **{d: "99.00" for d in days[20:]}})
     bars(w, "F", {d: "50.00" for d in days[20:]})
     after = client.get("/api/portfolios/p/performance").json()["valuations"][-1]
-    assert after["net_liquidation_value"] != before["net_liquidation_value"]
+    assert after == before  # a simulated day keeps the price it was valued with (#309)
     assert w.sim.advance("p").days == 10  # the same Simulator, a new view
     assert w.sim.pending_days("p") == []
+    last = client.get("/api/portfolios/p/performance").json()["valuations"][-1]
+    assert last["day"] == days[29].isoformat()
+    assert last["market_value"] != before["market_value"]
+    assert last["net_liquidation_value"] is not None
+    assert "performance.liquidation_price_changed" not in last["flags"]
 
 
 def replayed(w: World, data_dir: Path, pid: str) -> list[tuple[str | None, list[str]]]:

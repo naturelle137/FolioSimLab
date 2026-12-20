@@ -459,10 +459,12 @@
       "hold": "Halten",
       "target_weights": "Zielgewichte"
     },
+    "pricesChanged": "Ein Kurs des letzten simulierten Tages wurde nachträglich geändert, und der Kurs der Simulation ist nicht gespeichert. Gewicht und Gewinn/Verlust fehlen, damit sich keine zwei Kurse mischen. Sie erscheinen wieder, sobald ein neuer Tag simuliert ist.",
     "prices": {
       "ok": "Aktuell",
       "stale": "Veraltet",
-      "missing": "Fehlt"
+      "missing": "Fehlt",
+      "changed": "Kurs nachträglich geändert"
     },
     "noAlternatives": "Keine Alternativen erwogen.",
     "explain": {
@@ -633,6 +635,7 @@
       "performance_price_stale": "Kurs veraltet",
       "performance_price_missing": "Kurs fehlt",
       "performance_liquidation_not_modelled": "Liquidationswert nicht modelliert",
+      "performance_liquidation_price_changed": "Kein Liquidationswert: Ein Kurs wurde nach der Simulation geändert",
       "opening_cost_basis_averaged": "Übernommene Positionen: Anschaffungskosten sind Durchschnittswerte, keine Einzelkäufe",
       "opening_acquisition_date_unknown": "Kaufdatum übernommener Positionen unbekannt",
       "opening_prior_vorabpauschale_not_modelled": "Vorabpauschalen und Ausschüttungen vor der Übernahme nicht berücksichtigt",

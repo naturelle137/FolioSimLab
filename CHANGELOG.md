@@ -12,6 +12,8 @@ Patch release (not a pre-release); tagged `v1.2.5`. Simulation only, not investm
 - Version 1.2.5 (backend, packaging specs, installer script, guides, READMEs).
 
 ### Fixed
+- Weight and profit/loss in the holdings table use the same prices as the stored portfolio value (#310). A close corrected after the day was simulated no longer changes only the table. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), the table leaves weight and profit/loss out and says why. No schema change.
+- The net liquidation value of a past day uses the same prices as its market value (#309). A close corrected after the day was simulated no longer changes only the net value. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), the day has no net liquidation value and the flag `performance.liquidation_price_changed` says why. No schema change.
 - A price added or corrected later no longer changes a Vorabpauschale that is already booked (#304). It is now recorded in the ledger (event `Vorabpauschale` per fund and year, shown in the journal) and a later sale deducts that record; the notice about a late start price stays. Years booked up to v1.2.4 are read with the prices the booking run saw (stored since v1.1.7). Schema 0020 (no table changes): older versions cannot open the data afterwards.
 
 ## [1.2.4] - 2026-12-20
