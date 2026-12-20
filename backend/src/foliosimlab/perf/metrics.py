@@ -14,6 +14,11 @@ Conventions (shared by all functions):
   more period, ``r_0 = V_0 / F_0 - 1`` with ``F_0`` the net external inflow up to the end of
   that day, so the costs of the first purchases are part of the return. ``F_0 <= 0`` gives no
   ``r_0``. Any other series (a period inside the history) uses ``V_0`` as its base.
+* Money put into an empty portfolio: a period that opens with ``V_{t-1} = 0`` and has a
+  positive net external inflow ``F_t`` returns ``r_t = V_t / F_t - 1`` (the same rule) in TWR,
+  index, CAGR and drawdown, so no purchase is free of charge. CAGR and drawdown start at the
+  first observation with money in the portfolio; empty days after it count. Volatility,
+  Sharpe and Sortino use :func:`daily_returns`, which leaves these one-off returns out.
 * Day count: actual/365 (calendar days) for XIRR and CAGR.
 * Annualisation: 252 trading days per year for volatility, Sharpe and Sortino; the
   annual risk-free rate is converted to a daily one by simple division ``rf / 252``.
@@ -83,21 +88,35 @@ def _opening_return(series: Series, flows: Flows) -> Decimal | None:
     return None if inflow is None else series[0][1] / inflow - 1
 
 
+def _linked_returns(series: Series, flows: Flows, inception: bool) -> list[tuple[date, Decimal]]:
+    """The returns TWR links: :func:`daily_returns` plus those of the days that put money
+    into an empty portfolio (with ``inception`` also ``r_0``).
+    """
+    _check(series)
+    fl = _flow_by_day(flows)
+    out = daily_returns(series, flows)
+    for (_, prev), (d, cur) in zip(series, series[1:], strict=False):
+        if prev == 0 and (inflow := fl.get(d, Decimal(0))) > 0:
+            out.append((d, cur / inflow - 1))
+    if inception and (first := _opening_return(series, flows)) is not None:
+        out.append((series[0][0], first))
+    return sorted(out)
+
+
 def twr_index(
     series: Series, flows: Flows = (), *, inception: bool = False
 ) -> list[tuple[date, Decimal]]:
     """Daily-linked TWR wealth index with base 1, one point per observation.
 
     The first point is 1, or ``1 + r_0`` with ``inception``: the base 1 then stands before the
-    first day, and :func:`index_growth` measures from it.
+    first day, and :func:`index_growth` measures from it. A period without a defined return
+    (the portfolio is empty) leaves the index unchanged.
     """
-    if not series:
-        return []
-    first = _opening_return(series, flows) if inception else None
-    idx = Decimal(1) if first is None else 1 + first
-    out = [(series[0][0], idx)]
-    for d, r in daily_returns(series, flows):
-        idx *= 1 + r
+    returns = dict(_linked_returns(series, flows, inception))
+    idx = Decimal(1)
+    out: list[tuple[date, Decimal]] = []
+    for d, _ in series:
+        idx *= 1 + returns.get(d, Decimal(0))
         out.append((d, idx))
     return out
 
@@ -108,9 +127,7 @@ def twr(series: Series, flows: Flows = (), *, inception: bool = False) -> Decima
     ``None`` when no period return is defined: fewer than two points, unless ``inception``
     adds the return of the first day.
     """
-    rets = daily_returns(series, flows)
-    if inception and (first := _opening_return(series, flows)) is not None:
-        rets = [(series[0][0], first), *rets]
+    rets = _linked_returns(series, flows, inception)
     if not rets:
         return None
     idx = Decimal(1)
@@ -229,14 +246,19 @@ def max_drawdown(series: Series, base: Decimal | None = None) -> tuple[Decimal, 
     return _q(depth), longest
 
 
-def index_growth(index: Series) -> tuple[Decimal | None, Decimal, int]:
+def index_growth(index: Series, series: Series) -> tuple[Decimal | None, Decimal, int]:
     """``(cagr, max_drawdown, time_under_water_days)`` of a :func:`twr_index`.
 
     Deposits and withdrawals are not performance, so CAGR and drawdown of a portfolio with
     external flows are read from the index, never from its value series. ``cagr`` is ``None``
     where it is undefined or too large to represent (a short span with a large gain).
     Both measure from the base 1 of the index, which lies before a first point other than 1.
+    They start at the first observation of ``series`` (the values behind ``index``) with money
+    in the portfolio: a value, or a return although nothing is left of it (index not 1).
     """
+    funded = (i for i, ((_, v), (_, x)) in enumerate(zip(series, index, strict=True))
+              if v > 0 or x != 1)  # fmt: skip
+    index = index[next(funded, len(index)) :]
     try:
         growth = cagr([(index[0][0], Decimal(1)), *index[1:]] if index else index)
     except DecimalException:

@@ -113,7 +113,7 @@ def portfolio_metrics(
     flows = external_flows(events)
     returns = [r for _, r in daily_returns(series, flows)]
     index = twr_index(series, flows, inception=inception)
-    annual_growth, drawdown, underwater = index_growth(index)
+    annual_growth, drawdown, underwater = index_growth(index, series)
     metrics: dict[str, Any] = {
         "twr": twr(series, flows, inception=inception),
         "xirr": xirr(series, flows, inception=inception),
