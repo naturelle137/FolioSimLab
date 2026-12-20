@@ -1,7 +1,9 @@
 import json
+import sqlite3
 import threading
 import zipfile
 from collections.abc import Callable
+from contextlib import closing
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 from pathlib import Path
@@ -25,7 +27,8 @@ def _engine(data_dir: Path) -> Engine:
 
 
 def _seed(data_dir: Path, pid: str, amount: str) -> None:
-    svc = LedgerService(_engine(data_dir))
+    engine = _engine(data_dir)
+    svc = LedgerService(engine)
     svc.create_portfolio(
         Portfolio(id=pid, name=pid, created_at=datetime(2024, 1, 1, tzinfo=UTC),
                   start_date=date(2024, 1, 1))
@@ -34,10 +37,15 @@ def _seed(data_dir: Path, pid: str, amount: str) -> None:
         [Deposit(portfolio_id=pid, event_time=datetime(2024, 1, 2, tzinfo=UTC),
                  amount=Money(D(amount), "EUR"))]
     )  # fmt: skip
+    engine.dispose()
 
 
 def _replay(data_dir: Path, pid: str) -> object:
-    return LedgerService(_engine(data_dir)).rebuild(pid)
+    engine = _engine(data_dir)
+    try:
+        return LedgerService(engine).rebuild(pid)
+    finally:
+        engine.dispose()
 
 
 def _fresh(data_dir: Path) -> Engine:
@@ -302,6 +310,7 @@ def test_cli(
         ("v1.1.8", "0017"),
         ("main-after-261", "0018"),  # unreleased main with savings plan versions
         ("v1.2.0", "0019"),
+        ("v1.2.1", "0019"),
     ],
 )
 def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: str) -> None:
@@ -317,6 +326,8 @@ def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: 
         command.upgrade(cfg, revision)
     _seed(d, "p1", "123.45")
     before = _replay(d, "p1")
+    engine.dispose()
+    _journal_mode(d, "delete")  # releases up to v1.2.1 wrote without write-ahead logging
     info = backup.migrate_with_backup(engine, d)
     if revision == backup.head_revision():
         assert info is None
@@ -327,6 +338,17 @@ def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: 
     backup.restore_backup(engine, d, info.path)
     assert _replay(d, "p1") == before
     assert backup._db_revision(db_path(d)) == backup.head_revision()
+    with engine.connect() as c:
+        assert c.exec_driver_sql("PRAGMA journal_mode").scalar() == "wal"
+    engine.dispose()
+    # A clean exit leaves one file that a release without write-ahead logging can read.
+    assert not (d / f"{db_path(d).name}-wal").exists()
+    _journal_mode(d, "delete")
+
+
+def _journal_mode(data_dir: Path, mode: str) -> None:
+    with closing(sqlite3.connect(db_path(data_dir))) as con:
+        assert con.execute(f"PRAGMA journal_mode={mode}").fetchone() == (mode,)
 
 
 def test_failed_upgrade_leaves_original_and_backup(

@@ -154,6 +154,12 @@ unchanged). A split on a day when the instrument's exchange is closed no longer
 multiplies the portfolio value, and values stored wrong by v1.2.0 and older are
 named and no longer pause purchases. See `CHANGELOG.md`.
 
+## v1.2.2 — Patch
+Released 2026-12-20 (schema unchanged at revision 0019; v1.2.1 data opens
+unchanged). Return figures no longer count deposits and withdrawals as performance and
+contain the costs of the first day, the net liquidation value taxes the selling fee, and
+long portfolios open and simulate in seconds. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.
