@@ -19,6 +19,10 @@ from foliosimlab.data.store import check_scale
 
 PROVIDER_ID = "csv"
 
+# Columns in which an unquoted decimal comma cuts off a value (volume is a whole number anyway).
+_DECIMAL_COLUMNS = {"close", "adj_factor", "value", "cost_share", "cash_per_share",
+                    "fraction_price"}  # fmt: skip
+
 CAPABILITIES = ProviderCapabilities(
     provider_id=PROVIDER_ID,
     has_delisted=True,  # whatever the user supplies
@@ -47,14 +51,40 @@ def _day(raw: str, file: Path, line: int) -> date:
         raise ProviderError("data.csv.bad_date", f"{file.name}:{line} {raw!r}") from exc
 
 
+def _whole(cell: str) -> bool:
+    return cell.strip().lstrip("+-").isdecimal()
+
+
+def _check_cells(names: list[str], cells: list[str], file: Path, line: int) -> None:
+    """Refuse a row that shows an unquoted decimal comma, which shifts all following cells."""
+    # Columns up to the last named one; a value beyond it has no meaning.
+    width = max((n for n, name in enumerate(names, 1) if name.strip()), default=0)
+    if any(cell.strip() for cell in cells[width:]):
+        raise ProviderError("data.csv.surplus_cells", f"{file.name}:{line}")
+    if len(cells) <= len(names):
+        return
+    # An empty surplus cell hides the shift: "100,5" then reads as 100 followed by 5.
+    for n, name in enumerate(names[: width - 1]):
+        if name in _DECIMAL_COLUMNS and _whole(cells[n]) and cells[n + 1].strip().isdecimal():
+            raise ProviderError("data.csv.surplus_cells", f"{file.name}:{line} {name}")
+
+
 def _rows(path: Path, required: set[str]) -> list[tuple[int, dict[str, str]]]:
     try:
         with path.open(newline="", encoding="utf-8-sig") as fh:
-            reader = csv.DictReader(fh)
-            missing = required - set(reader.fieldnames or [])
+            reader = csv.reader(fh)
+            names = next(reader, [])
+            missing = required - set(names)
             if missing:
                 raise ProviderError("data.csv.missing_column", f"{path.name}: {sorted(missing)}")
-            return [(n, row) for n, row in enumerate(reader, start=2)]
+            out: list[tuple[int, dict[str, str]]] = []
+            for cells in reader:
+                if not cells:
+                    continue
+                _check_cells(names, cells, path, reader.line_num)
+                padded = cells + [""] * (len(names) - len(cells))
+                out.append((reader.line_num, dict(zip(names, padded, strict=False))))
+            return out
     except OSError as exc:
         raise ProviderError("data.csv.unreadable", f"{path.name}: {exc.strerror}") from exc
 

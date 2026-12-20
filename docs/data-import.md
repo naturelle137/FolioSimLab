@@ -4,6 +4,19 @@ For users who bring their own market data (`foliosimlab.data.csv_import.CsvProvi
 UTF-8 (BOM allowed), header row required, `,` separator, `.` decimal point, ISO dates.
 Values need at most 8 decimals; more is rejected, not rounded.
 
+A decimal comma is not a decimal point: unquoted, `100,5` splits into two cells; quoted, `"100,5"`
+is an unreadable number. In both files a row is refused with file and line
+(`data.csv.surplus_cells`), and nothing of the file is imported, if
+
+- it has a non-empty cell beyond the last named header column, or
+- it has more cells than the header and a whole number in `close`, `adj_factor`, `value`,
+  `cost_share`, `cash_per_share` or `fraction_price` is directly followed by another bare number
+  (`100,5,` could be 100.5).
+
+Other empty trailing cells are accepted. A row with no more cells than the header cannot be told
+apart from intended values. Rows cached before this check are kept as stored: if a source file may
+have contained decimal commas, correct it and import it again.
+
 **Bars** (`backend/tests/fixtures/sample_bars.csv`)
 
 | column | required | meaning |

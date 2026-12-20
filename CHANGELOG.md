@@ -10,6 +10,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ### Fixed
 - Fund holdings import: an unquoted decimal comma with a percent sign in a `,` separated file (`4,5%`) is refused too (#339). A row whose column right after the weight holds digits followed by `%` (with or without a space) is refused with its line number, for `currency`, `isin`, `name`, `sector` and `country`, also without surplus cells. Nothing is stored; stored versions are unchanged.
+- Market data CSV (bars and corporate actions): an unquoted decimal comma (`100,5`) no longer imports the cut-off value (100) without a message (#335). A row with a non-empty cell beyond the header, or showing shifted decimals before an empty surplus cell, is refused with file and line; other empty trailing cells stay accepted. A row that lacks a required cell is refused with its line instead of crashing. Already cached rows are not changed: import a corrected file again.
 - Fund holdings import: an unquoted decimal comma in a `,` separated file (`4,5`) no longer stores the cut-off weight (4 %) without a message (#334). A row with a non-empty cell beyond the header, or showing the shifted decimals in the column after the weight, is refused with its line number and nothing is stored; empty trailing cells stay accepted. Already imported versions are not changed: import a corrected file again.
 
 ## [1.2.8] - 2026-12-20
