@@ -127,9 +127,8 @@ test('overview comparison shows first-day costs below the common base', async ({
       '/api/settings/disclaimer': { accepted: true },
       '/api/portfolios': portfolios,
       '/api/data/status': { instruments: [] },
-      ...Object.fromEntries(portfolios.map(p => [`/api/portfolios/${p.portfolio_id}/performance`, { metrics: {}, valuations: [], series: [] }])),
       ...Object.fromEntries(portfolios.map(p => [`/api/portfolios/${p.portfolio_id}/decisions`, []])),
-      '/api/compare': { portfolios: [{ portfolio_id: 'a', series: [{ day: '2021-01-04', value: '0.9926' }] }, { portfolio_id: 'b', series: [{ day: '2021-01-04', value: '0.99' }] }] },
+      '/api/compare': { portfolios: ['0.9926', '0.99'].map((value, i) => ({ portfolio_id: portfolios[i]!.portfolio_id, series: [{ day: '2021-01-04', value }], metrics: {}, split_closed_day_valuations: [] })) },
     }
     await route.fulfill({ json: responses[path] ?? {}, status: path in responses ? 200 : 404 })
   })
