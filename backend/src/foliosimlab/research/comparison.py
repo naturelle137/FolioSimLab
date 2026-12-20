@@ -202,7 +202,7 @@ def _benchmark_entry(
                                "start_capital": str(capital)})  # fmt: skip
     source = LedgerService(engine)
     with tempfile.TemporaryDirectory(prefix="foliosimlab-cmp-") as tmp:
-        scratch = make_engine(Path(tmp))
+        scratch = make_engine(Path(tmp), scratch=True)
         try:
             run_migrations(scratch)
             ledger = LedgerService(scratch)

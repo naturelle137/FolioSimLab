@@ -47,6 +47,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
+from foliosimlab.app.db import relaxed_durability
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
@@ -492,7 +493,17 @@ class Simulator:
     def advance(
         self, portfolio_id: str, to: date | None = None, progress: Progress | None = None
     ) -> AdvanceResult:
-        """Simulate all clock days up to ``to`` (``None``: the latest available bar)."""
+        """Simulate all clock days up to ``to`` (``None``: the latest available bar).
+
+        Each day is one transaction that does not wait for the disk (``relaxed_durability``):
+        a day lost in a power cut is simulated again by the next call.
+        """
+        with relaxed_durability():
+            return self._advance(portfolio_id, to, progress)
+
+    def _advance(
+        self, portfolio_id: str, to: date | None, progress: Progress | None
+    ) -> AdvanceResult:
         cfg = self.base_config(portfolio_id)
         versions = list_versions(self.db, portfolio_id)
         last = self.last_day(portfolio_id)

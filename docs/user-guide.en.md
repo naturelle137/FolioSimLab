@@ -246,6 +246,8 @@ On every start the app upgrades an existing database automatically. Before a sch
 ### Backup
 `foliosimlab backup create` creates a ZIP in the data directory, `foliosimlab backup list` lists backups, and `foliosimlab backup restore <path-to-zip>` restores one after backing up the previous state.
 
+If you copy the data directory by hand instead, close the app first and copy the whole directory: while the app runs, and after a crash, recent data is in `foliosimlab.sqlite-wal`.
+
 ## 8. MCP for AI assistants
 The MCP server lets AI assistants such as Claude Desktop and Claude Code read and compare portfolios and create simulations. It has no real-order or delete tool. Every result carries `disclaimer: true`.
 
