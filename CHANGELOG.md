@@ -7,6 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ### Fixed
 - A withdrawal plan no longer stops a portfolio for good (#292). Percent plan: a missing price on the day the yearly base is taken is retried on the next day, as documented, instead of failing every later run. A withdrawal sells no position whose sale would bring no more than its fee: the other positions raise the amount, what cannot be sold stays in the portfolio, and the decision names it. Affected portfolios continue with the next simulation run. Days already simulated, their replays and counterfactuals are unchanged. No schema change.
+- Backups contain the original files of imported documents (`documents/`) and the point-in-time figures (`observations/`), including automatic backups (#294). Until now a restore into an empty data directory listed documents without their original and accepted facts without their figure. Restore replaces both directories with the backed-up state; archives of v1.2.2 and older stay restorable and leave existing files as they are. Importing a document again stores a missing original without creating a second entry. Archives with these files cannot be restored with v1.2.2 or older. No schema change.
 
 ## [1.2.2] - 2026-12-20
 Patch release (not a pre-release); tagged `v1.2.2`. Simulation only, not investment advice. Schema unchanged at 0019: v1.2.1 data directories open as they are, and v1.2.1 opens them again after a clean exit. The upgrade matrix includes v1.2.1. No new features.

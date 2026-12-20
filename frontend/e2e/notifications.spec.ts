@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from './test'
+import type { Page } from '@playwright/test'
 import { shotPath } from './screenshot'
 
 // The API is mocked (synthetic data); the backend contract is covered by backend/tests/test_notifications.py.

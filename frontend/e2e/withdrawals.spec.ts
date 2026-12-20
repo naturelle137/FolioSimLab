@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { withdrawalReport as report } from './fixtures/withdrawal-report'
 import { shotPath } from './screenshot'
 

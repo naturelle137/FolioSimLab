@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { shotPath } from './screenshot'
 
 // Real backend serving the built UI (as the packaged app does), not `vite preview`,
@@ -80,6 +80,9 @@ test.afterAll(async () => {
   }
   if (dataDir) rmSync(dataDir, { recursive: true, force: true })
 })
+
+// This spec talks to the backend it started itself; see e2e/test.ts.
+test.beforeEach(({ context }) => context.route(`${base}/api/**`, (route) => route.continue()))
 
 for (const width of [1440, 390]) {
   test(`open and reload a detail page URL (${width}px)`, async ({ page }) => {
