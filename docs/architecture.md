@@ -804,7 +804,11 @@ failures leave stored bars unchanged (nothing is invented) and mark the run
 `failed`. History lives in `scheduler_run` (migration 0006, per-portfolio
 results as JSON); `GET /api/scheduler/runs`, `POST /api/scheduler/run`
 (202, manual run, 409 while one is running). Runs that were interrupted by a
-crash are closed as `failed` at the next start.
+crash are closed as `failed` at the next start. An explained stop (a fund
+without a year-end price, `app/stop_reasons.py`) also has `message_key` and
+`params` in its portfolio result; `GET /api/scheduler/runs` adds `message` in the
+current UI language. The job of `advance` carries the same values as
+`error_params`.
 
 ## Optional local LLM port (implemented, `llm/`)
 Never required by any core function; off by default (`provider = none`). Port

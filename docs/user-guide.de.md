@@ -132,6 +132,8 @@ Unter **Daten → Instrument hinzufügen** legst du Aktien und ETFs per ISIN an 
 
 **Ohne Marktdaten:** Lass den Ticker leer und erfasse unter **Kurse von Hand erfassen** Datum und Kurs in EUR (ohne Tausendertrennzeichen). Solche Kurse sind als „manuell“ gekennzeichnet. Gehandelt wird nur an Tagen mit Kurs; ist der letzte Kurs zu alt, ist die Position unbewertet. Dividenden und Splits gibt es für diese Instrumente nicht.
 
+**Fonds und ETFs brauchen einen Kurs zum Jahresende:** Die Vorabpauschale (§ 18 InvStG) wird aus dem Kurs am Jahresende berechnet. Erfasse für jedes Jahr mindestens einen Kurs mit Datum vom 27. bis 31. Dezember. Fehlt er, hält die Simulation zu Beginn des Folgejahres an und nennt Fonds und Jahr. Ergänze den Kurs (von Hand oder durch eine Datenaktualisierung) und setze die Simulation fort; sie macht dort weiter, wo sie angehalten hat. Es wird nie ein Kurs geschätzt. Übernommene, als nicht handelbar angelegte Positionen halten die Simulation nicht an; sie werden nur gekennzeichnet.
+
 Eigene Instrumente und manuelle Kurse liegen im Datenverzeichnis, bleiben bei Updates erhalten und sind in jeder Sicherung. Ein Instrument lässt sich durch erneutes Anlegen ändern, solange es kein Depot verwendet.
 
 ## 5. Depots anlegen

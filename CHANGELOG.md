@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Fixed
+- A simulation that stops because a fund has no price at the end of a year says why (#293): the portfolio page and the scheduler run history name the fund, the year and the way out (a price dated 27 to 31 December) in German and English, instead of a generic message. The job error is `sim.vorab_price_missing:<instrument>:<year>` with `error_params` (also CLI and MCP). The form for manual prices says that funds need these prices. The stop itself and the tax calculation are unchanged; no schema change.
 - Backups contain the original files of imported documents (`documents/`) and the point-in-time figures (`observations/`), including automatic backups (#294). Until now a restore into an empty data directory listed documents without their original and accepted facts without their figure. Restore replaces both directories with the backed-up state; archives of v1.2.2 and older stay restorable and leave existing files as they are. Importing a document again stores a missing original without creating a second entry. Archives with these files cannot be restored with v1.2.2 or older. No schema change.
 
 ## [1.2.2] - 2026-12-20
