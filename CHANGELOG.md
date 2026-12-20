@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Fixed
+- Risk figures, the optimiser's trade list (current weights, invested value) and the withdrawal projection with tax use the same prices as the stored portfolio value (#314). A close corrected after the day was simulated no longer changes them. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), they are left out with the reason (risk status `price_changed`, trade list status `price_changed`, projection flag `tax_price_changed`). No schema change.
+
 ## [1.2.5] - 2026-12-20
 Patch release (not a pre-release); tagged `v1.2.5`. Simulation only, not investment advice. Schema 0020 (no table changes): data of v1.2.4 and older is migrated on first start after an automatic backup, and v1.2.4 and older cannot open it afterwards. The upgrade matrix includes v1.2.4. No new features.
 
