@@ -764,7 +764,7 @@ def booked_fund_prices(
 ) -> FundPrices:
     """:func:`fund_prices` for a replay of a portfolio simulated up to ``last_day``.
 
-    Booked years normally come from their ``Vorabpauschale`` events. Versions up to 1.2.3
+    Booked years normally come from their ``Vorabpauschale`` events. Versions up to 1.2.4
     recorded none: such a year is read as the run that booked it saw the prices
     (``sim.basis``), so that prices added or corrected later do not change it (#304). A
     portfolio without a price basis (simulated before #246) reads the prices held now.

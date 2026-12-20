@@ -438,7 +438,7 @@ notices nor for the drawdown rule.
   the start price's date; no cash effect). A replay (`Simulator.advance`, the
   performance view) applies these events (`TaxEngine(booked=...)`) through the same
   code as the booking and reads no prices, so later prices change neither the tax
-  state nor the #302 notice. Years booked up to v1.2.3 have no event; they are
+  state nor the #302 notice. Years booked up to v1.2.4 have no event; they are
   recalculated from the closes the booking run saw (`sim.basis`, stored since
   #246), else from the cache as it is (`sim.engine.booked_fund_prices`).
   Corporate actions are not part of that basis.

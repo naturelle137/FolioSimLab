@@ -36,9 +36,13 @@ unchanged. Stored values and ledger events are not rewritten. A portfolio that a
 plan had stopped continues with the next simulation run. Backups of v1.2.2 stay restorable
 (below).
 
+v1.2.4 keeps schema 0019 (v1.2.3 is a tested matrix entry), so a v1.2.3 data directory opens
+unchanged. Stored values and ledger events are not rewritten. A fund whose first price of a year
+is dated after 10 January is now named in the tax notices, also for years already booked.
+
 The next version (unreleased) moves to schema 0020. No table changes: the ledger
 gains the event `Vorabpauschale` (#304), and the revision makes older versions
-refuse such data and backups instead of failing on the unknown event. v1.2.3 data
+refuse such data and backups instead of failing on the unknown event. v1.2.3 and v1.2.4 data
 directories are migrated on first start after an automatic backup; existing ledger
 events are not rewritten.
 

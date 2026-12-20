@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v1.2.3)
+# FolioSimLab – Benutzerhandbuch (v1.2.4)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -25,7 +25,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Version 1.2.0 bildet ein echtes Depot besser ab: bestehendes Depot übernehmen, eigene Instrumente, US-Aktien in EUR und Sparpläne je Wertpapier. Version 1.2.1 korrigiert Werte an Tagen, an denen eine Börse geschlossen ist. Version 1.2.2 korrigiert Renditekennzahlen (Ein- und Auszahlungen, Kosten des ersten Tages und von Geld, das in ein leeres Depot eingezahlt wird) und den Liquidationswert und ist bei langen Depots deutlich schneller. Version 1.2.3 lässt Entnahmepläne weiterlaufen, erklärt einen fehlenden Fondspreis zum Jahresende und sichert importierte Dokumente und Kennzahlen mit. Frühere Versionen und ihre Korrekturen stehen im [Änderungsprotokoll](../CHANGELOG.md). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Version 1.2.0 bildet ein echtes Depot besser ab: bestehendes Depot übernehmen, eigene Instrumente, US-Aktien in EUR und Sparpläne je Wertpapier. Version 1.2.1 korrigiert Werte an Tagen, an denen eine Börse geschlossen ist. Version 1.2.2 korrigiert Renditekennzahlen (Ein- und Auszahlungen, Kosten des ersten Tages und von Geld, das in ein leeres Depot eingezahlt wird) und den Liquidationswert und ist bei langen Depots deutlich schneller. Version 1.2.3 lässt Entnahmepläne weiterlaufen, erklärt einen fehlenden Fondspreis zum Jahresende und sichert importierte Dokumente und Kennzahlen mit. Version 1.2.4 nennt in den Steuerhinweisen jeden Fonds, dem ein Preis zum Jahresbeginn fehlt. Frühere Versionen und ihre Korrekturen stehen im [Änderungsprotokoll](../CHANGELOG.md). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
     shasum -a 256 -c SHA256SUMS --ignore-missing  # macOS
@@ -136,7 +136,7 @@ Unter **Daten → Instrument hinzufügen** legst du Aktien und ETFs per ISIN an 
 
 - **Kein Dezemberkurs:** Die Simulation hält zu Beginn des Folgejahres an und nennt Fonds und Jahr. Ergänze den Kurs (von Hand oder durch eine Datenaktualisierung) und setze die Simulation fort; sie macht dort weiter, wo sie angehalten hat. Übernommene, als nicht handelbar angelegte Positionen halten die Simulation nicht an; sie werden nur gekennzeichnet.
 - **Kein Januarkurs** (der erste Kurs des Jahres ist nach dem 10. Januar datiert): Die Simulation läuft weiter, rechnet mit dem ersten späteren Kurs, und die Depotseite nennt Fonds und Jahr. Die Steuer kann zu hoch oder zu niedrig sein; bei nur einem Kurs im Jahr ist sie 0. Ein Fonds, der erst im Laufe des Jahres aufgelegt oder erstmals bewertet wurde, behält diesen Hinweis, weil es keinen früheren Kurs gibt.
-- **Später ergänzte oder korrigierte Kurse ändern bereits gebuchte Jahre nicht.** Das Journal zeigt jede gebuchte Vorabpauschale (Typ „Vorabpauschale“) mit den beiden verwendeten Kursen. Ein späterer Verkauf (§ 19 Abs. 1 InvStG, auch im Liquidationswert) zieht genau diesen Betrag ab, und der Hinweis auf den fehlenden Januarkurs bleibt. Erfasse deshalb beide Kurse, bevor du das Jahresende simulierst. Mit Version 1.2.3 oder älter gebuchte Jahre haben keinen Journaleintrag; für sie nimmt die Anwendung die Kurse, die der buchende Lauf gesehen hat (gespeichert seit Version 1.1.7). Depots, die nur davor simuliert wurden, rechnen weiterhin mit den heute vorliegenden Kursen.
+- **Später ergänzte oder korrigierte Kurse ändern bereits gebuchte Jahre nicht.** Das Journal zeigt jede gebuchte Vorabpauschale (Typ „Vorabpauschale“) mit den beiden verwendeten Kursen. Ein späterer Verkauf (§ 19 Abs. 1 InvStG, auch im Liquidationswert) zieht genau diesen Betrag ab, und der Hinweis auf den fehlenden Januarkurs bleibt. Erfasse deshalb beide Kurse, bevor du das Jahresende simulierst. Mit Version 1.2.4 oder älter gebuchte Jahre haben keinen Journaleintrag; für sie nimmt die Anwendung die Kurse, die der buchende Lauf gesehen hat (gespeichert seit Version 1.1.7). Depots, die nur davor simuliert wurden, rechnen weiterhin mit den heute vorliegenden Kursen.
 
 Es wird nie ein Kurs geschätzt.
 
@@ -409,7 +409,7 @@ nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle V
 frühere Versionen und Entscheidungen bleiben unverändert.
 
 ### Datenkompatibilität
-Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.2.3) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
+Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.2.4) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
 
 ### Datensicherung
 `foliosimlab backup create` legt ein ZIP im Datenordner an,
@@ -454,7 +454,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 1.2.3 ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 1.2.4 ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
