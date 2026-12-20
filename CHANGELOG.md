@@ -5,6 +5,12 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-20
+Patch release (not a pre-release); tagged `v1.2.4`. Simulation only, not investment advice. Schema unchanged at 0019: v1.2.3 data directories open as they are. The upgrade matrix includes v1.2.3. No new features.
+
+### Changed
+- Version 1.2.4 (backend, packaging specs, installer script, guides, READMEs).
+
 ### Fixed
 - A fund without a price at the start of a year no longer gets a Vorabpauschale without any note (#302). If the first price of the year is dated after 10 January, the portfolio page and the performance API (also via MCP) name fund and year (flag `vorabpauschale_start_price_late`, `tax_notices` with `instrument_id`, `name`, `year`), also when the tax is 0. The calculation, booked events and net liquidation values are unchanged and no price is estimated. The hint at the manual price form and both user guides now ask for a January and a December price. No schema change.
 
@@ -341,7 +347,9 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.3...v1.2.4
+[1.2.3]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/naturelle137/FolioSimLab/compare/v1.1.8...v1.2.0
