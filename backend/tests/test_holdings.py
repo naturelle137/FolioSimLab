@@ -143,6 +143,82 @@ def test_parse_mapping_and_rejections(tmp_path: Path) -> None:
             parse_holdings(f)
 
 
+@pytest.mark.parametrize(
+    ("body", "msg"),
+    (
+        ("ISIN,Name,Weight\nX1,A,4,5\n", "line 2: more cells"),
+        ("ISIN,Name,Weight\nX0,B,1\nX1,A,4,5,\n", "line 3: more cells"),
+        # Unnamed trailing header columns do not make room for a value.
+        ("ISIN,Name,Weight,,\nX1,A,4,5\n", "line 2: more cells"),
+        ("ISIN,Name,Weight,Currency,Country\nX1,A,4,5,USD,US\n", "line 2: more cells"),
+        # Empty last columns: the surplus cell is empty, the shift shows after the weight.
+        ("ISIN,Name,Weight,Currency,Country\nX1,A,4,5,USD,\n", "line 2: number in the currency"),
+        ("ISIN,Name,Weight,Currency\nX1,A,4,5\n", "line 2: number in the currency"),
+        ("ISIN,Name,Weight,Sector\nX1,A,4,5,\n", "line 2: number in the sector"),
+        ("Weight,Name,ISIN\n4,5,A,\n", "line 2: number in the name"),
+    ),
+)
+def test_unquoted_decimal_comma_is_refused(tmp_path: Path, body: str, msg: str) -> None:
+    f = tmp_path / "h.csv"
+    f.write_text(body, encoding="utf-8")
+    with pytest.raises(HoldingsError, match=msg):
+        parse_holdings(f)
+
+
+@pytest.mark.parametrize(
+    "body",
+    (
+        "ISIN,Name,Weight\nX1,A,4,,\n",
+        "ISIN,Name,Weight,,\nX1,A,4,,\n\n",
+        "ISIN,Name,Weight,Currency\nX1,A,4,USD, ,\n",
+        "ISIN,Name,Weight,Sector\nX1,A,4,45\n",  # numeric sector code, no surplus cell
+        ",ISIN,Name,Weight\n0,X1,A,4\n",  # unnamed leading index column
+        "ISIN,Name,Weight,Shares\nX1,A,4,100,\n",  # unused numeric column after the weight
+    ),
+)
+def test_empty_trailing_cells_stay_accepted(tmp_path: Path, body: str) -> None:
+    f = tmp_path / "h.csv"
+    f.write_text(body, encoding="utf-8")
+    assert [(c.isin, c.weight) for c in parse_holdings(f)] == [("X1", D("0.04"))]
+
+
+def test_surplus_cells_are_refused_in_a_semicolon_file(tmp_path: Path) -> None:
+    f = tmp_path / "h.csv"
+    f.write_text("ISIN;Name;Gewicht\nX1;A;4,5;USD\n", encoding="cp1252")
+    with pytest.raises(HoldingsError, match="line 2: more cells"):
+        parse_holdings(f)
+
+
+@pytest.mark.parametrize(
+    ("body", "weight"),
+    (
+        ('ISIN,Name,Weight,Currency\nX1,A,"4,5",USD\n', "0.045"),  # quoted: nothing shifts
+        # A ";" file cannot shift on a decimal comma: a numeric code stays a code.
+        ("ISIN;Name;Gewicht;Sektor\nX1;A;4,5;45;\n", "0.045"),
+    ),
+)
+def test_decimal_comma_that_cannot_shift_is_accepted(
+    tmp_path: Path, body: str, weight: str
+) -> None:
+    f = tmp_path / "h.csv"
+    f.write_text(body, encoding="utf-8")
+    assert [(c.isin, c.weight) for c in parse_holdings(f)] == [("X1", D(weight))]
+
+
+def test_cli_refuses_a_cut_off_weight_and_stores_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path))
+    w = world(tmp_path, ())
+    w.ledger.add_instrument(Instrument("E", InstrumentType.ETF, "EUR", "IE0000000001"))
+    f = tmp_path / "h.csv"
+    f.write_text("ISIN,Name,Weight\nX1,A,4,5\n", encoding="utf-8")
+    argv = ["data", "holdings", "import", "IE0000000001", str(f)]
+    assert cli.main([*argv, "--as-of", "2021-01-01", "--source", "s"]) == 1
+    assert "line 2: more cells than the header has columns" in capsys.readouterr().err
+    assert HoldingsStore(w.engine).as_of("E", date(2021, 6, 1)) is None
+
+
 def test_cli_import_and_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("FOLIOSIMLAB_DATA_DIR", str(tmp_path))
     w = world(tmp_path, ())

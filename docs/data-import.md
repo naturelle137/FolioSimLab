@@ -127,6 +127,13 @@ The ISIN must belong to an ETF instrument used in a portfolio. The first line is
 Sector and country names are not translated (country cells are upper-cased): `Deutschland` and `DE`
 count as two countries.
 
+In a `,` separated file an unquoted decimal comma (`4,5`) splits into two cells. With every
+separator a row with a non-empty cell beyond the last named header column is refused with its line
+number; in a `,` separated file so is a row whose column right after the weight holds a bare number
+(`currency` always; `isin`, `name`, `sector`, `country` when the row also has more cells than the
+header). Empty trailing cells are accepted. Versions imported before this check are kept as stored: if a source
+file may have contained decimal commas, correct it and import it again.
+
 `--map FIELD=HEADER` overrides the header of a field. A row with an invalid weight (outside
 0..100), a duplicate constituent, or a file whose weights sum to more than 100.5 % rejects the
 whole file; nothing is stored then. Missing currency/sector/country stay `unknown`, never guessed.
