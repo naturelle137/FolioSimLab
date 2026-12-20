@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- Number fields accept a decimal comma or point (#318): portfolio wizard, first start, savings plans, existing depot, guardrails, allowance share and fee profiles. Thousands separators are refused, and in German `1.234` is refused as ambiguous, also where `0.001` was accepted before (type `0,001`). A refused value is named at the field; stored values show the comma in German. API, CSV formats and stored data are unchanged.
+
 ### Fixed
 - Weight and profit/loss in the holdings table use the same prices as the stored portfolio value (#310). A close corrected after the day was simulated no longer changes only the table. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), the table leaves weight and profit/loss out and says why. No schema change.
 - The net liquidation value of a past day uses the same prices as its market value (#309). A close corrected after the day was simulated no longer changes only the net value. If the stored value cannot be reproduced from any known close (portfolios simulated before v1.1.7), the day has no net liquidation value and the flag `performance.liquidation_price_changed` says why. No schema change.

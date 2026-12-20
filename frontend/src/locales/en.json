@@ -796,9 +796,9 @@
     "withdrawalDay": "Withdrawal: day of the month",
     "withdrawalStart": "First withdrawal month",
     "withdrawalEnd": "Last withdrawal month (optional)",
-    "withdrawalAmountInvalid": "Enter an amount above 0 with at most two decimals.",
-    "withdrawalRateInvalid": "Enter a rate above 0 and at most 100.",
-    "withdrawalIndexationInvalid": "Enter an increase between 0 and 100.",
+    "withdrawalAmountInvalid": "Please enter an amount above 0 with at most two decimals (point or comma, no thousands separators).",
+    "withdrawalRateInvalid": "Please enter a rate above 0 and at most 100 with at most four decimals (no thousands separators).",
+    "withdrawalIndexationInvalid": "Please enter an increase from 0 to 100 with at most four decimals (no thousands separators).",
     "withdrawalDayInvalid": "Enter a day from 1 to 31.",
     "withdrawalStartInvalid": "Enter the first month.",
     "withdrawalEndInvalid": "The last month must not be before the first.",
@@ -1293,7 +1293,7 @@
     "running": "Savings plans cannot be changed while a simulation is running.",
     "errors": {
       "instrument": "Choose an instrument.",
-      "amount": "Enter an amount greater than 0 with at most two decimals.",
+      "amount": "Please enter an amount above 0 with at most two decimals (point or comma, no thousands separators).",
       "day": "Enter a day from 1 to 31.",
       "month": "Enter a month (YYYY-MM).",
       "end": "The last month must not be before the first.",
@@ -1333,13 +1333,25 @@
     "errors": {
       "isin": "The ISIN is not a known EUR instrument.",
       "duplicate": "ISIN already entered.",
-      "quantity": "Enter a quantity greater than 0 with at most 6 decimals (point).",
-      "price": "Enter an amount from 0 with a point as decimal mark.",
-      "acquired": "The acquisition date must be before the start date."
+      "quantity": "Please enter a quantity above 0 with at most 6 decimals (no thousands separators).",
+      "price": "Please enter an amount of 0 or more with at most 8 decimals (no thousands separators).",
+      "acquired": "The acquisition date must be before the start date.",
+      "manualPrice": "Please enter a price of 0 or more with at most 8 decimals (no thousands separators)."
     },
     "positionNamed": "Position {n} · {name}"
   },
   "variants": {
     "evaluation_outdated": "This evaluation was made with an earlier calculation that left out the costs of the first day or of money paid into an empty portfolio, or counted deposits and withdrawals as price movement. Please evaluate the variants again."
+  },
+  "decimal": {
+    "cash": "Please enter an amount of 0 or more with at most two decimals (comma or point, no thousands separators).",
+    "share": "Please enter a share from 0 to 1 with at most two decimals, e.g. 0.5.",
+    "taxShare": "Please enter a share from 0 to 1 with at most four decimals, e.g. 0.5.",
+    "weight": "Please enter a share above 0, e.g. 0.4 (no thousands separators), or leave it empty.",
+    "floor": "Please enter a share of 0 or more, e.g. 0.05 (no thousands separators), or leave it empty.",
+    "feeMoney": "Please enter an amount of 0 or more with at most four decimals (no thousands separators).",
+    "feeMoneyOptional": "Please enter an amount of 0 or more with at most four decimals (no thousands separators), or leave it empty.",
+    "feeRate": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025.",
+    "feeRateOptional": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025, or leave it empty."
   }
 }

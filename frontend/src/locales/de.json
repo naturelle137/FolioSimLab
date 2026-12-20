@@ -796,9 +796,9 @@
     "withdrawalDay": "Entnahme: Tag im Monat",
     "withdrawalStart": "Erster Entnahmemonat",
     "withdrawalEnd": "Letzter Entnahmemonat (optional)",
-    "withdrawalAmountInvalid": "Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben.",
-    "withdrawalRateInvalid": "Bitte eine Rate größer 0 und höchstens 100 eingeben.",
-    "withdrawalIndexationInvalid": "Bitte eine Steigerung zwischen 0 und 100 eingeben.",
+    "withdrawalAmountInvalid": "Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben (Komma oder Punkt, ohne Tausendertrennzeichen).",
+    "withdrawalRateInvalid": "Bitte eine Rate größer 0 und höchstens 100 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen).",
+    "withdrawalIndexationInvalid": "Bitte eine Steigerung zwischen 0 und 100 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen).",
     "withdrawalDayInvalid": "Bitte einen Tag von 1 bis 31 eingeben.",
     "withdrawalStartInvalid": "Bitte den ersten Monat angeben.",
     "withdrawalEndInvalid": "Der letzte Monat darf nicht vor dem ersten liegen.",
@@ -1293,7 +1293,7 @@
     "running": "Während eine Simulation läuft, können die Sparpläne nicht geändert werden.",
     "errors": {
       "instrument": "Bitte ein Instrument wählen.",
-      "amount": "Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben.",
+      "amount": "Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben (Komma oder Punkt, ohne Tausendertrennzeichen).",
       "day": "Bitte einen Tag von 1 bis 31 eingeben.",
       "month": "Bitte einen Monat angeben (JJJJ-MM).",
       "end": "Der letzte Monat darf nicht vor dem ersten liegen.",
@@ -1333,13 +1333,25 @@
     "errors": {
       "isin": "ISIN ist kein bekanntes EUR-Instrument.",
       "duplicate": "ISIN bereits eingetragen.",
-      "quantity": "Bitte eine Anzahl größer 0 mit höchstens 6 Nachkommastellen (Punkt) eingeben.",
-      "price": "Bitte einen Betrag ab 0 mit Punkt als Dezimalzeichen eingeben.",
-      "acquired": "Das Kaufdatum muss vor dem Startdatum liegen."
+      "quantity": "Bitte eine Anzahl größer 0 mit höchstens 6 Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen).",
+      "price": "Bitte einen Betrag ab 0 mit höchstens 8 Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen).",
+      "acquired": "Das Kaufdatum muss vor dem Startdatum liegen.",
+      "manualPrice": "Bitte einen Kurs ab 0 mit höchstens 8 Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen)."
     },
     "positionNamed": "Position {n} · {name}"
   },
   "variants": {
     "evaluation_outdated": "Diese Auswertung wurde mit einer früheren Berechnung erstellt, die die Kosten des ersten Tages oder von Einzahlungen in ein leeres Depot ausließ oder Ein- und Auszahlungen als Kursbewegung zählte. Bitte die Varianten neu auswerten."
+  },
+  "decimal": {
+    "cash": "Bitte einen Betrag ab 0 mit höchstens zwei Nachkommastellen eingeben (Komma oder Punkt, ohne Tausendertrennzeichen).",
+    "share": "Bitte einen Anteil von 0 bis 1 mit höchstens zwei Nachkommastellen eingeben, z. B. 0,5.",
+    "taxShare": "Bitte einen Anteil von 0 bis 1 mit höchstens vier Nachkommastellen eingeben, z. B. 0,5 (Komma als Dezimalzeichen).",
+    "weight": "Bitte einen Anteil größer 0 eingeben, z. B. 0,4 (Komma als Dezimalzeichen, ohne Tausendertrennzeichen), oder leer lassen.",
+    "floor": "Bitte einen Anteil ab 0 eingeben, z. B. 0,05 (Komma als Dezimalzeichen, ohne Tausendertrennzeichen), oder leer lassen.",
+    "feeMoney": "Bitte einen Betrag ab 0 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen).",
+    "feeMoneyOptional": "Bitte einen Betrag ab 0 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen) oder leer lassen.",
+    "feeRate": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen).",
+    "feeRateOptional": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen), oder leer lassen."
   }
 }

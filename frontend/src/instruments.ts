@@ -16,15 +16,3 @@ const CURRENCY_REJECTED = 'sim.currency_not_modelled:'
 export function currencyRejected(e: unknown): string | null {
   return e instanceof ApiError && e.status === 422 && e.message.startsWith(CURRENCY_REJECTED) ? e.message.slice(CURRENCY_REJECTED.length) : null
 }
-
-/**
- * A typed price as a decimal string for the API, or null. A comma or a point separates the
- * decimals; there are no thousands separators, and in German "1.234" is refused as ambiguous.
- */
-export function priceInput(text: string, locale: string): string | null {
-  const value = text.trim()
-  if (!/^\d+([.,]\d{1,8})?$/.test(value)) return null
-  if (locale.startsWith('de') && /^\d{1,3}\.\d{3}$/.test(value)) return null
-  const normal = value.replace(',', '.')
-  return /[1-9]/.test(normal) ? normal : null
-}

@@ -13,7 +13,7 @@ interface Plans { savings_amount: string; savings_day: number; versions: Version
 /** `lastDay`: the last simulated day; the states refer to its month. */
 const props = defineProps<{ portfolioId: string; lastDay: string | null; startDate: string }>()
 const emit = defineEmits<{ changed: [] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { number, day } = useFormat()
 const data = ref<Plans | null>(null)
 const instruments = ref<Instrument[]>([])
@@ -53,7 +53,7 @@ async function edit() {
   try {
     const status = await apiGet<{ instruments: Instrument[] }>('/data/status')
     instruments.value = status.instruments.filter((i) => i.bar_count > 0)
-    rows.value = (current.value?.plans ?? []).map(planRow)
+    rows.value = (current.value?.plans ?? []).map((p) => planRow(p, locale.value))
   } catch { failed.value = true }
 }
 function rejection(e: unknown): string {
@@ -68,10 +68,10 @@ async function submit() {
   if (!rows.value) return
   showErrors.value = true
   errorText.value = ''
-  if (!plansValid(rows.value) || !reason.value) return
+  if (!plansValid(rows.value, locale.value) || !reason.value) return
   saving.value = true
   try {
-    await apiSend('POST', url(), { reason: reason.value, plans: planPayload(rows.value) })
+    await apiSend('POST', url(), { reason: reason.value, plans: planPayload(rows.value, locale.value) })
     rows.value = null
     saved.value = true
     await load()

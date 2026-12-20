@@ -66,7 +66,7 @@ for (const width of [1440, 390]) {
     // An empty instalment is reported at the field, nothing is sent.
     await page.getByRole('button', { name: 'Depot erstellen' }).click()
     const rows = page.getByTestId('plan-row')
-    await expect(rows.first().getByRole('alert')).toHaveText('Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben.')
+    await expect(rows.first().getByRole('alert')).toHaveText('Bitte einen Betrag größer 0 mit höchstens zwei Nachkommastellen eingeben (Komma oder Punkt, ohne Tausendertrennzeichen).')
     expect(posted.portfolios).toHaveLength(0)
 
     await rows.first().getByLabel('Rate (€)').fill('150')

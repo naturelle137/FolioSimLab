@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import DecimalField from '@/components/DecimalField.vue'
+import { decimalInput, shownDecimal } from '@/decimal'
 import InstrumentOptions from '@/components/InstrumentOptions.vue'
 import { ApiError, apiGet, apiSend } from '@/api/client'
 import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
@@ -28,6 +30,12 @@ const tax = ref<Tax>({ church_tax_rate: '0', joint: false, freistellungsauftrag_
 const instruments = ref<Instrument[]>([])
 const update = ref<Update>({ state: 'idle', total: 0, done: 0, current: null, errors: [] })
 const form = ref({ name: '', instrument: '', start_date: '', start_capital: '', savings_amount: '0' })
+const CASH = { decimals: 2 }
+const TAX_SHARE = { decimals: 4, max: 1 }
+const showErrors = ref(false)
+const cash = (text: string) => decimalInput(text, locale.value, CASH)
+const taxShare = () => decimalInput(tax.value.freistellungsauftrag_share, locale.value, TAX_SHARE)
+const shownTax = (p: Tax): Tax => ({ ...p, freistellungsauftrag_share: shownDecimal(p.freistellungsauftrag_share, locale.value) })
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const choosable = computed(() => instruments.value.some(canSimulate))
@@ -64,10 +72,11 @@ async function fetchData() {
 
 async function enter() {
   msg.value = null
+  showErrors.value = false
   if (onboarding.step === 'tax') {
     taxLoaded.value = false
     try {
-      tax.value = await apiGet<Tax>('/settings/tax-profile')
+      tax.value = shownTax(await apiGet<Tax>('/settings/tax-profile'))
       taxLoaded.value = true
     } catch {
       msg.value = { ok: false, text: t('settings.loadFailed') }
@@ -108,8 +117,11 @@ async function changeTheme(e: Event) {
 }
 
 async function saveTax(): Promise<boolean> {
+  const share = taxShare()
+  showErrors.value = share === null
+  if (share === null) return false
   try {
-    tax.value = await apiSend<Tax>('PUT', '/settings/tax-profile', tax.value)
+    tax.value = shownTax(await apiSend<Tax>('PUT', '/settings/tax-profile', { ...tax.value, freistellungsauftrag_share: share }))
     return true
   } catch (e) {
     msg.value = { ok: false, text: e instanceof ApiError && e.status === 422 ? t('settings.invalid') : t('settings.saveFailed') }
@@ -119,13 +131,17 @@ async function saveTax(): Promise<boolean> {
 
 async function createPortfolio(): Promise<boolean> {
   const f = form.value
+  const capital = cash(f.start_capital)
+  const savings = cash(f.savings_amount)
+  showErrors.value = capital === null || savings === null
+  if (showErrors.value) return false
   try {
     const taxNow = await apiGet<Tax>('/settings/tax-profile')
     const { portfolio_id } = await apiSend<{ portfolio_id: string }>('POST', '/portfolios', {
       name: f.name,
       config: {
-        instruments: [f.instrument], start_date: f.start_date, start_capital: f.start_capital,
-        savings_amount: f.savings_amount, savings_day: 1, broker_profile: 'neobroker', ...taxNow,
+        instruments: [f.instrument], start_date: f.start_date, start_capital: capital,
+        savings_amount: savings, savings_day: 1, broker_profile: 'neobroker', ...taxNow,
         strategy: { kind: 'passive', instrument: f.instrument },
       },
     })
@@ -253,14 +269,13 @@ async function back() {
             >
             {{ $t('settings.tax.joint') }}
           </label>
-          <label class="field">
-            {{ $t('settings.tax.share') }}
-            <input
-              v-model="tax.freistellungsauftrag_share"
-              inputmode="decimal"
-            >
+          <DecimalField
+            v-model="tax.freistellungsauftrag_share"
+            :label="$t('settings.tax.share')"
+            :error="showErrors && taxShare() === null ? 'decimal.taxShare' : null"
+          >
             <span class="muted">{{ $t('settings.tax.shareHint') }}</span>
-          </label>
+          </DecimalField>
         </fieldset>
       </form>
 
@@ -357,18 +372,20 @@ async function back() {
             type="date"
             required
           ></label>
-          <label class="field">{{ $t('onboarding.portfolio.deposit') }}<input
+          <DecimalField
             v-model="form.start_capital"
-            inputmode="decimal"
-            pattern="[0-9]+([.][0-9]{1,2})?"
-            required
-          ><span class="muted">{{ $t('onboarding.portfolio.depositHint') }}</span></label>
-          <label class="field">{{ $t('wizard.savings') }}<input
+            :label="$t('onboarding.portfolio.deposit')"
+            :error="showErrors && cash(form.start_capital) === null ? 'decimal.cash' : null"
+            aria-required="true"
+          >
+            <span class="muted">{{ $t('onboarding.portfolio.depositHint') }}</span>
+          </DecimalField>
+          <DecimalField
             v-model="form.savings_amount"
-            inputmode="decimal"
-            pattern="[0-9]+([.][0-9]{1,2})?"
-            required
-          ></label>
+            :label="$t('wizard.savings')"
+            :error="showErrors && cash(form.savings_amount) === null ? 'decimal.cash' : null"
+            aria-required="true"
+          />
           <p class="muted">
             {{ $t('onboarding.portfolio.note') }}
           </p>

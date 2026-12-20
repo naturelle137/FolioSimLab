@@ -6,6 +6,7 @@ import { shotPath } from './screenshot'
 // see the profile's values and the resulting fees. The API is mocked with synthetic data.
 const instrument = { instrument_id: 'SYN1', name: 'Synthetik ETF', bar_count: 10, state: 'ok', gaps: [], errors: [], first_bar: '2020-01-01', last_bar: '2022-12-30', staleness_days: 0 }
 const example = (id: string, name: string, flat: string) => ({
+  venue_fee: '0', stock_savings_plan_flat: null, stock_savings_plan_percent: null, stock_reinvest_flat: null, stock_reinvest_percent: null,
   id, name, flat, percent: '0', minimum: '0', maximum: null, savings_plan_flat: '0',
   savings_plan_percent: '0', free_savings_plans: true, is_example: true,
 })
@@ -58,10 +59,10 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Profil hinzufügen' }).click()
     await page.getByLabel('Name', { exact: true }).fill('Mein Broker')
     await page.getByLabel('Fixgebühr pro Order (€)').fill('2.50')
-    await page.getByLabel('Anteil am Ordervolumen (0,0025 = 0,25 %)').fill('0.001')
+    await page.getByLabel('Anteil am Ordervolumen (0,0025 = 0,25 %)').fill('0,001')
     await page.getByLabel('Mindestgebühr (€)').fill('3.00')
     await page.getByLabel('Höchstgebühr (€)').fill('30.00')
-    await page.getByLabel('Sparplan ETF/Fonds: Anteil am Volumen').fill('0.005')
+    await page.getByLabel('Sparplan ETF/Fonds: Anteil am Volumen').fill('0,005')
     await page.getByRole('form', { name: 'Profil hinzufügen' }).getByRole('button', { name: 'Speichern' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Gespeichert' }).first()).toBeVisible()
     expect(saved).toHaveLength(1)

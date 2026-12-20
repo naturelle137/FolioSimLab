@@ -2,15 +2,16 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiSend } from '@/api/client'
-import { openingErrors, openingRow, type OpeningRow } from '@/opening'
+import DecimalField from '@/components/DecimalField.vue'
+import { importedRow, openingErrors, openingRow, type OpeningRow } from '@/opening'
 import type { Instrument } from '@/instruments'
 
 const props = defineProps<{ instruments: Instrument[]; startDate: string; showErrors: boolean }>()
 const rows = defineModel<OpeningRow[]>({ required: true })
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const csvError = ref('')
 const known = computed(() => props.instruments.filter((i) => i.isin && i.simulatable !== false))
-const errors = computed(() => openingErrors(rows.value, known.value, props.startDate))
+const errors = computed(() => openingErrors(rows.value, known.value, props.startDate, locale.value))
 const nameOf = (isin: string) => known.value.find((i) => i.isin === isin.trim().toUpperCase())?.name
 
 const add = () => rows.value.push(openingRow())
@@ -25,7 +26,7 @@ async function importCsv(event: Event) {
     const parsed = await apiSend<{ isin: string; quantity: string; avg_cost: string; acquired: string | null }[]>('POST', '/opening-positions/csv', { csv: await file.text() })
     // A file replaces untouched rows and is added to the entered ones.
     rows.value = [...rows.value.filter((r) => r.isin || r.quantity || r.avg_cost),
-      ...parsed.map((p) => ({ ...openingRow(), isin: p.isin, quantity: p.quantity, avg_cost: p.avg_cost, acquired: p.acquired ?? '' }))]
+      ...parsed.map((p) => importedRow(p, locale.value))]
   } catch (e) {
     const match = e instanceof ApiError ? /^opening\.csv_invalid:(\d+):(\w+)$/.exec(e.message) : null
     csvError.value = match ? t('opening.csvInvalid', { line: match[1], problem: t(`opening.csvCodes.${match[2]}`) }) : t('opening.csvFailed')
@@ -83,26 +84,16 @@ async function importCsv(event: Event) {
           class="error"
           role="alert"
         >{{ $t(`opening.errors.${errors[n]!.isin}`) }}</span></label>
-        <label class="field">{{ $t('opening.quantity') }}<input
-          v-model.trim="row.quantity"
-          type="text"
-          inputmode="decimal"
-          :aria-invalid="showErrors && !!errors[n]?.quantity"
-        ><span
-          v-if="showErrors && errors[n]?.quantity"
-          class="error"
-          role="alert"
-        >{{ $t(`opening.errors.${errors[n]!.quantity}`) }}</span></label>
-        <label class="field">{{ $t('opening.avgCost') }}<input
-          v-model.trim="row.avg_cost"
-          type="text"
-          inputmode="decimal"
-          :aria-invalid="showErrors && !!errors[n]?.avg_cost"
-        ><span
-          v-if="showErrors && errors[n]?.avg_cost"
-          class="error"
-          role="alert"
-        >{{ $t(`opening.errors.${errors[n]!.avg_cost}`) }}</span></label>
+        <DecimalField
+          v-model="row.quantity"
+          :label="$t('opening.quantity')"
+          :error="showErrors && errors[n]?.quantity ? `opening.errors.${errors[n]!.quantity}` : null"
+        />
+        <DecimalField
+          v-model="row.avg_cost"
+          :label="$t('opening.avgCost')"
+          :error="showErrors && errors[n]?.avg_cost ? `opening.errors.${errors[n]!.avg_cost}` : null"
+        />
         <label class="field">{{ $t('opening.acquired') }}<input
           v-model="row.acquired"
           type="date"
@@ -117,19 +108,12 @@ async function importCsv(event: Event) {
         v-model="row.locked"
         type="checkbox"
       >{{ $t('opening.notTradable') }}</label>
-      <label
+      <DecimalField
         v-if="row.locked"
-        class="field"
-      >{{ $t('opening.manualPrice') }}<input
-        v-model.trim="row.manual_price"
-        type="text"
-        inputmode="decimal"
-        :aria-invalid="showErrors && !!errors[n]?.manual_price"
-      ><span
-        v-if="showErrors && errors[n]?.manual_price"
-        class="error"
-        role="alert"
-      >{{ $t(`opening.errors.${errors[n]!.manual_price}`) }}</span></label>
+        v-model="row.manual_price"
+        :label="$t('opening.manualPrice')"
+        :error="showErrors && errors[n]?.manual_price ? 'opening.errors.manualPrice' : null"
+      />
       <button
         v-if="rows.length > 1"
         type="button"
@@ -154,6 +138,6 @@ async function importCsv(event: Event) {
 .opening { margin-bottom: var(--space-4); }
 .position { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3); margin-bottom: var(--space-3); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0 var(--space-3); align-items: start; }
-.grid input { min-width: 0; }
+.grid :deep(input) { min-width: 0; }
 input[type='file'] { min-width: 0; max-width: 100%; }
 </style>
