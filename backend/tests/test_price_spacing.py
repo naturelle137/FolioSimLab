@@ -1,4 +1,4 @@
-"""Daily or not: the one rule for annualisation, projection and optimiser (#321).
+"""Daily or not: the one rule for annualisation, projection and optimiser (#321, #325).
 
 Golden values are computed by hand; all prices are synthetic.
 """
@@ -9,6 +9,7 @@ from decimal import Decimal as D
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from foliosimlab.api.performance import _benchmark_returns
@@ -72,23 +73,109 @@ def test_risk_free_rate_uses_the_observed_steps() -> None:
     assert out["sortino"] == (excess / downside * n.sqrt()).quantize(Q)
 
 
-def test_threshold_from_both_sides() -> None:
+def _daily(steps: list[int]) -> bool:
+    return metrics.is_daily(metrics.date_spans(_from_steps(steps)))
+
+
+def _weekdays(count: int, without: frozenset[int] | set[int] = frozenset()) -> list[date]:
+    """``count`` weekdays from a Monday, minus those at the positions in ``without``."""
+    days = [START + timedelta(i) for i in range(count * 2)]
+    return [
+        d for i, d in enumerate([d for d in days if d.weekday() < 5][:count]) if i not in without
+    ]
+
+
+def test_long_step_threshold_from_both_sides() -> None:
     assert metrics.is_daily([])
-    assert metrics.is_daily([5] * 10)  # 5 days is not a long step
-    assert metrics.is_daily([1] * 9 + [6])  # exactly 10 % long
-    assert not metrics.is_daily([1] * 8 + [6, 6])
-    assert metrics.is_daily([1] * 18 + [30, 30])
-    assert not metrics.is_daily([1] * 17 + [30, 30])  # 2 of 19
-    assert metrics.periods_per_year([1] * 9 + [6]) == 252
-    assert metrics.periods_per_year([6] * 10) == D(3650) / 60
+    assert _daily([5])  # 5 days is not a long step (4 weekdays missing)
+    assert not _daily([6])  # 3 weekdays missing: only the long step fails it
+    assert _daily([1] * 9 + [6])  # exactly 10 % long
+    assert not _daily([1] * 8 + [6])  # 1 of 9
+    assert metrics.periods_per_year(metrics.date_spans(_from_steps([1] * 9 + [6]))) == 252
+    weekly = metrics.date_spans(_from_steps([6] * 10))
+    assert metrics.periods_per_year(weekly) == D(3650) / 60
+
+
+def test_missing_weekday_count_threshold_from_both_sides() -> None:
+    """Every third weekday of 18 or 21 is missing (above 20 %): 5 are fine, 6 are not."""
+    five = _weekdays(18, {1, 4, 7, 10, 13})
+    six = _weekdays(21, {1, 4, 7, 10, 13, 16})
+    assert metrics.is_daily(metrics.date_spans(five))
+    assert not metrics.is_daily(metrics.date_spans(six))
+
+
+def test_missing_weekday_share_threshold_from_both_sides() -> None:
+    """6 of 30 weekdays missing are exactly 20 % (daily); 6 of 29 are more."""
+    every_fourth = {1, 5, 9, 13, 17, 21}
+    assert metrics.is_daily(metrics.date_spans(_weekdays(30, every_fourth)))
+    assert not metrics.is_daily(metrics.date_spans(_weekdays(29, every_fourth)))
+
+
+def test_weekend_observations_are_no_weekdays() -> None:
+    days = [START + timedelta(i) for i in range(60)]
+    assert metrics.is_daily(metrics.date_spans(days))
+    weekends = [d for d in days if d.weekday() >= 4]  # Friday, Saturday, Sunday
+    assert not metrics.is_daily(metrics.date_spans(weekends))
+
+
+def test_twice_a_week_golden() -> None:
+    """Monday and Thursday: steps of 3, 4, 3, 4 days, 6 of 11 weekdays missing.
+
+    Returns +10, -10, +10, +10 %: mean 0.05, sample std 0.1, downside dev 0.05,
+    4 * 365 / 14 = 730/7 steps a year.
+    """
+    series = _series(_from_steps([3, 4, 3, 4]), ["100", "110", "99", "108.9", "119.79"])
+    out = metrics.risk_figures(series)
+    assert out["volatility"] == (D(73) / 70).sqrt().quantize(Q)  # 0.1 * sqrt(730/7)
+    assert out["sharpe"] == (D(365) / 14).sqrt().quantize(Q)  # 0.5 * sqrt(730/7)
+    assert out["sortino"] == (D(730) / 7).sqrt().quantize(Q)  # 1 * sqrt(730/7)
+    assert out["annualisation_flag"] == "performance.prices_not_daily"
+    assert out["steps_per_year"] == D("104.29")
+
+
+def test_three_times_a_week_golden() -> None:
+    """Monday, Wednesday, Friday for three weeks: 9 steps in 21 days, 6 of 16 weekdays missing.
+
+    Returns five of +10 % and four of -8 %: mean 0.02, sample variance 0.009, downside dev
+    0.16/3, 9 * 365 / 21 = 1095/7 steps a year.
+    """
+    value, values = D(100), ["100"]
+    for r in ["0.1", "-0.08"] * 4 + ["0.1"]:
+        value *= 1 + D(r)
+        values.append(str(value))
+    out = metrics.risk_figures(_series(_from_steps([2, 2, 3] * 3), values))
+    assert out["volatility"] == (D("0.009") * 1095 / 7).sqrt().quantize(Q)
+    assert out["sharpe"] == (D(146) / 21).sqrt().quantize(Q)  # sqrt(0.0004/0.009 * 1095/7)
+    assert out["sortino"] == (D(9855) / 448).sqrt().quantize(Q)  # 3/8 * sqrt(1095/7)
+    assert out["annualisation_flag"] == "performance.prices_not_daily"
+    assert out["steps_per_year"] == D("156.43")
+
+
+def test_few_days_across_christmas_are_daily() -> None:
+    """Wed 23, Mon 28, Wed 30 December, Mon 4 January: 5 of 9 weekdays missing."""
+    days = [date(2026, 12, 23), date(2026, 12, 28), date(2026, 12, 30), date(2027, 1, 4)]
+    out = metrics.risk_figures(_series(days, VALUES))
+    assert "annualisation_flag" not in out
+    returns = [r for _, r in metrics.daily_returns(_series(days, VALUES))]
+    assert out["volatility"] == metrics.volatility(returns, 252)
+
+
+def test_a_portfolio_empty_for_months_stays_daily() -> None:
+    """The empty time has no return, so it is neither a step nor a missing weekday."""
+    before, after = _weekdays(30), [d + timedelta(180) for d in _weekdays(30)]
+    values = [str(100 + i % 7) for i in range(29)] + ["0"]
+    series = _series(before + after, values + [str(100 + i % 5) for i in range(30)])
+    assert "annualisation_flag" not in metrics.risk_figures(series)
+    assert not metrics.is_daily(metrics.date_spans(before[::2] + after[::2]))
 
 
 def test_daily_series_with_holidays_is_unchanged() -> None:
-    """Weekends, Easter (Thursday to Tuesday, 5 days) and one longer closure."""
-    steps = [1, 1, 1, 3, 1, 1, 5, 1, 1, 1, 3, 1, 1, 1, 6, 1, 1, 1, 3, 1]
+    """Weekends, an Easter-like break (Thursday to Tuesday) and a longer closure (6 days)."""
+    days = _weekdays(60, {4, 5, 27, 28, 29})
+    assert {(b - a).days for a, b in metrics.date_spans(days)} == {1, 3, 5, 6}
     rng = random.Random(3)
-    values = [str(1000 + rng.randint(-50, 50)) for _ in range(len(steps) + 1)]
-    series = _series(_from_steps(steps), values)
+    values = [str(1000 + rng.randint(-50, 50)) for _ in days]
+    series = _series(days, values)
     returns = [r for _, r in metrics.daily_returns(series)]
     rf = D("0.02")
     ex = [r - rf / 252 for r in returns]
@@ -108,7 +195,7 @@ def test_steps_without_a_return_do_not_count() -> None:
     """The portfolio is empty for a month: that step has no return, so no spacing either."""
     days = _from_steps([1, 1, 30, 1])
     series = _series(days, ["100", "0", "0", "100", "101"])
-    assert metrics.step_days(series) == [1, 1]
+    assert metrics.step_spans(series) == [(days[0], days[1]), (days[3], days[4])]
 
 
 def test_walkforward_folds_use_the_same_rule() -> None:
@@ -135,14 +222,17 @@ WEEKS = [START + timedelta(7 * i) for i in range(300)]
 DAILY = [START + timedelta(i) for i in range(2100)]
 
 
-def _weekly_portfolio(tmp_path: Path) -> tuple[TestClient, str]:
-    """Two instruments with weekly prices, typed in through the manual price endpoint."""
+TWICE_A_WEEK = [d + timedelta(o) for d in WEEKS for o in (0, 3)]  # Mon, Thu: 599 steps in 2096 days
+
+
+def _manual_portfolio(tmp_path: Path, price_days: list[date]) -> tuple[TestClient, str]:
+    """Two instruments with prices typed in through the manual price endpoint."""
     w = world(tmp_path, ())
     client = TestClient(create_app(tmp_path))
     for n, isin in enumerate(("DE000A000002", "DE000A000010")):
         body = {"isin": isin, "name": f"Manual {n}", "type": "equity", "dividend_country": "DE"}
         assert client.post("/api/instruments", json=body).status_code == 201, isin
-        for d, p in _walk(WEEKS, n).items():
+        for d, p in _walk(price_days, n).items():
             r = client.post(f"/api/instruments/{isin}/prices", json={"day": str(d), "price": p})
             assert r.status_code == 204, r.text
     config = {
@@ -164,21 +254,29 @@ def _weekly_portfolio(tmp_path: Path) -> tuple[TestClient, str]:
     return client, pid
 
 
-def test_api_with_manual_weekly_prices(tmp_path: Path) -> None:
-    client, pid = _weekly_portfolio(tmp_path)
+@pytest.mark.parametrize(
+    ("price_days", "steps_per_year"),
+    [(WEEKS, "52.14"), (TWICE_A_WEEK, "104.31")],
+    ids=["weekly", "twice-a-week"],
+)
+def test_api_with_manual_prices_that_are_not_daily(
+    tmp_path: Path, price_days: list[date], steps_per_year: str
+) -> None:
+    client, pid = _manual_portfolio(tmp_path, price_days)
     figures = client.get(f"/api/portfolios/{pid}/performance").json()["metrics"]
     assert figures["annualisation_flag"] == "performance.prices_not_daily"
-    assert figures["steps_per_year"] == "52.14"
+    assert figures["steps_per_year"] == steps_per_year
     assert D(figures["volatility"]) < D("0.2")  # annualised with 252 days it would be above it
     [compared] = client.get(f"/api/compare?ids={pid}&details=true").json()["portfolios"]
-    assert compared["metrics"]["steps_per_year"] == "52.14"
+    assert compared["metrics"]["steps_per_year"] == steps_per_year
 
     url = f"/api/portfolios/{pid}/projection"
     body: dict[str, Any] = {"target": "50000", "years": 5, "paths": 100}
     out = client.post(url, json=body).json()
     assert out == {
-        "status": "prices_not_daily", "steps_per_year": "52.14", "return_source": "portfolio",
-        "benchmark": None, "not_modelled": ["taxes", "fees", "inflation"],
+        "status": "prices_not_daily", "steps_per_year": steps_per_year,
+        "return_source": "portfolio", "benchmark": None,
+        "not_modelled": ["taxes", "fees", "inflation"],
     }  # fmt: skip
     taxed = {**body, "monthly_withdrawal": "100", "tax_model": "gain_share"}
     assert client.post(url, json=taxed).json()["status"] == "prices_not_daily"
@@ -189,12 +287,12 @@ def test_api_with_manual_weekly_prices(tmp_path: Path) -> None:
     assert out["status"] == "prices_not_daily" and "percentiles" not in out
     assert (out["return_source"], out["benchmark"]) == ("benchmark", "BMW")
 
-    day = str(WEEKS[-1])
+    day = str(price_days[-1])
     for objective in ("min_variance", "mean_variance"):
         r = client.post(
             f"/api/portfolios/{pid}/optimise", json={"objective": objective, "as_of": day}
         ).json()
-        assert r["status"] == "prices_not_daily" and r["steps_per_year"] == "52.14"
+        assert r["status"] == "prices_not_daily" and r["steps_per_year"] == steps_per_year
         assert "weights" not in r and "trades" not in r
 
 
@@ -213,7 +311,7 @@ def test_short_daily_history_with_a_weekly_benchmark_does_not_run(tmp_path: Path
     assert client.post(url, json=body).json()["status"] == "insufficient_history"
     out = client.post(url, json={**body, "benchmark": "BMW"}).json()
     assert (out["status"], out["benchmark"]) == ("prices_not_daily", "BMW")
-    assert _benchmark_returns(w.store, "BMW")[2] == [7] * (len(WEEKS) - 1)
+    assert _benchmark_returns(w.store, "BMW")[2] == metrics.date_spans(WEEKS)
 
 
 def test_daily_etf_with_a_monthly_priced_fund_stays_daily(tmp_path: Path) -> None:

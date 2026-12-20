@@ -263,9 +263,11 @@ und die Reichweite (Median sowie 25-%- und 5-%-Perzentil des Erschöpfungsmonats
 erschöpft im Horizont“, wenn der Pfad bis zum Ende reicht). Die Sparrate läuft bis zum
 Entnahmebeginn. Gebühren und Inflation sind nicht modelliert.
 
-Die Projektion braucht **tägliche Kurse**. Als täglich gilt eine Kursreihe, wenn höchstens 10 %
-ihrer Schritte länger als 5 Kalendertage sind (Schwelle dieses Projekts). Sonst, etwa bei
-wöchentlich oder monatlich von Hand erfassten Kursen, rechnet die Projektion nicht und nennt
+Die Projektion braucht **tägliche Kurse**. Als täglich gilt eine Kursreihe, wenn beides zutrifft
+(Schwellen dieses Projekts): Höchstens 10 % ihrer Schritte sind länger als 5 Kalendertage, und von
+den Wochentagen (Montag bis Freitag) zwischen erstem und letztem Tag fehlen nicht zugleich mehr
+als 20 % **und** mehr als 5. Zeiten, in denen das Depot leer war, zählen nicht. Sonst, etwa bei
+monatlich, wöchentlich oder zwei- bis dreimal pro Woche von Hand erfassten Kursen, rechnet die Projektion nicht und nennt
 den Grund. Ausweg: unter *Vergleichsinstrument* ein Instrument mit täglichen Kursen angeben.
 
 Mit **Steuer auf Entnahmen berücksichtigen** wird die Abgeltungsteuer auf Entnahmen
@@ -599,7 +601,7 @@ verzerrte Werte für CAGR und maximalen Verlust. Seit Berichtsversion 6 enthalte
 jedes Testfensters auch die Kosten seines ersten Tages, seit Version 7 auch die von Einzahlungen
 in ein leeres Depot; bitte ältere Berichte neu rechnen.
 Seit Version 8 werden Volatilität und Sharpe bei nicht täglichen Kursen mit deren tatsächlichem
-Abstand annualisiert.
+Abstand annualisiert, seit Version 9 auch bei zwei bis drei Kursen pro Woche.
 
 Ohne `--output` erscheint der JSON-Bericht im Terminal. Ein fehlender oder veränderter
 Snapshot sowie ein nicht registrierter, veränderter oder zu spät registrierter Benchmark

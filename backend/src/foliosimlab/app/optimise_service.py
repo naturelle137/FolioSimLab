@@ -17,7 +17,7 @@ from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.store import MarketStore
-from foliosimlab.perf.metrics import date_steps, is_daily, observed_steps_per_year
+from foliosimlab.perf.metrics import date_spans, is_daily, observed_steps_per_year
 from foliosimlab.perf.optimise import (
     WEIGHT_PLACES,
     Constraints,
@@ -74,12 +74,12 @@ def run_optimise(
         return {**base, "status": "stale_data", "instrument_ids": stale}
     common = sorted(set.intersection(*(set(c) for c in closes.values())) if closes else set())
     common = common[-(lookback + 1) :]
-    steps = date_steps(common)
-    if not is_daily(steps):  # mean and covariance are annualised with 252 days
+    spans = date_spans(common)
+    if not is_daily(spans):  # mean and covariance are annualised with 252 days
         return {
             **base,
             "status": "prices_not_daily",
-            "steps_per_year": str(observed_steps_per_year(steps)),
+            "steps_per_year": str(observed_steps_per_year(spans)),
         }
     gaps = [
         b.isoformat()

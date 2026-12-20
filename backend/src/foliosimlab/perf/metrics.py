@@ -21,8 +21,15 @@ Conventions (shared by all functions):
   Sharpe and Sortino use :func:`daily_returns`, which leaves these one-off returns out.
 * Day count: actual/365 (calendar days) for XIRR and CAGR.
 * Daily or not (:func:`is_daily`, the one rule for every reader of period returns): a series is
-  daily if at most 10 % of its steps are longer than 5 calendar days (a project threshold, not a
-  standard; weekends and ordinary holidays stay below it).
+  daily if both hold (project thresholds, not a standard):
+
+  1. at most 10 % of its steps are longer than 5 calendar days, and
+  2. not too many weekdays (Monday to Friday) between its first and last day have no
+     observation: it fails when more than 20 % **and** more than 5 weekdays are missing (the
+     second number keeps short series around Christmas and Easter daily).
+
+  Only the steps that have a return count (:func:`step_spans`), so the time a portfolio was
+  empty is no missing weekday. Weekends and ordinary exchange holidays stay below both limits.
 * Annualisation: a daily series uses 252 trading days per year for volatility, Sharpe and
   Sortino; any other series (e.g. weekly or monthly manual prices) uses its observed number of
   steps per year, ``steps * 365 / calendar days`` (:func:`periods_per_year`). The annual
@@ -35,17 +42,21 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal, DecimalException
 from typing import Any
 
 Series = Sequence[tuple[date, Decimal]]
 Flows = Sequence[tuple[date, Decimal]]
+Span = tuple[date, date]  # first and last day of one step between two observations
 
 TRADING_DAYS = 252
 DAYS_PER_YEAR = 365
 DAILY_MAX_STEP_DAYS = 5  # project threshold: a longer step is not a day-to-day step
 DAILY_MAX_LONG_SHARE = Decimal("0.1")  # project threshold: share of longer steps still "daily"
+# Project thresholds: a series is not daily if both limits on missing weekdays are exceeded.
+DAILY_MAX_MISSING_SHARE = Decimal("0.2")
+DAILY_MAX_MISSING_WEEKDAYS = 5
 NOT_DAILY = "performance.prices_not_daily"
 _Q = Decimal("0.0000000001")  # 10 decimal places for ratios
 
@@ -83,34 +94,48 @@ def daily_returns(series: Series, flows: Flows = ()) -> list[tuple[date, Decimal
     return out
 
 
-def step_days(series: Series) -> list[int]:
-    """Calendar days of each step that has a return in :func:`daily_returns`."""
-    return [(d - p).days for (p, prev), (d, _) in zip(series, series[1:], strict=False) if prev > 0]
+def step_spans(series: Series) -> list[Span]:
+    """``(start, end)`` of each step that has a return in :func:`daily_returns`."""
+    return [(p, d) for (p, prev), (d, _) in zip(series, series[1:], strict=False) if prev > 0]
 
 
-def date_steps(dates: Sequence[date]) -> list[int]:
-    """Calendar days between consecutive ``dates``."""
-    return [(b - a).days for a, b in zip(dates, dates[1:], strict=False)]
+def date_spans(dates: Sequence[date]) -> list[Span]:
+    """``(start, end)`` of the steps between consecutive ``dates``."""
+    return list(zip(dates, dates[1:], strict=False))
 
 
-def is_daily(steps: Sequence[int]) -> bool:
-    """Whether steps of these lengths form a daily series (see the module docstring).
+def _weekdays_between(start: date, end: date) -> int:
+    """Mondays to Fridays strictly between ``start`` and ``end``."""
+    weeks, rest = divmod((end - start).days - 1, 7)
+    return weeks * 5 + sum((start + timedelta(i)).weekday() < 5 for i in range(1, rest + 1))
+
+
+def is_daily(spans: Sequence[Span]) -> bool:
+    """Whether these steps form a daily series (see the module docstring).
 
     No step at all counts as daily: there is nothing to annualise differently.
     """
-    return sum(s > DAILY_MAX_STEP_DAYS for s in steps) <= len(steps) * DAILY_MAX_LONG_SHARE
+    long = sum((b - a).days > DAILY_MAX_STEP_DAYS for a, b in spans)
+    if long > len(spans) * DAILY_MAX_LONG_SHARE:
+        return False
+    missing = sum(_weekdays_between(a, b) for a, b in spans)
+    observed = sum(d.weekday() < 5 for d in {d for span in spans for d in span})
+    return not (
+        missing > DAILY_MAX_MISSING_WEEKDAYS
+        and missing > (missing + observed) * DAILY_MAX_MISSING_SHARE
+    )
 
 
-def periods_per_year(steps: Sequence[int]) -> Decimal | int:
+def periods_per_year(spans: Sequence[Span]) -> Decimal | int:
     """252 for a daily series, else the observed ``steps * 365 / calendar days``."""
-    if is_daily(steps):
+    if is_daily(spans):
         return TRADING_DAYS
-    return Decimal(len(steps) * DAYS_PER_YEAR) / sum(steps)
+    return Decimal(len(spans) * DAYS_PER_YEAR) / sum((b - a).days for a, b in spans)
 
 
-def observed_steps_per_year(steps: Sequence[int]) -> Decimal:
+def observed_steps_per_year(spans: Sequence[Span]) -> Decimal:
     """:func:`periods_per_year` as shown to the user, half-even to two places."""
-    return Decimal(periods_per_year(steps)).quantize(Decimal("0.01"), ROUND_HALF_EVEN)
+    return Decimal(periods_per_year(spans)).quantize(Decimal("0.01"), ROUND_HALF_EVEN)
 
 
 def _opening_inflow(series: Series, flows: Flows) -> Decimal | None:
@@ -353,16 +378,16 @@ def risk_figures(
     ``steps_per_year``, the number it was annualised with.
     """
     returns = [r for _, r in daily_returns(series, flows)]
-    steps = step_days(series)
-    periods = periods_per_year(steps)
+    spans = step_spans(series)
+    periods = periods_per_year(spans)
     out: dict[str, Any] = {
         "volatility": volatility(returns, periods),
         "sharpe": sharpe(returns, risk_free, periods),
         "sortino": sortino(returns, risk_free, periods),
     }
-    if not is_daily(steps):
+    if not is_daily(spans):
         out["annualisation_flag"] = NOT_DAILY
-        out["steps_per_year"] = observed_steps_per_year(steps)
+        out["steps_per_year"] = observed_steps_per_year(spans)
     return out
 
 

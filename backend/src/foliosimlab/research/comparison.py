@@ -72,7 +72,7 @@ from foliosimlab.sim.versions import (
     version_for,
 )
 
-REPORT_VERSION = 2  # 2: risk figures annualised by the spacing of the prices (#321)
+REPORT_VERSION = 3  # 2, 3: risk figures annualised by the spacing of the prices (#321, #325)
 DISCLAIMER = "Descriptive statistics of a simulation; not investment advice."
 CONDITION_FIELDS = (
     "start_capital", "savings_amount", "savings_day", "savings_plans",

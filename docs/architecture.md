@@ -54,9 +54,11 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   projection sample (`perf.metrics.daily_returns`) leave these one-off returns
   out. The crisis rule has its own index (`strategy/crisis.py`), which is unaffected.
   **Daily or not** (`perf.metrics.is_daily`, the one rule for all readers of period
-  returns, #321): a series is daily if at most 10 % of its steps are longer than 5 calendar
-  days (a project threshold, not a standard). A daily series is annualised with 252 days. Any
-  other series (e.g. weekly or monthly manual prices): volatility, Sharpe and Sortino use the
+  returns, #321, #325): a series is daily if both hold: at most 10 % of its steps are longer
+  than 5 calendar days, and not more than 20 % **and** more than 5 of the weekdays (Monday to
+  Friday) between its first and last day are without an observation (project thresholds, not a
+  standard). Steps without a return (empty portfolio) do not count. A daily series is annualised
+  with 252 days. Any other series (e.g. manual prices entered monthly or twice a week): volatility, Sharpe and Sortino use the
   observed `steps * 365 / calendar days`, also for the risk-free rate, and the metrics carry
   `annualisation_flag: performance.prices_not_daily` and `steps_per_year`; the projection
   answers `prices_not_daily` (or runs on a daily benchmark, as for a short history); the
@@ -67,7 +69,7 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
   split generator with purge and embargo, runner over the `sim` engine per fold
   (clock bounded to the fold), per-fold `perf` metrics (CAGR and drawdown from the TWR
   index via `perf.metrics.index_growth`, shared with `perf/compare.py`, so external flows
-  are never performance; report version 8, risk figures annualised by the spacing of the
+  are never performance; report version 9, risk figures annualised by the spacing of the
   prices; since version 7 every fold includes the costs of its
   first day and of money put into an empty portfolio), aggregate report with
   config hash and benchmark id/version/hash fixed before any result. CLI:

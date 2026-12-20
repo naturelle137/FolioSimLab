@@ -288,4 +288,8 @@ def test_benchmark_without_factors_is_split_adjusted(
         [CorporateAction("B", days[2], CorporateActionKind.SPLIT, D(2), p, "t") for p in providers],
         NOW,
     )
-    assert _benchmark_returns(store, "B") == ([D(0)] * 3, False, [1, 1, 1])
+    assert _benchmark_returns(store, "B") == (
+        [D(0)] * 3,
+        False,
+        list(zip(days, days[1:], strict=False)),
+    )
