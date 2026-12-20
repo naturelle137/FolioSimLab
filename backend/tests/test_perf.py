@@ -171,5 +171,40 @@ def test_inception_without_positive_inflow_has_no_first_return() -> None:
 def test_drawdown_and_growth_measure_from_the_base_of_the_index() -> None:
     # Index 0.9 -> 0.99 after 365 days: depth -0.1 from the base 1, never regained.
     index = [(D0, D("0.9")), (D0 + timedelta(days=365), D("0.99"))]
-    growth, depth, days = index_growth(index)
+    growth, depth, days = index_growth(index, index)
     assert (growth, depth, days) == (D("-0.01"), D("-0.1"), 365)
+
+
+def test_money_put_into_an_empty_portfolio_pays_its_costs() -> None:
+    days = [D0 + timedelta(days=n) for n in range(6)]
+    # Funded on day 1 (cost 2 of 100), emptied on day 2 (cost 2), idle, 100 again (cost 4), flat.
+    series = list(zip(days, [D(0), D(98), D(0), D(0), D(96), D(96)], strict=True))
+    flows = [(days[1], D(100)), (days[2], D(-96)), (days[4], D(100))]
+    index = twr_index(series, flows, inception=True)
+    # r: day 1 = 98/100 - 1; day 2 = (0 + 96)/98 - 1; day 4 = 96/100 - 1; idle days flat.
+    after = D("0.98") * (D(96) / 98)
+    assert [d for d, _ in index] == days
+    assert [x for _, x in index] == [1, D("0.98"), after, after, after * D("0.96"),
+                                     after * D("0.96")]  # fmt: skip
+    assert twr(series, flows, inception=True) == (after * D("0.96") - 1).quantize(D("1e-10"))
+    growth, depth, under = index_growth(index, series)
+    # Annualised from day 1, the first with money; the empty days after it count.
+    assert growth == cagr([(days[1], D(1)), (days[5], index[-1][1])])
+    assert depth == index[-1][1] - 1 and under == 4
+    # The one-off returns are no day-to-day returns.
+    assert [d for d, _ in daily_returns(series, flows)] == [days[2], days[5]]
+
+
+def test_an_empty_opening_without_inflow_has_no_return() -> None:
+    series = [(D0, D(0)), (D0 + timedelta(days=1), D(0)), (D0 + timedelta(days=2), D(0))]
+    assert twr(series, inception=True) is None
+    index = twr_index(series, inception=True)
+    assert [x for _, x in index] == [1, 1, 1]
+    assert index_growth(index, series) == (None, D(0), 0)
+
+
+def test_instalment_lost_to_its_fee_entirely() -> None:
+    series = [(D0, D(0)), (D0 + timedelta(days=365), D(0))]
+    flows = [(D0 + timedelta(days=365), D(1))]
+    assert twr(series, flows) == D(-1)
+    assert index_growth(twr_index(series, flows), series)[1] == D(-1)

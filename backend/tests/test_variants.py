@@ -78,7 +78,8 @@ def setup(
     sim = Simulator(ledger, store, engine)
     sim.create(
         "main", "main",
-        SimConfig(("AAA", "BBB"), START, D(1000), strategy=CHAMPION, **cashflows),
+        SimConfig(("AAA", "BBB"), START, cashflows.pop("start_capital", D(1000)), strategy=CHAMPION,
+                  **cashflows),
         datetime(2024, 1, 1, tzinfo=UTC),
     )  # fmt: skip
     sim.advance("main", START + timedelta(days=DAYS - 1))
@@ -329,11 +330,36 @@ def test_evaluation_without_first_day_costs_is_refused(
     assert len(list_versions(engine, "main")) == 1
 
 
+@pytest.mark.parametrize(
+    "cashflows", [{"start_capital": D(0), **SAVINGS}, WITHDRAWAL], ids=["empty-start", "withdrawal"]
+)
+def test_evaluation_without_the_costs_of_an_empty_opening_is_refused(
+    tmp_path: Path, cashflows: dict[str, Any]
+) -> None:
+    engine, store, _ = setup(tmp_path, FLAT, **cashflows)
+    _store_old_evaluation(engine, 6)
+    with pytest.raises(VariantError, match="variants.evaluation_outdated"):
+        adopt_variant(engine, store, "main", "old", "v1")
+
+
+@pytest.mark.parametrize(
+    "config",
+    [{}, SAVINGS, {"start_capital": D(0), "fee_profile": FREE_FEES, **SAVINGS}],
+    ids=["capital", "capital-and-savings", "empty-start-free-fees"],
+)
+def test_evaluation_of_version_6_stays_adoptable_where_figures_cannot_differ(
+    tmp_path: Path, config: dict[str, Any]
+) -> None:
+    engine, store, _ = setup(tmp_path, FLAT, **config)
+    _store_old_evaluation(engine, 6)
+    assert adopt_variant(engine, store, "main", "old", "v1")["version"] == 2
+
+
 def test_new_evaluation_of_a_portfolio_with_savings_is_adoptable(tmp_path: Path) -> None:
     engine, store, registry = setup(tmp_path, FLAT, savings_amount=D(50), savings_day=5)
     cfg = CONFIG.replace('"weights.AAA": ["0.6"]', '"weights.BBB": ["0.5"]')
     result = run(engine, store, registry, cfg)
-    assert result["report_version"] == 6
+    assert result["report_version"] == 7
     (v,) = result["variants"]
     assert adopt_variant(engine, store, "main", result["id"], v["id"])["version"] == 2
 
