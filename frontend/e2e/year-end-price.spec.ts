@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { expect, test } from './test'
 import { shotPath } from './screenshot'
 
 // A fund without a year-end price (#293). Mocked, synthetic data; the backend contract is covered
