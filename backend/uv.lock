@@ -568,7 +568,7 @@ wheels = [
 
 [[package]]
 name = "foliosimlab"
-version = "1.2.5"
+version = "1.2.6"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

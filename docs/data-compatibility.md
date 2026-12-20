@@ -46,6 +46,11 @@ refuse such data and backups instead of failing on the unknown event. Data direc
 are migrated on first start after an automatic backup; existing ledger
 events are not rewritten.
 
+v1.2.6 keeps schema 0020 (v1.2.5 is a tested matrix entry), so a v1.2.5 data directory opens
+unchanged, and v1.2.5 opens it again after a clean exit. Stored values and ledger events are not
+rewritten. Figures calculated on request can differ from v1.2.5 where the
+[changelog](../CHANGELOG.md) names a correction.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision

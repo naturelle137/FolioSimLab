@@ -5,7 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-20
+Patch release (not a pre-release); tagged `v1.2.6`. Simulation only, not investment advice. Schema unchanged at 0020: v1.2.5 data directories open as they are. The upgrade matrix includes v1.2.5. No new features.
+
 ### Changed
+- Version 1.2.6 (backend, packaging specs, installer script, guides, READMEs).
 - Number fields accept a decimal comma or point (#318): portfolio wizard, first start, savings plans, existing depot, guardrails, allowance share and fee profiles. Thousands separators are refused, and in German `1.234` is refused as ambiguous, also where `0.001` was accepted before (type `0,001`). A refused value is named at the field; stored values show the comma in German. API, CSV formats and stored data are unchanged.
 
 ### Fixed
@@ -365,7 +369,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.5...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.6...HEAD
+[1.2.6]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.2...v1.2.3
