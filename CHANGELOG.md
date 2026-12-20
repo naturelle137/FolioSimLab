@@ -5,6 +5,13 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-20
+Patch release (not a pre-release); tagged `v1.2.3`. Simulation only, not investment advice. Schema unchanged at 0019: v1.2.2 data directories open as they are. The upgrade matrix includes v1.2.2. No new features.
+
+### Changed
+- Version 1.2.3 (backend, packaging specs, installer script, guides, READMEs).
+- Browser tests start their own server on a free port and never reuse a running one, so they test the build of the checkout (#295). Development only; the app is unchanged.
+
 ### Fixed
 - A withdrawal plan no longer stops a portfolio for good (#292). Percent plan: a missing price on the day the yearly base is taken is retried on the next day, as documented, instead of failing every later run. A withdrawal sells no position whose sale would bring no more than its fee: the other positions raise the amount, what cannot be sold stays in the portfolio, and the decision names it. Affected portfolios continue with the next simulation run. Days already simulated, their replays and counterfactuals are unchanged. No schema change.
 - A simulation that stops because a fund has no price at the end of a year says why (#293): the portfolio page and the scheduler run history name the fund, the year and the way out (a price dated 27 to 31 December) in German and English, instead of a generic message. The job error is `sim.vorab_price_missing:<instrument>:<year>` with `error_params` (also CLI and MCP). The form for manual prices says that funds need these prices. The stop itself and the tax calculation are unchanged; no schema change.

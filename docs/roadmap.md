@@ -161,6 +161,12 @@ contain the costs of the first day and of money put into an empty portfolio, the
 liquidation value taxes the selling fee, and long portfolios open and simulate in seconds.
 See `CHANGELOG.md`.
 
+## v1.2.3 — Patch
+Released 2026-12-20 (schema unchanged at revision 0019; v1.2.2 data opens
+unchanged). A withdrawal plan no longer stops a portfolio for good, a simulation stopped
+by a missing year-end fund price says why, and backups contain imported documents and
+point-in-time figures. See `CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.
