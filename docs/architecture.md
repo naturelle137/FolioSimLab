@@ -433,6 +433,15 @@ notices nor for the drawdown rule.
   the performance response's `tax_notices`, #302), after Teilfreistellung added to the open year's
   income and recorded on the lot (`_taxed`); a sale subtracts it from the gain
   (§ 19 Abs. 1). Missing prices stop the step (`TaxNotModelled`).
+- Booked Vorabpauschale (#304): the calculation is returned as one `Vorabpauschale`
+  ledger event per fund and year (amount per lot, also 0; start and end price and
+  the start price's date; no cash effect). A replay (`Simulator.advance`, the
+  performance view) applies these events (`TaxEngine(booked=...)`) through the same
+  code as the booking and reads no prices, so later prices change neither the tax
+  state nor the #302 notice. Years booked up to v1.2.4 have no event; they are
+  recalculated from the closes the booking run saw (`sim.basis`, stored since
+  #246), else from the cache as it is (`sim.engine.booked_fund_prices`).
+  Corporate actions are not part of that basis.
 - Tax on the Vorabpauschale above the free cash (#249): no money flows with the
   Vorabpauschale, so the investor has to provide the shortfall (§ 44 Abs. 1
   Satz 7 EStG, applied by § 44 Abs. 1b EStG). The simulation books the missing

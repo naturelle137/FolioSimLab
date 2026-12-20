@@ -568,7 +568,12 @@
       "cost": "Anschaffungskosten",
       "value": "Wert bei Übernahme",
       "acquired_on": "Kaufdatum",
-      "tradable": "Handelbar"
+      "tradable": "Handelbar",
+      "year": "Kalenderjahr",
+      "start_price": "Kurs am Jahresanfang",
+      "end_price": "Kurs am Jahresende",
+      "lots": "Beträge je Kauf",
+      "start_price_day": "Datum des Anfangskurses"
     },
     "events": {
       "Deposit": "Einzahlung",
@@ -585,7 +590,8 @@
       "StockMerger": "Aktientausch",
       "CashMerger": "Barabfindung",
       "Delisting": "Delisting",
-      "TransferIn": "Depotübernahme"
+      "TransferIn": "Depotübernahme",
+      "Vorabpauschale": "Vorabpauschale"
     },
     "kinds": {
       "split": "Aktiensplit",

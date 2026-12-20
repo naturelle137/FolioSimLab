@@ -180,6 +180,27 @@ class TaxRefund(LedgerEvent):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Vorabpauschale(LedgerEvent):
+    """The advance lump sum of one fund for calendar year ``year``, as taxed (§ 18 InvStG).
+
+    No money moves. A replay applies these records instead of calculating again, so prices
+    added or corrected later change neither the tax state nor the deduction at a sale (§ 19
+    Abs. 1 InvStG). ``lots``: (lot id, amount) of every lot held, also 0; the lot id is the
+    ledger's (from the sequence of the event that opened the lot). ``amount`` is their sum,
+    before Teilfreistellung. The prices are ``None`` for a position without a market price
+    that cannot be sold (not modelled, amount 0).
+    """
+
+    instrument_id: str
+    year: int
+    amount: Money
+    lots: tuple[tuple[int, Decimal], ...]
+    start_price: Decimal | None = None
+    end_price: Decimal | None = None
+    start_price_day: date | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class InterestPaid(LedgerEvent):
     amount: Money
 
@@ -202,5 +223,9 @@ EVENT_TYPES: dict[str, type[LedgerEvent]] = {
         TaxPaid,
         TaxRefund,
         InterestPaid,
+        Vorabpauschale,
     )
 }
+
+# What the tax engine books itself: never its input.
+TAX_BOOKINGS = (TaxPaid, TaxRefund, Vorabpauschale)

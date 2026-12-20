@@ -15,7 +15,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from foliosimlab.app.server import create_app
-from foliosimlab.core.events import Fee, LedgerEvent, Sell, SpinOff, TaxPaid, TaxRefund
+from foliosimlab.core.events import (
+    TAX_BOOKINGS,
+    Fee,
+    LedgerEvent,
+    Sell,
+    SpinOff,
+    TaxPaid,
+    TaxRefund,
+)
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
@@ -182,10 +190,10 @@ def replayed(w: World, data_dir: Path, pid: str) -> list[tuple[str | None, list[
         if row.unpriced:
             out.append((None, ["performance.price_missing"]))
             continue
-        tax = TaxEngine(pid, instruments, cfg.tax_profile(), fund_prices(store))
+        tax = TaxEngine(pid, instruments, cfg.tax_profile(), fund_prices(store), booked=events)
         try:
             for e in events:
-                if e.event_time <= at and not isinstance(e, TaxPaid | TaxRefund):
+                if e.event_time <= at and not isinstance(e, TAX_BOOKINGS):
                     tax.process(e)
             tax.start_day(day)
             tax = deepcopy(tax)

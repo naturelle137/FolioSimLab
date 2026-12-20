@@ -12,6 +12,7 @@ from foliosimlab.api.portfolios import _sim
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.optimise_service import run_optimise
 from foliosimlab.core.events import (
+    TAX_BOOKINGS,
     Fee,
     Sell,
     TaxPaid,
@@ -34,7 +35,7 @@ from foliosimlab.sim.counterfactual import (
     alternative_from_dict,
     run_counterfactual,
 )
-from foliosimlab.sim.engine import MAX_STALENESS_DAYS, fund_prices
+from foliosimlab.sim.engine import MAX_STALENESS_DAYS, booked_fund_prices
 from foliosimlab.sim.opening import (
     SplitKey,
     Splits,
@@ -97,9 +98,10 @@ def performance(
             pid,
             instruments,
             cfg.tax_profile(),
-            fund_prices(store, rules_from),
+            booked_fund_prices(request.app.state.engine, store, pid, rules_from, sim.last_day(pid)),
             rules_from,
             sim.credit_rules_from(pid),
+            events,
         )
     # ``flags`` mode: notices of the trial sale per combination, ``None`` if not modelled.
     trials: dict[tuple[Any, ...], list[str] | None] = {}
@@ -120,7 +122,7 @@ def performance(
             applied += 1
             state.apply(e)
             booked |= booked_splits((e,))
-            if tax is not None and not isinstance(e, TaxPaid | TaxRefund):
+            if tax is not None and not isinstance(e, TAX_BOOKINGS):
                 try:
                     tax.process(e)
                 except (TaxNotModelled, ValueError):

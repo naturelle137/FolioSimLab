@@ -568,7 +568,12 @@
       "cost": "Acquisition cost",
       "value": "Value at take-over",
       "acquired_on": "Acquired on",
-      "tradable": "Tradable"
+      "tradable": "Tradable",
+      "year": "Calendar year",
+      "start_price": "Price at the start of the year",
+      "end_price": "Price at the end of the year",
+      "lots": "Amounts per purchase",
+      "start_price_day": "Date of the start price"
     },
     "events": {
       "Deposit": "Deposit",
@@ -585,7 +590,8 @@
       "StockMerger": "Stock merger",
       "CashMerger": "Cash merger",
       "Delisting": "Delisting",
-      "TransferIn": "Transfer in"
+      "TransferIn": "Transfer in",
+      "Vorabpauschale": "Vorabpauschale"
     },
     "kinds": {
       "split": "Stock split",
