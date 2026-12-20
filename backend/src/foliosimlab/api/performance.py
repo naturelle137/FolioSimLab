@@ -1,14 +1,12 @@
 """Performance derived from immutable ledger events and valuation snapshots."""
 
-from collections.abc import Iterator
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from functools import cached_property
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import Engine, text
+from sqlalchemy import text
 
 from foliosimlab.api.portfolios import _sim
 from foliosimlab.app.ledger_service import LedgerService
@@ -25,7 +23,7 @@ from foliosimlab.core.ledger import LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
-from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
+from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.compare import external_flows, portfolio_metrics
 from foliosimlab.perf.metrics import daily_returns
 from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
@@ -117,7 +115,9 @@ def performance(
         pid, ledger.get_portfolio(pid).allow_negative_cash, events, rows
     )
     master = InstrumentMaster(request.app.state.engine)
-    booked_prices = _BookedPrices(request.app.state.engine, store, cfg, pid)
+    booked_prices = price_basis.BookedPrices(
+        request.app.state.engine, store, cfg, pid, MAX_STALENESS_DAYS
+    )
     for row in rows:
         day = date.fromisoformat(row.day)
         at = datetime.combine(day, time.max, tzinfo=UTC)
@@ -210,8 +210,12 @@ def performance(
                     flags.append("performance.price_stale")
                 if locked:
                     flags.append("performance.not_tradable_not_liquidated")
-            except _PricesChanged:
-                flags = ["performance.liquidation_price_changed"]
+            except price_basis.PricesChanged as e:
+                flags = [
+                    "performance.price_missing"
+                    if e.missing
+                    else "performance.liquidation_price_changed"
+                ]
             except (TaxNotModelled, ValueError):
                 flags = ["performance.liquidation_not_modelled"]
         if wrong:
@@ -248,58 +252,6 @@ def performance(
         "series": [{"day": d.isoformat(), "value": str(v)} for d, v in index],
         "tax_notices": _tax_notices(replayed, master),
     }
-
-
-class _PricesChanged(Exception):
-    """No known closes give the stored positions value of a day."""
-
-
-class _BookedPrices:
-    """The prices that give the stored positions value of a day (#309).
-
-    The cache answers almost every day. Where it does not give the stored value (a price added
-    or changed since), the closes the runs of that day saw are read (``sim.basis``), latest
-    first, as late bookings revalue a day. If those do not give it either (simulated before
-    #246), no sale is valued: two prices are never mixed.
-    """
-
-    def __init__(self, engine: Engine, store: MarketStore, cfg: SimConfig, pid: str) -> None:
-        self.engine, self.store, self.cfg, self.pid = engine, store, cfg, pid
-
-    @cached_property
-    def seen(self) -> price_basis.ReplayStore:
-        basis = price_basis.load(self.engine, self.pid)
-        return price_basis.ReplayStore(self.store.data_dir, basis)
-
-    def __call__(
-        self,
-        positions: dict[str, Decimal],
-        day: date,
-        unbooked: set[SplitKey],
-        positions_cents: int,
-    ) -> dict[str, AsOfResult]:
-        missing = False
-        for store in self._views(day):
-            prices = {
-                iid: price_at(store, self.cfg, iid, day, MAX_STALENESS_DAYS, unbooked=unbooked)
-                for iid in positions
-            }
-            closes = {iid: r.close for iid, r in prices.items() if r.close is not None}
-            if len(closes) < len(positions):
-                missing = True
-                continue
-            value = sum((round_cents(q * closes[i]) for i, q in positions.items()), Decimal(0))
-            if value == Decimal(positions_cents).scaleb(-2):
-                return prices
-        if missing:
-            raise ValueError("performance.price_missing")
-        raise _PricesChanged
-
-    def _views(self, day: date) -> Iterator[MarketStore]:
-        yield self.store
-        for batch in reversed(self.seen.batches(day)):
-            self.seen.set_day(day, batch)
-            yield self.seen
 
 
 def _tax_notices(tax: TaxEngine | None, master: InstrumentMaster) -> list[dict[str, Any]]:

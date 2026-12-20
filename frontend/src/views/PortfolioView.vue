@@ -482,7 +482,14 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         @changed="load"
       />
       <section class="card">
-        <h2>{{ $t('portfolio.positions') }}</h2><div
+        <h2>{{ $t('portfolio.positions') }}</h2>
+        <p
+          v-if="holdings.some(h => h.price_status === 'changed')"
+          data-testid="holdings-price-changed"
+        >
+          {{ $t('portfolio.pricesChanged') }}
+        </p>
+        <div
           class="table-wrap"
           tabindex="0"
         >

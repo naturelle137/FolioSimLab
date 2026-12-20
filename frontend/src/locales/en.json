@@ -459,10 +459,12 @@
       "hold": "Hold",
       "target_weights": "Target weights"
     },
+    "pricesChanged": "A price of the last simulated day was changed afterwards, and the price the simulation used is not stored. Weight and profit/loss are left out so that two prices are never mixed. They return once a new day is simulated.",
     "prices": {
       "ok": "Current",
       "stale": "Stale",
-      "missing": "Missing"
+      "missing": "Missing",
+      "changed": "Price changed later"
     },
     "noAlternatives": "No alternatives considered.",
     "explain": {

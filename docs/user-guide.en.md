@@ -309,7 +309,7 @@ record. Earlier decisions stay and missed purchases are not made up. If the mark
 changed since and the stored value can no longer be reproduced, the day is neither named nor
 corrected.
 
-**Prices corrected later:** market value, value and net liquidation value of a simulated day stay on the prices the simulation used. Portfolios simulated before version 1.1.7 did not store these prices: if a price of such a day changes, the day shows no net liquidation value and the portfolio page says why.
+**Prices corrected later:** market value, value and net liquidation value of a simulated day stay on the prices the simulation used. Portfolios simulated before version 1.1.7 did not store these prices: if a price of such a day changes, the day shows no net liquidation value and the portfolio page says why. The same holds for the holdings table: weight and profit/loss rest on the prices of the simulation; if they cannot be reproduced, both are left out with the note *Price changed later* until a new day is simulated.
 
 Prices are daily closing prices and execution assumes the close without market impact. Third-party data may have gaps or errors; the starter universe is small and ticker changes can result in missing data (**No data**). macOS packages are not notarised and Windows packages are unsigned. The interface is available in German and English.
 
