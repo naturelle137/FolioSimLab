@@ -13,7 +13,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 > **Keine Anlageberatung.** FolioSimLab ist ein Simulations- und Lernwerkzeug.
 > Es führt niemals echte Orders aus.
 
-## Eigenschaften (v1.2.8)
+## Eigenschaften (v1.2.9)
 - Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute
@@ -47,7 +47,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 (Synthetische Beispieldaten.)
 
 ## Status
-Version 1.2.8: Die CSV eines bestehenden Depots wird auch so angenommen, wie ein deutsches Excel sie speichert. Seit 1.2.7: Wöchentliche und monatliche Kurse gelten nicht mehr als tägliche; Risikokennzahlen, Zielprojektion und Optimierer sind dafür korrigiert. Seit 1.2.6: Später korrigierte Kurse ändern keine Werte bereits simulierter Tage mehr, und Zahlenfelder nehmen das Dezimalkomma. Seit 1.2.5: Eine gebuchte Vorabpauschale ändert sich durch später ergänzte oder korrigierte Kurse nicht mehr; Daten aus v1.2.4 und älter können ältere Versionen nach der Umstellung nicht mehr öffnen. Seit 1.2.0: echtes Depot übernehmen, eigene Instrumente und Sparpläne je Wertpapier. Daten aus v1.1.8 und älter werden nach einer automatischen Sicherung umgestellt; ältere Versionen können sie danach nicht mehr öffnen. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 1.2.9: Die CSV-Datei der Fondsbestände (ETF-Durchschau) wird auch so angenommen, wie ein deutsches Excel sie speichert; ein abgeschnittenes Dezimalkomma in Fondsbeständen und Marktdaten wird abgelehnt. Seit 1.2.8: Die CSV eines bestehenden Depots wird auch so angenommen, wie ein deutsches Excel sie speichert. Seit 1.2.7: Wöchentliche und monatliche Kurse gelten nicht mehr als tägliche; Risikokennzahlen, Zielprojektion und Optimierer sind dafür korrigiert. Seit 1.2.6: Später korrigierte Kurse ändern keine Werte bereits simulierter Tage mehr, und Zahlenfelder nehmen das Dezimalkomma. Seit 1.2.5: Eine gebuchte Vorabpauschale ändert sich durch später ergänzte oder korrigierte Kurse nicht mehr; Daten aus v1.2.4 und älter können ältere Versionen nach der Umstellung nicht mehr öffnen. Seit 1.2.0: echtes Depot übernehmen, eigene Instrumente und Sparpläne je Wertpapier. Daten aus v1.1.8 und älter werden nach einer automatischen Sicherung umgestellt; ältere Versionen können sie danach nicht mehr öffnen. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architektur](docs/architecture.md) · [Änderungen](CHANGELOG.md).
 
 ## Download und Installation

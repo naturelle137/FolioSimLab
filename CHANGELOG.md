@@ -8,7 +8,11 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ### Added
 - Shares without a EUR listing (#343): enter only the home listing under **Data → Add an instrument** and the EUR close of each day is derived as home close ÷ ECB reference rate of the same day (a day without a rate has no price, nothing is interpolated). The prices are stored as `yahoo-derived` and marked in the data status, the holdings and the journal; dividends and splits come from the home listing. Adding the EUR ticker later keeps the derived history and bookings, also while a portfolio holds the share. A home listing in EUR is refused. No schema change.
 
+## [1.2.9] - 2026-12-20
+Patch release (not a pre-release); tagged `v1.2.9`. Simulation only, not investment advice. Schema unchanged at 0020 (checked on `main`): v1.2.8 data directories open as they are, including an imported fund holdings version. The upgrade matrix includes v1.2.8. No other changes to features.
+
 ### Changed
+- Version 1.2.9 (backend, packaging specs, installer script, guides, READMEs).
 - `data holdings import` (ETF look-through) reads a CSV as a German Excel saves it (#333): without `--delimiter`, `;` is tried if the required columns are not found with `,`; weights accept a decimal comma; a file that is not valid UTF-8 is read as Windows-1252; German default column names (`Gewicht`, `Gewichtung`, `Währung`, `Sektor`, `Branche`, `Land`, `Standort`). A weight with a thousands separator or more than one separator is refused with its line number. Stored data is unchanged and no schema change.
 
 ### Fixed
