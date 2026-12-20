@@ -907,7 +907,8 @@ class _Day:
         did = self._decision_id()
         years = sorted({(t.causation_id or "").rpartition(":")[2] for t in taxes})
         # Dated like the first tax it pays for: event times must not go backwards. The tax
-        # engine needs no notice of it here; a deposit is not taxable.
+        # engine is not fed it here: a deposit is not taxable, and lot ids are ledger
+        # sequences, so a replay that does see it names the same lots.
         deposit = Deposit(
             portfolio_id=self.pid,
             event_time=taxes[0].event_time,

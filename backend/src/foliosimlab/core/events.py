@@ -185,7 +185,7 @@ class Vorabpauschale(LedgerEvent):
 
     No money moves. A replay applies these records instead of calculating again, so prices
     added or corrected later change neither the tax state nor the deduction at a sale (§ 19
-    Abs. 1 InvStG). ``lots``: (lot id of the tax engine, amount) of every lot held, also 0;
+    Abs. 1 InvStG). ``lots``: (lot id, the ledger sequence that opened it; amount) of every lot held, also 0;
     ``amount`` is their sum, before Teilfreistellung. The prices are ``None`` for a position
     without a market price that cannot be sold (not modelled, amount 0).
     """

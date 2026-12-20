@@ -274,12 +274,16 @@ class TaxEngine:
         return out + self._process(e, n_real, pre)
 
     def _process(self, e: LedgerEvent, n_real: int, pre: dict[int, Decimal]) -> list[LedgerEvent]:
-        # The mirror state counts only tax-free events, so it is fed a local gap-free
-        # sequence; flags and ``causation_id`` keep the caller's ledger sequence.
+        # The mirror state sees only tax-free events but takes their ledger sequence, so lot
+        # ids are the ledger's: ``Vorabpauschale`` records name lots that way, and the ids must
+        # not depend on which events this engine was fed. An unsequenced trial event (net
+        # liquidation value) is numbered after the last one.
         before = list(self._state.realised)
         cash_before = self._state.cash.get(e.currency, ZERO) if isinstance(e, StockMerger) else ZERO
         lot_ids = {x.lot_id for x in self._state.lots}
-        self._state.apply(replace(e, sequence=self._state.last_sequence + 1))
+        sequence = max(e.sequence, self._state.last_sequence + 1)
+        self._state.last_sequence = sequence - 1  # skip what was not fed
+        self._state.apply(replace(e, sequence=sequence))
         if isinstance(e, SpinOff | StockMerger):
             day = effective_day(e)
             self._received |= {x.lot_id: day for x in self._state.lots if x.lot_id not in lot_ids}

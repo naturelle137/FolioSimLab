@@ -10,7 +10,7 @@ December: 99.99 / 12 = 8.33.
 issue reports 39.27 + 2.16 for the two years together).
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal as D
 from pathlib import Path
 from typing import Any
@@ -167,3 +167,75 @@ def test_counterfactual_replay_after_a_price_change(tmp_path: Path) -> None:
     got = run_counterfactual(w.engine, w.store, "p", Alternative("replay"), date(2025, 1, 2))
     assert got["actual"]["final_value"] == got["counterfactual"]["final_value"]
     assert not got["diverging_decisions"]
+
+
+def rising(base: str, step: str) -> dict[date, str]:
+    """Weekdays of each month's first week and 28 December, up by ``step`` a month."""
+    out: dict[date, str] = {}
+    day = date(2023, 3, 1)
+    while day <= date(2026, 3, 31):
+        if (day.weekday() < 5 and day.day <= 7) or (day.month, day.day) == (12, 28):
+            out[day] = str(D(base) + D(step) * ((day.year - 2023) * 12 + day.month))
+        day += timedelta(1)
+    return out
+
+
+def shortfalls(path: Path, to: list[date]) -> World:
+    """Two funds, savings and withdrawals, no Sparer-Pauschbetrag: the tax on the
+    Vorabpauschale is not covered by cash, and the investor pays it in."""
+    w = world(path, ())
+    for iid, fund_type, prices in (
+        ("F", FundType.EQUITY, rising("100", "1.5")),
+        ("G", FundType.MIXED, rising("50", "0.4")),
+    ):
+        w.ledger.add_instrument(Instrument(iid, InstrumentType.ETF, "EUR", fund_type=fund_type))
+        bars(w, iid, prices)
+    cfg = SimConfig(
+        ("F", "G"), date(2023, 3, 1), D("60000"), D("500"), 3,
+        strategy={"kind": "target_weights", "weights": {"F": "0.6", "G": "0.4"}},
+        freistellungsauftrag_share=D(0), withdrawal=WithdrawalPlan(D(3000), 5, "2024-06"),
+    )  # fmt: skip
+    w.sim.create("p", "t", cfg, NOW)
+    for day in to:
+        w.sim.advance("p", day)
+    w.sim.advance("p")
+    return w
+
+
+def test_lot_ids_of_the_records_survive_a_tax_shortfall(tmp_path: Path) -> None:
+    """A shortfall ``Deposit`` must not shift the lot ids of later records against a replay."""
+    one = shortfalls(tmp_path / "one", [])
+    months = [date(y, m, 28) for y in (2023, 2024, 2025, 2026) for m in range(1, 13)]
+    stepped = shortfalls(
+        tmp_path / "stepped", [d for d in months if date(2023, 3, 1) < d < date(2026, 3, 31)]
+    )
+    events = one.ledger.events("p")
+    assert [e for e in events if (e.causation_id or "").startswith("tax_shortfall:")]
+    assert {r.year for r in records(one)} == {2023, 2024, 2025}
+    assert [e for e in events if isinstance(e, Sell) and e.event_time.year == 2026]
+    assert stepped.ledger.events("p") == events
+
+    engine = TaxEngine(
+        "p",
+        {i: one.ledger.get_instrument(i) for i in ("F", "G")},
+        one.sim.config("p").tax_profile(),
+        booked=events,
+    )
+    missing: list[tuple[int, str, int]] = []
+    seen: set[int] = set()
+    for e in events:
+        if isinstance(e, Vorabpauschale):
+            held = {x.lot_id for x in engine._state.lots}
+            missing += [(e.year, e.instrument_id, i) for i, _ in e.lots if i not in held]
+            seen.add(e.year)
+        elif not isinstance(e, TAX_BOOKINGS):
+            engine.process(e)
+    assert seen == {2023, 2024, 2025}
+    assert not missing
+
+    values = [
+        TestClient(create_app(tmp_path / name)).get("/api/portfolios/p/performance").json()
+        for name in ("one", "stepped")
+    ]
+    assert values[0]["valuations"] == values[1]["valuations"]
+    assert values[0]["valuations"][-1]["net_liquidation_value"] == "30524.09"
