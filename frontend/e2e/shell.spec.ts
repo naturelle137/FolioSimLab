@@ -11,6 +11,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
       '/api/settings/theme': { theme: 'light' },
       '/api/update': { notice: null },
       '/api/portfolios': [],
+      '/api/data/status': { as_of: null, fx_attribution: '', fx: [], instruments: [] },
     }
     await page.route('**/api/**', (r) => {
       const body = responses[new URL(r.request().url()).pathname]
