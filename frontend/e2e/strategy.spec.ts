@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './test'
 import { shotPath } from './screenshot'
 
 const guard = { max_position_weight: '0.5', max_single_stock_weight: null, max_direct_stock_allocation: null, min_cash_weight: null, max_monthly_turnover: null }

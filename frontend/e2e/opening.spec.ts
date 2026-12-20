@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from './test'
+import type { Page } from '@playwright/test'
 import { shotPath } from './screenshot'
 
 // Existing depot (#256): form, CSV import, field errors and the detail view. Mocked, synthetic data.

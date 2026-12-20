@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from './test'
+import type { Page } from '@playwright/test'
 
 // Which performance and comparison requests the two pages send (#284). Mocked, synthetic data.
 const portfolio = (id: string, name: string) => ({ portfolio_id: id, name, config: { strategy: { kind: 'passive' } }, last_day: '2021-06-04', total_value: '1600.00', unpriced_positions: 0 })
