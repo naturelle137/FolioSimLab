@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import copy
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_UP, Decimal
@@ -121,6 +121,7 @@ from foliosimlab.tax.fees import FeeProfile
 from foliosimlab.tax.withholding import rule_for as withholding_rule
 
 QTY = Decimal("0.000001")
+CENT = Decimal("0.01")
 WITHDRAWAL_STOPPED = "withdrawal:shortfall"  # marker in ``done``: the plan ended in a shortfall
 MAX_GROSS_UP_ROUNDS = 25
 START_CAPITAL = "start_capital"
@@ -136,6 +137,7 @@ CREDIT_RULES_KEY = "credit_rules_from"
 LATE_ACTIONS_KEY = "late_actions_from"
 ORDER_RULES_KEY = "order_rules_from"
 SPLIT_TOTALS_KEY = "split_totals_from"
+SALE_RULES_KEY = "sale_rules_from"
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,6 +300,17 @@ class Simulator:
 
     def store_split_totals_from(self, portfolio_id: str, day: date) -> None:
         self._store_rules_from_day(portfolio_id, SPLIT_TOTALS_KEY, day)
+
+    def sale_rules_from(self, portfolio_id: str) -> date:
+        """First day whose withdrawals sell no position that brings no more than its fee (#292).
+
+        Earlier days sold pro rata whatever the part was worth, paid from cash; they replay
+        that way. Stored like :meth:`credit_rules_from`.
+        """
+        return self._rules_from_day(portfolio_id, SALE_RULES_KEY)
+
+    def store_sale_rules_from(self, portfolio_id: str, day: date) -> None:
+        self._store_rules_from_day(portfolio_id, SALE_RULES_KEY, day)
 
     def split_closed_days(self, portfolio_id: str) -> list[dict[str, Any]]:
         """Stored days that are wrong for a split on a closed day, with the instruments."""
@@ -526,6 +539,8 @@ class Simulator:
         self.store_order_rules_from(portfolio_id, split_orders_from)
         totals_from = self.split_totals_from(portfolio_id)
         self.store_split_totals_from(portfolio_id, totals_from)
+        sales_from = self.sale_rules_from(portfolio_id)
+        self.store_sale_rules_from(portfolio_id, sales_from)
         # Only a drawdown rule reads the stored values, so only it pays for correcting them.
         drawdown_rule = any(
             (v.strategy.get("crisis") or {}).get("portfolio_drawdown") for v in versions
@@ -557,10 +572,19 @@ class Simulator:
         }
         if self.withdrawal_shortfall(portfolio_id):
             done.add(WITHDRAWAL_STOPPED)
-        bases = {  # percent mode: portfolio value fixed for a year (rebuilt from the records)
+        recorded_before = list_decisions(self.db, portfolio_id)
+        # A withdrawal of 0.00 (empty percent base) is settled without a ``Withdrawal`` event.
+        done.update(
+            str(d.payload["key"])
+            for d in recorded_before
+            if d.kind == "withdrawal" and d.outcome == "executed"
+        )
+        # Percent mode: portfolio value fixed for a year, rebuilt from the records. A rejected
+        # record (missing price) has no base; it only stays in the decision log.
+        bases = {
             int(d.payload["year"]): Decimal(str(d.payload["base"]))
-            for d in list_decisions(self.db, portfolio_id)
-            if d.kind == "withdrawal_base"
+            for d in recorded_before
+            if d.kind == "withdrawal_base" and d.outcome == "executed"
         }
         working = self.ledger.state(portfolio_id)
         in_force: dict[int, tuple[SimConfig, Strategy, CrisisRules | None]] = {}  # per version
@@ -585,7 +609,7 @@ class Simulator:
             vcfg = with_plans(vcfg, plan_versions, plans)
             return _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
                         v.version, crisis, rules, bases, day >= split_orders_from,
-                        book, plans)  # fmt: skip
+                        book, plans, day >= sales_from)  # fmt: skip
 
         day = clock.next_day(prev, working.positions())
         # What this run can read, stored before its first day is (crash-safe).
@@ -771,8 +795,10 @@ class _Day:
         split_orders: bool = True,
         book: ActionBook | None = None,
         plans: PlanVersion | None = None,
+        spare_small: bool = True,
     ) -> None:
         self.plans = plans
+        self.spare_small = spare_small  # :meth:`Simulator.sale_rules_from`
         # Instalments of per-instrument plans booked today, not yet ordered.
         self.instalments: list[tuple[SavingsPlan, str, date]] = []
         self.reserved = Decimal(0)  # their cash, which a withdrawal of the day leaves alone
@@ -1297,6 +1323,7 @@ class _Day:
         """Book one withdrawal; False if a missing price stopped the step (nothing booked)."""
         cash0 = self.cash() - self.reserved
         sales: list[tuple[str, Decimal]] = []
+        left_out: list[str] = []
         reason = "withdrawal_from_cash"
         shortfall = False
         if cash0 < amount:
@@ -1308,26 +1335,19 @@ class _Day:
                                  {"key": key, "amount": str(amount), "instrument_id": iid,
                                   "as_of": self.day.isoformat()})  # fmt: skip
                     return False
-            everything = list(held.items())
-            if self._dry_cash(everything) < amount:
-                sales, shortfall, reason = everything, True, "withdrawal_shortfall"
-            else:
-                funded = self._gross_up(amount, held)
-                if funded is None:
-                    info: dict[str, object] = {
-                        "key": key,
-                        "amount": str(amount),
-                        "as_of": self.day.isoformat(),
-                    }
-                    self._record(
-                        self._decision_id(),
-                        "withdrawal",
-                        "rejected",
-                        "withdrawal_gross_up_failed",
-                        info,
-                    )
-                    return False
-                sales, reason = funded, "withdrawal_sold_to_fund"
+            planned = self._plan_sales(amount, held)
+            if planned is None:
+                self._record(
+                    self._decision_id(),
+                    "withdrawal",
+                    "rejected",
+                    "withdrawal_gross_up_failed",
+                    {"key": key, "amount": str(amount), "as_of": self.day.isoformat()},
+                )
+                return False
+            sales, shortfall = planned
+            reason = "withdrawal_shortfall" if shortfall else "withdrawal_sold_to_fund"
+            left_out = sorted(held.keys() - dict(sales).keys())
         done_sales: list[dict[str, str]] = []
         fees = tax = Decimal(0)
         for iid, qty in sales:
@@ -1354,6 +1374,7 @@ class _Day:
                      {"key": key, "as_of": self.day.isoformat(), "amount": str(amount),
                       "paid": str(paid), "cash_before": str(cash0), "sales": done_sales,
                       "fees": str(fees), "tax": str(tax), "rationale": rationale,
+                      **({"left_out": left_out} if left_out else {}),
                       **extra})  # fmt: skip
         return True
 
@@ -1397,6 +1418,71 @@ class _Day:
         finally:
             self.w, self.tax, self.events, self.decisions = w, tax, events, decisions
 
+    def _plan_sales(
+        self, amount: Decimal, held: dict[str, Decimal]
+    ) -> tuple[list[tuple[str, Decimal]], bool] | None:
+        """The sales that fund ``amount`` and whether it is a shortfall; ``None``: not found.
+
+        No position is sold that would bring no more than its fee: the others raise the
+        amount. What cannot be sold this way stays in the portfolio.
+        """
+        if not self.spare_small:
+            # Stored days replay as simulated (:meth:`Simulator.sale_rules_from`). Where cash
+            # cannot pay a fee (only an alternative history gets there), today's rule applies.
+            try:
+                everything = list(held.items())
+                if self._dry_cash(everything) < amount:
+                    return everything, True
+                funded = self._gross_up(amount, held)
+                return None if funded is None else (funded, False)
+            except LedgerError:
+                pass
+        everything = self._largest_first((i, q) for i, q in held.items() if self._beats_fee(i, q))
+        while True:
+            try:
+                reachable = self._dry_cash(everything)
+                break
+            except LedgerError:  # the tax withheld before the fee leaves too little for it
+                everything.pop()
+        if reachable < amount:
+            return everything, True
+        funded = self._gross_up_over_fees(amount, everything)
+        return None if funded is None else (funded, False)
+
+    def _largest_first(self, sales: Iterable[tuple[str, Decimal]]) -> list[tuple[str, Decimal]]:
+        """Largest value first, so its proceeds are there for the fees of the small ones.
+
+        Ties are broken by cost basis and price; the instrument id decides only between
+        positions that are alike in all three.
+        """
+        cost = _cost_basis(self.w)
+
+        def key(sale: tuple[str, Decimal]) -> tuple[Decimal, Decimal, Decimal, str]:
+            iid, qty = sale
+            price = self.price(iid).close or Decimal(0)
+            return -round_cents(qty * price), cost.get(iid, Decimal(0)), price, iid
+
+        return sorted(sales, key=key)
+
+    def _fee_of(self, iid: str, qty: Decimal) -> tuple[Decimal, Decimal]:
+        """Value and fee of a sale of ``qty``."""
+        value = round_cents(qty * (self.price(iid).close or Decimal(0)))
+        return value, self.fees.fee(value, stock=self._is_stock(iid))
+
+    def _beats_fee(self, iid: str, qty: Decimal) -> bool:
+        value, fee = self._fee_of(iid, qty)
+        return value > fee
+
+    def _pro_rata(self, target: Decimal, held: dict[str, Decimal]) -> list[tuple[str, Decimal]]:
+        """Parts of ``held``, in its order, worth about ``target`` together."""
+        values = {i: round_cents(q * (self.price(i).close or Decimal(0))) for i, q in held.items()}
+        frac = min(target / sum(values.values(), Decimal(0)), Decimal(1))
+        sales = [
+            (i, q if frac >= 1 else min(q, (q * frac).quantize(QTY, rounding=ROUND_UP)))
+            for i, q in held.items()
+        ]
+        return [(i, q) for i, q in sales if q > 0]
+
     def _gross_up(
         self, amount: Decimal, held: dict[str, Decimal]
     ) -> list[tuple[str, Decimal]] | None:
@@ -1405,20 +1491,47 @@ class _Day:
         The gross sale value is raised by the remaining deficit until the dry run covers
         the withdrawal (bounded; ``None`` if it does not converge).
         """
-        values = {i: round_cents(q * (self.price(i).close or Decimal(0))) for i, q in held.items()}
-        total = sum(values.values(), Decimal(0))
         target = amount - (self.cash() - self.reserved)
         for _ in range(MAX_GROSS_UP_ROUNDS):
-            frac = min(target / total, Decimal(1))
-            sales = [
-                (i, q if frac >= 1 else min(q, (q * frac).quantize(QTY, rounding=ROUND_UP)))
-                for i, q in held.items()
-            ]
-            sales = [(i, q) for i, q in sales if q > 0]
+            sales = self._pro_rata(target, held)
             deficit = amount - self._dry_cash(sales)
             if deficit <= 0:
                 return sales
             target += deficit
+        return None
+
+    def _gross_up_over_fees(
+        self, amount: Decimal, everything: list[tuple[str, Decimal]]
+    ) -> list[tuple[str, Decimal]] | None:
+        """:meth:`_gross_up` without sales that bring no more than their fee.
+
+        ``everything`` (largest first) covers ``amount``. A position whose part is too small
+        is left out, the smallest first; a single remaining one sells more than needed to
+        get over its fee. If the rest cannot cover the amount alone, ``everything`` is sold.
+        """
+        pool = dict(everything)
+        need = amount - (self.cash() - self.reserved)
+        target, rounds = need, 0
+        while rounds < MAX_GROSS_UP_ROUNDS:
+            sales = self._pro_rata(target, pool)
+            small = [(i, q) for i, q in sales if not self._beats_fee(i, q)]
+            deficit: Decimal | None = None
+            if not small:
+                try:
+                    deficit = amount - self._dry_cash(sales)
+                except LedgerError:
+                    small = sales[-1:]
+            if small and len(pool) > 1:
+                del pool[small[-1][0]]
+                target, rounds = need, 0
+                continue
+            if deficit is not None and deficit <= 0:
+                return sales
+            if all(q >= pool[i] for i, q in sales):
+                return everything
+            # Too small for the single position left: raise the sale by its fee.
+            target += deficit if deficit is not None else self._fee_of(*small[0])[1] + CENT
+            rounds += 1
         return None
 
     def _corporate_actions(self) -> None:

@@ -82,6 +82,8 @@ const splits = (r: Risk) => [
 ]
 // Dividends a late booking could not correct (#241): flagged on the card, not only in the explanation.
 const uncorrected = (d: Decision) => String(d.payload.unadjusted_dividends ?? d.payload.received_share_dividends ?? '')
+// Positions a withdrawal did not sell, because the sale would bring no more than its fee (#292).
+const leftOut = (d: Decision) => (Array.isArray(d.payload.left_out) ? d.payload.left_out : []).join(', ')
 const alternatives = (d: Decision) => (Array.isArray(d.payload.alternatives) ? d.payload.alternatives : []) as Record<string, unknown>[]
 const punctuation = { colon: ':', dot: '·', dash: '–', open: '(', close: ')' }
 const route = useRoute()
@@ -649,6 +651,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             data-testid="uncorrected"
           >
             {{ $t('portfolio.lateUncorrected', { dates: uncorrected(d).split(', ').map(day).join(', ') }) }}
+          </p><p
+            v-if="leftOut(d)"
+            data-testid="left-out"
+          >
+            {{ $t('portfolio.leftOut', { instruments: leftOut(d) }) }}
           </p><p
             v-if="decisionPlan(d)"
             data-testid="decision-plan"

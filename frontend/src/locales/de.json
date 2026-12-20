@@ -308,6 +308,7 @@
     "lateBooking": "Nachträglich gebucht, Ex-Tag {date}",
     "lateKnown": "Nachträglich bekannt, Ex-Tag {date}",
     "lateUncorrected": "Bereits gebuchte Dividenden wurden nicht korrigiert (Ex-Tage: {dates}).",
+    "leftOut": "Nicht verkauft, weil der Verkauf nicht mehr als seine Gebühr (und die einbehaltene Steuer) eingebracht hätte: {instruments}",
     "withdrawals": {
       "title": "Entnahmen je Jahr",
       "disclaimer": "Simulation, keine Anlageberatung: Steuern nach dem Modell der Simulation, ohne Gewähr.",
