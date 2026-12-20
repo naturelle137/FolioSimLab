@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v1.2.4)
+# FolioSimLab – Benutzerhandbuch (v1.2.5)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -25,7 +25,7 @@ Server lauscht nur auf `127.0.0.1`.
 
 ## 1. Installation
 Alle Pakete stehen auf der Seite [Releases](https://github.com/naturelle137/FolioSimLab/releases)
-und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Version 1.2.0 bildet ein echtes Depot besser ab: bestehendes Depot übernehmen, eigene Instrumente, US-Aktien in EUR und Sparpläne je Wertpapier. Version 1.2.1 korrigiert Werte an Tagen, an denen eine Börse geschlossen ist. Version 1.2.2 korrigiert Renditekennzahlen (Ein- und Auszahlungen, Kosten des ersten Tages und von Geld, das in ein leeres Depot eingezahlt wird) und den Liquidationswert und ist bei langen Depots deutlich schneller. Version 1.2.3 lässt Entnahmepläne weiterlaufen, erklärt einen fehlenden Fondspreis zum Jahresende und sichert importierte Dokumente und Kennzahlen mit. Version 1.2.4 nennt in den Steuerhinweisen jeden Fonds, dem ein Preis zum Jahresbeginn fehlt. Frühere Versionen und ihre Korrekturen stehen im [Änderungsprotokoll](../CHANGELOG.md). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
+und bringen ihre Abhängigkeiten (Python, Oberfläche) mit. Version 1.2.0 bildet ein echtes Depot besser ab: bestehendes Depot übernehmen, eigene Instrumente, US-Aktien in EUR und Sparpläne je Wertpapier. Version 1.2.1 korrigiert Werte an Tagen, an denen eine Börse geschlossen ist. Version 1.2.2 korrigiert Renditekennzahlen (Ein- und Auszahlungen, Kosten des ersten Tages und von Geld, das in ein leeres Depot eingezahlt wird) und den Liquidationswert und ist bei langen Depots deutlich schneller. Version 1.2.3 lässt Entnahmepläne weiterlaufen, erklärt einen fehlenden Fondspreis zum Jahresende und sichert importierte Dokumente und Kennzahlen mit. Version 1.2.4 nennt in den Steuerhinweisen jeden Fonds, dem ein Preis zum Jahresbeginn fehlt. Version 1.2.5 lässt eine gebuchte Vorabpauschale unverändert, wenn Kurse später ergänzt oder korrigiert werden. Frühere Versionen und ihre Korrekturen stehen im [Änderungsprotokoll](../CHANGELOG.md). Die Datei `SHA256SUMS` enthält die Prüfsummen aller Pakete:
 
     sha256sum -c SHA256SUMS --ignore-missing      # Linux
     shasum -a 256 -c SHA256SUMS --ignore-missing  # macOS
@@ -409,7 +409,7 @@ nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle V
 frühere Versionen und Entscheidungen bleiben unverändert.
 
 ### Datenkompatibilität
-Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.2.4) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
+Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.2.5) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Version 1.2.5 ändert das Schema erneut (0020, keine Tabellenänderungen): Daten aus v1.2.4 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; v1.2.4 und älter können sie danach nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
 
 ### Datensicherung
 `foliosimlab backup create` legt ein ZIP im Datenordner an,
@@ -454,7 +454,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 1.2.4 ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 1.2.5 ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
@@ -513,7 +513,7 @@ Entscheidungen bleiben, ausgefallene Käufe werden nicht nachgeholt. Haben sich 
 Marktdaten seither geändert und lässt sich der gespeicherte Wert nicht mehr nachvollziehen,
 wird der Tag weder genannt noch korrigiert.
 
-**Nachträglich korrigierte Kurse:** Marktwert, Wert und Liquidationswert eines simulierten Tages bleiben bei den Kursen, mit denen simuliert wurde. Depots, die vor Version 1.1.7 simuliert wurden, haben diese Kurse nicht gespeichert: Ändert sich ein Kurs eines solchen Tages, zeigt der Tag keinen Liquidationswert und die Depotseite nennt den Grund.
+**Nachträglich korrigierte Kurse:** Marktwert, Wert und Liquidationswert eines simulierten Tages bleiben bei den Kursen, mit denen simuliert wurde. Depots, die vor Version 1.1.7 simuliert wurden, haben diese Kurse nicht gespeichert: Ändert sich ein Kurs eines solchen Tages, zeigt der Tag keinen Liquidationswert und die Depotseite nennt den Grund. Für die Positionstabelle gilt dasselbe: Gewicht und Gewinn/Verlust beruhen auf den Kursen der Simulation; lassen sie sich nicht nachvollziehen, fehlen beide mit dem Hinweis *Kurs nachträglich geändert*, bis ein neuer Tag simuliert ist.
 
 Weitere Grenzen: Kurse sind Tagesschlusskurse; Ausführung zum Schlusskurs ohne
 Marktwirkung. Die Daten kommen von Dritten und können Lücken oder Fehler enthalten. Das

@@ -13,7 +13,7 @@ explained; "do nothing" is a first-class option.
 > **Not investment advice.** FolioSimLab is a simulation and learning tool.
 > It never places real orders.
 
-## Features (v1.2.4)
+## Features (v1.2.5)
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today
@@ -47,7 +47,7 @@ explained; "do nothing" is a first-class option.
 (Synthetic sample data.)
 
 ## Status
-Version 1.2.4: a fund without a price at the start of the year is named in the tax notices. Since 1.2.0: take over a real depot, own instruments and savings plans per security. Data of v1.1.8 and older is migrated after an automatic backup; older versions cannot open it afterwards. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
+Version 1.2.5: a booked advance lump sum no longer changes with prices added or corrected later; after the upgrade, versions 1.2.4 and older cannot open the data. Since 1.2.0: take over a real depot, own instruments and savings plans per security. Data of v1.1.8 and older is migrated after an automatic backup; older versions cannot open it afterwards. Plan: [Roadmap](docs/roadmap.md) · [Vision](docs/vision.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md).
 
 ## Download and installation

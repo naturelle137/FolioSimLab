@@ -172,6 +172,12 @@ Released 2026-12-20 (schema unchanged at revision 0019; v1.2.3 data opens
 unchanged). A fund without a price at the start of the year is named in the tax notices;
 the calculation is unchanged. See `CHANGELOG.md`.
 
+## v1.2.5 — Patch
+Released 2026-12-20 (schema 0020, no table changes; data of v1.2.4 and older is migrated
+after an automatic backup, older versions cannot open it afterwards). A booked
+Vorabpauschale no longer changes with prices added or corrected later. See
+`CHANGELOG.md`.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

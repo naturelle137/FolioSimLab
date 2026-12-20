@@ -790,7 +790,10 @@ fee profile. The sale of a day is priced so that it gives the stored positions v
 market value and net liquidation value rest on one price (#309): from the cache, and where
 that no longer gives it, from the closes the simulation runs saw on the day
 (`sim.basis.ReplayStore`, latest run first). If neither does (no price basis, price changed
-since) the day carries `performance.liquidation_price_changed` and no net value. Each hypothetical sale is followed by its fee through the tax engine, as
+since) the day carries `performance.liquidation_price_changed` and no net value. The holdings
+of the last day are priced by the same rule (`sim.basis.BookedPrices`, #310), with weights
+against the stored total (the corrected one on a split-affected day); without a match they have
+no value, weight or P&L and `price_status` `changed`. Each hypothetical sale is followed by its fee through the tax engine, as
 `Simulator._sell` books a real one, so the fee reduces the taxable gain (§ 20 Abs. 4 Satz 1
 EStG). Tax model flags accompany the estimate; unavailable prices or
 unmodelled taxation leave the estimate unavailable. Returns use gross value,
