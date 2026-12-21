@@ -45,6 +45,7 @@ from foliosimlab.sim.opening import (
     parse_opening_csv,
 )
 from foliosimlab.sim.versions import (
+    REINVEST_MIN,
     ConfigVersion,
     PlanVersion,
     add_plan_version,
@@ -111,6 +112,9 @@ class ConfigIn(BaseModel):
     savings_day: int = 1
     dividend_mode: DividendMode = DividendMode.REINVEST
     reinvest_share: Decimal = Decimal(1)
+    reinvest_min_amount: Decimal | None = (
+        None  # EUR net after tax; only with dividend_mode reinvest
+    )
     broker_profile: str = "neobroker"
     church_tax_rate: Decimal = Decimal(0)
     joint: bool = False
@@ -670,7 +674,11 @@ class VersionOut(BaseModel):
 
 
 class VersionIn(BaseModel):
-    """Omitted parts stay as in the current version; ``guardrails`` replaces the whole set."""
+    """Omitted parts stay as in the current version; ``guardrails`` replaces the whole set.
+
+    Exception: ``reinvest_min_amount`` (EUR net after tax, only with dividend mode reinvest)
+    stays unless named; ``null`` removes it.
+    """
 
     reason: str = Field(min_length=1)
     strategy: dict[str, Any] | None = None
@@ -729,7 +737,9 @@ def create_strategy_version(request: Request, pid: str, body: VersionIn) -> Vers
             strategy = body.strategy
         guards = {n: getattr(cfg, n) for n in current.guardrails}
         if body.guardrails is not None:
-            guards = {n: body.guardrails.get(n) for n in current.guardrails}
+            # the reinvestment minimum stays unless it is named
+            guards = {n: body.guardrails.get(n, getattr(cfg, n) if n == REINVEST_MIN else None)
+                      for n in current.guardrails}  # fmt: skip
         new_cfg = replace(cfg, strategy=strategy, **guards)  # validates the guardrails
         if body.strategy_yaml is not None or body.strategy is not None:  # input only
             check_shape(strategy)

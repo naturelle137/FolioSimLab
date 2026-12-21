@@ -1,6 +1,7 @@
 """Immutable strategy configuration versions per portfolio.
 
-A version bundles the strategy spec and the hard guardrails, with the first
+A version bundles the strategy spec and the hard guardrails (plus the minimum net
+amount for a dividend reinvestment, ``reinvest_min_amount``), with the first
 simulation day it applies to (``effective_from``) and a reason. Version 1 is
 the creation config. A change appends a new version effective from the next
 simulation step (the day after the portfolio's ``last_day``, or the start date
@@ -21,6 +22,8 @@ from sqlalchemy import Connection, Engine, text
 
 from foliosimlab.sim.config import GUARDRAIL_FIELDS, SavingsPlan, SimConfig
 
+REINVEST_MIN = "reinvest_min_amount"  # versioned with the guardrails; rows before #342 lack it
+
 
 @dataclass(frozen=True, slots=True)
 class ConfigVersion:
@@ -35,13 +38,15 @@ class ConfigVersion:
         """``base`` with this version's strategy and guardrails (validated by ``SimConfig``)."""
         guards: dict[str, Any] = {n: None if (v := self.guardrails.get(n)) is None else Decimal(v)
                   for n in GUARDRAIL_FIELDS}  # fmt: skip
+        minimum = self.guardrails.get(REINVEST_MIN)  # absent in versions made before #342
+        guards[REINVEST_MIN] = None if minimum is None else Decimal(minimum)
         return replace(base, strategy=dict(self.strategy), **guards)
 
 
 def guardrails_of(cfg: SimConfig) -> dict[str, str | None]:
     """Guardrails as canonical decimal strings, so equal values compare equal."""
     return {n: None if (v := getattr(cfg, n)) is None else format(v.normalize(), "f")
-            for n in GUARDRAIL_FIELDS}  # fmt: skip
+            for n in (*GUARDRAIL_FIELDS, REINVEST_MIN)}  # fmt: skip
 
 
 def insert_initial(c: Connection, portfolio_id: str, cfg: SimConfig, created_at: datetime) -> None:
@@ -69,7 +74,8 @@ def list_versions(engine: Engine, portfolio_id: str) -> list[ConfigVersion]:
         ).all()
     return [
         ConfigVersion(r.version, date.fromisoformat(r.effective_from), r.created_at, r.reason,
-                      json.loads(r.strategy), json.loads(r.guardrails))
+                      json.loads(r.strategy),
+                      {REINVEST_MIN: None, **json.loads(r.guardrails)})
         for r in rows
     ]  # fmt: skip
 

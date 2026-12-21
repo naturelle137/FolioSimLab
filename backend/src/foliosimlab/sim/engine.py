@@ -1751,12 +1751,20 @@ class _Day:
             DividendMode.PAYOUT: Decimal(0),
             DividendMode.SPLIT: self.cfg.reinvest_share,
         }[mode]
+        minimum = self.cfg.reinvest_min_amount
+        minimum_rule: dict[str, str] = {}
+        if minimum is not None:  # only with REINVEST (SimConfig); compared with the net amount
+            below = net < minimum
+            if below:
+                share = Decimal(0)
+            minimum_rule = {"rule": "below_minimum" if below else "minimum_reached",
+                    "reinvest_min_amount": str(minimum)}  # fmt: skip
         reinvest = round_cents(net * share)
         payout = net - reinvest
         self._record(did, "dividend", "executed", None,
                      {"instrument_id": iid, "gross": str(gross), "net_after_tax": str(net),
                       "mode": mode.value, "reinvest": str(reinvest), "payout": str(payout),
-                      "data_ref": ref, **info})  # fmt: skip
+                      "data_ref": ref, **minimum_rule, **info})  # fmt: skip
         if payout > 0:
             self.emit(
                 Withdrawal(
