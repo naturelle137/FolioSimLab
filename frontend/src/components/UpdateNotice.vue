@@ -213,6 +213,11 @@ async function acknowledge() {
   align-items: center;
   gap: var(--space-4);
 }
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
 .notes {
   margin: 0;
   max-height: 10rem;
