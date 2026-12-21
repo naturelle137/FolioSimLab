@@ -32,6 +32,10 @@ NOW = datetime(2024, 3, 1, tzinfo=UTC)
 PREV, DAY = date(2024, 3, 4), date(2024, 3, 5)  # Monday, Tuesday
 
 
+def eur(v: str) -> Money:
+    return Money(D(v), "EUR")
+
+
 def _t(d: date) -> datetime:
     return datetime(d.year, d.month, d.day, 17, tzinfo=UTC)
 
@@ -55,7 +59,6 @@ def build(
     sim = Simulator(ledger, store, engine)
     cfg = SimConfig(("A", "B"), date(2024, 3, 1), D("1000"), savings_plans=plans)
     sim.create("p", "Mein Depot", cfg, NOW)
-    eur = lambda v: Money(D(v), "EUR")  # noqa: E731
     ledger.record([Deposit(portfolio_id="p", event_time=_t(date(2024, 3, 1)), amount=eur("1000")),
                    Buy(portfolio_id="p", event_time=_t(PREV), instrument_id="A",
                        quantity=D(50), price=D(10), currency="EUR"),

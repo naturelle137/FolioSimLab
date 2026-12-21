@@ -131,8 +131,8 @@ def test_api_roundtrip_token_is_write_only(tmp_path: Path) -> None:
     app = create_app(tmp_path)
     c = TestClient(app)
     assert c.get("/api/notifications").json() == {
-        "enabled": False, "chat_id": "", "events": list(n.EVENTS), "depots": None, "token_set": False,
-        "last_result": None,
+        "enabled": False, "chat_id": "", "events": list(n.EVENTS), "depots": None,
+        "token_set": False, "last_result": None,
     }  # fmt: skip
     r = c.put(
         "/api/notifications",
