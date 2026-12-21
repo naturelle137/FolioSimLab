@@ -38,7 +38,7 @@ class FakeProvider:
 
     def generate(self, prompt: str, schema: Any = None, **_: Any) -> LlmResult:
         self.calls += 1
-        assert "payload.fee" in prompt  # the fact sheet is part of the prompt
+        assert "| Fee |" in prompt or "| Gebühr |" in prompt  # the fact sheet is part of the prompt
         if self.error:
             raise LlmError(self.error)
         return LlmResult("", {"sentences": self.sentences})
