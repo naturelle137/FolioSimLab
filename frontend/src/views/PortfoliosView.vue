@@ -30,7 +30,7 @@ const feeProfiles = ref<FeeProfile[]>(EXAMPLE_IDS.map((id) => ({ id, name: id, i
 const feeLabel = (p: FeeProfile) => (p.is_example && EXAMPLE_IDS.includes(p.id) ? t(`wizard.${p.id}`) : t('wizard.feeCustom', { name: p.name }))
 const tax = ref<Tax>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
 const form = ref({ name: '', start_date: '', start_capital: '10000', savings_amount: '0', savings_day: 1,
-  dividend_mode: 'reinvest', reinvest_share: shownDecimal('0.5', locale.value), broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
+  dividend_mode: 'reinvest', reinvest_share: shownDecimal('0.5', locale.value), reinvest_min_amount: '', broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
 const wd = ref({ enabled: false, mode: 'fixed', amount: '', rate: '', indexation: '', day: 1, start: '', end: '' })
 const existing = ref(false)
 const opening = ref([openingRow()])
@@ -39,6 +39,7 @@ const allInstruments = ref<Instrument[]>([])
 const CASH = { decimals: 2 }
 const SHARE = { decimals: 2, max: 1 }
 const AMOUNT = { decimals: 2, zero: false }
+const MIN_AMOUNT = { ...AMOUNT, digits: 11 } // optional: empty = reinvest every dividend
 const RATE = { decimals: 4, zero: false, max: 100 }
 const INDEXATION = { decimals: 4, max: 100 }
 const typed = (text: string, rule: DecimalRule) => decimalInput(text, locale.value, rule)
@@ -49,6 +50,7 @@ const amountErrors = computed(() => {
     capital: typed(f.start_capital, CASH) === null ? 'decimal.cash' : null,
     savings: !perInstrument.value && typed(f.savings_amount, CASH) === null ? 'decimal.cash' : null,
     share: f.dividend_mode === 'split' && typed(f.reinvest_share, SHARE) === null ? 'decimal.share' : null,
+    reinvestMin: f.dividend_mode === 'reinvest' && f.reinvest_min_amount.trim() && typed(f.reinvest_min_amount, MIN_AMOUNT) === null ? 'decimal.amountOptional' : null,
   }
 })
 /** Field errors of the withdrawal plan; mirrors `WithdrawalPlan.__post_init__` (sim/config.py). */
@@ -121,7 +123,8 @@ async function submit() {
       await apiSend('POST', '/portfolios', { name, config: {
         instruments: [...new Set([f.instrument, ...satellites, ...(perInstrument.value ? plans.value.map((p) => p.instrument_id) : [])])], start_date: f.start_date, start_capital: typed(f.start_capital, CASH),
         ...(perInstrument.value ? { savings_plans: planPayload(plans.value, locale.value) } : { savings_amount: typed(f.savings_amount, CASH), savings_day: f.savings_day }), dividend_mode: f.dividend_mode,
-        reinvest_share: typed(f.reinvest_share, SHARE) ?? '0.5', broker_profile: f.broker_profile, ...tax.value, ...withdrawalConfig(),
+        reinvest_share: typed(f.reinvest_share, SHARE) ?? '0.5',
+        ...(f.dividend_mode === 'reinvest' && f.reinvest_min_amount.trim() ? { reinvest_min_amount: typed(f.reinvest_min_amount, MIN_AMOUNT) } : {}), broker_profile: f.broker_profile, ...tax.value, ...withdrawalConfig(),
         ...(existing.value ? { opening_positions: openingConfig(opening.value, locale.value) } : {}),
         strategy: strategy === 'hold' ? { kind: 'hold' } : strategy === 'target_weights'
           ? { kind: 'target_weights', weights: { [f.instrument]: '1' } } : strategy === 'passive'
@@ -332,6 +335,12 @@ async function submit() {
           :label="$t('wizard.share')"
           :error="showErrors ? amountErrors.share : null"
           aria-required="true"
+        />
+        <DecimalField
+          v-if="form.dividend_mode === 'reinvest'"
+          v-model="form.reinvest_min_amount"
+          :label="$t('wizard.reinvestMin')"
+          :error="showErrors ? amountErrors.reinvestMin : null"
         />
         <label class="field">{{ $t('wizard.broker') }}<select v-model="form.broker_profile"><option
           v-for="fp in feeProfiles"

@@ -301,7 +301,8 @@
       "max_single_stock_weight": "Maximum weight per single stock",
       "max_direct_stock_allocation": "Maximum share of single stocks",
       "min_cash_weight": "Minimum cash share",
-      "max_monthly_turnover": "Maximum monthly turnover (sales)"
+      "max_monthly_turnover": "Maximum monthly turnover (sales)",
+      "reinvest_min_amount": "Minimum for reinvestment (net after tax, €)"
     }
   },
   "portfolio": {
@@ -768,6 +769,7 @@
     "payout": "Pay out",
     "split": "Split",
     "share": "Share reinvested (0 to 1)",
+    "reinvestMin": "Minimum for reinvestment (€, net after tax; empty = every dividend)",
     "broker": "Example broker profile",
     "feeSnapshot": "The profile's fees are copied into the portfolio when it is created. Later changes in the settings do not affect existing portfolios. All values are assumptions.",
     "strategy": "Strategy",
@@ -1356,6 +1358,7 @@
     "taxShare": "Please enter a share from 0 to 1 with at most four decimals, e.g. 0.5.",
     "weight": "Please enter a share above 0, e.g. 0.4 (no thousands separators), or leave it empty.",
     "floor": "Please enter a share of 0 or more, e.g. 0.05 (no thousands separators), or leave it empty.",
+    "amountOptional": "Please enter an amount above 0 with at most two decimal places (comma or point, no thousands separator), or leave it empty.",
     "feeMoney": "Please enter an amount of 0 or more with at most four decimals (no thousands separators).",
     "feeMoneyOptional": "Please enter an amount of 0 or more with at most four decimals (no thousands separators), or leave it empty.",
     "feeRate": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025.",
