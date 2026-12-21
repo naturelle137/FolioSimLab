@@ -7,6 +7,7 @@ interface Notice { version: string; url: string; notes: string; installable: boo
 
 const notice = ref<Notice | null>(null)
 const status = ref<UpdateStatus | null>(null)
+const lastResult = ref<UpdateStatus['last']>(null)
 const busy = ref(false)
 const reconnectFailed = ref(false)
 const startError = ref<string | null>(null)
@@ -17,7 +18,7 @@ const active = computed(() => !!status.value && ACTIVE_PHASES.includes(status.va
 const failure = computed(() => (status.value?.phase === 'failed' ? status.value.error : null))
 // a result worth telling once: a finished update, a rollback, or a failure after a restart
 const last = computed(() => {
-  const l = status.value?.last
+  const l = status.value ? status.value.last : lastResult.value
   if (!l || failure.value) return null
   return l.ok && !['updated', 'rolled_back'].includes(l.key) ? null : l
 })
@@ -45,11 +46,14 @@ async function reconnect(running: string) {
 
 onMounted(async () => {
   try {
-    notice.value = (await apiGet<{ notice: Notice | null }>('/update')).notice
+    const u = await apiGet<{ notice: Notice | null; last: UpdateStatus['last'] }>('/update')
+    notice.value = u.notice
+    lastResult.value = u.last
   } catch {
     notice.value = null // optional feature: stay silent
   }
-  await refresh()
+  // an update may be running or have failed while this page was loading
+  if (notice.value) await refresh()
 })
 onBeforeUnmount(() => {
   gone = true
@@ -84,6 +88,7 @@ async function acknowledge() {
   } catch {
     if (status.value) status.value = { ...status.value, last: null, phase: 'idle', error: null }
   }
+  lastResult.value = null
 }
 </script>
 

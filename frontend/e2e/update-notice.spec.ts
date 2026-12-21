@@ -43,7 +43,7 @@ async function mockApi(page: Page, s: Mock) {
     switch (key) {
       case 'GET /api/settings/disclaimer': return json({ accepted: true })
       case 'GET /api/update':
-        return json({ notice: s.dismissed || s.restarted ? null : {
+        return json({ last: s.last, notice: s.dismissed || s.restarted ? null : {
           version: '1.3.0',
           url: 'https://github.com/naturelle137/FolioSimLab/releases/tag/v1.3.0',
           notes: '- Example change one\n- Example change two\n- Example change three',

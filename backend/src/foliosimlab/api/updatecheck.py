@@ -28,21 +28,22 @@ class UpdateNotice(BaseModel):
     manual_reason: str | None = None  # installer | dmg | readonly | dev | platform
 
 
-class UpdateOut(BaseModel):
-    notice: UpdateNotice | None
-
-
-class UpdateError_(BaseModel):
-    key: str
-    detail: str = ""
-
-
 class LastResult(BaseModel):
     ok: bool
     version: str
     key: str
     detail: str
     at: str
+
+
+class UpdateOut(BaseModel):
+    notice: UpdateNotice | None
+    last: LastResult | None = None  # outcome of the last update, until acknowledged
+
+
+class UpdateError_(BaseModel):
+    key: str
+    detail: str = ""
 
 
 class Previous(BaseModel):
@@ -90,17 +91,20 @@ def put_settings(body: UpdateSettings, request: Request) -> UpdateSettings:
 @router.get("/api/update")
 def get_update(request: Request) -> UpdateOut:
     n = uc.pending_notice(request.app.state.engine)
-    if n is None:
-        return UpdateOut(notice=None)
     u = _updater(request)
+    last = u.last()
+    shown = LastResult(**last) if last else None
+    if n is None:
+        return UpdateOut(notice=None, last=shown)
     return UpdateOut(
+        last=shown,
         notice=UpdateNotice(
             version=n["version"],
             url=n["url"],
             notes=n["notes"],
             installable=u.installable,
             manual_reason=u.target.manual_reason,
-        )
+        ),
     )
 
 
