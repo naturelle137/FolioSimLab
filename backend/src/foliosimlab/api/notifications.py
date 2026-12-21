@@ -18,6 +18,7 @@ class NotificationsOut(BaseModel):
     enabled: bool
     chat_id: str
     events: list[Event]
+    depots: list[str] | None  # portfolio ids of the daily summary; None: all depots
     token_set: bool
     last_result: dict[str, Any] | None = None  # outcome of the latest scheduler run's message
 
@@ -26,6 +27,7 @@ class NotificationsIn(BaseModel):
     enabled: bool = False
     chat_id: str = Field(default="", max_length=64)
     events: list[Event] = ["daily_summary", "new_decision", "data_problem"]
+    depots: list[str] | None = None
     token: str | None = Field(default=None, max_length=200)  # None keeps, "" removes
 
     @field_validator("chat_id")
@@ -45,6 +47,7 @@ def _out(request: Request) -> NotificationsOut:
         enabled=s.enabled,
         chat_id=s.chat_id,
         events=[e for e in s.events if e in get_args(Event)],  # type: ignore[misc]
+        depots=s.depots,
         token_set=n.load_token(request.app.state.data_dir) is not None,
     )
 
@@ -66,23 +69,31 @@ def put_notifications(body: NotificationsIn, request: Request) -> NotificationsO
         n.save_token(data_dir, token)
     n.save_settings(
         request.app.state.engine,
-        n.NotificationSettings(body.enabled, body.chat_id, [str(e) for e in body.events]),
+        n.NotificationSettings(
+            body.enabled, body.chat_id, [str(e) for e in body.events], body.depots
+        ),
     )
     return _out(request)
 
 
+@router.get("/api/notifications/preview")
+def get_preview(request: Request) -> dict[str, Any]:
+    """The message built from the current data (what \"send test message\" sends)."""
+    return n.preview(request.app.state.engine, request.app.state.data_dir)
+
+
 @router.post("/api/notifications/test")
 def send_test(request: Request) -> dict[str, str]:
-    """Send a test message with the stored settings, regardless of the enable flag."""
+    """Send the message built from the current data, regardless of the enable flag."""
     s = n.load_settings(request.app.state.engine)
     token = n.load_token(request.app.state.data_dir)
     if not (s.chat_id and token):
         raise HTTPException(422, "notifications.incomplete")
     transport = request.app.state.scheduler.notify_transport
     try:
-        n.TelegramNotifier(token, s.chat_id, transport).send(
-            "FolioSimLab: Testnachricht. Benachrichtigungen funktionieren."
-        )
+        notifier = n.TelegramNotifier(token, s.chat_id, transport)
+        for message in n.preview(request.app.state.engine, request.app.state.data_dir)["messages"]:
+            notifier.send(message)
     except n.NotificationError as exc:
         raise HTTPException(502, exc.key) from None
     return {"status": "sent"}

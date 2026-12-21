@@ -27,8 +27,9 @@ you work on → `docs/roadmap.md` milestone. Founding concept (German, long):
   golden test with a hand-computed example. Unimplemented cases raise a
   visible "not modelled" flag, never silently approximate.
 - Point-in-time: simulation code reads data only through `as_of` queries.
-- No float prices invented to fill gaps; missing data stops the step with a
-  visible status.
+- No float prices invented to fill gaps. Simulated trading stops on missing
+  data with a visible status; valuation and briefings of a real depot may use
+  the last known close, shown with its date and age.
 - Colours only via theme tokens (`frontend/src/theme/`); themes `light`,
   `dark`, `hc-light`, `hc-dark` share token names. MVP ships `light`.
 - No real-order or broker-execution code. No telemetry. Server binds

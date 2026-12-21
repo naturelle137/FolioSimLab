@@ -907,11 +907,18 @@ use a fake). Settings (`setting` key `notifications`): `enabled`, `chat_id`,
 stored only in `<data_dir>/secrets/telegram_token` (mode 0600): not in SQLite,
 so not in backups; the API never returns it (`token_set` only). It is never
 logged: failures are reduced to a message key + HTTP status. After each
-scheduler run one message with the selected events is sent; the outcome
+scheduler run the message with the selected events is sent (split at Telegram's
+4096 characters). The daily summary renders the read model `perf/depot_summary.py`
+(`as_of` query: value, change vs the previous trading day and since start, unrealised
+gain, three biggest movers by name, next savings plan; the last known close with date
+and age when today's close is missing) for each depot that advanced (`days > 0`), so
+it is silent on weekends, holidays and without portfolios. Setting `depots` (ids,
+`null` = all) limits the depots; the outcome
 (`sent`/`skipped`/`failed` + key) is stored in the run's `detail.notification`
 and shown in the settings section; a failure never changes the run status or
 blocks it. REST: `GET/PUT /api/notifications` (token `null` keeps, `""`
-removes), `POST /api/notifications/test` (works while disabled; 422 if
+removes), `GET /api/notifications/preview` (text, messages and structured summaries; MCP
+`notification_preview`), `POST /api/notifications/test` (sends the preview; works while disabled; 422 if
 token/chat id missing, 502 with the key on failure). The message text follows the
 selected language (German or English, since #135) and ends with the disclaimer
 "Simulation, keine Anlageberatung." / "Simulation, not investment advice." Opting in to put the

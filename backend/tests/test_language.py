@@ -130,15 +130,14 @@ def test_english_notification_message() -> None:
         "data_errors": [{"subject": "SYN1"}],
     }  # fmt: skip
     events = ["daily_summary", "new_decision", "data_problem"]
-    en = n.build_message(events, detail, "ok", "2024-01-05", "en")
+    (en,) = n.build_messages(events, detail, [], "en")
     assert en == (
-        "Daily summary 2024-01-05: 1 of 2 portfolios advanced (3 trading days), run successful.\n"
-        "New decisions in the simulation: 2.\n"
-        "Data problem: 1 errors during the update (SYN1).\n"
+        "New decisions in the simulation: 2.\n\n"
+        "Data problem: 1 errors during the update (SYN1).\n\n"
         "Advancing failed for: p2.\n\nSimulation, not investment advice."
     )
-    de = n.build_message(events, detail, "ok", "2024-01-05")
-    assert de is not None and de.endswith("Simulation, keine Anlageberatung.")
+    (de,) = n.build_messages(events, detail, [])
+    assert de.endswith("Simulation, keine Anlageberatung.")
 
 
 def test_comparison_report_in_english(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

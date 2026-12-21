@@ -19,7 +19,7 @@ interface FeeProfile {
 interface Storage { data_dir: string; portable: boolean; portable_flag: string }
 
 interface Notify {
-  enabled: boolean; chat_id: string; events: string[]; token_set: boolean
+  enabled: boolean; chat_id: string; events: string[]; depots: string[] | null; token_set: boolean
   last_result: { status: string; message_key?: string } | null
 }
 const NOTIFY_EVENTS = ['daily_summary', 'new_decision', 'data_problem'] as const
@@ -38,7 +38,7 @@ const llmStatus = ref<LlmStatus | null>(null)
 const llmMsg = ref<{ ok: boolean; text: string } | null>(null)
 const updateCheck = ref(false)
 const updateMsg = ref<{ ok: boolean; text: string } | null>(null)
-const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], token_set: false, last_result: null })
+const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], depots: null, token_set: false, last_result: null })
 const notifyToken = ref('')
 const notifyMsg = ref<{ ok: boolean; text: string } | null>(null)
 const tax = ref<TaxProfile>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
@@ -165,6 +165,7 @@ async function saveNotify(removeToken = false) {
   notifyMsg.value = null
   const body: Record<string, unknown> = {
     enabled: notify.value.enabled, chat_id: notify.value.chat_id, events: notify.value.events,
+    depots: notify.value.depots,
   }
   if (removeToken) body.token = ''
   else if (notifyToken.value) body.token = notifyToken.value

@@ -55,7 +55,7 @@ def test_opt_in_sends_one_message_per_run_with_selected_events(tmp_path: Path) -
     assert url == f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     text = __import__("json").loads(body)
     assert text["chat_id"] == "42"
-    assert "2 von 2 Depots" in text["text"] and "Datenproblem" not in text["text"]
+    assert text["text"].count("Wert: ") == 2 and "Datenproblem" not in text["text"]
     assert "keine Anlageberatung" in text["text"]
     assert e.sched.runs()[0]["detail"]["notification"] == {"status": "sent"}
 
@@ -89,12 +89,13 @@ def test_data_problem_message_and_unselected_event_is_silent(tmp_path: Path) -> 
 def test_failure_does_not_break_run_and_token_never_logged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    e = env(tmp_path, at(5, 20))
-    configure(tmp_path, e.engine)
     caplog.set_level(logging.DEBUG)
-    for fake, key in ((Fake(boom=True), "notifications.unreachable"),
-                      (Fake(status=401), "notifications.bad_token"),
-                      (Fake(status=500), "notifications.rejected")):  # fmt: skip
+    for i, (fake, key) in enumerate(((Fake(boom=True), "notifications.unreachable"),
+                                     (Fake(status=401), "notifications.bad_token"),
+                                     (Fake(status=500), "notifications.rejected"))):  # fmt: skip
+        sub = tmp_path / str(i)  # a run that advances nothing sends nothing: one data dir each
+        e = env(sub, at(5, 20))
+        configure(sub, e.engine)
         e.sched.notify_transport = fake
         e.sched.run("manual")
         run = e.sched.runs()[0]
@@ -105,10 +106,11 @@ def test_failure_does_not_break_run_and_token_never_logged(
     assert "telegram notification failed" in caplog.text
 
 
-def test_new_decision_count_in_message(tmp_path: Path) -> None:
-    text = n.build_message(["new_decision"], {"portfolios": [], "decisions": 3}, "ok", "2024-01-05")
-    assert text is not None and "Neue Entscheidungen in der Simulation: 3." in text
-    assert n.build_message(["new_decision"], {"portfolios": [], "decisions": 0}, "ok", "d") is None
+def test_new_decision_count_in_message() -> None:
+    detail = {"portfolios": [], "decisions": 3}
+    (text,) = n.build_messages(["new_decision"], detail, [])
+    assert "Neue Entscheidungen in der Simulation: 3." in text and "Anlageberatung" in text
+    assert n.build_messages(["new_decision"], {"portfolios": [], "decisions": 0}, []) == []
 
 
 def test_token_file_is_private_and_not_in_backup(tmp_path: Path) -> None:
@@ -129,8 +131,8 @@ def test_api_roundtrip_token_is_write_only(tmp_path: Path) -> None:
     app = create_app(tmp_path)
     c = TestClient(app)
     assert c.get("/api/notifications").json() == {
-        "enabled": False, "chat_id": "", "events": list(n.EVENTS), "token_set": False,
-        "last_result": None,
+        "enabled": False, "chat_id": "", "events": list(n.EVENTS), "depots": None,
+        "token_set": False, "last_result": None,
     }  # fmt: skip
     r = c.put(
         "/api/notifications",
@@ -138,7 +140,8 @@ def test_api_roundtrip_token_is_write_only(tmp_path: Path) -> None:
     )
     assert r.status_code == 200 and TOKEN not in r.text
     got = c.get("/api/notifications").json()
-    assert got == {"enabled": True, "chat_id": "42", "events": ["daily_summary"], "token_set": True,
+    assert got == {"enabled": True, "chat_id": "42", "events": ["daily_summary"], "depots": None,
+                   "token_set": True,
                    "last_result": None}  # fmt: skip
     c.put("/api/notifications", json={**got, "enabled": False})  # token omitted: kept
     assert c.get("/api/notifications").json()["token_set"] is True
