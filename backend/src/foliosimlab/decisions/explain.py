@@ -27,7 +27,9 @@ from foliosimlab.core.events import LedgerEvent, TaxPaid, TaxRefund
 from foliosimlab.decisions.records import DecisionRecord
 from foliosimlab.llm.port import LlmError, LlmProvider
 
-PROMPT_VERSION = 3  # 2: instrument ids stay unformatted (#219); 3: no internal fields (#222)
+# 2: instrument ids stay unformatted (#219); 3: no internal fields (#222);
+# 4: opaque fact aliases, no sequence numbers in the prompt (#345)
+PROMPT_VERSION = 4
 TEMPLATE = "template"
 
 _DATE_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -238,7 +240,8 @@ _DE_TEXT = {
     "prompt": (
         "Erkläre auf Deutsch in wenigen sachlichen Sätzen, warum diese Simulationsentscheidung "
         "so ausgefallen ist. Nutze ausschließlich die folgenden Fakten (id | Bezeichnung | Wert). "
-        "Jeder Satz nennt in `facts` die ids der Fakten, auf die er sich stützt. Zahlen, Daten "
+        "Jeder Satz nennt in `facts` die ids aller Fakten, auf die er sich stützt (auch für jedes "
+        "genannte Datum, Instrument und jede Zahl). Zahlen, Daten "
         "und Instrumente müssen genau so (deutsche Schreibweise) in den genannten Fakten stehen; "
         "erfinde nichts, rechne nichts, gib keine Empfehlung. Antworte als JSON "
         '{{"sentences": [{{"text": "...", "facts": ["id"]}}]}}.\n\n'
@@ -259,7 +262,8 @@ _EN_TEXT = {
     "prompt": (
         "Explain in English, in a few factual sentences, why this simulation decision turned "
         "out as it did. Use only the following facts (id | label | value). Each sentence lists "
-        "in `facts` the ids of the facts it relies on. Numbers, dates and instruments must "
+        "in `facts` the ids of all facts it relies on (also for every date, instrument and "
+        "number it mentions). Numbers, dates and instruments must "
         "appear exactly like this (English notation) in the cited facts; invent nothing, "
         "calculate nothing, give no recommendation. Answer as JSON "
         '{{"sentences": [{{"text": "...", "facts": ["id"]}}]}}.\n\n'
@@ -900,9 +904,31 @@ SCHEMA: dict[str, Any] = {
 }
 
 
+def fact_aliases(sheet: list[Fact]) -> dict[str, str]:
+    """Opaque prompt ids (``f1``, ``f2``, ...) by fact id.
+
+    Real fact ids may contain ledger sequence numbers (``effect.7.TransferIn.price``); a model
+    would read them as citable numbers, so the prompt offers aliases instead (#345).
+    """
+    return {f.id: f"f{i}" for i, f in enumerate(sheet, 1)}
+
+
 def build_prompt(d: DecisionRecord, sheet: list[Fact], lang: str = "de") -> str:
-    lines = "\n".join(f"{f.id} | {f.label} | {f.display}" for f in sheet)
+    alias = fact_aliases(sheet)
+    lines = "\n".join(f"{alias[f.id]} | {f.label} | {f.display}" for f in sheet)
     return _txt(lang)["prompt"].format() + lines
+
+
+def _resolve_aliases(items: list[dict[str, Any]], sheet: list[Fact]) -> list[dict[str, Any]]:
+    """Replace prompt aliases in the cited ids by fact ids; unknown ids stay (and are rejected)."""
+    back = {a: i for i, a in fact_aliases(sheet).items()}
+    out = []
+    for it in items:
+        ids = it.get("facts")
+        if isinstance(ids, list):
+            it = {**it, "facts": [back.get(i, i) if isinstance(i, str) else i for i in ids]}
+        out.append(it)
+    return out
 
 
 # -- orchestration ----------------------------------------------------------------------
@@ -952,6 +978,7 @@ def explain(
     items = res.data.get("sentences", []) if isinstance(res.data, dict) else []
     if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
         items = []
+    items = _resolve_aliases(items, sheet)
     violations = validate_sentences(items, sheet, known, lang)
     if violations:
         out = Explanation(d.id, seq, TEMPLATE, PROMPT_VERSION, template, sheet,
