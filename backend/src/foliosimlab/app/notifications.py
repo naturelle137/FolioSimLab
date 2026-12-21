@@ -5,7 +5,9 @@
 file ``<data_dir>/secrets/telegram_token`` (mode 0600), never in the SQLite database: backups
 and exports therefore cannot contain it. It is never logged: the token is part of the request
 URL, so errors are reduced to a message key plus the HTTP status, never the URL or exception text.
-One message is sent per scheduler run, containing only the events the user selected.
+One message is sent per scheduler run (split at Telegram's 4096 characters), containing only the
+events the user selected. The daily summary describes each depot that advanced (value, change,
+movers by name, next savings plan) and is silent when no depot advanced.
 Messages are plain statements about the simulation, not investment advice.
 """
 
@@ -19,12 +21,18 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
 
 from sqlalchemy import Engine, text
 
 from foliosimlab.app.language import get_language
+from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.data.store import MarketStore
+from foliosimlab.perf.depot_summary import DepotSummary, depot_summary
+from foliosimlab.sim.engine import Simulator
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +41,7 @@ EVENTS = ("daily_summary", "new_decision", "data_problem")
 TOKEN_FILE = Path("secrets") / "telegram_token"
 API = "https://api.telegram.org/bot{token}/sendMessage"
 TIMEOUT_SECONDS = 10.0
+TELEGRAM_LIMIT = 4096  # characters per message
 _TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{20,}")
 
 # (url, json body, timeout) -> (HTTP status, response bytes); raises OSError when unreachable.
@@ -88,6 +97,7 @@ class NotificationSettings:
     enabled: bool = False
     chat_id: str = ""
     events: list[str] = field(default_factory=lambda: list(EVENTS))
+    depots: list[str] | None = None  # portfolio ids in the daily summary; None: all depots
 
 
 def load_settings(engine: Engine) -> NotificationSettings:
@@ -102,11 +112,14 @@ def load_settings(engine: Engine) -> NotificationSettings:
         bool(d.get("enabled", False)),
         str(d.get("chat_id", "")),
         [e for e in d.get("events", EVENTS) if e in EVENTS],
+        d.get("depots"),
     )
 
 
 def save_settings(engine: Engine, s: NotificationSettings) -> None:
-    value = json.dumps({"enabled": s.enabled, "chat_id": s.chat_id, "events": s.events})
+    value = json.dumps(
+        {"enabled": s.enabled, "chat_id": s.chat_id, "events": s.events, "depots": s.depots}
+    )
     with engine.begin() as c:
         c.execute(
             text(
@@ -151,60 +164,203 @@ def make_notifier(
 
 # -- message -----------------------------------------------------------------------------------
 _EN_MESSAGE = {
-    "summary": "Daily summary {day}: {ok} of {total} portfolios advanced ({days} trading days), "
-    "run {result}.",
-    "ok": "successful",
-    "errors": "with errors",
+    "depot": 'Depot "{name}" as of {day}',
+    "value": "Value: {value}",
+    "value_unknown": "Value: not available (no close for: {names})",
+    "change": "Change vs. {prev}: {change} ({pct})",
+    "no_change": "Change vs. previous trading day: not available yet",
+    "since_start": "Since start: {gain} ({pct})",
+    "unrealised": "Unrealised gain vs. cost basis: {gain} ({pct})",
+    "movers": "Biggest movers:",
+    "mover": "- {name}: {impact}",
+    "savings": "Next savings plan: {day}, {amount}",
+    "savings_paused": "Savings plan paused until {month}",
+    "savings_paused_open": "Savings plan paused",
+    "stale": "Last known close used: {items}",
+    "stale_item": "{name} of {day} ({age} d old)",
     "decisions": "New decisions in the simulation: {n}.",
     "data_errors": "Data problem: {n} errors during the update ({subjects}).",
     "failed": "Advancing failed for: {ids}.",
     "footer": "Simulation, not investment advice.",
+    "test": "FolioSimLab: test message. Notifications work.",
+    "nothing": "No depot to report yet.",
 }
 _DE_MESSAGE = {
-    "summary": "Tageszusammenfassung {day}: {ok} von {total} Depots fortgeschrieben "
-    "({days} Handelstage), Lauf {result}.",
-    "ok": "erfolgreich",
-    "errors": "mit Fehlern",
+    "depot": "Depot „{name}“ – Stand {day}",
+    "value": "Wert: {value}",
+    "value_unknown": "Wert: nicht verfügbar (kein Kurs für: {names})",
+    "change": "Veränderung zum {prev}: {change} ({pct})",
+    "no_change": "Veränderung zum Vortag: noch nicht verfügbar",
+    "since_start": "Seit Start: {gain} ({pct})",
+    "unrealised": "Unrealisierter Gewinn ggü. Einstand: {gain} ({pct})",
+    "movers": "Größte Bewegungen:",
+    "mover": "- {name}: {impact}",
+    "savings": "Nächster Sparplan: {day}, {amount}",
+    "savings_paused": "Sparplan pausiert bis {month}",
+    "savings_paused_open": "Sparplan pausiert",
+    "stale": "Letzter bekannter Schlusskurs verwendet: {items}",
+    "stale_item": "{name} vom {day} ({age} Tage alt)",
     "decisions": "Neue Entscheidungen in der Simulation: {n}.",
     "data_errors": "Datenproblem: {n} Fehler bei der Aktualisierung ({subjects}).",
     "failed": "Fortschreibung fehlgeschlagen für: {ids}.",
     "footer": "Simulation, keine Anlageberatung.",
+    "test": "FolioSimLab: Testnachricht. Benachrichtigungen funktionieren.",
+    "nothing": "Noch kein Depot zum Berichten.",
 }
 
 
-def build_message(
-    events: list[str], detail: dict[str, Any], status: str, run_day: str, lang: str = "de"
-) -> str | None:
-    """Text (German or English) for the selected events, or ``None`` when none applies."""
+def _num(value: Decimal, lang: str, places: int = 2, sign: bool = False) -> str:
+    text_ = f"{value:{'+' if sign else ''},.{places}f}"
+    if lang == "en":
+        return text_
+    return text_.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+
+
+def _eur(value: Decimal, lang: str, sign: bool = False) -> str:
+    if lang != "en":
+        return f"{_num(value, lang, sign=sign)} €"
+    prefix = "-" if value < 0 else "+" if sign else ""
+    return f"{prefix}€{_num(abs(value), lang)}"
+
+
+def _pct(value: Decimal | None, lang: str) -> str:
+    return "–" if value is None else f"{_num(value * 100, lang, sign=True)} %"
+
+
+def _day(d: date, lang: str) -> str:
+    return d.isoformat() if lang == "en" else d.strftime("%d.%m.%Y")
+
+
+def _month(ym: str, lang: str) -> str:
+    return ym if lang == "en" else f"{ym[5:]}/{ym[:4]}"
+
+
+def render_depot(s: DepotSummary, lang: str = "de") -> str:
+    """The block of one depot (summary lines only, no footer)."""
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    if s.day is None:
+        return m["depot"].format(name=s.name, day="–")
+    lines = [m["depot"].format(name=s.name, day=_day(s.day, lang))]
+    if s.value is None:
+        lines.append(m["value_unknown"].format(names=", ".join(s.unpriced)))
+    else:
+        lines.append(m["value"].format(value=_eur(s.value, lang)))
+    if s.change is not None and s.previous_day is not None:
+        lines.append(m["change"].format(prev=_day(s.previous_day, lang),
+                                        change=_eur(s.change, lang, True),
+                                        pct=_pct(s.change_pct, lang)))  # fmt: skip
+    else:
+        lines.append(m["no_change"])
+    if s.since_start is not None:
+        lines.append(m["since_start"].format(gain=_eur(s.since_start, lang, True),
+                                             pct=_pct(s.since_start_pct, lang)))  # fmt: skip
+    if s.unrealised is not None:
+        lines.append(m["unrealised"].format(gain=_eur(s.unrealised, lang, True),
+                                            pct=_pct(s.unrealised_pct, lang)))  # fmt: skip
+    if s.movers:
+        lines.append(m["movers"])
+        lines += [m["mover"].format(name=x.name, impact=_eur(x.impact, lang, True))
+                  for x in s.movers]  # fmt: skip
+    ns = s.next_savings
+    if ns.status == "scheduled" and ns.date is not None and ns.amount is not None:
+        lines.append(m["savings"].format(day=_day(ns.date, lang), amount=_eur(ns.amount, lang)))
+    elif ns.status == "paused":
+        lines.append(m["savings_paused"].format(month=_month(ns.paused_until, lang))
+                     if ns.paused_until else m["savings_paused_open"])  # fmt: skip
+    if s.stale:
+        items = "; ".join(m["stale_item"].format(name=x.name, day=_day(x.bar_date, lang),
+                                                 age=x.age_days) for x in s.stale)  # fmt: skip
+        lines.append(m["stale"].format(items=items))
+    return "\n".join(lines)
+
+
+def chunk(blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
+    """Pack blocks (separated by an empty line) into messages of at most ``limit`` characters;
+    the last one ends with the footer. A single block longer than the limit is cut."""
+    room = limit - len(footer) - 2
+    parts: list[str] = []
+    cur = ""
+    for block in blocks:
+        block = block[:room]
+        if cur and len(cur) + 2 + len(block) > room:
+            parts.append(cur)
+            cur = ""
+        cur = f"{cur}\n\n{block}" if cur else block
+    if cur:
+        parts.append(cur)
+    if not parts:
+        return []
+    parts[-1] = f"{parts[-1]}\n\n{footer}"
+    return parts
+
+
+def build_messages(
+    events: list[str],
+    detail: dict[str, Any],
+    summaries: list[DepotSummary],
+    lang: str = "de",
+) -> list[str]:
+    """Messages (German or English) for the selected events; empty when nothing is to report.
+
+    ``summaries``: the depots to describe, already restricted to those that advanced.
+    """
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
     portfolios = detail.get("portfolios", [])
-    lines: list[str] = []
+    blocks: list[str] = []
     if "daily_summary" in events:
-        ok = sum(1 for p in portfolios if p["status"] == "ok")
-        days = sum(p.get("days", 0) for p in portfolios if p["status"] == "ok")
-        lines.append(
-            m["summary"].format(
-                day=run_day,
-                ok=ok,
-                total=len(portfolios),
-                days=days,
-                result=m["ok"] if status == "ok" else m["errors"],
-            )
-        )
+        blocks += [render_depot(s, lang) for s in summaries]
     n = int(detail.get("decisions", 0))
     if "new_decision" in events and n:
-        lines.append(m["decisions"].format(n=n))
+        blocks.append(m["decisions"].format(n=n))
     if "data_problem" in events:
         errors = detail.get("data_errors", [])
         failed = [p["portfolio_id"] for p in portfolios if p["status"] == "failed"]
         if errors:
             subjects = ", ".join(sorted({e["subject"] for e in errors}))
-            lines.append(m["data_errors"].format(n=len(errors), subjects=subjects))
+            blocks.append(m["data_errors"].format(n=len(errors), subjects=subjects))
         if failed:
-            lines.append(m["failed"].format(ids=", ".join(failed)))
-    if not lines:
-        return None
-    return "\n".join([*lines, "", m["footer"]])
+            blocks.append(m["failed"].format(ids=", ".join(failed)))
+    return chunk(blocks, m["footer"])
+
+
+def _simulator(engine: Engine, data_dir: Path) -> Simulator:
+    return Simulator(LedgerService(engine), MarketStore(data_dir), engine)
+
+
+def summaries_for(
+    engine: Engine, data_dir: Path, only: list[str] | None = None, wanted: list[str] | None = None
+) -> list[DepotSummary]:
+    """Summaries of the portfolios in ``wanted`` (default: all) and, if given, in ``only``."""
+    sim = _simulator(engine, data_dir)
+    with engine.connect() as c:
+        ids = [r[0] for r in c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY 1"))]
+    ids = [i for i in ids if (wanted is None or i in wanted) and (only is None or i in only)]
+    return [depot_summary(engine, MarketStore(data_dir), sim, i) for i in ids]
+
+
+def advanced(detail: dict[str, Any]) -> list[str]:
+    """Portfolios the run advanced by at least one trading day."""
+    return [
+        p["portfolio_id"]
+        for p in detail.get("portfolios", [])
+        if p["status"] == "ok" and p.get("days", 0) > 0
+    ]
+
+
+def preview(engine: Engine, data_dir: Path) -> dict[str, Any]:
+    """The message as it would be built from the current data (all selected depots, whether or
+    not they advanced today): ``text`` (the messages joined), ``messages`` and ``summaries``."""
+    s, lang = load_settings(engine), get_language(engine)
+    summaries = summaries_for(engine, data_dir, wanted=s.depots)
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    messages = chunk([render_depot(x, lang) for x in summaries], m["footer"])
+    if not messages:
+        messages = [f"{m['nothing']}\n\n{m['footer']}"]
+    return {
+        "text": "\n\n".join(messages),
+        "messages": messages,
+        "summaries": [x.to_dict() for x in summaries],
+    }
 
 
 def notify_run(
@@ -221,12 +377,17 @@ def notify_run(
         notifier = make_notifier(engine, data_dir, transport)
         if notifier is None:
             return {"status": "skipped"}
-        message = build_message(
-            load_settings(engine).events, detail, status, run_day, get_language(engine)
+        settings = load_settings(engine)
+        summaries = (
+            summaries_for(engine, data_dir, only=advanced(detail), wanted=settings.depots)
+            if "daily_summary" in settings.events
+            else []
         )
-        if message is None:
+        messages = build_messages(settings.events, detail, summaries, get_language(engine))
+        if not messages:
             return {"status": "skipped"}
-        notifier.send(message)
+        for message in messages:
+            notifier.send(message)
         return {"status": "sent"}
     except NotificationError as exc:
         log.warning("telegram notification failed: %s (HTTP %s)", exc.key, exc.status)

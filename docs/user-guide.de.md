@@ -327,7 +327,12 @@ Simulation, keine Anlageberatung.
 - **Einrichtung:** **Einrichtung neu starten** wiederholt die Einrichtung vom ersten Start.
 - **Telegram-Benachrichtigungen:** optional und standardmäßig aus. Nach automatischen
   Läufen sendet FolioSimLab eine Nachricht an deinen eigenen Telegram-Bot. Der Token
-  bleibt nur auf diesem Rechner.
+  bleibt nur auf diesem Rechner. Die Tagesnachricht nennt je Depot Wert, Veränderung zum
+  Vortag und seit Start (EUR und %), unrealisierten Gewinn, die drei größten Bewegungen mit
+  Namen und den nächsten Sparplan (oder „pausiert bis …“). Fehlt der heutige Schlusskurs,
+  gilt der letzte bekannte, mit Datum und Alter. An Wochenenden, Börsenfeiertagen und ohne
+  fortgeschriebenes Depot kommt keine Nachricht. **Testnachricht senden** schickt den Text
+  aus den aktuellen Daten; `GET /api/notifications/preview` liefert ihn ebenfalls.
 
 ![Einstellungen](screenshots/settings.png)
 

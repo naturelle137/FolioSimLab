@@ -166,7 +166,7 @@ Optional `crisis` rules in the strategy configuration measure portfolio and benc
 - **Accessibility:** the interface targets WCAG 2.2 level AA and is checked automatically on every page and dialog. You can use it with the keyboard only (skip link, Tab, arrow keys on tabs, Escape closes dialogs); charts offer their data as tables. Details: [accessibility](accessibility.md).
 - **Update check:** off by default. When **Check for updates (request to api.github.com)** is enabled, the app asks the GitHub Releases API at most once a day and shows a dismissible notice; nothing is downloaded or installed automatically.
 - **Setup:** **Restart setup** repeats the first-run setup.
-- **Telegram notifications:** optional and off by default. With **Enable notifications**, the app messages your own Telegram bot after automatic runs. Enter **Bot token** and **Chat ID**; **Send test message** checks them. The token stays on this computer.
+- **Telegram notifications:** optional and off by default. With **Enable notifications**, the app messages your own Telegram bot after automatic runs. Enter **Bot token** and **Chat ID**; **Send test message** checks them. The token stays on this computer. The daily message names, per depot, the value, the change vs the previous trading day and since start (EUR and %), the unrealised gain, the three biggest movers by name and the next savings plan (or "paused until …"). If today's close is missing, the last known close is used, with its date and age. There is no message on weekends, exchange holidays or when no depot advanced. **Send test message** sends the text built from the current data; `GET /api/notifications/preview` returns it too.
 
 ![Settings (synthetic sample data)](screenshots/en/settings.png)
 

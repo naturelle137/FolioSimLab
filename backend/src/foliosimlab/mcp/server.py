@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 from sqlalchemy import text
 
-from foliosimlab.api import data, performance, portfolios
+from foliosimlab.api import data, notifications, performance, portfolios
 from foliosimlab.api.explain import explanation
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.core.instruments import simulatable
@@ -117,6 +117,12 @@ def make_mcp(app: FastAPI) -> FastMCP:
         return result(
             portfolios.create_portfolio(request, portfolios.PortfolioIn(name=name, config=config))
         )
+
+    @server.tool()
+    def notification_preview() -> dict[str, Any]:
+        """The daily Telegram message as built from the current data (text and structured
+        per-depot summary: value, change, unrealised gain, movers, next savings plan)."""
+        return result(notifications.get_preview(request))
 
     @server.tool()
     def advance_portfolio(portfolio_id: str, to: date | None = None) -> dict[str, Any]:
