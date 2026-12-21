@@ -26,6 +26,7 @@ from foliosimlab.data.holdings import HoldingsStore
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import DERIVED, MANUAL, AsOfResult, MarketStore
 from foliosimlab.decisions.records import list_decisions
+from foliosimlab.perf.depot_summary import depot_summary
 from foliosimlab.perf.risk import Position, compute_risk
 from foliosimlab.sim import basis as price_basis
 from foliosimlab.sim.config import (
@@ -494,6 +495,20 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         ),  # fmt: skip
         not_simulatable=blocked,
     )
+
+
+@router.get("/api/portfolios/{pid}/summary")
+def get_summary(request: Request, pid: str) -> dict[str, Any]:
+    """Start screen figures of one depot (``perf/depot_summary.py``): value, changes (day, week,
+    year to date), unrealised gain, tax if sold, allowance, dividends, next savings plan, price
+    warnings. ``kind`` is ``real`` for a depot taken over from a real one."""
+    sim = _sim(request)
+    try:
+        sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    store = MarketStore(request.app.state.data_dir)
+    return depot_summary(request.app.state.engine, store, sim, pid).to_dict()
 
 
 def _derived_flag(e: Any) -> dict[str, bool]:

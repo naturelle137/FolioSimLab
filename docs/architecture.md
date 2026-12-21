@@ -948,7 +948,13 @@ scheduler run the message with the selected events is sent (split at Telegram's
 (`as_of` query: value, change vs the previous trading day and since start, unrealised
 gain, three biggest movers by name, next savings plan; the last known close with date
 and age when today's close is missing) for each depot that advanced (`days > 0`), so
-it is silent on weekends, holidays and without portfolios. Setting `depots` (ids,
+it is silent on weekends, holidays and without portfolios. The same read model feeds the start
+screen (#363; `GET /api/portfolios/{id}/summary`, MCP `depot_summary`): week and year-to-date
+change, tax if everything were sold (`perf/liquidation.py`: trial sale on a fork of the tax
+engine; fees and Kapitalertragsteuer/Soli/church tax), Sparer-Pauschbetrag used/left
+(`TaxEngine.summary_for`), dividends this year and expected for the next 12 months (trailing 12
+months of stored dividends per share × current quantity, an estimate) and `kind` (`real` when
+the depot has opening positions, else `simulation`). Real depots are listed first. Setting `depots` (ids,
 `null` = all) limits the depots; the outcome
 (`sent`/`skipped`/`failed` + key) is stored in the run's `detail.notification`
 and shown in the settings section; a failure never changes the run status or

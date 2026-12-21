@@ -78,7 +78,7 @@ for (const lang of ['de', 'en'] as const) {
         await page.setViewportSize({ width, height: 900 })
         await mockApi(page, lang, affected)
         await page.goto('/')
-        await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible()
+        await expect(page.getByRole('heading', { name, level: 3 })).toBeVisible()
         if (!affected) return expect(page.getByTestId('split-closed-day')).toHaveCount(0)
         await checkNotice(page, width, [texts[lang].title, texts[lang].overview, texts[lang].day], `overview-${lang}-${width}.png`)
       })
