@@ -66,9 +66,10 @@ from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.liquidation import liquidate
+from foliosimlab.sim.basis import day_prices
 from foliosimlab.sim.clock import savings_due_date
 from foliosimlab.sim.config import SavingsPlan, SimConfig
-from foliosimlab.sim.engine import booked_fund_prices, net_flows
+from foliosimlab.sim.engine import MAX_STALENESS_DAYS, booked_fund_prices, net_flows
 from foliosimlab.sim.opening import Splits, booked_splits, price_at
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import list_plan_versions, plan_version_for
@@ -200,14 +201,27 @@ class _Valuation:
 
 
 def _value(
-    store: MarketStore, cfg: SimConfig, events: list[LedgerEvent], state: LedgerState,
-    base: str, day: date,
+    engine: Engine, store: MarketStore, cfg: SimConfig, events: list[LedgerEvent],
+    state: LedgerState, base: str, day: date,
 ) -> _Valuation:  # fmt: skip
+    """Value of ``state`` on ``day``.
+
+    The closes are those of the stored valuation of the day (``sim.basis.day_prices``, #314), so
+    a price added or corrected later does not change the value of a simulated day. What the
+    stored valuation lacked (no price within the staleness bound) and days without one take the
+    last known close however old.
+    """
     val = _Valuation(state, base)
     positions = state.positions()
     unbooked = Splits(store, cfg).uncounted(positions, booked_splits(events, day))
+    booked = day_prices(
+        engine, store, cfg, state.portfolio_id, MAX_STALENESS_DAYS, events,
+        state.allow_negative_cash, positions, day,
+    )  # fmt: skip
     for iid, qty in sorted(positions.items()):
-        r = price_at(store, cfg, iid, day, _ANY_AGE, unbooked=unbooked)
+        r = None if booked is None else booked.get(iid)
+        if r is None or r.status is AsOfStatus.MISSING or r.close is None:
+            r = price_at(store, cfg, iid, day, _ANY_AGE, unbooked=unbooked)
         if r.status is AsOfStatus.MISSING or r.close is None:
             val.unpriced.append(iid)
             continue
@@ -229,7 +243,10 @@ def next_savings(cfg: SimConfig, plans: tuple[SavingsPlan, ...] | None, day: dat
     if plans is None:  # the creation config's single amount
         if cfg.savings_amount <= 0:
             return NextSavings("none")
-        plans = (SavingsPlan("1", "-", cfg.savings_amount, cfg.savings_day, "0001-01"),)
+        try:
+            plans = (SavingsPlan("1", "-", cfg.savings_amount, cfg.savings_day, "0001-01"),)
+        except ValueError:  # an old config with a sub-cent amount: the run stops there anyway
+            return NextSavings("none")
     best: dict[date, Decimal] = {}
     paused: list[str | None] = []
     for p in plans:
@@ -384,7 +401,9 @@ def depot_summary(
         return m.name if m else iid
 
     base = ledger.get_portfolio(portfolio_id).base_currency
-    now = _value(store, cfg, events, _state(engine, ledger, portfolio_id, events, day), base, day)
+    now = _value(
+        engine, store, cfg, events, _state(engine, ledger, portfolio_id, events, day), base, day
+    )
     out = DepotSummary(portfolio_id, name, day, prev_day, now.total)
     out.unpriced = [label(i) for i in now.unpriced]
     out.stale = [StalePrice(i, label(i), d, a) for i, (d, a) in sorted(now.ages.items())]
@@ -415,7 +434,7 @@ def depot_summary(
             if base_day is None or base_day >= day:
                 continue
             then = _value(
-                store, cfg, events, _state(engine, ledger, portfolio_id, events, base_day),
+                engine, store, cfg, events, _state(engine, ledger, portfolio_id, events, base_day),
                 base, base_day,
             )  # fmt: skip
             if then.total is None:
@@ -427,7 +446,13 @@ def depot_summary(
     if prev_day is None:
         return out
     before = _value(
-        store, cfg, events, _state(engine, ledger, portfolio_id, events, prev_day), base, prev_day
+        engine,
+        store,
+        cfg,
+        events,
+        _state(engine, ledger, portfolio_id, events, prev_day),
+        base,
+        prev_day,
     )
     out.previous_value = before.total
     between = [e for e in events if prev_day < e.event_time.date() <= day]
