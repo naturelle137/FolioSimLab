@@ -81,7 +81,7 @@ def test_unparsable_versions_never_newer(bad: str) -> None:
 def test_prereleases_only_for_prerelease_running() -> None:
     rels = [release("v0.8.0-alpha", pre=True), release("v0.7.1")]
     assert uc.newest_release(rels, "0.7.0a0") == {
-        "version": "0.8.0-alpha", "url": REL + "v0.8.0-alpha", "notes": "Notes",
+        "version": "0.8.0-alpha", "url": REL + "v0.8.0-alpha", "notes": "Notes", "assets": {},
     }  # fmt: skip
     assert uc.newest_release([rels[0]], "0.7.0") is None  # stable user never sees a pre-release
     assert uc.newest_release(rels, "0.7.0") is not None
@@ -104,7 +104,9 @@ def test_notes_excerpt_is_bounded() -> None:
 def test_disabled_by_default_makes_zero_requests(client: TestClient) -> None:
     fake = Fake([release("v9.0.0")])
     engine = client.app.state.engine  # type: ignore[attr-defined]
-    assert client.get("/api/settings/update-check").json() == {"enabled": False}
+    assert client.get("/api/settings/update-check").json() == {
+        "enabled": False, "auto_install": False,
+    }  # fmt: skip
     assert uc.check_if_due(engine, fake, NOW, "0.7.0") is False
     assert fake.calls == []
     assert client.get("/api/update").json() == {"notice": None}
@@ -140,7 +142,13 @@ def test_notice_dismiss_sticks_until_newer_release(client: TestClient) -> None:
     client.put("/api/settings/update-check", json={"enabled": True})
     uc.check_if_due(engine, Fake([release("v9.0.0", body="Neu")]), NOW, "0.7.0")
     notice = client.get("/api/update").json()["notice"]
-    assert notice == {"version": "9.0.0", "url": REL + "v9.0.0", "notes": "Neu"}
+    assert notice == {
+        "version": "9.0.0",
+        "url": REL + "v9.0.0",
+        "notes": "Neu",
+        "installable": False,
+        "manual_reason": "dev",
+    }  # fmt: skip (a development checkout can only show the link)
     assert client.post("/api/update/dismiss").json() == {"notice": None}
     assert client.get("/api/update").json() == {"notice": None}
     later = NOW + timedelta(days=2)

@@ -9,7 +9,9 @@ built frontend (PyInstaller one-folder bundle). Release artifacts per OS:
 | macOS arm64 | `FolioSimLab-<v>-macos-arm64.dmg` (`.app`, ad-hoc signed) |
 | Linux x64 | `FolioSimLab-<v>-linux-x64.AppImage`, `…-linux-x64.tar.gz` |
 
-Each release also carries `SHA256SUMS`. Third-party licence notices
+Each release also carries `SHA256SUMS`. The built-in self-update uses the Linux AppImage and
+`.tar.gz` and the Windows portable `.zip` (asset names above are part of its contract); the
+Windows installer and the macOS `.dmg` are updated by hand. Third-party licence notices
 (`THIRD_PARTY_LICENSES.txt`: runtime Python packages via `pip-licenses`, frontend
 production deps via `pnpm licenses`) and `LICENSE` are inside every bundle.
 

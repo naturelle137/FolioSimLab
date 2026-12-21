@@ -1140,13 +1140,65 @@
     }
   },
   "update": {
-    "title": "Update-Prüfung",
-    "intro": "Optional und standardmäßig aus. Wenn aktiviert, fragt FolioSimLab höchstens einmal täglich bei GitHub an, ob eine neuere Version erschienen ist. Dabei werden keine Kennungen oder Nutzungsdaten gesendet. Es wird nichts automatisch heruntergeladen oder installiert.",
+    "title": "Update",
+    "intro": "Optional und standardmäßig aus. Wenn aktiviert, fragt FolioSimLab höchstens einmal täglich bei GitHub an, ob eine neuere Version erschienen ist. Dabei werden keine Kennungen oder Nutzungsdaten gesendet. Installiert wird nur auf deinen Klick (oder, wenn du es unten erlaubst, automatisch): Das Paket kommt von github.com, wird gegen die Prüfsumme (SHA256SUMS) des Releases geprüft, deine Daten werden gesichert, und bei jedem Fehler läuft die alte Version weiter.",
     "enabled": "Nach Updates suchen (Anfrage an api.github.com)",
-    "notice": "Neue Version verfügbar: {version}",
+    "auto": "Neue Versionen automatisch installieren (nur mit Update-Prüfung; aus ist die Voreinstellung)",
+    "notice": "Version {version} verfügbar",
     "notesTitle": "Änderungen:",
     "link": "Zur Release-Seite",
-    "dismiss": "Hinweis schließen"
+    "dismiss": "Hinweis schließen",
+    "install": "Jetzt aktualisieren",
+    "running": "Installierte Version: {version}",
+    "oldVersionRuns": "Die bisherige Version läuft unverändert weiter.",
+    "reconnectFailed": "FolioSimLab ist nach dem Neustart nicht wieder erreichbar. Starte die App von Hand; schlägt der Start fehl, stellt sie die vorherige Version selbst wieder her.",
+    "phase": {
+      "downloading": "Paket wird heruntergeladen …",
+      "verifying": "Prüfsumme wird geprüft …",
+      "backup": "Datensicherung wird erstellt …",
+      "staging": "Neue Version wird vorbereitet …",
+      "restarting": "FolioSimLab startet neu …"
+    },
+    "manual": {
+      "installer": "Diese Installation (Windows-Installer) aktualisiert sich nicht selbst: Lade den neuen Installer von der Release-Seite und führe ihn aus; deine Daten bleiben erhalten.",
+      "dmg": "Unter macOS lädst du das neue Paket (.dmg) von der Release-Seite und ersetzt die App im Ordner „Programme“; deine Daten bleiben erhalten.",
+      "readonly": "Der Programmordner ist nicht beschreibbar. Lade die neue Version von der Release-Seite.",
+      "dev": "Dies ist keine installierte App (Entwicklungsstand). Aktualisiere sie mit git.",
+      "platform": "Für diese Plattform gibt es keine Selbst-Aktualisierung. Lade die neue Version von der Release-Seite."
+    },
+    "error": {
+      "busy": "Es läuft bereits ein Update.",
+      "not_installable": "Diese Installation kann sich nicht selbst aktualisieren.",
+      "unexpected": "Das Update ist unerwartet fehlgeschlagen.",
+      "no_release": "Die neue Version konnte bei GitHub nicht abgerufen werden.",
+      "no_asset": "Das Release enthält kein Paket für diese Installation.",
+      "no_checksums": "Das Release enthält keine Prüfsummen-Datei (SHA256SUMS). Es wurde nichts installiert.",
+      "checksum_missing": "Für das Paket steht keine Prüfsumme in SHA256SUMS. Es wurde nichts installiert.",
+      "checksum_mismatch": "Die Prüfsumme des Downloads stimmt nicht. Das Paket wurde verworfen und nichts installiert.",
+      "bad_origin": "Die Download-Adresse liegt nicht bei github.com. Es wurde nichts geladen.",
+      "download_failed": "Der Download ist fehlgeschlagen oder wurde unterbrochen.",
+      "disk_full": "Nicht genug freier Speicherplatz für das Update.",
+      "backup_failed": "Die Datensicherung vor dem Update ist fehlgeschlagen. Es wurde nichts geändert.",
+      "extract_failed": "Das Paket konnte nicht entpackt werden oder ist unvollständig.",
+      "swap_failed": "Die neue Version konnte nicht eingesetzt werden.",
+      "no_previous": "Es gibt keine vorherige Version zum Zurückkehren.",
+      "no_backup": "Die Datensicherung der vorherigen Version fehlt."
+    },
+    "last": {
+      "updated": "FolioSimLab wurde auf Version {version} aktualisiert.",
+      "rolled_back": "FolioSimLab ist wieder auf Version {version}.",
+      "startup_failed": "Version {version} ist nicht gestartet. Die vorherige Version und die Datensicherung wurden wiederhergestellt.",
+      "swap_failed": "Die neue Version konnte nicht eingesetzt werden; die bisherige Version läuft weiter.",
+      "checksum_mismatch": "Update auf {version} abgebrochen: Die Prüfsumme stimmte nicht. Die bisherige Version läuft weiter.",
+      "download_failed": "Update auf {version} abgebrochen: Der Download ist fehlgeschlagen. Die bisherige Version läuft weiter.",
+      "other": "Das Update auf {version} ist fehlgeschlagen. Die bisherige Version läuft weiter."
+    },
+    "rollback": {
+      "title": "Zurück zur vorherigen Version",
+      "text": "Stellt Version {version} und die Datensicherung von vor dem Update wieder her. Änderungen seit dem Update gehen dabei verloren (sie bleiben in einer Sicherung im Datenordner). Möglich für eine Version.",
+      "button": "Zurück zur vorherigen Version",
+      "confirm": "Version {version} wiederherstellen? Änderungen seit dem Update gehen verloren."
+    }
   },
   "onboarding": {
     "progress": "Schritt {current} von {total}",
