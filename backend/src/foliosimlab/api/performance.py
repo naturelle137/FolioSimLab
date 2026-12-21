@@ -13,18 +13,15 @@ from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.optimise_service import run_optimise
 from foliosimlab.core.events import (
     TAX_BOOKINGS,
-    Fee,
     Sell,
-    TaxPaid,
-    TaxRefund,
 )
 from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.ledger import LedgerState
-from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.adjust import return_closes
 from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
 from foliosimlab.data.store import AsOfStatus, MarketStore
 from foliosimlab.perf.compare import external_flows, portfolio_metrics
+from foliosimlab.perf.liquidation import sell_all as _sell_all
 from foliosimlab.perf.metrics import (
     Span,
     daily_returns,
@@ -36,7 +33,6 @@ from foliosimlab.perf.optimise import OBJECTIVES, OptimiseError
 from foliosimlab.perf.projection import MIN_RETURNS, NOT_MODELLED, WithdrawalTax, project
 from foliosimlab.perf.withdrawals import Snapshot, withdrawal_report
 from foliosimlab.sim import basis as price_basis
-from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.counterfactual import (
     CounterfactualError,
     alternative_from_dict,
@@ -276,33 +272,6 @@ def _tax_notices(tax: TaxEngine | None, master: InstrumentMaster) -> list[dict[s
             }
         )
     return out
-
-
-def _sell_all(tax: TaxEngine, cfg: SimConfig, sales: list[Sell]) -> tuple[Decimal, list[str]]:
-    """Fees plus taxes of selling ``sales`` now, and the tax notices; ``tax`` stays unchanged."""
-    trial = tax.fork()
-    costs = Decimal(0)
-    for sale in sales:
-        fee = cfg.fees().fee(round_cents(sale.quantity * sale.price))
-        costs += fee
-        # As ``Simulator._sell``: the fee follows its sale and reduces the taxable
-        # gain (§ 20 Abs. 4 Satz 1 EStG).
-        booked_tax = trial.process(sale)
-        if fee > 0:
-            booked_tax += trial.process(
-                Fee(
-                    portfolio_id=sale.portfolio_id,
-                    event_time=sale.event_time,
-                    amount=Money(fee, sale.currency),
-                    instrument_id=sale.instrument_id,
-                )
-            )
-        for event in booked_tax:
-            if isinstance(event, TaxPaid):
-                costs += event.amount.amount
-            elif isinstance(event, TaxRefund):
-                costs -= event.amount.amount
-    return costs, sorted({f.code for f in trial.flags})
 
 
 @router.get("/api/portfolios/{pid}/performance")

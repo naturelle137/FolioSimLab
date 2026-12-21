@@ -252,6 +252,16 @@ class TaxEngine:
         """Summary of the current (open) year."""
         return self._compute(self._cur)[0] if self._cur else None
 
+    def summary_for(self, year: int) -> YearSummary:
+        """Summary of ``year`` as if it were open now (loss pots carried in); changes nothing.
+
+        :meth:`summary` is the year of the last processed event, which may be an earlier one.
+        """
+        trial = self.fork()
+        trial._roll_year(year)
+        assert trial._cur is not None
+        return trial._compute(trial._cur)[0]
+
     # -- processing ------------------------------------------------------
     def run(self, events: list[LedgerEvent]) -> list[LedgerEvent]:
         return [t for e in events for t in self.process(e)]
