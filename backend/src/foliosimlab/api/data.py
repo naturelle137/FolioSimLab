@@ -45,6 +45,8 @@ class InstrumentStatusOut(BaseModel):
     errors: list[ErrorOut]
     user_added: bool  # added by the user, not part of the starter universe
     manual: bool  # some prices were typed in by the user
+    derived: bool = False  # some closes are derived from the home listing and ECB rates
+    derived_days: int = 0
 
 
 class FxStatusOut(BaseModel):

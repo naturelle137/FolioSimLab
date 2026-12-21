@@ -28,7 +28,8 @@ from foliosimlab.data.ecb import EcbFxProvider
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.listings import Lookup, suggest, usable_from
 from foliosimlab.data.ports import Bar, ProviderError
-from foliosimlab.data.store import MarketStore
+from foliosimlab.data.service import data_status
+from foliosimlab.data.store import DERIVED, AsOfStatus, MarketStore
 from foliosimlab.data.universe import load_universe, read_universe
 from foliosimlab.data.update import update_all, yahoo_provider
 from foliosimlab.data.yahoo import YahooRow
@@ -58,6 +59,7 @@ class FakeMarket:
         self.currency = {"SYN.DE": "EUR", "SYN": "USD", "USD.DE": "USD"}
         self.closes = {"SYN.DE": D(80), "SYN": D(100), "USD.DE": D(100)}
         self.broken_until: date | None = None  # EUR closes before this are 40 times too high
+        self.eur_from: date | None = None  # the EUR listing exists from this day on
 
     def history(self, ticker: str, start: date, end: date) -> list[YahooRow]:
         if ticker not in self.closes:
@@ -65,6 +67,8 @@ class FakeMarket:
         rows = []
         for day in _weekdays(start, min(end, TODAY - timedelta(days=1))):
             close = self.closes[ticker]
+            if self.eur_from and ticker == "SYN.DE" and day < self.eur_from:
+                continue
             if self.broken_until and ticker == "SYN.DE" and day < self.broken_until:
                 close *= 40
             paid = day == _ex_date()
@@ -259,7 +263,10 @@ def test_listing_that_disagrees_now_is_rejected() -> None:
         ({"fund_tax_type": "equity_fund"}, "instrument.fund_type_not_allowed"),
         ({"dividend_country": "USA"}, "instrument.country_invalid"),
         ({"home_ticker": None}, "instrument.home_ticker_required"),
-        ({"ticker": None}, "instrument.home_without_ticker"),
+        (
+            {"type": "etf", "fund_tax_type": "equity_fund", "ticker": None},
+            "instrument.home_without_ticker",
+        ),  # only a share can be derived
         ({"ticker": "NOPE.DE"}, "instrument.ticker_no_data"),
         ({"ticker": "USD.DE"}, "instrument.ticker_not_eur"),
         ({"home_ticker": "NOPE"}, "instrument.home_no_data"),
@@ -588,3 +595,188 @@ def test_own_instruments_are_taken_over_as_opening_positions(tmp_path: Path) -> 
     # reinvested; so 800 (10 x 80 EUR) + 12.60. The manual one: 10 x 50 EUR.
     assert D(held[ISIN]["value"]) == D("812.60") and held[ISIN]["price_manual"] is False
     assert D(held[MANUAL_ISIN]["value"]) == D(500) and held[MANUAL_ISIN]["price_manual"] is True
+
+
+# -- no EUR listing: closes derived from the home listing and ECB rates (#343) ---
+
+
+def _fx_without(*missing: date, rate: Decimal = RATE) -> EcbFxProvider:
+    def fetch(url: str) -> str:
+        lines = ["KEY,TIME_PERIOD,OBS_VALUE"]
+        lines += [f"k,{d},{rate}" for d in _weekdays(date(2015, 1, 1), TODAY) if d not in missing]
+        return "\n".join(lines) + "\n"
+
+    return EcbFxProvider(fetch=fetch)
+
+
+def _home_only(**over: Any) -> user_instruments.NewInstrument:
+    return _new(ticker=None, **over)
+
+
+def test_home_listing_alone_gives_derived_closes_dividends_and_a_flag(tmp_path: Path) -> None:
+    engine, store, _, lookup = _setup(tmp_path)
+    added = user_instruments.add(engine, store, _home_only(), lookup, _fx())
+    assert added.warnings == ["instrument.warning.derived_prices"]
+    assert "yahoo" not in added.instrument.tickers and added.instrument.currency == "EUR"
+    assert store.bars(ISIN, "yahoo") == []  # nothing is passed off as a EUR quote
+    bars = store.bars(ISIN, DERIVED)
+    assert len(bars) == added.bars > 100
+    # by hand: 100 USD / 1.25 USD per EUR = 80 EUR; the rate of that day is in the reference
+    assert bars[0].close == D(80)
+    assert (
+        bars[0].source_ref == f"{DERIVED}:SYN:{bars[0].day}:100.00000000USD/ecb:{bars[0].day}:1.25"
+    )
+    assert bars[0].adj_factor == D("0.98") and bars[-1].adj_factor == D(1)
+    [dividend] = store.corporate_actions(ISIN, TODAY)
+    assert (dividend.provider, dividend.value) == (DERIVED, D("1.60"))  # 2.00 USD / 1.25
+    [status] = [s for s in data_status(engine, store, TODAY) if s.instrument_id == ISIN]
+    assert status.derived and status.derived_days == len(bars) and not status.manual
+    assert status.simulatable and status.state in {"ok", "stale"}
+    inst = InstrumentMaster(engine).get(ISIN)
+    assert inst is not None and not user_instruments.accepts_manual_prices(store, inst)
+
+
+def test_derived_close_is_rounded_half_even_to_four_places() -> None:
+    a = date(2020, 3, 2)
+    home = _rows("USD", {a: "100.37"})
+    market = _provider([], home)
+    market.tickers.clear()  # no EUR ticker
+    market._fx = EcbFxProvider(fetch=lambda u: "KEY,TIME_PERIOD,OBS_VALUE\nk,2020-03-02,1.0837\n")
+    [bar] = market.bars("X", a, a)
+    # by hand: 100.37 / 1.0837 = 92.61789 (...) -> 92.6179
+    assert bar.close == D("92.6179") and bar.provider == DERIVED
+    pence = _provider([], _rows("GBp", {a: "800"}))
+    pence.tickers.clear()
+    pence._fx = EcbFxProvider(fetch=lambda u: "KEY,TIME_PERIOD,OBS_VALUE\nk,2020-03-02,0.8\n")
+    [bar] = pence.bars("X", a, a)
+    assert bar.close == D(10)  # 800 pence = 8 GBP / 0.8 GBP per EUR
+
+
+def test_day_without_its_own_ecb_rate_has_no_price_and_is_never_interpolated(
+    tmp_path: Path,
+) -> None:
+    engine, store, market, lookup = _setup(tmp_path)
+    days = _weekdays(START, TODAY - timedelta(days=1))
+    hole = days[len(days) // 2]
+    fx = _fx_without(hole)
+    user_instruments.add(engine, store, _home_only(), lookup, fx)
+    assert hole not in store.bar_dates(ISIN)
+    assert days[len(days) // 2 - 1] in store.bar_dates(ISIN)
+    assert days[len(days) // 2 + 1] in store.bar_dates(ISIN)
+    # the day shows the earlier close as stale, with the bar date of the earlier day
+    seen = store.price_as_of(ISIN, hole)
+    assert seen.status is AsOfStatus.STALE and seen.bar_date == days[len(days) // 2 - 1]
+    # the ECB publishes the rate later: the next update fills exactly that day
+    provider = yahoo_provider(
+        [i for i in InstrumentMaster(engine).list() if i.user_added], _fx(), market.history
+    )
+    update_all(engine, store, provider, _fx(), TODAY, only={ISIN})
+    assert hole in store.bar_dates(ISIN)
+    assert store.price_as_of(ISIN, hole).status is AsOfStatus.OK
+
+
+def test_home_listing_in_euro_or_without_rates_is_refused(tmp_path: Path) -> None:
+    engine, store, market, lookup = _setup(tmp_path)
+    market.currency["SYN"] = "EUR"
+    with pytest.raises(user_instruments.InstrumentError) as exc:
+        user_instruments.add(engine, store, _home_only(), lookup, _fx())
+    assert exc.value.key == "instrument.home_is_eur"
+    market.currency["SYN"] = "USD"
+    broken = EcbFxProvider(
+        fetch=lambda u: (_ for _ in ()).throw(ProviderError("data.error.no_data", u))
+    )
+    with pytest.raises(user_instruments.InstrumentError) as exc:
+        user_instruments.add(engine, store, _home_only(), lookup, broken)
+    assert exc.value.key == "instrument.home_no_data"
+    assert InstrumentMaster(engine).list() == [] and not (tmp_path / "market").exists()
+
+
+def test_split_of_the_home_listing_restores_raw_derived_prices() -> None:
+    a, b, c = date(2020, 3, 2), date(2020, 3, 3), date(2020, 3, 4)
+    home = _rows("USD", {a: "25", b: "100", c: "100"}, {b: "4"})  # split-adjusted history
+    market = _provider([], home)
+    market.tickers.clear()
+    market._fx = EcbFxProvider(
+        fetch=lambda u: (
+            "KEY,TIME_PERIOD,OBS_VALUE\nk,2020-03-02,1.25\nk,2020-03-03,1.25\nk,2020-03-04,1.25\n"
+        )
+    )
+    bars = market.bars("X", a, c)
+    # by hand: 25 USD * 4 (split of the next day) / 1.25 = 80 EUR; later days 100 / 1.25 = 80
+    assert [x.close for x in bars] == [D(80), D(80), D(80)]
+    [split] = [x for x in market.corporate_actions("X", a, c) if x.value == D(4)]
+    assert (split.ex_date, split.provider) == (b, DERIVED)
+
+
+def test_switch_to_the_real_listing_keeps_history_and_bookings(tmp_path: Path) -> None:
+    engine, store, market, lookup = _setup(tmp_path)
+    user_instruments.add(engine, store, _home_only(), lookup, _fx())
+    derived = store.bars(ISIN, DERIVED)
+    inst = InstrumentMaster(engine).get(ISIN)
+    assert inst is not None
+    from foliosimlab.app.instrument_registry import ledger_instrument
+
+    LedgerService(engine).add_instrument(ledger_instrument(inst))  # now in use by a depot
+    first_real = _weekdays(START, TODAY)[60]
+    market.eur_from, market.closes["SYN.DE"] = first_real, D("79.5")
+    added = user_instruments.add(engine, store, _new(), lookup, _fx())  # EUR listing appears
+    assert added.instrument.tickers == {"yahoo": "SYN.DE", "yahoo_home": "SYN"}
+    assert store.bars(ISIN, DERIVED) == derived  # the derived history is untouched
+    real = store.bars(ISIN, "yahoo")
+    assert real[0].day == first_real and real[0].close == D("79.5")
+    before, after = _weekdays(START, TODAY)[59], first_real
+    assert store.price_as_of(ISIN, before).provider == DERIVED
+    assert store.price_as_of(ISIN, before).close == D(80)
+    assert store.price_as_of(ISIN, after).provider == "yahoo"
+    assert store.price_as_of(ISIN, after).close == D("79.5")
+    # one dividend on that ex-date, whichever listing delivered it
+    day = _ex_date()
+    assert len([a for a in store.corporate_actions(ISIN, TODAY) if a.ex_date == day]) == 2
+    # later updates continue the real listing
+    provider = yahoo_provider(
+        [i for i in InstrumentMaster(engine).list() if i.user_added], _fx(), market.history
+    )
+    update_all(engine, store, provider, _fx(), TODAY, only={ISIN})
+    assert store.bars(ISIN, DERIVED) == derived
+    # a share in use may not otherwise change, e.g. another EUR ticker
+    market.closes["SYN.F"], market.currency["SYN.F"] = D(80), "EUR"
+    with pytest.raises(user_instruments.InstrumentError) as exc:
+        user_instruments.add(engine, store, _new(ticker="SYN.F"), lookup, _fx())
+    assert exc.value.key == "instrument.in_use"
+
+
+def test_other_home_ticker_never_continues_derived_closes(tmp_path: Path) -> None:
+    engine, store, market, lookup = _setup(tmp_path)
+    user_instruments.add(engine, store, _home_only(), lookup, _fx())
+    market.closes["SYN2"], market.currency["SYN2"] = D(50), "USD"
+    user_instruments.add(engine, store, _home_only(home_ticker="SYN2"), lookup, _fx())
+    assert {b.close for b in store.bars(ISIN, DERIVED)} == {D(40)}
+    assert list((tmp_path / "market" / "retired").rglob(f"{DERIVED}__*.parquet"))
+
+
+def test_simulation_with_derived_prices_flags_holding_journal_and_status(tmp_path: Path) -> None:
+    market = FakeMarket()
+    client = _client(tmp_path, market)
+    body = {"isin": ISIN, "name": "Synthetic Inc.", "type": "equity", "dividend_country": "US",
+            "home_ticker": "SYN"}  # fmt: skip
+    r = client.post("/api/instruments", json=body)
+    assert r.status_code == 201, r.text
+    assert r.json()["instrument"]["ticker"] is None and r.json()["bars"] > 100
+    assert r.json()["warnings"] == ["instrument.warning.derived_prices"]
+    assert r.json()["instrument"]["manual_prices"] is False
+    [status] = client.get("/api/data/status").json()["instruments"]
+    assert (status["derived"], status["manual"], status["simulatable"]) == (True, False, True)
+    assert status["derived_days"] == status["bar_count"]
+    pid = _backtest(client, ISIN)
+    [holding] = client.get(f"/api/portfolios/{pid}/holdings").json()
+    assert holding["price_derived"] is True and holding["price_manual"] is False
+    journal = client.get(f"/api/portfolios/{pid}/journal").json()
+    buys = [e for e in journal if e["type"] == "Buy"]
+    assert buys and all(e["payload"]["price_derived"] is True for e in buys)
+    assert all("price_derived" not in e["payload"] for e in journal if e["type"] == "Deposit")
+    assert all(
+        e["payload"]["price"] == "80.0000" or D(e["payload"]["price"]) == D(80) for e in buys
+    )
+    # the manual price endpoints stay closed for derived instruments
+    url = f"/api/instruments/{ISIN}/prices"
+    assert client.post(url, json={"day": START.isoformat(), "price": "1"}).status_code == 409

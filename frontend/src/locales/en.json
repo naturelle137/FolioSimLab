@@ -236,7 +236,8 @@
       "ticker_not_eur": "The ticker is not quoted in EUR.",
       "home_no_data": "The home listing ticker returns no daily prices.",
       "home_ticker_required": "This share needs the home listing ticker, otherwise dividends would be wrong.",
-      "home_without_ticker": "The home listing also needs a ticker in EUR.",
+      "home_without_ticker": "Only shares can give the home listing without a ticker in EUR.",
+      "home_is_eur": "The home listing quotes in EUR. Please enter the ticker under “Listing in EUR”.",
       "listing_mismatch": "The EUR prices do not match the home listing. Check the tickers or choose another venue.",
       "unknown": "Unknown instrument.",
       "has_market_data": "This instrument has market data; prices cannot be entered by hand.",
@@ -246,7 +247,8 @@
         "history_cut": "Prices usable from {date} only: before that, the EUR listing differs strongly from the home listing.",
         "dividends_unverified": "Yahoo converts dividends of German listings at one exchange rate. If the instrument pays in a foreign currency, give the home listing.",
         "update_failed": "Saved, but the prices could not be loaded. “Update data” tries again.",
-        "manual_retired": "The earlier manual prices no longer apply and were moved to “market/retired/”."
+        "manual_retired": "The earlier manual prices no longer apply and were moved to “market/retired/”.",
+        "derived_prices": "No ticker in EUR: the EUR prices are derived from the home listing and the ECB reference rate of the same day. Without an ECB rate there is no price on that day."
       }
     }
   },
@@ -580,7 +582,8 @@
       "start_price": "Price at the start of the year",
       "end_price": "Price at the end of the year",
       "lots": "Amounts per purchase",
-      "start_price_day": "Date of the start price"
+      "start_price_day": "Date of the start price",
+      "price_derived": "Price derived (home listing ÷ ECB rate)"
     },
     "events": {
       "Deposit": "Deposit",
@@ -1235,7 +1238,7 @@
     "country": "Source country of dividends (e.g. US)",
     "ticker": "Yahoo ticker in EUR (e.g. .DE)",
     "homeTicker": "Yahoo ticker of the home listing",
-    "tickerHint": "Shares from countries without the euro need the home listing: dividends and splits come from there, converted at the ECB rate. Without a ticker, prices are entered by hand.",
+    "tickerHint": "Shares from countries without the euro need the home listing: dividends and splits come from there, converted at the ECB rate. If there is no listing in EUR, enter only the home listing: the EUR prices are then derived per day from its close and the ECB reference rate of the same day and marked “derived”. Without either ticker, prices are entered by hand.",
     "save": "Check and save",
     "checking": "Checking ticker …",
     "failed": "That did not work. Please try again.",
@@ -1253,7 +1256,10 @@
     "removeDay": "Delete price of {day}",
     "own": "Own",
     "manual": "Manual prices",
-    "manualPrice": "manual price"
+    "manualPrice": "manual price",
+    "derived": "Prices derived",
+    "derivedPrice": "derived price",
+    "derivedDays": "{n} days with a derived price (home listing ÷ ECB reference rate)"
   },
   "savingsPlans": {
     "title": "Savings plans",

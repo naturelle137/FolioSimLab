@@ -24,7 +24,8 @@ async function mockApi(page: Page) {
     if (path === '/api/data/status')
       return json({ as_of: '2026-12-19', fx: [], fx_attribution: 'Europäische Zentralbank', instruments: [
         row('DE0007164600', 'SAP'),
-        ...own.map((i) => row(i.instrument_id as string, i.name as string, { user_added: true, manual: prices.length > 0 && i.ticker === null })),
+        ...own.map((i) => row(i.instrument_id as string, i.name as string, { user_added: true, manual: prices.length > 0 && i.ticker === null && i.home_ticker === null,
+          derived: i.ticker === null && i.home_ticker !== null, derived_days: 1886 })),
       ] })
     if (path === '/api/instruments/suggest')
       return json({ name: 'Synthetic Motors Incorporated', type: 'equity',
@@ -39,9 +40,10 @@ async function mockApi(page: Page) {
       posted.push(body)
       if (body.ticker === 'BAD.DE') return json({ detail: 'instrument.ticker_no_data' }, 422)
       const instrument = { instrument_id: body.isin, name: body.name, ticker: body.ticker, home_ticker: body.home_ticker,
-        data_from: body.ticker ? '2019-07-01' : null, manual_prices: !body.ticker }
+        data_from: body.ticker ? '2019-07-01' : null, manual_prices: !body.ticker && !body.home_ticker }
       own.push(instrument)
-      return json({ instrument, bars: body.ticker ? 1886 : 0, warnings: body.ticker ? ['instrument.warning.history_cut'] : [] }, 201)
+      const warnings = body.ticker ? ['instrument.warning.history_cut'] : body.home_ticker ? ['instrument.warning.derived_prices'] : []
+      return json({ instrument, bars: body.ticker || body.home_ticker ? 1886 : 0, warnings }, 201)
     }
     const price = path.match(/^\/api\/instruments\/[^/]+\/prices(?:\/(.+))?$/)
     if (price && req.method() === 'DELETE') {
@@ -106,6 +108,29 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     expect(posted[0]).toEqual({ isin: 'US0000000002', name: 'Synthetic Motors Incorporated', type: 'equity',
       fund_tax_type: null, dividend_country: 'US', ticker: 'SYN0.DE', home_ticker: 'SYNM' })
     await layoutFits(page)
+  })
+
+  test(`a share without a EUR listing is derived from its home listing (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    const posted = await mockApi(page)
+    await page.goto('/daten')
+    const form = page.getByTestId('instrument-form')
+    await form.getByLabel('ISIN').fill('US0000000002')
+    await form.getByRole('button', { name: 'Ticker vorschlagen' }).click()
+    await form.getByRole('button', { name: /^SYNM/ }).click()
+    await form.getByLabel('Quellenland der Dividenden (z. B. US)').fill('US')
+    await expect(form.getByLabel('Yahoo-Ticker in EUR (z. B. .DE)')).toHaveValue('')
+    await form.getByRole('button', { name: 'Prüfen und speichern' }).click()
+    await expect(page.getByText('„Synthetic Motors Incorporated“ gespeichert, 1886 Tageskurse geladen.')).toBeVisible()
+    await expect(page.getByText('Die Kurse in EUR werden aus der Heimatbörse und dem EZB-Referenzkurs desselben Tages abgeleitet')).toBeVisible()
+    expect(posted[0]).toMatchObject({ ticker: null, home_ticker: 'SYNM' })
+    await expect(page.getByTestId('price-form')).toHaveCount(0) // no manual prices for a derived share
+    const status = page.locator('tbody tr').filter({ hasText: 'US0000000002' })
+    await expect(status.getByTestId('derived-tag')).toHaveText('Kurse abgeleitet')
+    await expect(status).not.toContainText('Manuelle Kurse')
+    await layoutFits(page)
+    await axe(page)
+    await page.screenshot({ path: shotPath(`derived-${width}.png`), fullPage: true })
   })
 
   test(`an instrument without market data takes manual prices (${width}px)`, async ({ page }) => {

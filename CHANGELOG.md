@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Added
+- Shares without a EUR listing (#343): enter only the home listing under **Data → Add an instrument** and the EUR close of each day is derived as home close ÷ ECB reference rate of the same day (a day without a rate has no price, nothing is interpolated). The prices are stored as `yahoo-derived` and marked in the data status, the holdings and the journal; dividends and splits come from the home listing. Adding the EUR ticker later keeps the derived history and bookings, also while a portfolio holds the share. A home listing in EUR is refused. No schema change.
 - Dividend reinvestment only above a minimum net amount (#342): optional `reinvest_min_amount` (EUR, net after tax) with `dividend_mode=reinvest`. A dividend whose net amount is below it is paid out; at or above it is reinvested (equity reinvest fee applies as before). Set at creation (wizard, REST, MCP `create_portfolio`) and changed as a new config version (strategy tab, `POST /api/portfolios/{id}/strategy-versions`, effective from the next simulation step; omitted in `guardrails` it stays, `null` removes it). The dividend decision records `rule` (`below_minimum` / `minimum_reached`) and the minimum. Refused with payout/split mode, 0, or sub-cent amounts. Configs and versions without a minimum behave and hash as before; no schema change.
 
 ## [1.2.9] - 2026-12-20

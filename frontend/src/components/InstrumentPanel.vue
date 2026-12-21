@@ -66,7 +66,7 @@ async function add() {
       ticker: text(f.ticker), home_ticker: text(f.home_ticker),
     })
     const i = result.instrument
-    added.value = i.ticker ? t('instruments.added', { name: i.name, bars: result.bars }) : t('instruments.addedManual', { name: i.name })
+    added.value = i.ticker || i.home_ticker ? t('instruments.added', { name: i.name, bars: result.bars }) : t('instruments.addedManual', { name: i.name })
     warnings.value = result.warnings.map((key) => t(`errors.${key}`, { date: i.data_from ?? '' }))
     form.value = empty()
     suggestion.value = null

@@ -9,7 +9,7 @@ interface Gap { after: string; before: string; days: number }
 interface Err { provider: string; occurred_at: string; message_key: string; detail: string }
 interface Instrument {
   instrument_id: string; name: string; state: string; first_bar: string | null; last_bar: string | null
-  bar_count: number; staleness_days: number | null; gaps: Gap[]; errors: Err[]; user_added?: boolean; manual?: boolean
+  bar_count: number; staleness_days: number | null; gaps: Gap[]; errors: Err[]; user_added?: boolean; manual?: boolean; derived?: boolean; derived_days?: number
 }
 interface Fx { base: string; quote: string; last_day: string | null; staleness_days: number | null; state: string }
 interface Status { as_of: string; instruments: Instrument[]; fx: Fx[]; fx_attribution: string }
@@ -166,6 +166,12 @@ onUnmounted(() => clearTimeout(timer))
                   v-if="i.manual"
                   class="tag"
                 >{{ $t('instruments.manual') }}</span>
+                <span
+                  v-if="i.derived"
+                  class="tag"
+                  data-testid="derived-tag"
+                  :title="$t('instruments.derivedDays', { n: i.derived_days ?? 0 })"
+                >{{ $t('instruments.derived') }}</span>
               </td>
               <td :class="i.state === 'ok' ? 'ok' : i.state === 'no_data' ? 'error' : 'muted'">
                 {{ stateLabel(i.state) }}

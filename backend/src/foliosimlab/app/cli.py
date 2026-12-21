@@ -274,7 +274,12 @@ def instruments_command(args: argparse.Namespace) -> int:
         if command == "list":
             for i in InstrumentMaster(engine).list():
                 if i.user_added:
-                    print(f"{i.id}\t{i.name}\t{i.type.value}\t{i.tickers.get('yahoo', 'manual')}")
+                    shown = i.tickers.get("yahoo") or (
+                        f"derived from {i.tickers['yahoo_home']}"
+                        if "yahoo_home" in i.tickers
+                        else "manual"
+                    )
+                    print(f"{i.id}\t{i.name}\t{i.type.value}\t{shown}")
         elif command == "suggest":
             isin = args.isin.strip().upper()
             if not isin_is_valid(isin):

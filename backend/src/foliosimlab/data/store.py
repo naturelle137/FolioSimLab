@@ -67,6 +67,8 @@ FX_SCHEMA = pa.schema(
 )
 
 MANUAL = "manual"  # provider id of prices the user typed in
+# provider id of EUR closes derived from a foreign home listing and ECB rates (#343)
+DERIVED = "yahoo-derived"
 
 _SAFE = re.compile(r"[^A-Za-z0-9._-]")
 

@@ -10,9 +10,9 @@ from sqlalchemy import Engine
 
 from foliosimlab.data.ecb import EcbFxProvider
 from foliosimlab.data.instruments import Instrument, InstrumentMaster
-from foliosimlab.data.ports import FxProvider, MarketDataProvider, ProviderError
+from foliosimlab.data.ports import FxProvider, MarketDataProvider, ProviderError, bar_provider_id
 from foliosimlab.data.service import log_provider_error, refresh
-from foliosimlab.data.store import MarketStore
+from foliosimlab.data.store import DERIVED, MarketStore
 from foliosimlab.data.universe import load_universe, read_universe
 from foliosimlab.data.yahoo import History, YahooProvider, yfinance_history
 
@@ -84,10 +84,10 @@ def update_all(
         i
         for i in InstrumentMaster(engine).list()
         if (only is None or i.id in only)
-        and (not i.user_added or "yahoo" in i.tickers)  # the others have manual prices only
+        # the others have manual prices only
+        and (not i.user_added or "yahoo" in i.tickers or "yahoo_home" in i.tickers)
     ]
     fx_pid = fx.capabilities().provider_id
-    market_pid = market.capabilities().provider_id
     quotes = sorted({i.currency for i in instruments} - {"EUR"})
     progress.total = len(instruments) + len(quotes)
     progress.done, progress.errors, progress.state = 0, [], "running"
@@ -95,8 +95,14 @@ def update_all(
     for inst in instruments:
         progress.current = inst.id
         # the overlap must hit this provider's own bars, not later ones of another source
-        days = [b.day for b in store.bars(inst.id, market_pid)] or store.bar_dates(inst.id)
+        days = [b.day for b in store.bars(inst.id, bar_provider_id(market, inst.id))] or (
+            store.bar_dates(inst.id)
+        )
         start = max(since, days[-1] - timedelta(days=OVERLAP_DAYS)) if days else since
+        if bar_provider_id(market, inst.id) == DERIVED:
+            # A day without an ECB rate has no close; the rate may be published (or corrected)
+            # later, so the whole history is derived again, which also fills such old days.
+            start = since
         try:
             refresh(market, store, engine, inst.id, start, today, now)
         except ProviderError as exc:  # already logged by refresh
