@@ -165,6 +165,7 @@ const warnings = computed(() => {
 <style scoped>
 .depot { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 .depot h3 { margin: 0 0 var(--space-2); font-size: var(--font-size-lg); display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; }
+.depot h3 a { display: inline-block; min-height: 1.5rem; }
 .badge { font-size: var(--font-size-sm, 0.875rem); font-weight: normal; color: var(--color-text-muted); border: 1px solid var(--color-border); border-radius: var(--radius-sm, 2px); padding: 0 var(--space-2); }
 .value { margin: 0 0 var(--space-3); font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; }
 .asof { font-size: var(--font-size-sm, 0.875rem); font-weight: normal; }
