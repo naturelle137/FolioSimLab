@@ -125,6 +125,14 @@ def make_mcp(app: FastAPI) -> FastMCP:
         return result(notifications.get_preview(request))
 
     @server.tool()
+    def depot_summary(portfolio_id: str) -> dict[str, Any]:
+        """Start screen figures of one depot: value, change (day, week, year to date), unrealised
+        gain, estimated tax if everything were sold and the net value, allowance used/left,
+        dividends this year and expected next 12 months (estimate), next savings plan, price
+        warnings. ``kind``: ``real`` (taken-over depot) or ``simulation``."""
+        return result(portfolios.get_summary(request, portfolio_id))
+
+    @server.tool()
     def advance_portfolio(portfolio_id: str, to: date | None = None) -> dict[str, Any]:
         return result(portfolios.advance(request, portfolio_id, portfolios.AdvanceIn(to=to)))
 

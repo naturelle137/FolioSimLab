@@ -12,16 +12,16 @@ from sqlalchemy import Engine, text
 from foliosimlab.app import notifications as n
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.server import create_app
-from foliosimlab.core.events import Buy, Deposit
+from foliosimlab.core.events import Buy, Deposit, Sell
 from foliosimlab.core.instruments import Instrument as CoreInstrument
 from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.money import Money
 from foliosimlab.data.instruments import Instrument, InstrumentMaster
-from foliosimlab.data.ports import Bar
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
 from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.store import MarketStore
 from foliosimlab.perf.depot_summary import depot_summary, next_savings
-from foliosimlab.sim.config import SavingsPlan, SimConfig
+from foliosimlab.sim.config import OpeningPosition, SavingsPlan, SimConfig
 from foliosimlab.sim.engine import Simulator
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -243,4 +243,102 @@ def test_preview_matches_the_test_message_and_mcp(tmp_path: Path) -> None:
         from foliosimlab.mcp.server import make_mcp  # noqa: PLC0415
 
         tools = {t.name for t in __import__("asyncio").run(make_mcp(app).list_tools())}
-        assert "notification_preview" in tools
+        assert {"notification_preview", "depot_summary"} <= tools
+
+
+def build_gain(tmp_path: Path, engine: Engine, taken_over: bool = False) -> Simulator:
+    """Hand-computed depot for the start screen: 1000 A bought at 10 on 2023-12-29.
+
+    Closes of A: 2023-12-29 10, 2024-02-27 11, 2024-03-05 15; no flows after the purchase.
+    """
+    ledger, store = LedgerService(engine), MarketStore(tmp_path)
+    ledger.add_instrument(CoreInstrument("A", InstrumentType.STOCK, "EUR"))
+    InstrumentMaster(engine).upsert(Instrument("A", "Alpha AG", "EUR", DataType.EQUITY))
+    closes = [(date(2023, 12, 29), "10"), (date(2024, 2, 27), "11"), (DAY, "15")]
+    store.write_bars([Bar("A", d, D(c), None, None, "t", f"t:A:{d}") for d, c in closes], NOW)
+    # The take-over is only marked in the config; its events are the same as a purchase here.
+    opening = (OpeningPosition("A", D(1000), D(10), None),) if taken_over else ()
+    cfg = SimConfig(("A",), date(2023, 12, 29), D(0), opening_positions=opening)
+    sim = Simulator(ledger, store, engine)
+    sim.create("g", "Echtes Depot", cfg, NOW)
+    first = _t(date(2023, 12, 29))
+    ledger.record([Deposit(portfolio_id="g", event_time=first, amount=eur("10000")),
+                   Buy(portfolio_id="g", event_time=first, instrument_id="A",
+                       quantity=D(1000), price=D(10), currency="EUR")])  # fmt: skip
+    with engine.begin() as c:
+        for d, pos in closes:
+            c.execute(text("INSERT INTO valuation_snapshot VALUES ('g',:d,0,:v,:v,0)"),
+                      {"d": d.isoformat(), "v": int(D(pos) * 1000 * 100)})  # fmt: skip
+        c.execute(text("UPDATE sim_portfolio SET last_day=:d"), {"d": DAY.isoformat()})
+    return sim
+
+
+def test_week_ytd_tax_if_sold_and_allowance(tmp_path: Path) -> None:
+    app = create_app(tmp_path)
+    sim = build_gain(tmp_path, app.state.engine, taken_over=True)
+    s = depot_summary(app.state.engine, MarketStore(tmp_path), sim, "g")
+    assert s.kind == "real" and s.value == D(15000)
+    # week: base 2024-02-27 (11 000); ytd: base 2023-12-29 (10 000); no flows in between
+    assert (s.week_change, s.week_change_pct) == (D(4000), D("0.3636"))
+    assert (s.ytd_change, s.ytd_change_pct) == (D(5000), D("0.5"))
+    assert (s.unrealised, s.unrealised_pct) == (D(5000), D("0.5"))
+    # sale: gain 15 000 - 10 000 = 5 000, less the order fee 1.00 (§ 20 Abs. 4 EStG) = 4 999;
+    # less the allowance 1 000 (§ 20 Abs. 9 EStG) = 3 999; KapESt 25 % = 999.75;
+    # Soli 5.5 % of 999.75 = 54.98625 -> 54.99; no church tax. Net 15 000 - 1 - 1 054.74.
+    t = s.tax_if_sold
+    assert t is not None and t.status == "ok" and t.estimate
+    assert (t.fees, t.tax, t.net_value) == (D("1.00"), D("1054.74"), D("13944.26"))
+    # The allowance counts the booked income (no sale yet): nothing used.
+    assert s.allowance is not None
+    assert (s.allowance.year, s.allowance.total, s.allowance.used, s.allowance.left) == (
+        2024, D(1000), D(0), D(1000)
+    )  # fmt: skip
+
+
+def test_allowance_used_by_a_sale_this_year(tmp_path: Path) -> None:
+    app = create_app(tmp_path)
+    sim = build_gain(tmp_path, app.state.engine)
+    LedgerService(app.state.engine).record(
+        [Sell(portfolio_id="g", event_time=_t(DAY), instrument_id="A", quantity=D(100),
+              price=D(15), currency="EUR")]
+    )  # fmt: skip
+    s = depot_summary(app.state.engine, MarketStore(tmp_path), sim, "g")
+    # realised 100 * (15 - 10) = 500 of the 1 000 allowance (no fee booked in this ledger)
+    assert s.allowance is not None and s.kind == "simulation"
+    assert (s.allowance.used, s.allowance.left) == (D(500), D(500))
+
+
+def test_simulation_kind_and_no_base_day_gives_no_week_figure(tmp_path: Path) -> None:
+    app = create_app(tmp_path)
+    sim = build(tmp_path, app.state.engine)  # first snapshot 2024-03-04: no day <= 2024-02-27
+    s = depot_summary(app.state.engine, MarketStore(tmp_path), sim, "p")
+    assert s.kind == "simulation"
+    assert (s.week_change, s.week_change_pct, s.ytd_change) == (None, None, None)
+
+
+def test_expected_dividends_trailing_12_months_split_adjusted(tmp_path: Path) -> None:
+    app = create_app(tmp_path)
+    sim = build_gain(tmp_path, app.state.engine)
+    actions = [
+        CorporateAction("A", date(2023, 6, 1), CorporateActionKind.DIVIDEND, D("2"), "t", "d1"),
+        CorporateAction("A", date(2023, 3, 1), CorporateActionKind.DIVIDEND, D("9"), "t", "d0"),
+        CorporateAction("A", date(2024, 1, 10), CorporateActionKind.SPLIT, D(2), "t", "s1"),
+        CorporateAction("A", date(2024, 2, 1), CorporateActionKind.DIVIDEND, D("0.5"), "t", "d2"),
+    ]
+    MarketStore(tmp_path).write_actions(actions, NOW)
+    s = depot_summary(app.state.engine, MarketStore(tmp_path), sim, "g")
+    # window 2023-03-05..2024-03-05: the 9 of 2023-03-01 is out; 2.00 before the 2:1 split is
+    # 1.00 per share today; plus 0.50 = 1.50 per share; times the 1000 held (no split booked)
+    assert s.dividends is not None
+    assert (s.dividends.received_net, s.dividends.expected_12m) == (D(0), D(1500))
+
+
+def test_summary_endpoint_returns_the_start_screen_figures(tmp_path: Path) -> None:
+    app = create_app(tmp_path)
+    build_gain(tmp_path, app.state.engine, taken_over=True)
+    with TestClient(app) as client:
+        body = client.get("/api/portfolios/g/summary").json()
+        assert client.get("/api/portfolios/nope/summary").status_code == 404
+    assert (body["kind"], body["value"], body["week_change"]) == ("real", "15000.00", "4000.00")
+    assert body["tax_if_sold"]["net_value"] == "13944.26"
+    assert body["allowance"]["left"] == "1000.00" and body["dividends"]["year"] == 2024

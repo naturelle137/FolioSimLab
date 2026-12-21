@@ -15,6 +15,7 @@ import WithdrawalReport from '@/components/WithdrawalReport.vue'
 import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 import SavingsPlansCard from '@/components/SavingsPlansCard.vue'
+import DepotSummaryCard, { type DepotSummary } from '@/components/DepotSummaryCard.vue'
 import { monthText, planOfCause } from '@/savingsPlans'
 import { useFormat } from '@/i18n/format'
 
@@ -95,6 +96,10 @@ const portfolios = ref<Portfolio[]>([])
 const performance = ref<Record<string, Performance>>({})
 const decisions = ref<Decision[]>([])
 const latestDecisions = ref<Record<string, Decision | undefined>>({})
+/** Start screen figures per depot; a depot whose summary failed counts as a simulation. */
+const summaries = ref<Record<string, DepotSummary | undefined>>({})
+const realDepots = computed(() => portfolios.value.map(p => summaries.value[p.portfolio_id]).filter((x): x is DepotSummary => x?.kind === 'real'))
+const simulations = computed(() => portfolios.value.filter(p => summaries.value[p.portfolio_id]?.kind !== 'real'))
 const holdings = ref<Holding[]>([])
 const journal = ref<Event[]>([])
 const risk = ref<Risk | null>(null)
@@ -183,6 +188,10 @@ async function load() {
   try {
     const list = await apiGet<Portfolio[]>('/portfolios')
     if (current !== generation) return
+    // The overview sorts real depots from simulations by their summary, so it waits for those.
+    const sums = pid ? [] : await Promise.all(list.map(p => apiGet<DepotSummary>(`/portfolios/${p.portfolio_id}/summary`).catch(() => undefined)))
+    if (current !== generation) return
+    summaries.value = Object.fromEntries(list.map((p, i) => [p.portfolio_id, sums[i]]))
     portfolios.value = list
     // The portfolio page needs its own portfolio only; on the overview one comparison
     // request computes each portfolio once. Neither needs the daily net liquidation values.
@@ -298,23 +307,47 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         :lines="overviewSplitLines"
         :effect="$t('portfolio.splitClosedDay.overviewEffect')"
       />
-      <div
-        v-if="!id"
-        class="cards"
-      >
-        <article
-          v-for="p in portfolios"
-          :key="p.portfolio_id"
-          class="summary"
+      <template v-if="!id">
+        <section
+          v-if="realDepots.length"
+          data-testid="real-depots"
         >
-          <h2><RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink></h2>
-          <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ p.unpriced_positions ? punctuation.dash : money(p.total_value) }}</p>
-          <p>{{ $t('portfolio.twr') }} {{ percent(performance[p.portfolio_id]?.metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(performance[p.portfolio_id]?.metrics.xirr) }}</p>
-          <p>{{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(performance[p.portfolio_id]?.metrics.max_drawdown) }}</p>
-          <p>{{ $t('portfolio.strategy') }}{{ punctuation.colon }} {{ label(`portfolio.strategies.${p.config.strategy.kind}`) }}</p>
-          <p>{{ $t('portfolio.lastDecision') }}{{ punctuation.colon }} {{ day(latestDecisions[p.portfolio_id]?.day ?? null) }} {{ latestDecisions[p.portfolio_id] ? rationale(latestDecisions[p.portfolio_id]!) : '' }}</p>
-        </article>
-      </div>
+          <h2>{{ $t('portfolio.depot.realTitle') }}</h2>
+          <div class="cards real">
+            <DepotSummaryCard
+              v-for="d in realDepots"
+              :key="d.portfolio_id"
+              :summary="d"
+            />
+          </div>
+          <p class="muted">
+            {{ $t('portfolio.depot.disclaimer') }}
+          </p>
+        </section>
+        <section
+          v-if="simulations.length"
+          data-testid="simulations"
+        >
+          <h2>{{ $t('portfolio.depot.simulationsTitle') }}</h2>
+          <p class="muted">
+            {{ $t('portfolio.depot.simulationsNote') }}
+          </p>
+          <div class="cards">
+            <article
+              v-for="p in simulations"
+              :key="p.portfolio_id"
+              class="summary"
+            >
+              <h3><RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink></h3>
+              <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ p.unpriced_positions ? punctuation.dash : money(p.total_value) }}</p>
+              <p>{{ $t('portfolio.twr') }} {{ percent(performance[p.portfolio_id]?.metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(performance[p.portfolio_id]?.metrics.xirr) }}</p>
+              <p>{{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(performance[p.portfolio_id]?.metrics.max_drawdown) }}</p>
+              <p>{{ $t('portfolio.strategy') }}{{ punctuation.colon }} {{ label(`portfolio.strategies.${p.config.strategy.kind}`) }}</p>
+              <p>{{ $t('portfolio.lastDecision') }}{{ punctuation.colon }} {{ day(latestDecisions[p.portfolio_id]?.day ?? null) }} {{ latestDecisions[p.portfolio_id] ? rationale(latestDecisions[p.portfolio_id]!) : '' }}</p>
+            </article>
+          </div>
+        </section>
+      </template>
       <div v-if="id && selected">
         <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ selected.unpriced_positions ? punctuation.dash : money(selected.total_value) }} {{ punctuation.dot }} {{ $t('portfolio.twr') }} {{ percent(metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(metrics.xirr) }} {{ punctuation.dot }} {{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(metrics.max_drawdown) }}</p>
         <button
@@ -729,6 +762,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 <style scoped>
 .tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .tabs button[aria-selected='true'] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-weight: var(--font-weight-bold); }
+.cards.real { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); }
 .summary { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
 .splits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); }
