@@ -767,6 +767,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 .cards.real { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); }
 .summary { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
+.summary h3 a { display: inline-block; min-height: 1.5rem; } /* WCAG 2.5.8 target size */
 .splits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3); }
 .badge { display: block; font-size: var(--font-size-sm, 0.875rem); }
 .bar { display: block; height: 0.5rem; max-width: 100%; background: var(--color-primary); border-radius: var(--radius-sm, 2px); }
