@@ -194,6 +194,8 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
         c.execute(text("ALTER TABLE decision DROP COLUMN config_version"))
         c.execute(text("DROP TABLE scheduler_run"))
         c.execute(text("DROP TABLE setting"))
+        c.execute(text("ALTER TABLE portfolio DROP COLUMN kind"))
+        c.execute(text("ALTER TABLE portfolio DROP COLUMN archived"))
         c.execute(text("ALTER TABLE instrument DROP COLUMN dividend_country"))
         c.execute(text("ALTER TABLE instruments DROP COLUMN dividend_country"))
         c.execute(text("ALTER TABLE instruments DROP COLUMN data_from"))
