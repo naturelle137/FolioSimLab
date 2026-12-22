@@ -1057,3 +1057,8 @@ The caller must supply comparable out-of-sample results; the registry does not
 calculate or verify their provenance. The benchmark must be registered before the
 candidate. Refusals leave status unchanged; successful history records the gate
 version, hash, and individual results. This is research, not investment advice.
+
+The portfolio positions tab displays the price behind the stored valuation, its date and age
+at that valuation, and the change from the previous available close when comparable. A manual
+price without a recorded date has no invented date or change. Notices and routine decisions
+can be expanded, while journal and analysis have their own tabs.

@@ -762,7 +762,20 @@
     "vorabPriceMissing": "The simulation stops: there is no price for {name} ({instrument_id}) at the end of {year}, so the advance lump sum (Vorabpauschale) cannot be calculated. Add a price dated 27 to 31 December {year} (manual price under “Data”, or a data update) and continue the simulation.",
     "openingNoTradingDay": "Nothing was booked: the price data of this portfolio has no trading day from {date} on. Load price data, or create the portfolio again with an earlier start date or with an additional instrument that has price data.",
     "openingValued": "{id}: taken over at {value}, price of {date}.",
-    "openingValuedManual": "{id}: taken over at {value}, manual price."
+    "openingValuedManual": "{id}: taken over at {value}, manual price.",
+    "tab": {
+      "overview": "Overview",
+      "positions": "Positions",
+      "journal": "Journal",
+      "decisions": "Decisions",
+      "analysis": "Analysis",
+      "strategy": "Strategy"
+    },
+    "notices": "Data notices ({count})",
+    "lastPrice": "Last price and date",
+    "dayChange": "Change from previous close",
+    "priceAge": "({count} days old on valuation date)",
+    "routineCount": "{kind}: {count} entries"
   },
   "strategy": {
     "hold": {
