@@ -198,7 +198,7 @@ def test_daily_message_has_value_and_name_per_depot(tmp_path: Path) -> None:
     assert msg.count("Wert: ") == 2 and "von" not in msg.split("\n")[0]
     assert "Depot „p“" in msg and "Depot „q“" in msg
     assert msg.rstrip().endswith("Simulation, keine Anlageberatung.")
-    n.save_settings(e.engine, n.NotificationSettings(True, "42", ["daily_summary"], ["q"]))
+    n.save_settings(e.engine, n.NotificationSettings(True, "42", ["daily_summary"], ["q"], D(0)))
     fake.calls.clear()
     e.clock.now = at(6, 20)
     e.provider.days.append(date(2024, 1, 6))

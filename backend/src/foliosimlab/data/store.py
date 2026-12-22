@@ -295,6 +295,19 @@ class MarketStore:
         )
         return [r[0] for r in rows]  # type: ignore[misc]
 
+    def last_fetch(self, instrument_id: str) -> datetime | None:
+        """When a provider (not the user) last delivered a bar of the instrument."""
+        if not any(self.bars_dir.glob("*.parquet")):
+            return None
+        rows = self._read(
+            "select max(fetched_at) from read_parquet(?) where instrument_id = ? and provider <> ?",
+            [self._glob(self.bars_dir), instrument_id, MANUAL],
+        )
+        value = rows[0][0] if rows else None
+        if not isinstance(value, datetime):
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value
+
     def bars(self, instrument_id: str, provider: str | None = None) -> list[Bar]:
         if not any(self.bars_dir.glob("*.parquet")):
             return []

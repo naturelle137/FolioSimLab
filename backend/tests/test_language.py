@@ -134,7 +134,8 @@ def test_english_notification_message() -> None:
     assert en == (
         "New decisions in the simulation: 2.\n\n"
         "Data problem: 1 errors during the update (SYN1).\n\n"
-        "Advancing failed for: p2.\n\nSimulation, not investment advice."
+        'Advancing failed for depot "p2": technical error, see the run history\n\n'
+        "Simulation, not investment advice."
     )
     (de,) = n.build_messages(events, detail, [])
     assert de.endswith("Simulation, keine Anlageberatung.")

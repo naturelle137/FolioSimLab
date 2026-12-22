@@ -7,7 +7,11 @@ and exports therefore cannot contain it. It is never logged: the token is part o
 URL, so errors are reduced to a message key plus the HTTP status, never the URL or exception text.
 One message is sent per scheduler run (split at Telegram's 4096 characters), containing only the
 events the user selected. The daily summary describes each depot that advanced (value, change,
-movers by name, next savings plan) and is silent when no depot advanced.
+movers by name, next savings plan) and is silent when no depot advanced or when the day was quiet
+(``|day change|`` below the threshold, no warning, no new decision). Warnings (stale close older
+than N trading days, manual price with its age, failed advance, no price refreshed) always send.
+A trading day is a weekday: there is no exchange calendar, so holidays count as trading days
+(a warning can come one day early after a holiday, never one too late).
 Messages are plain statements about the simulation, not investment advice.
 """
 
@@ -20,8 +24,8 @@ import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import date
+from dataclasses import asdict, dataclass, field
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
@@ -30,9 +34,13 @@ from sqlalchemy import Engine, text
 
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
-from foliosimlab.data.store import MarketStore
+from foliosimlab.app.stop_reasons import stop_text
+from foliosimlab.core.ledger import LedgerState
+from foliosimlab.data.instruments import InstrumentMaster
+from foliosimlab.data.store import MANUAL, MarketStore
 from foliosimlab.perf.depot_summary import DepotSummary, depot_summary
 from foliosimlab.sim.engine import Simulator
+from foliosimlab.sim.opening import price_at
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +49,9 @@ EVENTS = ("daily_summary", "new_decision", "data_problem")
 TOKEN_FILE = Path("secrets") / "telegram_token"
 API = "https://api.telegram.org/bot{token}/sendMessage"
 TIMEOUT_SECONDS = 10.0
+DEFAULT_QUIET_PCT = Decimal(1)  # |day change| in percent below which a depot is quiet
+DEFAULT_STALE_DAYS = 3  # trading days after which a held instrument's last close is stale
+_ANY_AGE = 36500
 TELEGRAM_LIMIT = 4096  # characters per message
 _TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{20,}")
 
@@ -98,6 +109,8 @@ class NotificationSettings:
     chat_id: str = ""
     events: list[str] = field(default_factory=lambda: list(EVENTS))
     depots: list[str] | None = None  # portfolio ids in the daily summary; None: all depots
+    quiet_pct: Decimal = DEFAULT_QUIET_PCT
+    stale_days: int = DEFAULT_STALE_DAYS
 
 
 def load_settings(engine: Engine) -> NotificationSettings:
@@ -113,12 +126,21 @@ def load_settings(engine: Engine) -> NotificationSettings:
         str(d.get("chat_id", "")),
         [e for e in d.get("events", EVENTS) if e in EVENTS],
         d.get("depots"),
+        Decimal(str(d.get("quiet_pct", DEFAULT_QUIET_PCT))),
+        int(d.get("stale_days", DEFAULT_STALE_DAYS)),
     )
 
 
 def save_settings(engine: Engine, s: NotificationSettings) -> None:
     value = json.dumps(
-        {"enabled": s.enabled, "chat_id": s.chat_id, "events": s.events, "depots": s.depots}
+        {
+            "enabled": s.enabled,
+            "chat_id": s.chat_id,
+            "events": s.events,
+            "depots": s.depots,
+            "quiet_pct": str(s.quiet_pct),
+            "stale_days": s.stale_days,
+        }
     )
     with engine.begin() as c:
         c.execute(
@@ -180,7 +202,14 @@ _EN_MESSAGE = {
     "stale_item": "{name} of {day} ({age} d old)",
     "decisions": "New decisions in the simulation: {n}.",
     "data_errors": "Data problem: {n} errors during the update ({subjects}).",
-    "failed": "Advancing failed for: {ids}.",
+    "failed_depot": 'Advancing failed for depot "{name}": {reason}',
+    "failed_generic": "technical error, see the run history",
+    "no_refresh": "Data problem: no price of any held instrument was refreshed in this run.",
+    "warn_head": 'Warning for depot "{name}":',
+    "warn_stale": "- Last close of {name} is from {day} ({age} trading days old)",
+    "warn_no_price": "- No close at all for {name}",
+    "warn_manual": "- Manual price for {name} of {day} ({age} days old)",
+    "warn_manual_undated": "- Manual price for {name} (set at the start of the depot)",
     "footer": "Simulation, not investment advice.",
     "test": "FolioSimLab: test message. Notifications work.",
     "nothing": "No depot to report yet.",
@@ -202,7 +231,15 @@ _DE_MESSAGE = {
     "stale_item": "{name} vom {day} ({age} Tage alt)",
     "decisions": "Neue Entscheidungen in der Simulation: {n}.",
     "data_errors": "Datenproblem: {n} Fehler bei der Aktualisierung ({subjects}).",
-    "failed": "Fortschreibung fehlgeschlagen für: {ids}.",
+    "failed_depot": "Fortschreibung für Depot „{name}“ fehlgeschlagen: {reason}",
+    "failed_generic": "technischer Fehler, Details im Laufprotokoll",
+    "no_refresh": "Datenproblem: In diesem Lauf wurde kein Kurs eines gehaltenen Wertpapiers "
+    "aktualisiert.",
+    "warn_head": "Warnung zu Depot „{name}“:",
+    "warn_stale": "- Letzter Schlusskurs von {name} ist vom {day} ({age} Handelstage alt)",
+    "warn_no_price": "- Kein Schlusskurs für {name} vorhanden",
+    "warn_manual": "- Manueller Kurs für {name} vom {day} ({age} Tage alt)",
+    "warn_manual_undated": "- Manueller Kurs für {name} (zum Depotstart gesetzt)",
     "footer": "Simulation, keine Anlageberatung.",
     "test": "FolioSimLab: Testnachricht. Benachrichtigungen funktionieren.",
     "nothing": "Noch kein Depot zum Berichten.",
@@ -274,6 +311,91 @@ def render_depot(s: DepotSummary, lang: str = "de") -> str:
     return "\n".join(lines)
 
 
+# -- data warnings -----------------------------------------------------------------------------
+@dataclass
+class PriceWarning:
+    instrument_id: str
+    name: str
+    kind: str  # "stale" | "manual" | "no_price"
+    bar_date: date | None = None
+    age: int = 0  # stale: trading days; manual: calendar days
+
+
+@dataclass
+class DepotWarnings:
+    portfolio_id: str
+    name: str
+    prices: list[PriceWarning] = field(default_factory=list)
+
+    def __bool__(self) -> bool:
+        return bool(self.prices)
+
+
+def trading_days_between(start: date, end: date) -> int:
+    """Weekdays in ``(start, end]`` (no exchange calendar: holidays count as trading days)."""
+    n, d = 0, start
+    while d < end:
+        d += timedelta(days=1)
+        n += d.weekday() < 5
+    return n
+
+
+def depot_warnings(
+    engine: Engine, data_dir: Path, portfolio_id: str, today: date, stale_days: int
+) -> DepotWarnings:
+    """Held instruments of the depot whose last close is older than ``stale_days`` trading days
+    on ``today``, whose latest price is a manual one, or that have no close at all."""
+    sim = _simulator(engine, data_dir)
+    ledger = sim.ledger
+    cfg = sim.config(portfolio_id)
+    out = DepotWarnings(portfolio_id, ledger.get_portfolio(portfolio_id).name)
+    state = LedgerState.replay(
+        portfolio_id,
+        ledger.events(portfolio_id),
+        ledger.get_portfolio(portfolio_id).allow_negative_cash,
+    )
+    master, store = InstrumentMaster(engine), MarketStore(data_dir).cached()
+    for iid, qty in sorted(state.positions().items()):
+        if qty <= 0:
+            continue
+        inst = master.get(iid)
+        name = inst.name if inst else iid
+        r = price_at(store, cfg, iid, today, _ANY_AGE)
+        if r.close is None:
+            out.prices.append(PriceWarning(iid, name, "no_price"))
+        elif r.provider == MANUAL:
+            since = r.bar_date or (cfg.start_date if cfg.locked().get(iid) else None)
+            age = (today - since).days if since else 0
+            out.prices.append(PriceWarning(iid, name, "manual", r.bar_date or since, age))
+        elif r.bar_date is not None:
+            age = trading_days_between(r.bar_date, today)
+            if age > stale_days:
+                out.prices.append(PriceWarning(iid, name, "stale", r.bar_date, age))
+    return out
+
+
+def render_warnings(w: DepotWarnings, lang: str = "de") -> str:
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    lines = [m["warn_head"].format(name=w.name)]
+    for p in w.prices:
+        if p.kind == "no_price":
+            lines.append(m["warn_no_price"].format(name=p.name))
+        elif p.kind == "manual" and p.bar_date is None:
+            lines.append(m["warn_manual_undated"].format(name=p.name))
+        else:
+            key = "warn_manual" if p.kind == "manual" else "warn_stale"
+            assert p.bar_date is not None
+            lines.append(m[key].format(name=p.name, day=_day(p.bar_date, lang), age=p.age))
+    return "\n".join(lines)
+
+
+def is_quiet(s: DepotSummary, quiet_pct: Decimal, has_warning: bool, has_event: bool) -> bool:
+    """A depot with a known day change below the threshold, no warning and no event."""
+    if has_warning or has_event or s.value is None or s.change_pct is None:
+        return False
+    return abs(s.change_pct * 100) < quiet_pct
+
+
 def chunk(blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
     """Pack blocks (separated by an empty line) into messages of at most ``limit`` characters;
     the last one ends with the footer. A single block longer than the limit is cut."""
@@ -299,10 +421,13 @@ def build_messages(
     detail: dict[str, Any],
     summaries: list[DepotSummary],
     lang: str = "de",
+    warnings: list[DepotWarnings] | None = None,
+    names: dict[str, str] | None = None,
 ) -> list[str]:
     """Messages (German or English) for the selected events; empty when nothing is to report.
 
-    ``summaries``: the depots to describe, already restricted to those that advanced.
+    ``summaries``: the depots to describe, already restricted to those that advanced and are not
+    quiet. ``warnings``: data warnings per depot; ``names``: depot names by portfolio id.
     """
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
     portfolios = detail.get("portfolios", [])
@@ -314,17 +439,41 @@ def build_messages(
         blocks.append(m["decisions"].format(n=n))
     if "data_problem" in events:
         errors = detail.get("data_errors", [])
-        failed = [p["portfolio_id"] for p in portfolios if p["status"] == "failed"]
+        failed = [p for p in portfolios if p["status"] == "failed"]
+        refresh = detail.get("refresh") or {}
         if errors:
             subjects = ", ".join(sorted({e["subject"] for e in errors}))
             blocks.append(m["data_errors"].format(n=len(errors), subjects=subjects))
-        if failed:
-            blocks.append(m["failed"].format(ids=", ".join(failed)))
+        if refresh.get("held") and not refresh.get("refreshed"):
+            blocks.append(m["no_refresh"])
+        for p in failed:
+            reason = (
+                stop_text(p["message_key"], p["params"], lang)
+                if "message_key" in p
+                else m["failed_generic"]
+            )
+            name = (names or {}).get(p["portfolio_id"], p["portfolio_id"])
+            blocks.append(m["failed_depot"].format(name=name, reason=reason))
+        blocks += [render_warnings(w, lang) for w in warnings or [] if w]
     return chunk(blocks, m["footer"])
 
 
 def _simulator(engine: Engine, data_dir: Path) -> Simulator:
     return Simulator(LedgerService(engine), MarketStore(data_dir), engine)
+
+
+def depot_names(engine: Engine) -> dict[str, str]:
+    with engine.connect() as c:
+        return {
+            r[0]: r[1]
+            for r in c.execute(
+                text(
+                    "SELECT p.id, p.name FROM portfolio p "
+                    "JOIN sim_portfolio s ON s.portfolio_id=p.id "
+                    "ORDER BY p.created_at, p.id"
+                )
+            )
+        }
 
 
 def summaries_for(
@@ -347,19 +496,43 @@ def advanced(detail: dict[str, Any]) -> list[str]:
     ]
 
 
-def preview(engine: Engine, data_dir: Path) -> dict[str, Any]:
+def _warnings_for(
+    engine: Engine, data_dir: Path, settings: NotificationSettings, today: date
+) -> list[DepotWarnings]:
+    with engine.connect() as c:
+        ids = [r[0] for r in c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY 1"))]
+    return [
+        depot_warnings(engine, data_dir, i, today, settings.stale_days)
+        for i in ids
+        if settings.depots is None or i in settings.depots
+    ]
+
+
+def preview(engine: Engine, data_dir: Path, today: date | None = None) -> dict[str, Any]:
     """The message as it would be built from the current data (all selected depots, whether or
-    not they advanced today): ``text`` (the messages joined), ``messages`` and ``summaries``."""
+    not they advanced today): ``text`` (the messages joined), ``messages``, ``summaries``,
+    ``warnings`` and ``quiet`` (depots a quiet day would leave out of the daily message)."""
     s, lang = load_settings(engine), get_language(engine)
+    today = today or date.today()
     summaries = summaries_for(engine, data_dir, wanted=s.depots)
+    warnings = _warnings_for(engine, data_dir, s, today) if "data_problem" in s.events else []
+    flagged = {w.portfolio_id for w in warnings if w}
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
-    messages = chunk([render_depot(x, lang) for x in summaries], m["footer"])
+    blocks = [render_depot(x, lang) for x in summaries]
+    blocks += [render_warnings(w, lang) for w in warnings if w]
+    messages = chunk(blocks, m["footer"])
     if not messages:
         messages = [f"{m['nothing']}\n\n{m['footer']}"]
     return {
         "text": "\n\n".join(messages),
         "messages": messages,
         "summaries": [x.to_dict() for x in summaries],
+        "warnings": [asdict(w) for w in warnings if w],
+        "quiet": [
+            x.portfolio_id
+            for x in summaries
+            if is_quiet(x, s.quiet_pct, x.portfolio_id in flagged, False)
+        ],
     }
 
 
@@ -378,12 +551,35 @@ def notify_run(
         if notifier is None:
             return {"status": "skipped"}
         settings = load_settings(engine)
+        today = date.fromisoformat(run_day)
+        warnings = (
+            _warnings_for(engine, data_dir, settings, today)
+            if "data_problem" in settings.events
+            else []
+        )
+        flagged = {w.portfolio_id for w in warnings if w}
+        has_event = "new_decision" in settings.events and int(detail.get("decisions", 0)) > 0
         summaries = (
-            summaries_for(engine, data_dir, only=advanced(detail), wanted=settings.depots)
+            [
+                x
+                for x in summaries_for(
+                    engine, data_dir, only=advanced(detail), wanted=settings.depots
+                )
+                if not is_quiet(x, settings.quiet_pct, x.portfolio_id in flagged, has_event)
+            ]
             if "daily_summary" in settings.events
             else []
         )
-        messages = build_messages(settings.events, detail, summaries, get_language(engine))
+        if settings.depots is not None:  # failed advances only for the depots the user chose
+            detail = {
+                **detail,
+                "portfolios": [
+                    p for p in detail.get("portfolios", []) if p["portfolio_id"] in settings.depots
+                ],
+            }
+        messages = build_messages(
+            settings.events, detail, summaries, get_language(engine), warnings, depot_names(engine)
+        )
         if not messages:
             return {"status": "skipped"}
         for message in messages:

@@ -918,7 +918,16 @@ change, tax if everything were sold (`perf/liquidation.py`: trial sale on a fork
 engine; fees and Kapitalertragsteuer/Soli/church tax), Sparer-Pauschbetrag used/left
 (`TaxEngine.summary_for`), dividends this year and expected for the next 12 months (trailing 12
 months of stored dividends per share × current quantity, an estimate) and `kind` (`real` when
-the depot has opening positions, else `simulation`). Real depots are listed first. Setting `depots` (ids,
+the depot has opening positions, else `simulation`). Real depots are listed first.
+Data warnings (#357, `depot_warnings`): per depot and held instrument, a last close older than
+`stale_days` trading days (weekdays; no exchange calendar), a manual latest price with its age,
+no close at all; a failed advance names the depot and the reason (stop-reason key text); a run in
+which no held, fetchable instrument got a provider bar (`MarketStore.last_fetch` >= run start;
+`detail.refresh`) is `failed` with `scheduler.no_price_refreshed`, never `ok`. Warnings always
+send (event `data_problem`). Quiet day: a depot with `|day change| < quiet_pct` (setting, default
+1 %), no warning and no new decision is left out of the daily summary; nothing sends if nothing
+is left. Settings `quiet_pct`, `stale_days`, `depots`; the preview applies them (`warnings`,
+`quiet`). Setting `depots` (ids,
 `null` = all) limits the depots; the outcome
 (`sent`/`skipped`/`failed` + key) is stored in the run's `detail.notification`
 and shown in the settings section; a failure never changes the run status or
