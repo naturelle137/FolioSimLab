@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
 import DecimalField from '@/components/DecimalField.vue'
@@ -20,6 +20,7 @@ interface Storage { data_dir: string; portable: boolean; portable_flag: string }
 
 interface Notify {
   enabled: boolean; chat_id: string; events: string[]; depots: string[] | null; token_set: boolean
+  quiet_pct?: string; stale_days?: number; portfolios?: { id: string; name: string }[]
   last_result: { status: string; message_key?: string } | null
 }
 const NOTIFY_EVENTS = ['daily_summary', 'new_decision', 'data_problem'] as const
@@ -38,7 +39,7 @@ const llmStatus = ref<LlmStatus | null>(null)
 const llmMsg = ref<{ ok: boolean; text: string } | null>(null)
 const updateCheck = ref(false)
 const updateMsg = ref<{ ok: boolean; text: string } | null>(null)
-const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], depots: null, token_set: false, last_result: null })
+const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], depots: null, token_set: false, last_result: null, quiet_pct: '1', stale_days: 3, portfolios: [] })
 const notifyToken = ref('')
 const notifyMsg = ref<{ ok: boolean; text: string } | null>(null)
 const tax = ref<TaxProfile>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
@@ -161,11 +162,19 @@ function notifyError(e: unknown): string {
   const full = `settings.notify.error.${key.replace('notifications.', '')}`
   return te(full) ? t(full) : t('settings.saveFailed')
 }
+const notifyDepots = computed({
+  get: () => notify.value.depots ?? (notify.value.portfolios ?? []).map(p => p.id),
+  set: (ids: string[]) => {
+    notify.value.depots = ids.length === (notify.value.portfolios ?? []).length ? null : ids
+  },
+})
 async function saveNotify(removeToken = false) {
   notifyMsg.value = null
   const body: Record<string, unknown> = {
     enabled: notify.value.enabled, chat_id: notify.value.chat_id, events: notify.value.events,
     depots: notify.value.depots,
+    quiet_pct: String(notify.value.quiet_pct ?? '1').replace(',', '.'),
+    stale_days: Number(notify.value.stale_days ?? 3),
   }
   if (removeToken) body.token = ''
   else if (notifyToken.value) body.token = notifyToken.value
@@ -574,6 +583,43 @@ async function saveFee() {
               {{ $t(`settings.notify.event_${ev}`) }}
             </label>
           </fieldset>
+          <fieldset
+            v-if="(notify.portfolios ?? []).length"
+            class="events"
+          >
+            <legend>{{ $t('settings.notify.depots') }}</legend>
+            <label
+              v-for="p in notify.portfolios"
+              :key="p.id"
+              class="field check"
+            >
+              <input
+                v-model="notifyDepots"
+                type="checkbox"
+                :value="p.id"
+              >
+              {{ p.name }}
+            </label>
+          </fieldset>
+          <label class="field">
+            {{ $t('settings.notify.quietPct') }}
+            <input
+              v-model="notify.quiet_pct"
+              inputmode="decimal"
+              autocomplete="off"
+            >
+            <span class="muted">{{ $t('settings.notify.quietPctHint') }}</span>
+          </label>
+          <label class="field">
+            {{ $t('settings.notify.staleDays') }}
+            <input
+              v-model.number="notify.stale_days"
+              type="number"
+              min="0"
+              max="60"
+            >
+            <span class="muted">{{ $t('settings.notify.staleDaysHint') }}</span>
+          </label>
           <div class="actions">
             <button
               type="submit"
