@@ -6,3 +6,4 @@ Exec=FolioSimLab
 Icon=foliosimlab
 Categories=Office;Finance;
 Terminal=false
+StartupWMClass=FolioSimLab

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UpdateNotice from '@/components/UpdateNotice.vue'
 import DisclaimerDialog from '@/components/DisclaimerDialog.vue'
+import BrandLogo from '@/components/BrandLogo.vue'
 import OnboardingFlow from '@/components/OnboardingFlow.vue'
 import { loadOnboarding } from '@/onboarding'
 import { NAV_ITEMS } from '@/router'
@@ -20,14 +21,7 @@ function focusMain() {
     <DisclaimerDialog @accepted="loadOnboarding" />
     <OnboardingFlow />
     <header class="shell-header">
-      <img
-        class="logo"
-        src="/logo.svg"
-        :alt="$t('app.logoAlt')"
-        width="32"
-        height="32"
-      >
-      <span class="app-name">{{ $t('app.name') }}</span>
+      <BrandLogo surface="nav" />
     </header>
     <nav
       class="shell-nav"
@@ -82,10 +76,6 @@ body {
   background: var(--color-nav-bg);
   color: var(--color-nav-text);
   box-shadow: var(--elevation-2);
-}
-.app-name {
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-bold);
 }
 .shell-nav {
   grid-area: nav;
