@@ -14,7 +14,7 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,7 @@ from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.notifications import Transport, notify_run, urllib_transport
 from foliosimlab.app.stop_reasons import stop_reason, stop_text
+from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import FxProvider, MarketDataProvider
 from foliosimlab.data.store import MarketStore
 from foliosimlab.data.update import UpdateError, UpdateProgress, update_all
@@ -162,6 +163,12 @@ class Scheduler:
         try:
             self._update_data(detail)
             self._advance_all(detail)
+            refresh = detail.get("refresh")
+            if refresh and refresh["held"] and not refresh["refreshed"]:
+                # Nothing held got a price from the provider: never a successful run (#357).
+                detail["data_errors"].append(
+                    {"subject": "*", "message_key": "scheduler.no_price_refreshed", "detail": ""}
+                )
             if detail["data_errors"] or any(p["status"] == "failed" for p in detail["portfolios"]):
                 status = "failed"
         except Exception as exc:  # keep the history row meaningful, never kill the loop
@@ -209,6 +216,7 @@ class Scheduler:
                 return
             self.progress.state = "running"
         try:
+            began = datetime.now(UTC)  # bars carry the real fetch time, not the app clock
             market, fx = self.provider_factory()
             store, today = MarketStore(self.data_dir), self.clock().date()
             errors: list[UpdateError] = []
@@ -223,6 +231,7 @@ class Scheduler:
                 used |= wanted
                 wanted = set(announced_instruments(store, used, today))
             self.progress.errors = errors
+            detail["refresh"] = self._refresh_result(store, used, began)
         except Exception as exc:
             self.progress.state = "done"
             detail["data_errors"].append(
@@ -233,6 +242,27 @@ class Scheduler:
             {"subject": e.subject, "message_key": e.message_key, "detail": e.detail}
             for e in self.progress.errors
         ]
+
+    def _refresh_result(
+        self, store: MarketStore, used: set[str], began: datetime
+    ) -> dict[str, list[str]]:
+        """Which held instruments got a bar from a provider during this run. Instruments with
+        manual prices only (user-added, no ticker) are never fetched and do not count as held."""
+        master = InstrumentMaster(self.engine)
+        held, refreshed = [], []
+        for iid in sorted(used):
+            inst = master.get(iid)
+            if (
+                inst is not None
+                and inst.user_added
+                and not ("yahoo" in inst.tickers or "yahoo_home" in inst.tickers)
+            ):
+                continue
+            held.append(iid)
+            fetched = store.last_fetch(iid)
+            if fetched is not None and fetched >= began:
+                refreshed.append(iid)
+        return {"held": held, "refreshed": refreshed}
 
     def _advance_all(self, detail: dict[str, Any]) -> None:
         sim = self._simulator()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandLogo from '@/components/BrandLogo.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -203,6 +204,10 @@ async function back() {
       >
         {{ $t('onboarding.progress', { current: index + 1, total: ONBOARDING_STEPS.length }) }}
       </p>
+      <BrandLogo
+        v-if="onboarding.step === 'welcome'"
+        kind="lockup"
+      />
       <h2
         id="onboarding-title"
         ref="heading"

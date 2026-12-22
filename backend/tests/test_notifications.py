@@ -3,6 +3,7 @@
 import logging
 import stat
 import sys
+from decimal import Decimal as D
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,9 @@ class Fake:
 
 def configure(tmp_path: Path, e_engine, enabled: bool = True, events=None) -> None:  # type: ignore[no-untyped-def]
     n.save_token(tmp_path, TOKEN)
-    n.save_settings(e_engine, n.NotificationSettings(enabled, "42", events or list(n.EVENTS)))
+    n.save_settings(
+        e_engine, n.NotificationSettings(enabled, "42", events or list(n.EVENTS), None, D(0))
+    )  # threshold 0: the fixture's flat prices would be a quiet day
 
 
 def test_off_by_default_sends_nothing(tmp_path: Path) -> None:
@@ -132,7 +135,8 @@ def test_api_roundtrip_token_is_write_only(tmp_path: Path) -> None:
     c = TestClient(app)
     assert c.get("/api/notifications").json() == {
         "enabled": False, "chat_id": "", "events": list(n.EVENTS), "depots": None,
-        "token_set": False, "last_result": None,
+        "quiet_pct": "1", "stale_days": 3, "portfolios": [], "token_set": False,
+        "last_result": None,
     }  # fmt: skip
     r = c.put(
         "/api/notifications",
@@ -141,7 +145,7 @@ def test_api_roundtrip_token_is_write_only(tmp_path: Path) -> None:
     assert r.status_code == 200 and TOKEN not in r.text
     got = c.get("/api/notifications").json()
     assert got == {"enabled": True, "chat_id": "42", "events": ["daily_summary"], "depots": None,
-                   "token_set": True,
+                   "quiet_pct": "1", "stale_days": 3, "portfolios": [], "token_set": True,
                    "last_result": None}  # fmt: skip
     c.put("/api/notifications", json={**got, "enabled": False})  # token omitted: kept
     assert c.get("/api/notifications").json()["token_set"] is True
