@@ -48,7 +48,7 @@
   "disclaimer": {
     "title": "Bitte vor der Nutzung lesen",
     "noAdvice": "FolioSimLab ist ein Simulationswerkzeug und keine Anlageberatung. Simulationen und Rückblicke sagen nichts über künftige Erträge voraus.",
-    "noOrders": "Es werden keine echten Orders erteilt und keine Verbindung zu Brokern aufgebaut. Alle Depots sind rein simuliert.",
+    "noOrders": "Es werden keine echten Orders erteilt und keine Verbindung zu Brokern aufgebaut. Simulationen und Depots in FolioSimLab lösen nie eine Order beim Broker aus.",
     "thirdPartyData": "Marktdaten stammen von Dritten (z. B. Yahoo Finance, EZB) und können Lücken oder Fehler enthalten.",
     "accept": "Verstanden und akzeptiert",
     "saveFailed": "Die Zustimmung konnte nicht gespeichert werden. Bitte erneut versuchen."
@@ -521,10 +521,21 @@
       "llm_failed": "Das Sprachmodell war nicht verfügbar; es wird die Vorlage gezeigt."
     },
     "actions": {
-      "buy": "Kauf",
-      "sell": "Verkauf",
-      "switch": "Tausch",
-      "hold": "Halten"
+      "menu": "Aktionen",
+      "rename": "Umbenennen",
+      "markReal": "Als Echtdepot markieren",
+      "markSimulation": "Als Simulation markieren",
+      "archive": "Archivieren",
+      "restore": "Aus dem Archiv holen",
+      "delete": "Löschen…",
+      "newName": "Neuer Name",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "deleteWarning": "„{name}“ wird mit allen Buchungen und Entscheidungen endgültig gelöscht. Vorher wird automatisch eine Sicherung angelegt.",
+      "deleteType": "Zur Bestätigung den Namen „{name}“ eingeben",
+      "deleteConfirm": "Endgültig löschen",
+      "saveFailed": "Die Änderung konnte nicht gespeichert werden.",
+      "deleteFailed": "Das Depot konnte nicht gelöscht werden (läuft gerade eine Berechnung?)."
     },
     "rationales": {
       "cashflow_rebalancing": "Verfügbares Kapital in untergewichtete Positionen investieren.",
@@ -762,7 +773,18 @@
     "vorabPriceMissing": "Die Simulation hält an: Für {name} ({instrument_id}) fehlt ein Kurs vom Jahresende {year}; ohne ihn lässt sich die Vorabpauschale nicht berechnen. Einen Kurs mit Datum vom 27. bis 31.12.{year} ergänzen (manueller Kurs unter „Daten“ oder Datenaktualisierung) und die Simulation erneut fortsetzen.",
     "openingNoTradingDay": "Es wurde nichts gebucht: Ab dem {date} enthalten die Kursdaten dieses Depots keinen Handelstag. Kursdaten laden oder das Depot neu anlegen – mit früherem Startdatum oder zusätzlich mit einem Instrument mit Kursdaten.",
     "openingValued": "{id}: übernommen mit {value}, Kurs vom {date}.",
-    "openingValuedManual": "{id}: übernommen mit {value}, manueller Kurs."
+    "openingValuedManual": "{id}: übernommen mit {value}, manueller Kurs.",
+    "kind": {
+      "label": "Typ",
+      "real": "Echtdepot",
+      "simulation": "Simulation",
+      "note": "Gewählt: {kind}. Ein übernommenes Depot ist standardmäßig ein Echtdepot; der Typ ist später änderbar."
+    },
+    "archive": {
+      "title": "Archiv ({n})",
+      "note": "Archivierte Depots erscheinen nicht in der Übersicht und werden nicht täglich fortgeschrieben.",
+      "detail": "Dieses Depot ist archiviert: nicht in der Übersicht und ohne tägliche Fortschreibung. Über „Aktionen“ lässt es sich zurückholen."
+    }
   },
   "strategy": {
     "hold": {
@@ -1215,14 +1237,20 @@
       "none": "Noch keine Kursdaten geladen. Dieser Schritt kann übersprungen und später nachgeholt werden."
     },
     "portfolio": {
-      "title": "Erstes simuliertes Depot",
-      "intro": "Die erste Einzahlung ist das Startkapital deines Depots; Beispielwerte gibt es nicht, alles stammt aus deinen Eingaben.",
+      "title": "Erstes Depot",
+      "intro": "Lege ein simuliertes Depot an oder übernimm dein bestehendes Depot. Alle Werte stammen aus deinen Eingaben; Beispielwerte gibt es nicht.",
       "deposit": "Erste Einzahlung (Startkapital, €)",
       "depositHint": "Eine Einzahlung am Starttag, danach optional die monatliche Sparrate.",
       "note": "Strategie: passiv (Kaufen und Halten). Weitere Strategien und Instrumente findest du später unter Depots.",
       "toData": "Zu den Marktdaten",
       "invalid": "Die Angaben passen nicht zu den vorhandenen Kursdaten (Startdatum, Instrument oder Beträge prüfen).",
-      "failed": "Das Depot konnte nicht angelegt werden. Bitte erneut versuchen."
+      "failed": "Das Depot konnte nicht angelegt werden. Bitte erneut versuchen.",
+      "modeLabel": "Art des ersten Depots",
+      "modeSimulation": "Erstes simuliertes Depot",
+      "modeTakeover": "Bestehendes Depot übernehmen",
+      "simulationNote": "Die erste Einzahlung ist das Startkapital der Simulation.",
+      "takeoverNote": "Deine Positionen am Stichtag; das Depot wird als Echtdepot markiert. Es werden nie Orders erteilt.",
+      "noteTakeover": "Strategie: halten. Weitere Strategien und Käufe findest du später unter Depots."
     },
     "hint": {
       "welcome": "Die Einrichtung ist noch nicht abgeschlossen.",

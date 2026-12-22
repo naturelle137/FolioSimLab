@@ -5,6 +5,8 @@ import { useI18n } from 'vue-i18n'
 import DecimalField from '@/components/DecimalField.vue'
 import { decimalInput, shownDecimal } from '@/decimal'
 import InstrumentOptions from '@/components/InstrumentOptions.vue'
+import OpeningPositions from '@/components/OpeningPositions.vue'
+import { openingConfig, openingErrors, openingRow } from '@/opening'
 import { ApiError, apiGet, apiSend } from '@/api/client'
 import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
 import { THEMES, isTheme, saveTheme } from '@/theme'
@@ -28,6 +30,13 @@ const msg = ref<{ ok: boolean; text: string } | null>(null)
 const theme = ref<string>(document.documentElement.getAttribute('data-theme') ?? 'light')
 const tax = ref<Tax>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
 const instruments = ref<Instrument[]>([])
+const allInstruments = ref<Instrument[]>([]) // also those without prices: opening positions name them by ISIN
+/** First depot: a simulation, or an existing (real) depot taken over from its positions. */
+const mode = ref<'simulation' | 'takeover'>('simulation')
+const opening = ref([openingRow()])
+const takeover = computed(() => mode.value === 'takeover')
+// A taken-over depot brings its value along: the extra cash may stay empty (0).
+watch(mode, (m) => { if (m === 'takeover' && !form.value.start_capital) form.value.start_capital = '0' })
 const update = ref<Update>({ state: 'idle', total: 0, done: 0, current: null, errors: [] })
 const form = ref({ name: '', instrument: '', start_date: '', start_capital: '', savings_amount: '0' })
 const CASH = { decimals: 2 }
@@ -45,7 +54,8 @@ const msgText = (key: string, detail: string) => (te(`errors.${key}`) ? t(`error
 
 async function loadData() {
   try {
-    instruments.value = (await apiGet<{ instruments: Instrument[] }>('/data/status')).instruments.filter((i) => i.bar_count > 0)
+    allInstruments.value = (await apiGet<{ instruments: Instrument[] }>('/data/status')).instruments
+    instruments.value = allInstruments.value.filter((i) => i.bar_count > 0)
   } catch {
     msg.value = { ok: false, text: t('data.loadFailed') }
   }
@@ -133,16 +143,20 @@ async function createPortfolio(): Promise<boolean> {
   const f = form.value
   const capital = cash(f.start_capital)
   const savings = cash(f.savings_amount)
-  showErrors.value = capital === null || savings === null
+  const rowsInvalid = takeover.value && openingErrors(opening.value, allInstruments.value.filter(canSimulate), f.start_date, locale.value).some((e) => Object.keys(e).length)
+  showErrors.value = capital === null || savings === null || rowsInvalid
   if (showErrors.value) return false
   try {
     const taxNow = await apiGet<Tax>('/settings/tax-profile')
     const { portfolio_id } = await apiSend<{ portfolio_id: string }>('POST', '/portfolios', {
       name: f.name,
+      kind: takeover.value ? 'real' : 'simulation',
       config: {
-        instruments: [f.instrument], start_date: f.start_date, start_capital: capital,
+        instruments: takeover.value ? [] : [f.instrument], start_date: f.start_date, start_capital: capital,
         savings_amount: savings, savings_day: 1, broker_profile: 'neobroker', ...taxNow,
-        strategy: { kind: 'passive', instrument: f.instrument },
+        ...(takeover.value
+          ? { opening_positions: openingConfig(opening.value, locale.value), strategy: { kind: 'hold' } }
+          : { strategy: { kind: 'passive', instrument: f.instrument } }),
       },
     })
     await finishOnboarding()
@@ -345,16 +359,40 @@ async function back() {
           v-else
           :disabled="busy"
         >
+          <fieldset
+            class="mode"
+            data-testid="onboarding-mode"
+          >
+            <legend>{{ $t('onboarding.portfolio.modeLabel') }}</legend>
+            <label class="check"><input
+              v-model="mode"
+              type="radio"
+              value="simulation"
+              data-testid="mode-simulation"
+            >{{ $t('onboarding.portfolio.modeSimulation') }}</label>
+            <label class="check"><input
+              v-model="mode"
+              type="radio"
+              value="takeover"
+              data-testid="mode-takeover"
+            >{{ $t('onboarding.portfolio.modeTakeover') }}</label>
+            <p class="muted">
+              {{ $t(takeover ? 'onboarding.portfolio.takeoverNote' : 'onboarding.portfolio.simulationNote') }}
+            </p>
+          </fieldset>
           <label class="field">{{ $t('wizard.name') }}<input
             v-model.trim="form.name"
             required
             maxlength="80"
           ></label>
-          <label class="field">{{ $t('wizard.instrument') }}<select
+          <label
+            v-if="!takeover"
+            class="field"
+          >{{ $t('wizard.instrument') }}<select
             v-model="form.instrument"
             :aria-describedby="blocked ? 'currency-hint' : undefined"
             data-testid="instrument-select"
-            required
+            :required="!takeover"
           ><option
             disabled
             value=""
@@ -372,9 +410,16 @@ async function back() {
             type="date"
             required
           ></label>
+          <OpeningPositions
+            v-if="takeover"
+            v-model="opening"
+            :instruments="allInstruments"
+            :start-date="form.start_date"
+            :show-errors="showErrors"
+          />
           <DecimalField
             v-model="form.start_capital"
-            :label="$t('onboarding.portfolio.deposit')"
+            :label="$t(takeover ? 'opening.cash' : 'onboarding.portfolio.deposit')"
             :error="showErrors && cash(form.start_capital) === null ? 'decimal.cash' : null"
             aria-required="true"
           >
@@ -387,7 +432,7 @@ async function back() {
             aria-required="true"
           />
           <p class="muted">
-            {{ $t('onboarding.portfolio.note') }}
+            {{ $t(takeover ? 'onboarding.portfolio.noteTakeover' : 'onboarding.portfolio.note') }}
           </p>
         </fieldset>
       </form>
@@ -433,6 +478,8 @@ async function back() {
 </template>
 
 <style scoped>
+.mode { border: 0; padding: 0; margin: 0 0 var(--space-3); }
+.mode .check { display: block; margin-bottom: var(--space-2); }
 .backdrop {
   position: fixed;
   inset: 0;

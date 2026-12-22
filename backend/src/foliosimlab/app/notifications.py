@@ -34,6 +34,7 @@ from sqlalchemy import Engine, text
 
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.portfolio_admin import active_ids
 from foliosimlab.app.stop_reasons import stop_text
 from foliosimlab.core.ledger import LedgerState
 from foliosimlab.data.instruments import InstrumentMaster
@@ -186,7 +187,9 @@ def make_notifier(
 
 # -- message -----------------------------------------------------------------------------------
 _EN_MESSAGE = {
-    "depot": 'Depot "{name}" as of {day}',
+    "depot": 'Depot "{name}" ({kind}) as of {day}',
+    "kind_real": "real depot",
+    "kind_simulation": "simulation",
     "value": "Value: {value}",
     "value_unknown": "Value: not available (no close for: {names})",
     "change": "Change vs. {prev}: {change} ({pct})",
@@ -215,7 +218,9 @@ _EN_MESSAGE = {
     "nothing": "No depot to report yet.",
 }
 _DE_MESSAGE = {
-    "depot": "Depot „{name}“ – Stand {day}",
+    "depot": "Depot „{name}“ ({kind}) – Stand {day}",
+    "kind_real": "Echtdepot",
+    "kind_simulation": "Simulation",
     "value": "Wert: {value}",
     "value_unknown": "Wert: nicht verfügbar (kein Kurs für: {names})",
     "change": "Veränderung zum {prev}: {change} ({pct})",
@@ -275,9 +280,10 @@ def _month(ym: str, lang: str) -> str:
 def render_depot(s: DepotSummary, lang: str = "de") -> str:
     """The block of one depot (summary lines only, no footer)."""
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    kind = m["kind_real" if s.kind == "real" else "kind_simulation"]
     if s.day is None:
-        return m["depot"].format(name=s.name, day="–")
-    lines = [m["depot"].format(name=s.name, day=_day(s.day, lang))]
+        return m["depot"].format(name=s.name, kind=kind, day="–")
+    lines = [m["depot"].format(name=s.name, kind=kind, day=_day(s.day, lang))]
     if s.value is None:
         lines.append(m["value_unknown"].format(names=", ".join(s.unpriced)))
     else:
@@ -470,7 +476,7 @@ def depot_names(engine: Engine) -> dict[str, str]:
                 text(
                     "SELECT p.id, p.name FROM portfolio p "
                     "JOIN sim_portfolio s ON s.portfolio_id=p.id "
-                    "ORDER BY p.created_at, p.id"
+                    "WHERE p.archived=0 ORDER BY p.created_at, p.id"
                 )
             )
         }
@@ -481,8 +487,7 @@ def summaries_for(
 ) -> list[DepotSummary]:
     """Summaries of the portfolios in ``wanted`` (default: all) and, if given, in ``only``."""
     sim = _simulator(engine, data_dir)
-    with engine.connect() as c:
-        ids = [r[0] for r in c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY 1"))]
+    ids = active_ids(engine)
     ids = [i for i in ids if (wanted is None or i in wanted) and (only is None or i in only)]
     return [depot_summary(engine, MarketStore(data_dir), sim, i) for i in ids]
 
@@ -499,8 +504,7 @@ def advanced(detail: dict[str, Any]) -> list[str]:
 def _warnings_for(
     engine: Engine, data_dir: Path, settings: NotificationSettings, today: date
 ) -> list[DepotWarnings]:
-    with engine.connect() as c:
-        ids = [r[0] for r in c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY 1"))]
+    ids = active_ids(engine)
     return [
         depot_warnings(engine, data_dir, i, today, settings.stale_days)
         for i in ids

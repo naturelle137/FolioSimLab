@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { activeTheme, chartBase } from '@/theme'
@@ -8,6 +8,8 @@ import { apiGet, apiSend } from '@/api/client'
 import { tabKeydown } from '@/a11y'
 import { decisionReason } from '@/decisionReason'
 import OnboardingHint from '@/components/OnboardingHint.vue'
+import KindBadge from '@/components/KindBadge.vue'
+import PortfolioActions from '@/components/PortfolioActions.vue'
 import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
@@ -21,7 +23,7 @@ import { useFormat } from '@/i18n/format'
 
 interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
 interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean; venue_fee?: string; stock_savings_plan_flat?: string; stock_savings_plan_percent?: string; stock_reinvest_flat?: string; stock_reinvest_percent?: string }
-interface Portfolio { portfolio_id: string; name: string; config: { start_date?: string; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; config: { start_date?: string; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 /** A tax flag that names its instrument and year. */
 interface TaxNotice { code: string; instrument_id: string; name: string; year: number }
@@ -92,6 +94,7 @@ const leftOut = (d: Decision) => (Array.isArray(d.payload.left_out) ? d.payload.
 const alternatives = (d: Decision) => (Array.isArray(d.payload.alternatives) ? d.payload.alternatives : []) as Record<string, unknown>[]
 const punctuation = { colon: ':', dot: '·', dash: '–', open: '(', close: ')' }
 const route = useRoute()
+const router = useRouter()
 const portfolios = ref<Portfolio[]>([])
 const performance = ref<Record<string, Performance>>({})
 const decisions = ref<Decision[]>([])
@@ -188,6 +191,11 @@ async function load() {
   try {
     const list = await apiGet<Portfolio[]>('/portfolios')
     if (current !== generation) return
+    // An archived portfolio is not listed, but its page still opens (to restore or delete it).
+    if (pid && !list.some(p => p.portfolio_id === pid)) {
+      const one = await apiGet<Portfolio>(`/portfolios/${pid}`).catch(() => undefined)
+      if (one) list.push(one)
+    }
     // The overview sorts real depots from simulations by their summary, so it waits for those.
     const sums = pid ? [] : await Promise.all(list.map(p => apiGet<DepotSummary>(`/portfolios/${p.portfolio_id}/summary`).catch(() => undefined)))
     if (current !== generation) return
@@ -280,7 +288,19 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 <template>
   <div>
     <section class="card">
-      <h1>{{ id ? selected?.name ?? $t('portfolio.detail') : $t('views.overview.title') }}</h1>
+      <h1>
+        {{ id ? selected?.name ?? $t('portfolio.detail') : $t('views.overview.title') }}
+        <KindBadge
+          v-if="id && selected"
+          :kind="selected.kind"
+        />
+      </h1>
+      <PortfolioActions
+        v-if="id && selected"
+        :portfolio="selected"
+        @changed="load"
+        @deleted="router.push('/depots')"
+      />
       <p v-if="loading">
         {{ $t('portfolio.loading') }}
       </p>
@@ -338,7 +358,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
               :key="p.portfolio_id"
               class="summary"
             >
-              <h3><RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink></h3>
+              <h3><RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink> <KindBadge :kind="p.kind" /></h3>
               <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ p.unpriced_positions ? punctuation.dash : money(p.total_value) }}</p>
               <p>{{ $t('portfolio.twr') }} {{ percent(performance[p.portfolio_id]?.metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(performance[p.portfolio_id]?.metrics.xirr) }}</p>
               <p>{{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(performance[p.portfolio_id]?.metrics.max_drawdown) }}</p>
@@ -349,10 +369,17 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </section>
       </template>
       <div v-if="id && selected">
+        <p
+          v-if="selected.archived"
+          class="muted"
+          data-testid="archived-note"
+        >
+          {{ $t('portfolio.archive.detail') }}
+        </p>
         <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ selected.unpriced_positions ? punctuation.dash : money(selected.total_value) }} {{ punctuation.dot }} {{ $t('portfolio.twr') }} {{ percent(metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(metrics.xirr) }} {{ punctuation.dot }} {{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(metrics.max_drawdown) }}</p>
         <button
           type="button"
-          :disabled="job?.state === 'running'"
+          :disabled="job?.state === 'running' || selected.archived"
           @click="advance(null)"
         >
           {{ $t('portfolio.advance') }}
@@ -362,7 +389,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             v-model="date"
             type="date"
             required
-          ></label> <button :disabled="job?.state === 'running'">
+          ></label> <button :disabled="job?.state === 'running' || selected.archived">
             {{ $t('portfolio.run') }}
           </button>
         </form>

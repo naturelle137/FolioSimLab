@@ -24,6 +24,7 @@ from foliosimlab.app import updatecheck
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.notifications import Transport, notify_run, urllib_transport
+from foliosimlab.app.portfolio_admin import active_ids
 from foliosimlab.app.stop_reasons import stop_reason, stop_text
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import FxProvider, MarketDataProvider
@@ -191,10 +192,7 @@ class Scheduler:
             return int(c.execute(text("SELECT COALESCE(MAX(rowid), 0) FROM decision")).scalar_one())
 
     def _portfolio_ids(self) -> list[str]:
-        with self.engine.connect() as c:
-            return [
-                r[0] for r in c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY 1"))
-            ]
+        return active_ids(self.engine)  # archived portfolios are not advanced
 
     def _simulator(self) -> Simulator:
         return Simulator(LedgerService(self.engine), MarketStore(self.data_dir), self.engine)

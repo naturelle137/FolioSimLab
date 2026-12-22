@@ -8,17 +8,20 @@ import OpeningPositions from '@/components/OpeningPositions.vue'
 import { openingConfig, openingErrors, openingRow } from '@/opening'
 import { apiGet, apiSend } from '@/api/client'
 import OnboardingHint from '@/components/OnboardingHint.vue'
+import KindBadge from '@/components/KindBadge.vue'
+import PortfolioActions from '@/components/PortfolioActions.vue'
 import SavingsPlanEditor from '@/components/SavingsPlanEditor.vue'
 import { planPayload, planRow, plansValid, type PlanRow } from '@/savingsPlans'
 import { canSimulate, currencyRejected, type Instrument } from '@/instruments'
 
-interface Portfolio { portfolio_id: string; name: string }
+interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean }
 interface Status { instruments: Instrument[] }
 interface FeeProfile { id: string; name: string; is_example: boolean }
 interface Tax { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
 const { t, locale } = useI18n()
 const props = defineProps<{ section: 'overview' | 'portfolios' }>()
 const portfolios = ref<Portfolio[]>([])
+const archive = ref<Portfolio[]>([])
 const instruments = ref<Instrument[]>([])
 const choosable = computed(() => instruments.value.some(canSimulate))
 const blocked = computed(() => instruments.value.some((i) => !canSimulate(i)))
@@ -33,6 +36,9 @@ const form = ref({ name: '', start_date: '', start_capital: '10000', savings_amo
   dividend_mode: 'reinvest', reinvest_share: shownDecimal('0.5', locale.value), reinvest_min_amount: '', broker_profile: 'neobroker', instrument: '', satellites: [] as string[], strategy: 'passive', comparison: false })
 const wd = ref({ enabled: false, mode: 'fixed', amount: '', rate: '', indexation: '', day: 1, start: '', end: '' })
 const existing = ref(false)
+/** Type of the new portfolio; null follows the take-over checkbox (a taken-over depot is a real depot). */
+const chosenKind = ref<'real' | 'simulation' | null>(null)
+const kind = computed(() => chosenKind.value ?? (existing.value ? 'real' : 'simulation'))
 const opening = ref([openingRow()])
 /** ISINs resolve against every known instrument, also one without prices (delisted). */
 const allInstruments = ref<Instrument[]>([])
@@ -84,7 +90,7 @@ const saving = ref(false)
 const created = ref<string[]>([])
 async function load() {
   try {
-    portfolios.value = await apiGet<Portfolio[]>('/portfolios')
+    ;[portfolios.value, archive.value] = await Promise.all([apiGet<Portfolio[]>('/portfolios'), apiGet<Portfolio[]>('/portfolios?archived=true')])
     const [status, profile] = await Promise.all([apiGet<Status>('/data/status'), apiGet<Tax>('/settings/tax-profile')])
     allInstruments.value = status.instruments
     instruments.value = status.instruments.filter((i) => i.bar_count > 0)
@@ -120,7 +126,7 @@ async function submit() {
     for (const strategy of strategies) {
       if (created.value.includes(strategy)) continue
       const name = f.comparison ? `${f.name} (${t(`wizard.${strategy}`)})` : f.name
-      await apiSend('POST', '/portfolios', { name, config: {
+      await apiSend('POST', '/portfolios', { name, kind: kind.value, config: {
         instruments: [...new Set([f.instrument, ...satellites, ...(perInstrument.value ? plans.value.map((p) => p.instrument_id) : [])])], start_date: f.start_date, start_capital: typed(f.start_capital, CASH),
         ...(perInstrument.value ? { savings_plans: planPayload(plans.value, locale.value) } : { savings_amount: typed(f.savings_amount, CASH), savings_day: f.savings_day }), dividend_mode: f.dividend_mode,
         reinvest_share: typed(f.reinvest_share, SHARE) ?? '0.5',
@@ -138,6 +144,7 @@ async function submit() {
     f.name = ''
     showErrors.value = false
     existing.value = false
+    chosenKind.value = null
     opening.value = [openingRow()]
     await load()
   } catch (e) {
@@ -167,10 +174,45 @@ async function submit() {
       <li
         v-for="p in portfolios"
         :key="p.portfolio_id"
+        class="entry"
+        data-testid="portfolio-entry"
       >
-        <RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink>
+        <RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink> <KindBadge :kind="p.kind" />
+        <PortfolioActions
+          v-if="section === 'portfolios'"
+          :portfolio="p"
+          @changed="load"
+          @deleted="load"
+        />
       </li>
     </ul>
+  </section>
+  <section
+    v-if="section === 'portfolios' && archive.length"
+    class="card"
+    data-testid="archive"
+  >
+    <details>
+      <summary>{{ $t('portfolio.archive.title', { n: archive.length }) }}</summary>
+      <p class="muted">
+        {{ $t('portfolio.archive.note') }}
+      </p>
+      <ul>
+        <li
+          v-for="p in archive"
+          :key="p.portfolio_id"
+          class="entry"
+          data-testid="archive-entry"
+        >
+          <RouterLink :to="`/depots/${p.portfolio_id}`">{{ p.name }}</RouterLink> <KindBadge :kind="p.kind" />
+          <PortfolioActions
+            :portfolio="p"
+            @changed="load"
+            @deleted="load"
+          />
+        </li>
+      </ul>
+    </details>
   </section>
   <section
     v-if="section === 'portfolios'"
@@ -216,6 +258,29 @@ async function submit() {
           type="date"
           required
         ></label>
+        <fieldset
+          class="kind"
+          data-testid="kind-choice"
+        >
+          <legend>{{ $t('portfolio.kind.label') }}</legend>
+          <label class="check"><input
+            type="radio"
+            name="kind"
+            :checked="kind === 'real'"
+            data-testid="kind-real"
+            @change="chosenKind = 'real'"
+          >{{ $t('portfolio.kind.real') }}</label>
+          <label class="check"><input
+            type="radio"
+            name="kind"
+            :checked="kind === 'simulation'"
+            data-testid="kind-simulation"
+            @change="chosenKind = 'simulation'"
+          >{{ $t('portfolio.kind.simulation') }}</label>
+          <p class="muted">
+            {{ $t('portfolio.kind.note', { kind: $t(`portfolio.kind.${kind}`) }) }}
+          </p>
+        </fieldset>
         <label class="field check"><input
           v-model="existing"
           type="checkbox"
@@ -382,3 +447,9 @@ async function submit() {
     </form>
   </section>
 </template>
+
+<style scoped>
+.entry { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-3); }
+.kind { border: 0; padding: 0; margin: 0 0 var(--space-3); }
+.kind .check { display: inline-flex; gap: var(--space-2); margin-right: var(--space-4, 1rem); }
+</style>

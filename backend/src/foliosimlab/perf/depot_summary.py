@@ -38,8 +38,8 @@ Start screen figures (#363), all estimates for a depot taken over from a real on
 * *dividends*: net dividends booked this year; expected next 12 months = gross dividends per
   share of the last 12 months (ex-dates after ``day - 365``, split-adjusted) x the current
   quantity, EUR instruments only. An estimate, not a forecast.
-* ``kind``: "real" when the depot was taken over from a real one (opening positions), else
-  "simulation".
+* ``kind``: "real" when the user marked the depot as a real one (default for a taken-over
+  depot), else "simulation".
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ from typing import Any
 from sqlalchemy import Engine, text
 
 from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.portfolio_admin import kind_of
 from foliosimlab.core.events import (
     TAX_BOOKINGS,
     Buy,
@@ -388,7 +389,9 @@ def depot_summary(
     name = ledger.get_portfolio(portfolio_id).name
     day = day or simulator.last_day(portfolio_id)
     if day is None:
-        return DepotSummary(portfolio_id, name, None, None, None)
+        return DepotSummary(
+            portfolio_id, name, None, None, None, kind=kind_of(engine, portfolio_id)
+        )
     days = _snapshot_days(engine, portfolio_id, day)
     day = days[0] if days else day
     prev_day = days[1] if len(days) > 1 else None
@@ -420,7 +423,7 @@ def depot_summary(
         out.since_start_pct = _pct(out.since_start, out.invested)
     plans = plan_version_for(list_plan_versions(engine, portfolio_id), day)
     out.next_savings = next_savings(cfg, None if plans is None else plans.plans, day)
-    out.kind = "real" if cfg.opening_positions else "simulation"
+    out.kind = kind_of(engine, portfolio_id)
     out.dividends = _dividends(store, ledger, events, day, now, label)
     out.tax_if_sold, out.allowance = _tax_if_sold(
         engine, store, simulator, ledger, cfg, portfolio_id, events, day, now, label

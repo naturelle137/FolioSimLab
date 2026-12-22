@@ -3,7 +3,7 @@
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -41,10 +41,19 @@ def make_mcp(app: FastAPI) -> FastMCP:
         return {"disclaimer": True, "data": jsonable_encoder(value)}
 
     @server.tool()
-    def list_portfolios() -> dict[str, Any]:
+    def list_portfolios(archived: bool = False) -> dict[str, Any]:
+        """Portfolios with ``kind`` ("real" depot or "simulation"); ``archived=true`` lists the
+        archived ones instead of the active ones."""
         with app.state.engine.connect() as c:
-            ids = c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY portfolio_id"))
-            return result([portfolios.get_portfolio(request, row[0]) for row in ids])
+            ids = c.execute(
+                text(
+                    "SELECT s.portfolio_id FROM sim_portfolio s "
+                    "JOIN portfolio p ON p.id=s.portfolio_id "
+                    "WHERE p.archived=:a ORDER BY s.portfolio_id"
+                ),
+                {"a": int(archived)},
+            ).all()
+        return result([portfolios.get_portfolio(request, row[0]) for row in ids])
 
     @server.tool()
     def get_portfolio(portfolio_id: str) -> dict[str, Any]:
@@ -113,10 +122,42 @@ def make_mcp(app: FastAPI) -> FastMCP:
         )
 
     @server.tool()
-    def create_portfolio(name: str, config: portfolios.ConfigIn) -> dict[str, Any]:
+    def create_portfolio(
+        name: str, config: portfolios.ConfigIn, kind: Literal["real", "simulation"] | None = None
+    ) -> dict[str, Any]:
+        """``kind``: "real" (a depot taken over from the broker) or "simulation"; default: real
+        if the config has opening positions, else simulation."""
         return result(
-            portfolios.create_portfolio(request, portfolios.PortfolioIn(name=name, config=config))
+            portfolios.create_portfolio(
+                request, portfolios.PortfolioIn(name=name, config=config, kind=kind)
+            )
         )
+
+    @server.tool()
+    def update_portfolio(
+        portfolio_id: str,
+        name: str | None = None,
+        kind: Literal["real", "simulation"] | None = None,
+        archived: bool | None = None,
+    ) -> dict[str, Any]:
+        """Rename a portfolio, change its type or archive (true) / restore (false) it. Archived
+        portfolios are hidden and not advanced by the daily run."""
+        return result(
+            portfolios.patch_portfolio(
+                request,
+                portfolio_id,
+                portfolios.PortfolioPatch(name=name, kind=kind, archived=archived),
+            )
+        )
+
+    @server.tool()
+    def delete_portfolio(portfolio_id: str, confirm_name: str) -> dict[str, Any]:
+        """Delete a portfolio and all its events for good (a backup is taken first). The caller
+        must pass the portfolio's exact name as ``confirm_name``."""
+        current = portfolios.get_portfolio(request, portfolio_id)
+        if confirm_name != current.name:
+            raise ValueError("confirm_name does not match the portfolio name")
+        return result(portfolios.delete_portfolio(request, portfolio_id))
 
     @server.tool()
     def notification_preview() -> dict[str, Any]:

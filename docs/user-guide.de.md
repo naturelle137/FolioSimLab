@@ -284,6 +284,15 @@ werden: Die Vorabpauschale fehlt, Verluste werden nicht vorgetragen, für Jahre 
 letzten Regeltabelle (2027) gelten die Regeln des letzten Jahres, der Pauschbetrag steht zu
 Jahresbeginn vollständig zur Verfügung. Ohne das Häkchen ist das Ergebnis unverändert.
 
+### Typ, Umbenennen, Archiv und Löschen
+Jedes Depot ist ein **Echtdepot** oder eine **Simulation** (Auswahl „Typ“ beim Anlegen; „Bestehendes Depot übernehmen“ setzt standardmäßig Echtdepot). Der Typ ist später über **Aktionen** änderbar und steht als Badge in Übersicht, Depotliste, Depotseite und Telegram-Nachricht. Die Ersteinrichtung bietet „Bestehendes Depot übernehmen“ neben „Erstes simuliertes Depot“. Das Menü **Aktionen** (Depots-Liste und Depotseite) bietet:
+
+- **Umbenennen** und **Typ ändern**.
+- **Archivieren**: das Depot verschwindet aus der Übersicht, wird vom Tageslauf nicht mehr fortgeschrieben und kommt in keiner Nachricht vor. Unter Depots → **Archiv** lässt es sich zurückholen.
+- **Löschen**: nach Eingabe des Depotnamens. Vorher wird automatisch eine Sicherung (`…-before-delete.zip`) angelegt; danach werden Depot, Buchungen, Entscheidungen und Versionen entfernt. Rückgängig nur über die Wiederherstellung dieser Sicherung. Während einer laufenden Berechnung ist Löschen gesperrt.
+
+API: `PATCH /api/portfolios/{id}` (`name`, `kind`, `archived`), `DELETE /api/portfolios/{id}`; MCP: `update_portfolio`, `delete_portfolio`.
+
 ## 6. Entscheidungen lesen
 Unter **Entscheidungen** erscheint jeder Strategie-Vorschlag mit Datum, Ergebnis
 (*Halten*, *Entschieden*, *Ausgeführt*, *Abgelehnt*), Begründung und den **geprüften
