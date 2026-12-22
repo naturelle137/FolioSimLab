@@ -98,7 +98,7 @@ def test_warning_on_quiet_day_sends_and_quiet_day_is_silent(tmp_path: Path) -> N
     assert n.notify_run(e.engine, tmp_path, detail, "ok", "2024-01-05", fake) == {"status": "sent"}
     (body,) = texts(fake)
     assert "Warnung zu Depot „p“" in body and "Manueller Kurs für SAP" in body
-    assert "Wert: " not in body  # the quiet depot itself stays out of the message
+    assert "Wert: " in body  # a warning makes the depot not quiet: its summary comes along
 
 
 def test_loud_day_sends_summary_and_threshold_is_a_setting(tmp_path: Path) -> None:

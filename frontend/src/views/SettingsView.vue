@@ -608,8 +608,10 @@ async function saveFee() {
               inputmode="decimal"
               autocomplete="off"
             >
-            <span class="muted">{{ $t('settings.notify.quietPctHint') }}</span>
           </label>
+          <p class="muted">
+            {{ $t('settings.notify.quietPctHint') }}
+          </p>
           <label class="field">
             {{ $t('settings.notify.staleDays') }}
             <input
@@ -618,8 +620,10 @@ async function saveFee() {
               min="0"
               max="60"
             >
-            <span class="muted">{{ $t('settings.notify.staleDaysHint') }}</span>
           </label>
+          <p class="muted">
+            {{ $t('settings.notify.staleDaysHint') }}
+          </p>
           <div class="actions">
             <button
               type="submit"
