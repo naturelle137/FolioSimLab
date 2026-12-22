@@ -153,7 +153,8 @@ def _setup(tmp_path: Path, events: list[str] | None = None) -> tuple[Engine, Fak
     build(tmp_path, app.state.engine)
     n.save_token(tmp_path, TOKEN)
     n.save_settings(
-        app.state.engine, n.NotificationSettings(True, "42", events or ["weekly_digest"])
+        app.state.engine,
+        n.NotificationSettings(True, "42", events or ["weekly_digest"], quiet_pct=D(0)),
     )
     return app.state.engine, Fake()
 
@@ -195,7 +196,7 @@ def test_unselected_weekly_digest_and_weekday_setting(tmp_path: Path) -> None:
     engine, fake = _setup(tmp_path, events=["daily_summary"])
     assert _run(engine, tmp_path, fake, "2024-03-08") == {"status": "skipped"}
     assert fake.calls == []
-    n.save_settings(engine, n.NotificationSettings(True, "42", ["weekly_digest"], None, 3))
+    n.save_settings(engine, n.NotificationSettings(True, "42", ["weekly_digest"], weekly_weekday=3))
     assert _run(engine, tmp_path, fake, "2024-03-07") == {"status": "sent"}  # Thursday setting
     assert "Stand 07.03.2024" in json.loads(fake.calls[0][1])["text"]
 
@@ -213,7 +214,10 @@ def test_preview_toggle_and_settings_api(tmp_path: Path) -> None:
     assert out["weekly_weekday"] == 3 and out["events"] == ["weekly_digest"]
     assert client.put("/api/notifications", json=body | {"weekly_weekday": 7}).status_code == 422
     n.save_settings(
-        app.state.engine, n.NotificationSettings(False, "", ["weekly_digest"], None, 3, "2024-W10")
+        app.state.engine,
+        n.NotificationSettings(
+            False, "", ["weekly_digest"], weekly_weekday=3, weekly_last="2024-W10"
+        ),
     )
     client.put("/api/notifications", json=body)
     assert n.load_settings(app.state.engine).weekly_last == "2024-W10"  # a save keeps it

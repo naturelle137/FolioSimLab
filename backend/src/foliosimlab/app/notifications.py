@@ -109,10 +109,10 @@ class NotificationSettings:
     chat_id: str = ""
     events: list[str] = field(default_factory=lambda: list(EVENTS))
     depots: list[str] | None = None  # portfolio ids in the daily summary; None: all depots
-    weekly_weekday: int = 4  # weekday of the weekly digest, 0 = Monday ... 6 = Sunday (#358)
-    weekly_last: str | None = None  # ISO week ("2024-W01") of the digest sent last
     quiet_pct: Decimal = DEFAULT_QUIET_PCT
     stale_days: int = DEFAULT_STALE_DAYS
+    weekly_weekday: int = 4  # weekday of the weekly digest, 0 = Monday ... 6 = Sunday (#358)
+    weekly_last: str | None = None  # ISO week ("2024-W01") of the digest sent last
 
 
 def load_settings(engine: Engine) -> NotificationSettings:
@@ -128,10 +128,10 @@ def load_settings(engine: Engine) -> NotificationSettings:
         str(d.get("chat_id", "")),
         [e for e in d.get("events", EVENTS) if e in EVENTS],
         d.get("depots"),
-        min(6, max(0, int(d.get("weekly_weekday", 4)))),
-        d.get("weekly_last"),
         Decimal(str(d.get("quiet_pct", DEFAULT_QUIET_PCT))),
         int(d.get("stale_days", DEFAULT_STALE_DAYS)),
+        min(6, max(0, int(d.get("weekly_weekday", 4)))),
+        d.get("weekly_last"),
     )
 
 

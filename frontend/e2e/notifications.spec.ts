@@ -72,8 +72,8 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await section.getByLabel('Veralteter Kurs nach (Handelstagen)').fill('5')
     await section.getByRole('button', { name: 'Testnachricht senden' }).click()
     await expect(section.getByText('Testnachricht gesendet.')).toBeVisible()
-    expect(s.puts[0]).toMatchObject({
-      enabled: true, chat_id: '42', events: ['daily_summary', 'data_problem'],
+    expect(s.puts[1]).toMatchObject({
+      enabled: true, chat_id: '42', events: ['daily_summary', 'weekly_digest', 'data_problem'],
       depots: ['p1'], quiet_pct: '2.5', stale_days: 5,
     })
     await expect(section.getByLabel('Bot-Token')).toHaveValue('') // the token is never read back

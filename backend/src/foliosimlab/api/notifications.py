@@ -92,10 +92,10 @@ def put_notifications(body: NotificationsIn, request: Request) -> NotificationsO
             body.chat_id,
             [str(e) for e in body.events],
             body.depots,
-            body.weekly_weekday,
-            n.load_settings(engine).weekly_last,
             body.quiet_pct,
             body.stale_days,
+            body.weekly_weekday,
+            n.load_settings(engine).weekly_last,
         ),
     )
     return _out(request)
