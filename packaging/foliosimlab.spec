@@ -19,6 +19,9 @@ datas = [
     (str(backend / "src/foliosimlab/app/migrations"), "foliosimlab/app/migrations"),
     (str(root / "packaging" / "build" / "THIRD_PARTY_LICENSES.txt"), "."),
     (str(root / "LICENSE"), "."),
+    # Linux `install-desktop` (app/desktop_entry.py) reads these from <bundle>/brand
+    (str(root / "assets/brand/icons"), "brand/icons"),
+    (str(root / "packaging/linux/foliosimlab.desktop"), "brand"),
 ]
 # Package resources read at runtime (starter universe, research/macro/LLM YAML).
 datas += collect_data_files("foliosimlab")

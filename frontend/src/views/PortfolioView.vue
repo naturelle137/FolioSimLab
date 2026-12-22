@@ -7,6 +7,7 @@ import { activeTheme, chartBase } from '@/theme'
 import { apiGet, apiSend } from '@/api/client'
 import { tabKeydown } from '@/a11y'
 import { decisionReason } from '@/decisionReason'
+import BrandLogo from '@/components/BrandLogo.vue'
 import OnboardingHint from '@/components/OnboardingHint.vue'
 import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
@@ -280,6 +281,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 <template>
   <div>
     <section class="card">
+      <BrandLogo v-if="!id" />
       <h1>{{ id ? selected?.name ?? $t('portfolio.detail') : $t('views.overview.title') }}</h1>
       <p v-if="loading">
         {{ $t('portfolio.loading') }}
