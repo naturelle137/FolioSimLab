@@ -242,7 +242,9 @@ def test_migration_marks_portfolios_with_opening_positions_as_real(tmp_path: Pat
     conn.commit()
     command.upgrade(cfg, "head")
     conn.commit()
-    rows = dict(conn.execute(text("SELECT id, kind FROM portfolio")).all())
+    rows: dict[str, str] = {
+        r[0]: r[1] for r in conn.execute(text("SELECT id, kind FROM portfolio"))
+    }
     archived = conn.execute(text("SELECT sum(archived) FROM portfolio")).scalar()
     conn.close()
     assert rows == {"taken": "real", "plain": "simulation", "legacy": "simulation"}
