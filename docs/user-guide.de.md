@@ -60,7 +60,7 @@ Die Oberfläche nutzt WebView2, das unter Windows 11 vorinstalliert ist.
 - AppImage: `chmod +x FolioSimLab-*.AppImage`, dann starten. (Je nach Distribution
   wird FUSE 2 benötigt, z. B. Paket `libfuse2`; alternativ
   `./FolioSimLab-*.AppImage --appimage-extract-and-run`.)
-- tar.gz: entpacken und `./FolioSimLab` starten.
+- tar.gz: entpacken und `./FolioSimLab` starten. `./FolioSimLab install-desktop` legt Startmenü-Eintrag und Symbole unter `~/.local/share` an (`uninstall-desktop` entfernt sie).
 
 Unter Linux öffnet FolioSimLab die Oberfläche im Standardbrowser (unter Windows und
 macOS in einem eigenen Fenster). Der Server läuft, bis das Programm beendet wird

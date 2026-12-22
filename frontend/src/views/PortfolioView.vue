@@ -7,6 +7,7 @@ import { activeTheme, chartBase } from '@/theme'
 import { apiGet, apiSend } from '@/api/client'
 import { tabKeydown } from '@/a11y'
 import { decisionReason } from '@/decisionReason'
+import BrandLogo from '@/components/BrandLogo.vue'
 import OnboardingHint from '@/components/OnboardingHint.vue'
 import KindBadge from '@/components/KindBadge.vue'
 import PortfolioActions from '@/components/PortfolioActions.vue'
@@ -288,6 +289,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 <template>
   <div>
     <section class="card">
+      <BrandLogo v-if="!id" />
       <h1>
         {{ id ? selected?.name ?? $t('portfolio.detail') : $t('views.overview.title') }}
         <KindBadge
