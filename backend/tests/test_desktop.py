@@ -63,3 +63,45 @@ def test_window_background_matches_frontend_theme_tokens() -> None:
         assert m and m.group(1).lower() == colour, theme
     assert window_background("system") == THEME_BACKGROUND["light"]
     assert window_background("dark") == THEME_BACKGROUND["dark"]
+
+
+def test_install_desktop_into_temp_home_and_uninstall(tmp_path: Path) -> None:
+    from foliosimlab.app import desktop_entry
+
+    env = {"HOME": str(tmp_path), "APPIMAGE": str(tmp_path / "FolioSimLab.AppImage")}
+    written = desktop_entry.install(env)
+    share = tmp_path / ".local" / "share"
+    entry = share / "applications" / "foliosimlab.desktop"
+    text = entry.read_text(encoding="utf-8")
+    assert "Icon=foliosimlab" in text
+    assert f'Exec="{(tmp_path / "FolioSimLab.AppImage").resolve()}"' in text
+    for size in desktop_entry.ICON_SIZES:
+        icon = share / "icons" / "hicolor" / f"{size}x{size}" / "apps" / "foliosimlab.png"
+        assert icon.is_file() and icon.read_bytes()[:4] == b"\x89PNG"
+    assert (share / "icons" / "hicolor" / "scalable" / "apps" / "foliosimlab.svg").is_file()
+    assert all(p.is_relative_to(tmp_path) for p in written)
+
+    removed = desktop_entry.uninstall(env)
+    assert set(removed) == set(written)
+    assert not entry.exists()
+    assert desktop_entry.uninstall(env) == []
+
+
+def test_install_desktop_honours_xdg_data_home(tmp_path: Path) -> None:
+    from foliosimlab.app import desktop_entry
+
+    env = {"HOME": str(tmp_path / "h"), "XDG_DATA_HOME": str(tmp_path / "x")}
+    desktop_entry.install(env)
+    assert (tmp_path / "x" / "applications" / "foliosimlab.desktop").is_file()
+    assert not (tmp_path / "h").exists()
+
+
+def test_cli_install_desktop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from foliosimlab.app.cli import main
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    assert main(["install-desktop"]) == 0
+    assert (tmp_path / "applications" / "foliosimlab.desktop").is_file()
+    assert main(["uninstall-desktop"]) == 0
+    assert not (tmp_path / "applications" / "foliosimlab.desktop").exists()

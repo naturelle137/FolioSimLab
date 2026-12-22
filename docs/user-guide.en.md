@@ -49,7 +49,7 @@ The interface uses WebView2, which is preinstalled on Windows 11.
 
 ### Linux
 - AppImage: `chmod +x FolioSimLab-*.AppImage`, then launch it. Some distributions require FUSE 2 (for example `libfuse2`); alternatively run `./FolioSimLab-*.AppImage --appimage-extract-and-run`.
-- tar.gz: extract it and run `./FolioSimLab`.
+- tar.gz: extract it and run `./FolioSimLab`. `./FolioSimLab install-desktop` adds the launcher entry and icons under `~/.local/share` (`uninstall-desktop` removes them).
 
 Linux opens the interface in the default browser; Windows and macOS use a separate window. The server runs until the program exits (Ctrl+C in the terminal).
 
