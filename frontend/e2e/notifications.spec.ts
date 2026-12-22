@@ -6,7 +6,7 @@ import { shotPath } from './screenshot'
 
 async function mockApi(page: Page) {
   const s = {
-    n: { enabled: false, chat_id: '', events: ['daily_summary', 'new_decision', 'data_problem'], token_set: false,
+    n: { enabled: false, chat_id: '', events: ['daily_summary', 'weekly_digest', 'new_decision', 'data_problem'], weekly_weekday: 4, token_set: false,
       last_result: null as null | { status: string; message_key?: string } },
     puts: [] as Record<string, unknown>[],
     testStatus: 200,
@@ -24,9 +24,15 @@ async function mockApi(page: Page) {
       case 'PUT /api/notifications': {
         const b = req.postDataJSON()
         s.puts.push(b)
-        s.n = { ...s.n, enabled: b.enabled, chat_id: b.chat_id, events: b.events,
+        s.n = { ...s.n, enabled: b.enabled, chat_id: b.chat_id, events: b.events, weekly_weekday: b.weekly_weekday,
           token_set: b.token === '' ? false : b.token ? true : s.n.token_set }
         return json(s.n)
+      }
+      case 'GET /api/notifications/preview': {
+        const weekly = new URL(req.url()).searchParams.get('kind') === 'weekly'
+        return json({ text: weekly
+          ? 'Wochenbericht Depot „Beispiel“ – Stand 07.03.2024\nWoche: +3.100,00 € (+25,83 %)\nSimulation, keine Anlageberatung.'
+          : 'Depot „Beispiel“ – Stand 07.03.2024\nWert: 15.100,00 €\nSimulation, keine Anlageberatung.' })
       }
       case 'POST /api/notifications/test':
         if (s.testStatus === 200) return json({ status: 'sent' })
@@ -51,9 +57,14 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await section.getByLabel('Bot-Token').fill('123456789:ABCdefGhIJKlmNoPQRsTUVwxyz0123456789')
     await section.getByLabel('Chat-ID').fill('42')
     await section.getByLabel('Neue Entscheidung').uncheck()
+    await section.getByRole('checkbox', { name: 'Wochenbericht', exact: true }).check()
+    await section.getByLabel('Wochenbericht nach dem letzten Handelstag').selectOption('3')
+    await expect(section.getByTestId('notify-preview')).toContainText('Wert: 15.100,00 €')
+    await section.getByRole('radio', { name: 'Wochenbericht' }).check() // preview toggle
+    await expect(section.getByTestId('notify-preview')).toContainText('Wochenbericht Depot „Beispiel“')
     await section.getByRole('button', { name: 'Testnachricht senden' }).click()
     await expect(section.getByText('Testnachricht gesendet.')).toBeVisible()
-    expect(s.puts[0]).toMatchObject({ enabled: true, chat_id: '42', events: ['daily_summary', 'data_problem'] })
+    expect(s.puts[0]).toMatchObject({ enabled: true, chat_id: '42', events: ['daily_summary', 'weekly_digest', 'data_problem'], weekly_weekday: 3 })
     await expect(section.getByLabel('Bot-Token')).toHaveValue('') // the token is never read back
     await expect(section.getByText('Ein Token ist gespeichert')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

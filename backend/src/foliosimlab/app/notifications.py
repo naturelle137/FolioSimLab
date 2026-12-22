@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
@@ -37,7 +37,7 @@ from foliosimlab.sim.engine import Simulator
 log = logging.getLogger(__name__)
 
 SETTING_KEY = "notifications"
-EVENTS = ("daily_summary", "new_decision", "data_problem")
+EVENTS = ("daily_summary", "weekly_digest", "new_decision", "data_problem")
 TOKEN_FILE = Path("secrets") / "telegram_token"
 API = "https://api.telegram.org/bot{token}/sendMessage"
 TIMEOUT_SECONDS = 10.0
@@ -98,6 +98,8 @@ class NotificationSettings:
     chat_id: str = ""
     events: list[str] = field(default_factory=lambda: list(EVENTS))
     depots: list[str] | None = None  # portfolio ids in the daily summary; None: all depots
+    weekly_weekday: int = 4  # weekday of the weekly digest, 0 = Monday ... 6 = Sunday (#358)
+    weekly_last: str | None = None  # ISO week ("2024-W01") of the digest sent last
 
 
 def load_settings(engine: Engine) -> NotificationSettings:
@@ -113,12 +115,21 @@ def load_settings(engine: Engine) -> NotificationSettings:
         str(d.get("chat_id", "")),
         [e for e in d.get("events", EVENTS) if e in EVENTS],
         d.get("depots"),
+        min(6, max(0, int(d.get("weekly_weekday", 4)))),
+        d.get("weekly_last"),
     )
 
 
 def save_settings(engine: Engine, s: NotificationSettings) -> None:
     value = json.dumps(
-        {"enabled": s.enabled, "chat_id": s.chat_id, "events": s.events, "depots": s.depots}
+        {
+            "enabled": s.enabled,
+            "chat_id": s.chat_id,
+            "events": s.events,
+            "depots": s.depots,
+            "weekly_weekday": s.weekly_weekday,
+            "weekly_last": s.weekly_last,
+        }
     )
     with engine.begin() as c:
         c.execute(
@@ -184,6 +195,17 @@ _EN_MESSAGE = {
     "footer": "Simulation, not investment advice.",
     "test": "FolioSimLab: test message. Notifications work.",
     "nothing": "No depot to report yet.",
+    "w_depot": 'Weekly digest, depot "{name}" as of {day}',
+    "w_week": "Week: {change} ({pct})",
+    "w_ytd": "Year {year} to date: {change} ({pct})",
+    "w_na": "not available yet",
+    "w_dividends": "Dividends {year} (net): {amount}",
+    "w_realised": "Realised gains {year}: {amount}{est}",
+    "w_taxes": "Taxes {year} (income tax, solidarity surcharge, church tax): {amount}{est}",
+    "w_allowance": "Saver's allowance {year}: {used} of {total} used, {left} left{est}",
+    "w_tax_na": "Realised gains, taxes and allowance: not available (price missing or case not "
+    "modelled)",
+    "estimate": " (estimated)",
 }
 _DE_MESSAGE = {
     "depot": "Depot „{name}“ – Stand {day}",
@@ -206,6 +228,17 @@ _DE_MESSAGE = {
     "footer": "Simulation, keine Anlageberatung.",
     "test": "FolioSimLab: Testnachricht. Benachrichtigungen funktionieren.",
     "nothing": "Noch kein Depot zum Berichten.",
+    "w_depot": "Wochenbericht Depot „{name}“ – Stand {day}",
+    "w_week": "Woche: {change} ({pct})",
+    "w_ytd": "Jahr {year} bis heute: {change} ({pct})",
+    "w_na": "noch nicht verfügbar",
+    "w_dividends": "Dividenden {year} (netto): {amount}",
+    "w_realised": "Realisierte Gewinne {year}: {amount}{est}",
+    "w_taxes": "Steuern {year} (Kapitalertragsteuer, Soli, Kirchensteuer): {amount}{est}",
+    "w_allowance": "Sparer-Pauschbetrag {year}: {used} von {total} genutzt, {left} übrig{est}",
+    "w_tax_na": "Realisierte Gewinne, Steuern und Pauschbetrag: nicht verfügbar (Kurs fehlt "
+    "oder Fall nicht modelliert)",
+    "estimate": " (geschätzt)",
 }
 
 
@@ -272,6 +305,90 @@ def render_depot(s: DepotSummary, lang: str = "de") -> str:
                                                  age=x.age_days) for x in s.stale)  # fmt: skip
         lines.append(m["stale"].format(items=items))
     return "\n".join(lines)
+
+
+def render_weekly(s: DepotSummary, lang: str = "de") -> str:
+    """The weekly digest block of one depot (no footer): value, week and year change,
+    dividends, realised gains, taxes and allowance of the year (#358)."""
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    if s.day is None:
+        return m["w_depot"].format(name=s.name, day="–")
+    lines = [m["w_depot"].format(name=s.name, day=_day(s.day, lang))]
+    if s.value is None:
+        lines.append(m["value_unknown"].format(names=", ".join(s.unpriced)))
+    else:
+        lines.append(m["value"].format(value=_eur(s.value, lang)))
+    for key, change, pct in (
+        ("w_week", s.week_change, s.week_change_pct),
+        ("w_ytd", s.ytd_change, s.ytd_change_pct),
+    ):
+        if change is None:
+            lines.append(
+                m[key].format(change=m["w_na"], pct="", year=s.day.year).replace(" ()", "")
+            )
+        else:
+            lines.append(m[key].format(change=_eur(change, lang, True), pct=_pct(pct, lang),
+                                       year=s.day.year))  # fmt: skip
+    if s.dividends is not None:
+        amount = _eur(s.dividends.received_net, lang)
+        lines.append(m["w_dividends"].format(year=s.dividends.year, amount=amount))
+    r, a = s.realised, s.allowance
+    if r is None or a is None:
+        lines.append(m["w_tax_na"])
+    else:
+        est = m["estimate"] if r.estimate or a.estimate else ""
+        lines.append(m["w_realised"].format(year=r.year, amount=_eur(r.gains, lang, True), est=est))
+        lines.append(m["w_taxes"].format(year=r.year, amount=_eur(r.taxes, lang), est=est))
+        lines.append(m["w_allowance"].format(year=a.year, used=_eur(a.used, lang),
+                                             total=_eur(a.total, lang), left=_eur(a.left, lang),
+                                             est=est))  # fmt: skip
+    if s.stale:
+        items = "; ".join(m["stale_item"].format(name=x.name, day=_day(x.bar_date, lang),
+                                                 age=x.age_days) for x in s.stale)  # fmt: skip
+        lines.append(m["stale"].format(items=items))
+    return "\n".join(lines)
+
+
+def weekly_target(run_day: date, weekday: int) -> date:
+    """The latest day on or before ``run_day`` that falls on ``weekday`` (0 = Monday): the day
+    after whose last trading day the weekly digest is due. A holiday on it moves the digest to
+    the last trading day before it, because depots are valued as of the last stored day."""
+    return run_day - timedelta(days=(run_day.weekday() - weekday) % 7)
+
+
+def week_key(day: date) -> str:
+    year, week, _ = day.isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+CATCH_UP_DAYS = 3  # a digest missed while the app was closed is still sent up to this late
+
+
+def weekly_due(settings: NotificationSettings, run_day: date) -> date | None:
+    """The target day of the digest due on ``run_day``, or ``None`` (not yet / already sent)."""
+    if "weekly_digest" not in settings.events:
+        return None
+    target = weekly_target(run_day, settings.weekly_weekday)
+    if (run_day - target).days > CATCH_UP_DAYS or settings.weekly_last == week_key(target):
+        return None
+    return target
+
+
+def weekly_summaries(
+    engine: Engine, data_dir: Path, target: date, wanted: list[str] | None
+) -> list[DepotSummary]:
+    """Depots as of the last stored day on or before ``target`` that lies in its week; a depot
+    without a valued day in that week is left out (nothing to report)."""
+    monday = target - timedelta(days=target.weekday())
+    sim = _simulator(engine, data_dir)
+    with engine.connect() as c:
+        ids = [r[0] for r in c.execute(text("SELECT portfolio_id FROM sim_portfolio ORDER BY 1"))]
+    out = []
+    for i in (i for i in ids if wanted is None or i in wanted):
+        s = depot_summary(engine, MarketStore(data_dir), sim, i, target)
+        if s.day is not None and s.day >= monday:
+            out.append(s)
+    return out
 
 
 def chunk(blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
@@ -347,13 +464,14 @@ def advanced(detail: dict[str, Any]) -> list[str]:
     ]
 
 
-def preview(engine: Engine, data_dir: Path) -> dict[str, Any]:
+def preview(engine: Engine, data_dir: Path, kind: str = "daily") -> dict[str, Any]:
     """The message as it would be built from the current data (all selected depots, whether or
     not they advanced today): ``text`` (the messages joined), ``messages`` and ``summaries``."""
     s, lang = load_settings(engine), get_language(engine)
     summaries = summaries_for(engine, data_dir, wanted=s.depots)
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
-    messages = chunk([render_depot(x, lang) for x in summaries], m["footer"])
+    render = render_weekly if kind == "weekly" else render_depot  # "weekly": as of the last day
+    messages = chunk([render(x, lang) for x in summaries], m["footer"])
     if not messages:
         messages = [f"{m['nothing']}\n\n{m['footer']}"]
     return {
@@ -383,12 +501,21 @@ def notify_run(
             if "daily_summary" in settings.events
             else []
         )
-        messages = build_messages(settings.events, detail, summaries, get_language(engine))
-        if not messages:
-            return {"status": "skipped"}
+        lang = get_language(engine)
+        messages = build_messages(settings.events, detail, summaries, lang)
         for message in messages:
             notifier.send(message)
-        return {"status": "sent"}
+        sent = bool(messages)
+        target = weekly_due(settings, date.fromisoformat(run_day))
+        if target is not None:
+            weekly = weekly_summaries(engine, data_dir, target, settings.depots)
+            m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+            for message in chunk([render_weekly(x, lang) for x in weekly], m["footer"]):
+                notifier.send(message)
+                sent = True
+            settings.weekly_last = week_key(target)  # also when no depot had a day this week
+            save_settings(engine, settings)
+        return {"status": "sent" if sent else "skipped"}
     except NotificationError as exc:
         log.warning("telegram notification failed: %s (HTTP %s)", exc.key, exc.status)
         return {"status": "failed", "message_key": exc.key, "http_status": exc.status}

@@ -903,7 +903,7 @@ own sections (market data, FRED, Telegram, local LLM on loopback).
 Opt-in, off by default, outbound only. `Notifier` port with a Telegram Bot API
 adapter (`sendMessage`, stdlib `urllib` behind an injectable `Transport`; tests
 use a fake). Settings (`setting` key `notifications`): `enabled`, `chat_id`,
-`events` (`daily_summary`, `new_decision`, `data_problem`). The bot token is
+`events` (`daily_summary`, `weekly_digest`, `new_decision`, `data_problem`), `weekly_weekday` (0 = Monday, default 4) and `weekly_last` (ISO week of the digest sent last). The bot token is
 stored only in `<data_dir>/secrets/telegram_token` (mode 0600): not in SQLite,
 so not in backups; the API never returns it (`token_set` only). It is never
 logged: failures are reduced to a message key + HTTP status. After each
@@ -918,7 +918,13 @@ change, tax if everything were sold (`perf/liquidation.py`: trial sale on a fork
 engine; fees and Kapitalertragsteuer/Soli/church tax), Sparer-Pauschbetrag used/left
 (`TaxEngine.summary_for`), dividends this year and expected for the next 12 months (trailing 12
 months of stored dividends per share × current quantity, an estimate) and `kind` (`real` when
-the depot has opening positions, else `simulation`). Real depots are listed first. Setting `depots` (ids,
+the depot has opening positions, else `simulation`). Real depots are listed first. The weekly digest (#358, `render_weekly`) is sent by the same run once per ISO week:
+`weekly_target` is the latest day on or before the run day with the chosen weekday; each depot is read
+`as_of` that day (a holiday on it gives the last stored day before it, e.g. Thursday), depots without a valued
+day in that week are left out, a digest missed while the app was closed is caught up for 3 days. It adds
+`realised` (year's net gains and taxes from `TaxEngine.summary_for`) to the summary; realised gains,
+taxes and allowance of a taken-over depot are marked estimated and an unpriced or not modelled depot shows
+"not available" instead of a figure. `GET /api/notifications/preview?kind=weekly`. Setting `depots` (ids,
 `null` = all) limits the depots; the outcome
 (`sent`/`skipped`/`failed` + key) is stored in the run's `detail.notification`
 and shown in the settings section; a failure never changes the run status or

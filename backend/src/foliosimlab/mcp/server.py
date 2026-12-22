@@ -3,7 +3,7 @@
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -119,10 +119,12 @@ def make_mcp(app: FastAPI) -> FastMCP:
         )
 
     @server.tool()
-    def notification_preview() -> dict[str, Any]:
+    def notification_preview(kind: Literal["daily", "weekly"] = "daily") -> dict[str, Any]:
         """The daily Telegram message as built from the current data (text and structured
-        per-depot summary: value, change, unrealised gain, movers, next savings plan)."""
-        return result(notifications.get_preview(request))
+        per-depot summary: value, change, unrealised gain, movers, next savings plan);
+        ``kind="weekly"``: the weekly digest (week and year change, dividends, realised gains,
+        taxes, allowance left)."""
+        return result(notifications.get_preview(request, kind))
 
     @server.tool()
     def depot_summary(portfolio_id: str) -> dict[str, Any]:
