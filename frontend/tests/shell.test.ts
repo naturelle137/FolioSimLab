@@ -28,7 +28,7 @@ describe('app shell', () => {
 
   it('renders header, German navigation, view and disclaimer', async () => {
     const w = await mountApp()
-    expect(w.find('header').text()).toContain('FolioSimLab')
+    expect(w.find('header img').attributes('alt')).toBe(de.app.logoAlt)
     const links = w.findAll('nav a').map((a) => a.text())
     expect(links).toEqual([de.nav.overview, de.nav.portfolios, de.nav.data, de.nav.comparison, de.nav.settings])
     expect(w.find('footer').text()).toBe('Keine Anlageberatung')
