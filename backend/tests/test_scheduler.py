@@ -38,6 +38,7 @@ class FixtureProvider:
     days: list[date]
     fail: bool = False
     calls: int = 0
+    price: D = D("10.00")
     _caps: ProviderCapabilities = field(default=CAPS)
 
     def capabilities(self) -> ProviderCapabilities:
@@ -51,7 +52,7 @@ class FixtureProvider:
         if self.fail:
             raise ProviderError("data.provider.network", "offline")
         return [
-            Bar(instrument_id, d, D("10.00"), None, None, "fixture", f"f:{d}")
+            Bar(instrument_id, d, self.price, None, None, "fixture", f"f:{d}")
             for d in self.days
             if start <= d <= end
         ]

@@ -331,7 +331,13 @@ Simulation, keine Anlageberatung.
   Vortag und seit Start (EUR und %), unrealisierten Gewinn, die drei größten Bewegungen mit
   Namen und den nächsten Sparplan (oder „pausiert bis …“). Fehlt der heutige Schlusskurs,
   gilt der letzte bekannte, mit Datum und Alter. An Wochenenden, Börsenfeiertagen und ohne
-  fortgeschriebenes Depot kommt keine Nachricht. **Testnachricht senden** schickt den Text
+  fortgeschriebenes Depot kommt keine Nachricht. Warnungen kommen immer, mit Depot- und
+  Wertpapiername: Schlusskurs älter als die eingestellten Handelstage (Standard 3), manuell
+  gesetzter Kurs mit Alter, fehlgeschlagene Fortschreibung mit Grund und ein Lauf, der keinen
+  Kurs eines gehaltenen Wertpapiers aktualisiert hat (der Lauf gilt dann als fehlgeschlagen).
+  Ruhige Tage (Tagesänderung eines Depots unter der Schwelle, Standard 1 %, ohne Warnung und
+  ohne neue Entscheidung) bleiben ohne Nachricht. Schwelle, Handelstage und die Depots
+  stellst du in den Einstellungen ein. **Testnachricht senden** schickt den Text
   aus den aktuellen Daten; `GET /api/notifications/preview` liefert ihn ebenfalls.
 
 ![Einstellungen](screenshots/settings.png)
