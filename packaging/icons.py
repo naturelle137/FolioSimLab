@@ -1,25 +1,17 @@
-"""Create app icons (png/ico/icns) from assets/brand; plain placeholder if the mark is missing."""
+"""Stage the app icons (png/ico/icns) from the generated brand kit in assets/brand/icons."""
 
+import shutil
 from pathlib import Path
-
-from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "packaging" / "build"
+ICONS = ROOT / "assets" / "brand" / "icons"
 
 
 def main() -> None:
     BUILD.mkdir(parents=True, exist_ok=True)
-    mark = ROOT / "assets/brand/source/mark.png"
-    img = (
-        Image.open(mark).convert("RGBA")
-        if mark.is_file()
-        else Image.new("RGBA", (512, 512), "#1f4e79")
-    )
-    img = img.resize((512, 512))
-    img.save(BUILD / "icon.png")
-    img.save(BUILD / "icon.ico", sizes=[(s, s) for s in (16, 32, 48, 64, 128, 256)])
-    img.save(BUILD / "icon.icns")
+    for src, dest in (("icon-512.png", "icon.png"), ("icon.ico", "icon.ico"), ("icon.icns", "icon.icns")):
+        shutil.copyfile(ICONS / src, BUILD / dest)
 
 
 if __name__ == "__main__":

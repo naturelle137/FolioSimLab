@@ -96,6 +96,11 @@ def linux(dist: Path, version: str) -> None:
     shutil.copytree(folder, appdir / "usr/bin", symlinks=True)
     shutil.copy(PKG / "linux/foliosimlab.desktop", appdir)
     shutil.copy(BUILD / "icon.png", appdir / "foliosimlab.png")
+    shutil.copy(BUILD / "icon.png", appdir / ".DirIcon")
+    for size in (16, 24, 32, 48, 64, 128, 256, 512):  # hicolor icons, as install-desktop does
+        dest = appdir / f"usr/share/icons/hicolor/{size}x{size}/apps/foliosimlab.png"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / f"assets/brand/icons/icon-{size}.png", dest)
     apprun = appdir / "AppRun"
     apprun.write_text(
         '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/FolioSimLab" "$@"\n'
