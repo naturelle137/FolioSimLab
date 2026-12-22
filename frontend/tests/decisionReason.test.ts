@@ -71,6 +71,7 @@ describe('portfolio detail decision list', () => {
     await router.push('/depots/p')
     const w = mount(PortfolioView, { global: { plugins: [createAppI18n(), router], stubs: { ExplanationPanel: true, CrisisPanel: true, ProjectionPanel: true, WithdrawalReport: true, StrategyTab: true } } })
     await flushPromises()
+    await w.get('#tab-decisions').trigger('click')
     const [order, dividend, ...actions] = w.findAll('article').filter(a => a.find('h3').exists())
     expect(order!.text()).toContain('Verfügbares Kapital passiv investieren.')
     expect(dividend!.find('h3').text()).toContain('Dividende')

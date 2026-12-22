@@ -21,6 +21,7 @@ for (const width of [1440, 390]) {
       await route.fulfill({ json: responses[path] ?? {}, status: path in responses ? 200 : 404 })
     })
     await page.goto('/depots/p')
+    await page.getByRole('tab', { name: 'Entscheidungen' }).click()
     const lines = page.getByTestId('execution')
     await expect(lines).toHaveText(['Ausführung: Sparplan, 100,00 €', 'Ausführung: Einzelorder, 50.000,00 €'])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

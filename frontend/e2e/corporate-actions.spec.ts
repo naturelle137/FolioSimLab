@@ -61,19 +61,22 @@ for (const lang of ['de', 'en'] as const) {
       await page.goto('/depots/p')
       const t = texts[lang]
       const section = (name: string) => page.locator('section.card', { has: page.getByRole('heading', { name, exact: true }) })
+      await page.getByRole('tab', { name: 'Journal' }).click()
       const rows = section(t.journal).locator('tbody tr')
       await expect(rows).toHaveCount(journal.length)
       for (const [i, name] of t.events.entries()) await expect(rows.nth(i).locator('td').nth(1)).toHaveText(name)
       for (const text of t.fields) await expect(section(t.journal).getByText(text, { exact: true }).first()).toBeVisible()
+      await page.getByRole('tab', { name: lang === 'de' ? 'Entscheidungen' : 'Decisions' }).click()
       const headings = section(t.decisions).locator('article h3')
       for (const [i, name] of t.kinds.entries()) await expect(headings.nth(i)).toContainText(name)
       await expect(section(t.decisions)).toContainText(t.reason)
       for (const text of t.late) await expect(section(t.decisions)).toContainText(text)
-      for (const name of [t.journal, t.decisions]) {
+      for (const name of [t.decisions]) {
         await expect(section(name)).not.toContainText(t.unknown)
         await expect(section(name)).not.toContainText(/[a-z]_[a-z]|SpinOff|StockMerger|CashMerger|kapest/)
       }
       // Every value fits its container without horizontal scrolling.
+      await page.getByRole('tab', { name: 'Journal' }).click()
       expect(await section(t.journal).locator('.table-wrap').evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     })

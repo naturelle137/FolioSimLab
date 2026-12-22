@@ -102,9 +102,13 @@ for (const width of [1440, 390]) {
     // The simulation stands in April 2024, inside the pause.
     await expect(card.getByTestId('plan')).toContainText('pausiert')
     await expect(card.getByTestId('plan')).toContainText('SYNETF: 150,00 € am Tag 5; ab 01.2024; Pause 03.2024 bis 05.2024')
+    await page.getByRole('tab', { name: 'Journal' }).click()
     await expect(page.getByTestId('journal-plan')).toHaveText('Sparplan 1 · 02.2024')
+    await page.getByRole('tab', { name: 'Entscheidungen' }).click()
+    await page.locator('details', { hasText: 'Sparplan-Ausführung' }).locator('summary').click()
     await expect(page.getByTestId('decision-plan')).toHaveText('Sparplan 1 · SYNETF · 02.2024')
 
+    await page.getByRole('tab', { name: 'Überblick' }).click()
     await card.getByRole('button', { name: 'Sparpläne ändern' }).click()
     await card.getByLabel('Rate (€)').fill('200')
     await card.getByRole('button', { name: 'Neue Version speichern' }).click()

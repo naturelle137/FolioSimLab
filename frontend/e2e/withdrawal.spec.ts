@@ -123,6 +123,7 @@ for (const [width, scheme] of [[1440, 'light'], [390, 'light'], [1440, 'dark']] 
       await expect(box).toContainText('ab 03.2021')
       await expect(page.getByTestId('withdrawal-status')).toContainText(c.text)
       if (c.name !== 'active') return
+      await page.getByRole('tab', { name: 'Journal' }).click()
       await expect(page.getByRole('cell', { name: 'Auszahlung' })).toBeVisible()
       await expect(page.getByRole('cell', { name: 'Verkauf', exact: true })).toBeVisible()
       await expect(page.getByRole('cell', { name: 'Gebühr', exact: true })).toBeVisible()
@@ -141,6 +142,7 @@ for (const [width, lang, text] of [[1440, 'de', 'Nicht verkauft'], [390, 'de', '
     await page.route('**/api/settings/language', r => r.fulfill({ json: { language: lang } }))
     await page.addInitScript(l => localStorage.setItem('foliosimlab.language', l), lang)
     await page.goto('/depots/p')
+    await page.getByRole('tab', { name: lang === 'de' ? 'Entscheidungen' : 'Decisions' }).click()
     const note = page.getByTestId('left-out')
     await expect(note).toContainText(text)
     await expect(note).toContainText('SYN-KLEINSTPOSITION-1, SYN2')

@@ -46,6 +46,7 @@ for (const language of ['de', 'en'] as const) {
       await page.setViewportSize({ width, height: 900 })
       await mockApi(page, language)
       await page.goto('/depots/p')
+    await page.getByRole('tab', { name: 'Journal' }).click()
       const row = page.locator('table.journal tbody tr')
       await expect(row).toContainText(texts[language].type)
       // The year is a year, not the number "2.024".

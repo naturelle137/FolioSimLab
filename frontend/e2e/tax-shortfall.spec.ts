@@ -32,6 +32,7 @@ for (const lang of ['de', 'en'] as const) {
       await page.goto('/depots/p')
       const notice = page.getByTestId('tax-shortfall')
       for (const part of texts[lang].parts) await expect(notice).toContainText(part)
+      await page.getByRole('tab', { name: lang === 'de' ? 'Entscheidungen' : 'Decisions' }).click()
       const entry = page.locator('article').filter({ has: page.getByRole('heading', { name: texts[lang].kind }) })
       await expect(entry).toContainText(texts[lang].reason)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

@@ -97,7 +97,7 @@ const performance = ref<Record<string, Performance>>({})
 const decisions = ref<Decision[]>([])
 const indexedDecisions = computed(() => decisions.value.map((d, n) => ({ d, n })))
 const routineKind = (d: Decision) => d.outcome === 'executed' && (d.kind === 'opening' || d.kind === 'savings_plan' || d.kind === 'dividend_reinvest' || (d.kind === 'dividend' && Number(d.payload.reinvest) > 0))
-const importantDecisions = computed(() => indexedDecisions.value.filter(({ d }) => !routineKind(d)))
+const importantDecisions = computed(() => indexedDecisions.value.filter(({ d }) => !routineKind(d)).sort((a, b) => Number(!['proposal', 'strategy'].includes(a.d.kind)) - Number(!['proposal', 'strategy'].includes(b.d.kind))))
 const routineGroups = computed(() => [...new Set(indexedDecisions.value.filter(({ d }) => routineKind(d)).map(({ d }) => d.kind))].map(kind => ({ kind, items: indexedDecisions.value.filter(({ d }) => routineKind(d) && d.kind === kind) })))
 const latestDecisions = ref<Record<string, Decision | undefined>>({})
 /** Start screen figures per depot; a depot whose summary failed counts as a simulation. */
@@ -794,13 +794,52 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             v-for="{ d, n } in group.items"
             :key="d.id"
           >
-            <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }}</h3>
-            <p v-if="openingPrice(d)">
+            <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p v-if="rationale(d)">
+              {{ rationale(d) }}
+            </p><p
+              v-if="openingPrice(d)"
+              data-testid="opening-price"
+            >
               {{ openingPrice(d) }}
-            </p>
-            <p v-if="decisionPlan(d)">
+            </p><p v-if="d.payload.booking === 'late'">
+              {{ $t(d.outcome === 'executed' ? 'portfolio.lateBooking' : 'portfolio.lateKnown', { date: day(String(d.payload.ex_date)) }) }}
+            </p><p
+              v-if="uncorrected(d)"
+              data-testid="uncorrected"
+            >
+              {{ $t('portfolio.lateUncorrected', { dates: uncorrected(d).split(', ').map(day).join(', ') }) }}
+            </p><p
+              v-if="leftOut(d)"
+              data-testid="left-out"
+            >
+              {{ $t('portfolio.leftOut', { instruments: leftOut(d) }) }}
+            </p><p
+              v-if="decisionPlan(d)"
+              data-testid="decision-plan"
+            >
               {{ decisionPlan(d) }}
-            </p>
+            </p><p
+              v-if="execution(d)"
+              data-testid="execution"
+            >
+              {{ execution(d) }}
+            </p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
+              {{ $t('portfolio.noAlternatives') }}
+            </p><ul v-else>
+              <li
+                v-for="(a, i) in alternatives(d)"
+                :key="i"
+              >
+                <dl class="fields">
+                  <template
+                    v-for="f in fields(a)"
+                    :key="f.key"
+                  >
+                    <dt>{{ f.name }}</dt><dd>{{ f.text }}</dd>
+                  </template>
+                </dl>
+              </li>
+            </ul>
             <ExplanationPanel
               :portfolio-id="id"
               :seq="n + 1"

@@ -41,6 +41,12 @@ for (const width of [1440, 390]) {
     await expect(row).toContainText('20')
     await expect(row.locator('details')).not.toHaveAttribute('open', '')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const cells = await row.locator('td').evaluateAll(nodes => nodes.map(n => { const r = n.getBoundingClientRect(); return { left: r.left, right: r.right, scroll: n.scrollWidth, width: n.clientWidth } }))
+    for (const cell of cells) {
+      expect(cell.left).toBeGreaterThanOrEqual(0)
+      expect(cell.right).toBeLessThanOrEqual(width)
+      expect(cell.scroll).toBeLessThanOrEqual(cell.width + 1)
+    }
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
     await page.screenshot({ path: shotPath(`depot-${width}.png`), fullPage: true })
     await page.getByRole('tab', { name: 'Entscheidungen' }).click()

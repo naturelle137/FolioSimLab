@@ -568,13 +568,7 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
         value = round_cents(quantity * price.close) if price and price.close is not None else None
         inst = instruments.get(iid)
         previous = None
-        if (
-            stored
-            and price
-            and price.bar_date
-            and price.close is not None
-            and price.provider != MANUAL
-        ):
+        if stored and price and price.bar_date and price.close is not None:
             # Compare only the same provider and do not mix a revised stored close.
             for view in booked._views(stored.day):
                 current = view.price_as_of(iid, price.bar_date, 0, price.provider)
@@ -606,7 +600,11 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
                 "quantity": str(quantity),
                 "cost": str(cost),
                 "value": str(value) if value is not None else None,
-                "price_status": price.status.value
+                "price_status": (
+                    "stale"
+                    if stored and price.bar_date and price.bar_date < stored.day
+                    else price.status.value
+                )
                 if price
                 else "changed"
                 if changed

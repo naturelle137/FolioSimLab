@@ -49,6 +49,7 @@ for (const language of ['de', 'en'] as const) {
       await page.setViewportSize({ width, height: 900 })
       await mockApi(page, language)
       await page.goto('/depots/p')
+    await page.getByRole('tab', { name: /^(Analyse|Analysis)$/ }).click()
 
       const risk = page.getByTestId('risk')
       const notice = risk.getByTestId('risk-price-changed')
