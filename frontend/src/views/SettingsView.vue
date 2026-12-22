@@ -7,6 +7,7 @@ import { decimalInput, reshownDecimal, shownDecimal } from '@/decimal'
 import { THEME_SETTINGS, isThemeSetting, setThemeSetting, themeSetting, type ThemeSetting } from '@/theme'
 import { LANGUAGES, isLanguage, saveLanguage } from '@/i18n'
 import { onboarding, restartOnboarding } from '@/onboarding'
+import { lab, setLabEnabled } from '@/lab'
 
 // Decimals travel as strings (never floats); the form keeps them as strings.
 interface TaxProfile { church_tax_rate: string; joint: boolean; freistellungsauftrag_share: string }
@@ -721,6 +722,27 @@ async function saveFee() {
       <p class="muted">
         {{ $t('settings.llm.pullHint') }}
       </p>
+    </section>
+
+    <section
+      class="card"
+      aria-labelledby="lab-h"
+    >
+      <h2 id="lab-h">
+        {{ $t('lab.title') }}
+      </h2>
+      <p class="muted">
+        {{ $t('lab.intro') }}
+      </p>
+      <label class="field check">
+        <input
+          type="checkbox"
+          :checked="lab.enabled"
+          data-testid="lab-toggle"
+          @change="setLabEnabled(($event.target as HTMLInputElement).checked)"
+        >
+        {{ $t('lab.enabled') }}
+      </label>
     </section>
 
     <section

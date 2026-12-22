@@ -11,6 +11,7 @@
     "data": "Data",
     "research": "Research",
     "knowledge": "Knowledge",
+    "lab": "Lab",
     "comparison": "Comparison report",
     "settings": "Settings"
   },
@@ -168,7 +169,7 @@
       "installedYes": "Yes",
       "installedNo": "No",
       "installedUnknown": "–",
-      "pullHint": "Provide models yourself, e.g. with “ollama pull qwen3:4b”. With llama.cpp, start the server with --alias.",
+      "pullHint": "Provide models yourself, for example through the model manager of Ollama. With llama.cpp, the server must offer the model under the name entered here.",
       "error": {
         "endpoint_not_local": "Only local addresses (127.0.0.1, localhost, ::1) are allowed.",
         "endpoint_invalid": "The address is invalid.",
@@ -369,6 +370,8 @@
     },
     "projection": {
       "title": "Target projection (Monte Carlo)",
+      "startValue": "Start value from the depot: {value} (as of {day}).",
+      "prefilled": "The monthly savings amount is taken from the savings plans running now and can be changed.",
       "disclaimer": "A projection, not a forecast: it carries the distribution of past returns into the future and is not investment advice.",
       "target": "Target value",
       "targetInput": "Target value (€)",
@@ -890,12 +893,13 @@
     "disclaimer": "Simulation and research, not investment advice.",
     "unavailable": "Not available",
     "loadFailed": "Forecast data could not be loaded.",
-    "empty": "No forecast run yet. Create one with:",
+    "dataLink": "Go to price data",
+    "empty": "No forecast run yet. Forecast runs come from training a research model on your price data; price data must be loaded first.",
     "model": "Model",
     "horizonDays": "{n} trading days",
     "perFold": "Interval coverage per fold (dashed: nominal)",
     "chartLabel": "Chart: empirical coverage of the forecast intervals per fold compared with the nominal level",
-    "notConformal": "This run was not conformally calibrated (option --conformal).",
+    "notConformal": "This run was not conformally calibrated (without conformal calibration).",
     "noBenchmark": "No Chronos-2 benchmark for this horizon.",
     "notPitCleanHint": "Chronos-2 is pretrained on contemporary data; its training data reaches into the test periods. The values are not point-in-time clean and serve only as a reference, not as a gate.",
     "unreadable": "Forecast report {file} is not readable.",
@@ -1168,6 +1172,12 @@
       "extract_running": "An extraction is already running for this document.",
       "unknown": "Unknown error."
     }
+  },
+  "lab": {
+    "tabs": "Lab areas",
+    "title": "Lab",
+    "intro": "Research and knowledge are tools for advanced users and hidden by default. They appear in the menu once you switch them on or content already exists.",
+    "enabled": "Show the Lab in the menu (research and knowledge)"
   },
   "update": {
     "title": "Update check",

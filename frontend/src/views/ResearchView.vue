@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LabTabs from '@/components/LabTabs.vue'
 import { onMounted, ref } from 'vue'
 import { apiGet } from '@/api/client'
 import ForecastPanel from '@/components/ForecastPanel.vue'
@@ -63,6 +64,7 @@ onMounted(async () => {
 
 <template>
   <div>
+    <LabTabs />
     <section class="card">
       <h1>{{ $t('views.research.title') }}</h1>
       <p class="muted">

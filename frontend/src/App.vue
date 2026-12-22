@@ -4,6 +4,20 @@ import DisclaimerDialog from '@/components/DisclaimerDialog.vue'
 import OnboardingFlow from '@/components/OnboardingFlow.vue'
 import { loadOnboarding } from '@/onboarding'
 import { NAV_ITEMS } from '@/router'
+import { LAB_SECTIONS, labVisible, markLabUsed } from '@/lab'
+import { computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
+
+const route = useRoute()
+const isLab = (section: string) => (LAB_SECTIONS as readonly string[]).includes(section)
+/** Research and knowledge share one "Labor" entry, shown once enabled or used. */
+interface NavLink { key: string; label: string; path: string; active: boolean }
+const links = computed(() => NAV_ITEMS.flatMap((item): NavLink[] => {
+  if (!isLab(item.section)) return [{ key: item.section, label: `nav.${item.section}`, path: item.path, active: false }]
+  if (item.section !== LAB_SECTIONS[0] || !labVisible.value) return []
+  return [{ key: 'lab', label: 'nav.lab', path: item.path, active: LAB_SECTIONS.some((s) => route.name === s) }]
+}))
+watch(() => route.name, (name) => { if (LAB_SECTIONS.some((s) => s === name)) markLabUsed() }, { immediate: true })
 
 function focusMain() {
   document.getElementById('main')?.focus()
@@ -34,11 +48,13 @@ function focusMain() {
       :aria-label="$t('nav.label')"
     >
       <RouterLink
-        v-for="item in NAV_ITEMS"
-        :key="item.section"
+        v-for="item in links"
+        :key="item.key"
         :to="item.path"
+        :class="{ 'router-link-exact-active': item.active }"
+        :aria-current="item.active ? 'page' : undefined"
       >
-        {{ $t(`nav.${item.section}`) }}
+        {{ $t(item.label) }}
       </RouterLink>
     </nav>
     <main

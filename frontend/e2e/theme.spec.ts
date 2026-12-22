@@ -97,10 +97,11 @@ for (const [width, height, themes] of [[1440, 900, THEMES], [390, 844, ['dark']]
   for (const t of themes) {
     test(`views in ${t} at ${width}px: no overflow, screenshots`, async ({ page }) => {
       await mockApi(page, { theme: t })
+      await page.addInitScript(() => localStorage.setItem('foliosimlab.lab.enabled', '1'))
       await page.setViewportSize({ width, height })
       await page.goto('/')
       await expect.poll(() => theme(page)).toBe(t)
-      const views: [string, string][] = [['Depots', 'portfolio'], ['Forschung', 'research'], ['Einstellungen', 'settings']]
+      const views: [string, string][] = [['Depots', 'portfolio'], ['Labor', 'research'], ['Einstellungen', 'settings']]
       for (const [link, name] of views) {
         await page.getByRole('link', { name: link, exact: true }).click()
         if (name === 'portfolio') {

@@ -17,7 +17,7 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
       return json(path.endsWith('models') || path.endsWith('benchmarks') ? [] : {})
     })
     await page.goto('/')
-    await page.getByRole('link', { name: 'Forschung' }).click()
+    await page.goto('/forschung')
     const view = page.getByTestId('forecast-view')
     await expect(view.getByRole('heading', { name: 'Quantilsprognose (Walk-forward)' })).toBeVisible()
     await expect(view).toContainText('keine Anlageberatung')
@@ -43,7 +43,8 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
 
     empty = true
     await page.reload()
-    await expect(page.getByTestId('forecast-empty')).toContainText('foliosimlab research forecast train')
+    await expect(page.getByTestId('forecast-empty')).toContainText('Noch kein Prognoselauf')
+    await expect(page.getByTestId('forecast-empty')).not.toContainText('foliosimlab')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await page.getByTestId('forecast-view').screenshot({ path: shotPath(`forecast-empty-${width}.png`) })
   })

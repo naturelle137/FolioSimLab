@@ -30,9 +30,23 @@ describe('app shell', () => {
     const w = await mountApp()
     expect(w.find('header').text()).toContain('FolioSimLab')
     const links = w.findAll('nav a').map((a) => a.text())
-    expect(links).toEqual([de.nav.overview, de.nav.portfolios, de.nav.data, de.nav.research, de.nav.knowledge, de.nav.comparison, de.nav.settings])
+    expect(links).toEqual([de.nav.overview, de.nav.portfolios, de.nav.data, de.nav.comparison, de.nav.settings])
     expect(w.find('footer').text()).toBe('Keine Anlageberatung')
     expect(w.find('main h1').text()).toBe(de.views.overview.title)
+  })
+
+  it('lists the Labor entry (research, knowledge) only once enabled or used', async () => {
+    const { lab, setLabEnabled } = await import('@/lab')
+    const w = await mountApp()
+    expect(w.findAll('nav a').map((a) => a.text())).not.toContain(de.nav.lab)
+    setLabEnabled(true)
+    await w.vm.$nextTick()
+    expect(w.findAll('nav a').map((a) => a.text())).toEqual([de.nav.overview, de.nav.portfolios, de.nav.data, de.nav.lab, de.nav.comparison, de.nav.settings])
+    setLabEnabled(false)
+    lab.used = true
+    await w.vm.$nextTick()
+    expect(w.findAll('nav a').map((a) => a.text())).toContain(de.nav.lab)
+    lab.used = false
   })
 
   it.each([

@@ -16,9 +16,10 @@ async function mountWith(body: unknown, ok = true) {
 }
 
 describe('forecast panel', () => {
-  it('shows the empty state with the CLI command when no run exists', async () => {
+  it('shows the empty state in words without a CLI command when no run exists', async () => {
     const w = await mountWith({ reports: [], unreadable: [] })
-    expect(w.get('[data-testid=forecast-empty]').text()).toContain('foliosimlab research forecast train')
+    expect(w.get('[data-testid=forecast-empty]').text()).toContain(de.forecast.empty)
+    expect(w.get('[data-testid=forecast-empty]').text()).not.toContain('foliosimlab')
     expect(w.text()).toContain(de.forecast.disclaimer)
   })
   it('reports a load failure instead of an empty state', async () => {
