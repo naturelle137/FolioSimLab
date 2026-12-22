@@ -7,6 +7,8 @@ import { shotPath } from './screenshot'
 async function mockApi(page: Page) {
   const s = {
     n: { enabled: false, chat_id: '', events: ['daily_summary', 'weekly_digest', 'new_decision', 'data_problem'], weekly_weekday: 4, token_set: false,
+      quiet_pct: '1', stale_days: 3, depots: null as null | string[],
+      portfolios: [{ id: 'p1', name: 'Mein Depot' }, { id: 'p2', name: 'Sparplan Welt' }],
       last_result: null as null | { status: string; message_key?: string } },
     puts: [] as Record<string, unknown>[],
     testStatus: 200,
@@ -24,7 +26,7 @@ async function mockApi(page: Page) {
       case 'PUT /api/notifications': {
         const b = req.postDataJSON()
         s.puts.push(b)
-        s.n = { ...s.n, enabled: b.enabled, chat_id: b.chat_id, events: b.events, weekly_weekday: b.weekly_weekday,
+        s.n = { ...s.n, enabled: b.enabled, chat_id: b.chat_id, events: b.events, weekly_weekday: b.weekly_weekday, quiet_pct: b.quiet_pct, stale_days: b.stale_days, depots: b.depots,
           token_set: b.token === '' ? false : b.token ? true : s.n.token_set }
         return json(s.n)
       }
@@ -65,6 +67,15 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
     await section.getByRole('button', { name: 'Testnachricht senden' }).click()
     await expect(section.getByText('Testnachricht gesendet.')).toBeVisible()
     expect(s.puts[0]).toMatchObject({ enabled: true, chat_id: '42', events: ['daily_summary', 'weekly_digest', 'data_problem'], weekly_weekday: 3 })
+    await section.getByLabel('Sparplan Welt').uncheck() // per-depot opt-in
+    await section.getByLabel('Ruhige Tage: Schwelle der Tagesänderung (%)').fill('2,5')
+    await section.getByLabel('Veralteter Kurs nach (Handelstagen)').fill('5')
+    await section.getByRole('button', { name: 'Testnachricht senden' }).click()
+    await expect(section.getByText('Testnachricht gesendet.')).toBeVisible()
+    expect(s.puts[0]).toMatchObject({
+      enabled: true, chat_id: '42', events: ['daily_summary', 'data_problem'],
+      depots: ['p1'], quiet_pct: '2.5', stale_days: 5,
+    })
     await expect(section.getByLabel('Bot-Token')).toHaveValue('') // the token is never read back
     await expect(section.getByText('Ein Token ist gespeichert')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

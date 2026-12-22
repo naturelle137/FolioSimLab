@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from typing import Any, Literal, get_args
 
 from fastapi import APIRouter, HTTPException, Request
@@ -21,6 +22,9 @@ class NotificationsOut(BaseModel):
     events: list[Event]
     depots: list[str] | None  # portfolio ids of the daily summary; None: all depots
     weekly_weekday: int  # weekday of the weekly digest, 0 = Monday
+    quiet_pct: Decimal
+    stale_days: int
+    portfolios: list[dict[str, str]] = []  # {id, name} of the depots to choose from
     token_set: bool
     last_result: dict[str, Any] | None = None  # outcome of the latest scheduler run's message
 
@@ -31,6 +35,10 @@ class NotificationsIn(BaseModel):
     events: list[Event] = ["daily_summary", "weekly_digest", "new_decision", "data_problem"]
     depots: list[str] | None = None
     weekly_weekday: int = Field(default=4, ge=0, le=6)
+    quiet_pct: Decimal = Field(
+        default=n.DEFAULT_QUIET_PCT, ge=0, le=100, max_digits=6, decimal_places=2
+    )
+    stale_days: int = Field(default=n.DEFAULT_STALE_DAYS, ge=0, le=60)
     token: str | None = Field(default=None, max_length=200)  # None keeps, "" removes
 
     @field_validator("chat_id")
@@ -52,6 +60,11 @@ def _out(request: Request) -> NotificationsOut:
         events=[e for e in s.events if e in get_args(Event)],  # type: ignore[misc]
         depots=s.depots,
         weekly_weekday=s.weekly_weekday,
+        quiet_pct=s.quiet_pct,
+        stale_days=s.stale_days,
+        portfolios=[
+            {"id": i, "name": name} for i, name in n.depot_names(request.app.state.engine).items()
+        ],
         token_set=n.load_token(request.app.state.data_dir) is not None,
     )
 
@@ -81,6 +94,8 @@ def put_notifications(body: NotificationsIn, request: Request) -> NotificationsO
             body.depots,
             body.weekly_weekday,
             n.load_settings(engine).weekly_last,
+            body.quiet_pct,
+            body.stale_days,
         ),
     )
     return _out(request)
