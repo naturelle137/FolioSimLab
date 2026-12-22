@@ -108,7 +108,7 @@ def test_serve_frontend_precedence(
         argv += ["--static-dir", str(tmp_path / "flag" / "web")]
     served: list[str] = []
     monkeypatch.setattr(
-        uvicorn, "run", lambda app, **_: served.append(TestClient(app).get("/").text)
+        uvicorn.Server, "run", lambda self: served.append(TestClient(self.config.app).get("/").text)
     )
     assert main(argv) == 0
     assert served == [source]

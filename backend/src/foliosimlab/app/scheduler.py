@@ -92,6 +92,7 @@ class Scheduler:
         update_transport: updatecheck.Transport = updatecheck.urllib_transport,
     ) -> None:
         self.update_transport = update_transport
+        self.auto_update: Callable[[], object] = lambda: None  # opt-in; set by the server
         self.notify_transport = notify_transport
         self.engine, self.data_dir = engine, data_dir
         self.provider_factory, self.progress, self.clock = provider_factory, progress, clock
@@ -296,6 +297,7 @@ class Scheduler:
                 await asyncio.to_thread(
                     updatecheck.check_if_due, self.engine, self.update_transport
                 )
+                await asyncio.to_thread(self.auto_update)
             except Exception:
                 log.exception("update check failed")
             catch_up = False
