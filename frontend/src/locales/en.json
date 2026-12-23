@@ -410,7 +410,8 @@
       "stale": "Last known close used: {name} of {date} ({age} d old)",
       "taxNotModelled": "Tax if sold not modelled: there is no calculation for this case yet.",
       "notSold": "Not tradable, not included in the sale: {names}",
-      "dividendsForeign": "Dividend estimate excludes foreign-currency holdings: {names}"
+      "dividendsForeign": "Dividend estimate excludes foreign-currency holdings: {names}",
+      "savingsExpected": "Expected, not yet confirmed: {name}, {amount} of {date}"
     },
     "lateBooking": "Booked late, ex-date {date}",
     "lateKnown": "Known late, ex-date {date}",
@@ -1006,6 +1007,25 @@
         "nothing_to_book": "There is nothing to book."
       },
       "matchLine": "{name} ({isin}): {qty} units, cost basis {cost}"
+    },
+    "savingsExpected": {
+      "title": "Savings plans: expected executions",
+      "hint": "On a real depot the simulation does not buy at a simulated close. On the plan day the execution shows as \"expected\"; holdings change only when you confirm your broker's execution.",
+      "auto": "Confirm savings plans automatically at the close",
+      "autoHint": "New plan days are booked at the close like in a simulation (an estimate). Executions already expected stay open.",
+      "none": "No open execution.",
+      "badge": "expected",
+      "row": "{date}: savings plan {name}, {amount}",
+      "confirm": "Confirm",
+      "fail": "Failed",
+      "formTitle": "Confirm execution: {name}",
+      "formHint": "Enter what the broker executed (instalment {amount}). Date and amount are pre-filled; price, quantity and fee are on the statement.",
+      "save": "Book execution",
+      "invalidNumber": "Please enter a valid number (at most two decimals for the fee, six for quantity and price).",
+      "errors": {
+        "expectation_closed": "This execution is already confirmed or closed as failed.",
+        "expectation_unknown": "This expected execution does not exist."
+      }
     }
   },
   "strategy": {

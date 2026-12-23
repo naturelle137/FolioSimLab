@@ -1,4 +1,4 @@
-# FolioSimLab – User guide (v1.2.9)
+# FolioSimLab – User guide (v1.3.0)
 
 > **Not investment advice.** FolioSimLab simulates virtual portfolios with historical market data. It never places real orders or connects to brokers. Past results do not predict future returns; tax and fee models are assumptions, not tax advice.
 
@@ -265,7 +265,7 @@ launchctl bootout gui/$(id -u)/io.github.naturelle137.foliosimlab   # stop
 Every change to a strategy configuration (**Create new version** on the **Strategy** tab) creates a version that applies from the next simulation step. **Version history** lists all versions; previous versions and decisions stay unchanged.
 
 ### Data compatibility
-On every start the app upgrades an existing database automatically. Before a schema change it writes a consistent backup to `<data directory>/backups/` and migrates a copy first; if that fails your data stays untouched. All released versions (v0.1.0 to v1.2.9) are supported starting points. Downgrading a data directory is not supported: keep a backup and the matching older app. Version 1.2.0 changes the database schema: data of v1.1.8 and older is migrated on first start after an automatic backup, and older versions can no longer open the data directory afterwards. Version 1.2.5 changes the schema again (0020, no table changes): data of v1.2.4 and older is migrated on first start after an automatic backup, and v1.2.4 and older can no longer open it afterwards. See [data compatibility](data-compatibility.md).
+On every start the app upgrades an existing database automatically. Before a schema change it writes a consistent backup to `<data directory>/backups/` and migrates a copy first; if that fails your data stays untouched. All released versions (v0.1.0 to v1.3.0) are supported starting points. Downgrading a data directory is not supported: keep a backup and the matching older app. Version 1.2.0 changes the database schema: data of v1.1.8 and older is migrated on first start after an automatic backup, and older versions can no longer open the data directory afterwards. Version 1.2.5 changes the schema again (0020, no table changes): data of v1.2.4 and older is migrated on first start after an automatic backup, and v1.2.4 and older can no longer open it afterwards. Version 1.3.0 migrates schema 0020 to 0021 and marks taken-over portfolios as real depots; older versions cannot open the migrated data. See [data compatibility](data-compatibility.md).
 
 ### Backup
 `foliosimlab backup create` creates a ZIP in the data directory, `foliosimlab backup list` lists backups, and `foliosimlab backup restore <path-to-zip>` restores one after backing up the previous state.
@@ -288,7 +288,7 @@ Example Claude Desktop `claude_desktop_config.json` (adjust the path):
 On Windows check the installation path, e.g. `C:\\Users\\<Name>\\AppData\\Local\\Programs\\FolioSimLab\\FolioSimLab.exe`, and double backslashes in JSON. On Linux use the AppImage or extracted `FolioSimLab` path. For Claude Code: `claude mcp add --transport stdio foliosimlab -- <path> mcp`. See [MCP details](mcp.md), including HTTP. Your assistant can then read portfolio data; enable HTTP only for trusted local programs.
 
 ## 9. Limitations
-Version 1.2.9 is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries; with church tax by the formula (e − 4q) / (4 + k) of § 32d(1) EStG), and configurable broker fees.
+Version 1.3.0 is a minimum, not a complete tax program. Modelled: 25% German capital gains tax plus solidarity surcharge and optional church tax, saver's allowance, stock and other loss pots, equity-fund partial exemption, advance lump sum (§ 18 InvStG, flagged if fund prices or base rate are missing), foreign dividend withholding tax credit (§ 32d(5) EStG, up to treaty rate for starter-universe countries; with church tax by the formula (e − 4q) / (4 + k) of § 32d(1) EStG), and configurable broker fees.
 
 Not modelled cases are visibly flagged instead of silently approximated:
 - Advance lump sum without fund prices or a stored base rate.
@@ -448,3 +448,13 @@ If after the daily run one position of a real depot is above the weight threshol
 ## Hints for real depots (crisis and top-up)
 
 **Crisis review:** when a position of a real depot falls from its highest adjusted close to or beyond the "review" crisis level (default 20 %; "observe" is half, "act" one and a half times), a **proposal** appears with the drawdown, comparable earlier, fully recovered falls of the same holding from the stored prices (depth, months to recover), fee and estimated tax of selling the whole holding now (or "not modelled") and "do nothing" as the first alternative. **Top-up:** when a holding with an active savings plan is at least X % (default 15 %) below its 52-week high or 200-day mean, the app proposes a one-off top-up of one plan instalment with the fee of a single order against the plan execution. Both rules can be switched on/off with thresholds under **Settings → Hints for real depots**. Per rule and position one proposal is open at most, an answer silences it for 30 days, and each rule creates at most two proposals per depot within seven days. Accepting or dismissing needs a reason (decision log); Telegram reports new proposals. Where the price history is missing (too short, stale, no adjustment factor) the position is listed as "not modelled"; nothing is filled in. Nothing is executed. Simulation, not investment advice.
+
+## Savings plans on a real depot: expected until the broker executes
+
+On a real depot the simulation does not buy at a simulated close. On the plan day the
+execution shows as **expected** on the depot page, in the journal and in the daily message;
+holdings do not change. **Confirm** opens the form (date and amount pre-filled): enter price,
+quantity and order fee from the statement. **Failed** closes it without a booking. Per depot,
+**Confirm savings plans automatically at the close** books them as an estimate like a
+simulation. Open expectations older than 5 trading days appear as a data warning in the daily
+message.

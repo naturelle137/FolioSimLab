@@ -1,4 +1,4 @@
-# FolioSimLab – Benutzerhandbuch (v1.2.9)
+# FolioSimLab – Benutzerhandbuch (v1.3.0)
 
 > **Keine Anlageberatung.** FolioSimLab simuliert virtuelle Depots mit historischen
 > Marktdaten. Es erteilt niemals echte Orders und stellt keine Verbindung zu Brokern her.
@@ -463,7 +463,7 @@ nächsten Simulationsschritt gilt. Im Depot zeigt der **Versionsverlauf** alle V
 frühere Versionen und Entscheidungen bleiben unverändert.
 
 ### Datenkompatibilität
-Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.2.9) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Version 1.2.5 ändert das Schema erneut (0020, keine Tabellenänderungen): Daten aus v1.2.4 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; v1.2.4 und älter können sie danach nicht mehr öffnen. Siehe [data-compatibility.md](data-compatibility.md).
+Bei jedem Start aktualisiert FolioSimLab eine vorhandene Datenbank automatisch. Vor einer Schemaänderung entsteht eine konsistente Sicherung unter `<Datenordner>/backups/`, und zuerst wird eine Kopie migriert; schlägt das fehl, bleiben die Daten unberührt. Alle veröffentlichten Versionen (v0.1.0 bis v1.3.0) sind unterstützte Ausgangspunkte. Ein Downgrade des Datenordners wird nicht unterstützt: Sicherung und passende ältere Version aufbewahren. Version 1.2.0 ändert das Datenbankschema: Daten aus v1.1.8 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; danach können ältere Versionen den Datenordner nicht mehr öffnen. Version 1.2.5 ändert das Schema erneut (0020, keine Tabellenänderungen): Daten aus v1.2.4 und älter werden beim ersten Start nach einer automatischen Sicherung umgestellt; v1.2.4 und älter können sie danach nicht mehr öffnen. Version 1.3.0 migriert das Schema von 0020 auf 0021 und kennzeichnet übernommene Depots als Echtdepots; ältere Versionen können die migrierten Daten nicht öffnen. Siehe [data-compatibility.md](data-compatibility.md).
 
 ### Datensicherung
 `foliosimlab backup create` legt ein ZIP im Datenordner an,
@@ -508,7 +508,7 @@ Beachte: Dein KI-Assistent kann dann Depotdaten lesen. Aktiviere den HTTP-Modus 
 vertrauenswürdige lokale Programme.
 
 ## 9. Grenzen
-Version 1.2.9 ist ein Minimum, kein vollständiges Steuerprogramm.
+Version 1.3.0 ist ein Minimum, kein vollständiges Steuerprogramm.
 
 **Modelliert:** Abgeltungsteuer 25 % mit Solidaritätszuschlag (optional Kirchensteuer),
 Sparer-Pauschbetrag, Verlusttöpfe (Aktien/sonstige), Teilfreistellung für Aktienfonds,
@@ -796,3 +796,14 @@ Liegt nach dem Tageslauf eine Position eines Echtdepots über der Gewichtsschwel
 ## Hinweise für Echtdepots (Krise und Nachkauf)
 
 **Krisenprüfung:** Fällt eine Position eines Echtdepots vom bisherigen Höchstkurs (bereinigter Schlusskurs) auf oder unter die Krisenstufe „Prüfen“ (Standard 20 %; „Beobachten“ ist die Hälfte, „Handeln“ das Anderthalbfache), erscheint ein **Vorschlag** mit dem Rückgang, vergleichbaren früheren, vollständig erholten Rückgängen derselben Position aus den gespeicherten Kursen (Tiefe, Monate bis zur Erholung), Gebühr und geschätzter Steuer eines Verkaufs des gesamten Bestands jetzt (oder „nicht modelliert“) und „Nichts tun“ als erster Alternative. **Nachkauf:** Liegt ein Wert mit aktivem Sparplan mindestens X % (Standard 15 %) unter seinem 52-Wochen-Hoch oder 200-Tage-Mittel, schlägt die App eine einmalige Aufstockung um eine Sparplanrate vor, mit der Gebühr der Einzelorder gegenüber der Sparplanausführung. Beide Regeln lassen sich unter **Einstellungen → Hinweise für Echtdepots** ein- und ausschalten und die Schwellen setzen. Pro Regel und Position gibt es höchstens einen offenen Vorschlag, nach einer Antwort 30 Tage Pause und je Regel und Depot höchstens zwei neue Vorschläge in sieben Tagen. Annehmen oder Ablehnen verlangt eine Begründung (Entscheidungsprotokoll); Telegram meldet neue Vorschläge. Fehlt der Kursverlauf (zu kurz, veraltet, kein Anpassungsfaktor), steht die Position als „nicht modelliert“ da; es werden keine Werte ergänzt. Es wird nichts ausgeführt. Simulation, keine Anlageberatung.
+
+## Sparpläne auf einem Echtdepot: erwartet, bis der Broker ausführt
+
+Auf einem Echtdepot kauft die Simulation nicht zu einem simulierten Schlusskurs. Am
+Sparplantag steht die Ausführung als **erwartet** auf der Depotseite, im Journal und in der
+täglichen Nachricht; der Bestand ändert sich nicht. **Bestätigen** öffnet das Formular
+(Datum und Betrag vorbelegt): trage Kurs, Stückzahl und Orderentgelt der Abrechnung ein.
+**Ausgefallen** schließt den Eintrag ohne Buchung. Wer es bequemer mag, schaltet pro Depot
+**Sparpläne automatisch zum Schlusskurs bestätigen** ein (Schätzung wie in einer Simulation).
+Offene Erwartungen, die älter als 5 Handelstage sind, erscheinen als Datenwarnung in der
+täglichen Nachricht.
