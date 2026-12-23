@@ -138,9 +138,17 @@ class RealBookings:
 
     # -- entry points ----------------------------------------------------------------
     def record(
-        self, pid: str, b: RealBooking, proposal_id: str | None = None, today: date | None = None
+        self,
+        pid: str,
+        b: RealBooking,
+        fund: bool = False,
+        proposal_id: str | None = None,
+        today: date | None = None,
     ) -> Booked:
         """Record ``b``; also cancels the estimates it replaces. All or nothing.
+
+        ``fund``: a purchase of a savings-plan instalment the simulation did not pay in (#381): a
+        real deposit of what the broker took comes first, with the purchase as its cause.
 
         ``proposal_id``: the accepted proposal (#393) the form was opened from; the booking is
         linked to it by a ``proposal_booking`` decision (the proposal and its answer stay as
@@ -152,7 +160,17 @@ class RealBookings:
         current = self.ledger.events(pid)
         after_last = self.ledger.state(pid).last_sequence
         events, gone = self._events(pid, b, base_currency, current, last)
-        done = self._commit(pid, events, gone, current, b.day, after_last)
+        lead = 0
+        if fund:
+            order, *rest = events
+            assert isinstance(order, Buy)
+            paid = round_cents(order.quantity * order.price) + b.fee
+            deposit = Deposit(
+                portfolio_id=pid, event_time=order.event_time, source=SOURCE_REAL,
+                amount=Money(paid, base_currency), causation_id=OWN,
+            )  # fmt: skip
+            events, lead = [deposit, order, *rest], 1
+        done = self._commit(pid, events, gone, current, b.day, after_last, lead=lead)
         if proposal_id is not None:
             self._link_proposal(pid, proposal_id, done.sequences, today or date.today())
         return done
@@ -212,10 +230,14 @@ class RealBookings:
             target,
             *(e for e in current if e.source == SOURCE_REAL and e.causation_id == cause),
         ]
-        return self._commit(
+        booked = self._commit(
             pid, [], gone, current, target.event_time.date(),
             self.ledger.state(pid).last_sequence, reason,
         )  # fmt: skip
+        from foliosimlab.app.savings_expectations import reopen_for  # import cycle
+
+        reopen_for(self.engine, pid, sequence)  # a confirmed instalment is expected again
+        return booked
 
     # -- checks ----------------------------------------------------------------------
     def _check_depot(self, pid: str, day: date | None) -> tuple[str, date]:
@@ -403,6 +425,7 @@ class RealBookings:
     def _commit(
         self, pid: str, new: list[LedgerEvent], gone: list[LedgerEvent],
         current: list[LedgerEvent], day: date, last_sequence: int, reason: str | None = None,
+        lead: int = 0,
     ) -> Booked:  # fmt: skip
         """Reverse ``gone``, book ``new``, settle the taxes again, restate the valuations."""
         n = last_sequence
@@ -416,7 +439,8 @@ class RealBookings:
             )  # fmt: skip
             for e in gone
         ]
-        own = f"{pid}:{n + len(reversals) + 1}"  # the booking's own event: fee and taxes follow it
+        # The booking's own event (after ``lead`` funding events): fee and taxes follow it.
+        own = f"{pid}:{n + len(reversals) + lead + 1}"
         sequenced = [
             replace(e, sequence=n + len(reversals) + i + 1,
                     causation_id=own if e.causation_id == OWN else e.causation_id)

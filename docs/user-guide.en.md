@@ -433,3 +433,13 @@ If after the daily run one position of a real depot is above the weight threshol
 ## Hints for real depots (crisis and top-up)
 
 **Crisis review:** when a position of a real depot falls from its highest adjusted close to or beyond the "review" crisis level (default 20 %; "observe" is half, "act" one and a half times), a **proposal** appears with the drawdown, comparable earlier, fully recovered falls of the same holding from the stored prices (depth, months to recover), fee and estimated tax of selling the whole holding now (or "not modelled") and "do nothing" as the first alternative. **Top-up:** when a holding with an active savings plan is at least X % (default 15 %) below its 52-week high or 200-day mean, the app proposes a one-off top-up of one plan instalment with the fee of a single order against the plan execution. Both rules can be switched on/off with thresholds under **Settings → Hints for real depots**. Per rule and position one proposal is open at most, an answer silences it for 30 days, and each rule creates at most two proposals per depot within seven days. Accepting or dismissing needs a reason (decision log); Telegram reports new proposals. Where the price history is missing (too short, stale, no adjustment factor) the position is listed as "not modelled"; nothing is filled in. Nothing is executed. Simulation, not investment advice.
+
+## Savings plans on a real depot: expected until the broker executes
+
+On a real depot the simulation does not buy at a simulated close. On the plan day the
+execution shows as **expected** on the depot page, in the journal and in the daily message;
+holdings do not change. **Confirm** opens the form (date and amount pre-filled): enter price,
+quantity and order fee from the statement. **Failed** closes it without a booking. Per depot,
+**Confirm savings plans automatically at the close** books them as an estimate like a
+simulation. Open expectations older than 5 trading days appear as a data warning in the daily
+message.
