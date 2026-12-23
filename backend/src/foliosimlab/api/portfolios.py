@@ -8,15 +8,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from foliosimlab.api.settings import fee_profiles
+from foliosimlab.app import portfolio_admin as admin
+from foliosimlab.app.backup import BackupError, create_backup
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService, encode_event
+from foliosimlab.app.notifications import load_settings, save_settings
 from foliosimlab.app.stop_reasons import stop_reason
 from foliosimlab.core.events import TransferIn
 from foliosimlab.core.instruments import InstrumentType, simulatable
@@ -166,6 +169,8 @@ class ConfigIn(BaseModel):
 class PortfolioIn(BaseModel):
     name: str
     config: ConfigIn
+    # None: "real" if the depot is taken over from opening positions, else "simulation".
+    kind: Literal["real", "simulation"] | None = None
 
 
 class BacktestIn(PortfolioIn):
@@ -374,7 +379,7 @@ def _create(request: Request, body: PortfolioIn) -> str:
     _sync_instruments(request, list(cfg.instruments), check_strategy)
     pid = uuid.uuid4().hex
     try:
-        _sim(request).create(pid, body.name, cfg)
+        _sim(request).create(pid, body.name, cfg, kind=body.kind)
     except ValueError as exc:
         raise HTTPException(422, f"sim.invalid_config:{exc}") from exc
     return pid
@@ -398,6 +403,8 @@ def advance(request: Request, pid: str, body: AdvanceIn) -> JobOut:
         sim.config(pid)
     except KeyError:
         raise HTTPException(404, "sim.portfolio_unknown") from None
+    if admin.is_archived(request.app.state.engine, pid):
+        raise HTTPException(409, "portfolio.archived")
     return _start(request, sim, pid, body.to)
 
 
@@ -431,16 +438,20 @@ class PortfolioOut(BaseModel):
     unpriced_positions: int
     withdrawal_status: str | None = None  # None: no plan | active | shortfall
     not_simulatable: list[NotSimulatableOut] = []  # configured, but never traded (currency)
+    kind: Literal["real", "simulation"] = "simulation"
+    archived: bool = False
 
 
 @router.get("/api/portfolios")
-def list_portfolios(request: Request) -> list[PortfolioOut]:
+def list_portfolios(request: Request, archived: bool = False) -> list[PortfolioOut]:
+    """The active portfolios; ``archived=true``: only the archived ones."""
     with request.app.state.engine.connect() as c:
         ids = c.execute(
             text(
                 "SELECT p.id FROM portfolio p JOIN sim_portfolio s ON s.portfolio_id=p.id "
-                "ORDER BY p.created_at, p.id"
-            )
+                "WHERE p.archived=:a ORDER BY p.created_at, p.id"
+            ),
+            {"a": int(archived)},
         )
         portfolio_ids = [row[0] for row in ids]
     return [get_portfolio(request, pid) for pid in portfolio_ids]
@@ -494,7 +505,62 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
             else "active"
         ),  # fmt: skip
         not_simulatable=blocked,
+        kind=admin.kind_of(request.app.state.engine, pid),
+        archived=admin.is_archived(request.app.state.engine, pid),
     )
+
+
+class PortfolioPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    kind: Literal["real", "simulation"] | None = None
+    archived: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _stripped(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("name must not be blank")
+        return v if v is None else v.strip()
+
+
+@router.patch("/api/portfolios/{pid}")
+def patch_portfolio(request: Request, pid: str, body: PortfolioPatch) -> PortfolioOut:
+    """Rename a portfolio, change its type (real depot / simulation) or archive / restore it."""
+    engine = request.app.state.engine
+    if not admin.exists(engine, pid):
+        raise HTTPException(404, "sim.portfolio_unknown")
+    admin.update(engine, pid, name=body.name, kind=body.kind, archived=body.archived)
+    return get_portfolio(request, pid)
+
+
+class DeleteOut(BaseModel):
+    portfolio_id: str
+    backup: str  # name of the backup taken before the delete
+
+
+@router.delete("/api/portfolios/{pid}")
+def delete_portfolio(request: Request, pid: str) -> DeleteOut:
+    """Delete a portfolio with its events (a backup is taken first)."""
+    engine, data_dir = request.app.state.engine, request.app.state.data_dir
+    if not admin.exists(engine, pid):
+        raise HTTPException(404, "sim.portfolio_unknown")
+    jobs: Jobs = request.app.state.jobs
+    with jobs.lock:
+        if any(j.portfolio_id == pid and j.state == "running" for j in jobs.by_id.values()):
+            raise HTTPException(409, "portfolio.delete_running")
+    try:
+        info = create_backup(data_dir, label="before-delete")
+    except BackupError as exc:
+        raise HTTPException(500, exc.key) from exc
+    admin.delete(engine, pid)
+    s = load_settings(engine)
+    if s.depots is not None and pid in s.depots:
+        s.depots = [d for d in s.depots if d != pid]
+        save_settings(engine, s)
+    with jobs.lock:
+        for jid in [j.id for j in jobs.by_id.values() if j.portfolio_id == pid]:
+            del jobs.by_id[jid]
+    return DeleteOut(portfolio_id=pid, backup=info.name)
 
 
 @router.get("/api/portfolios/{pid}/summary")

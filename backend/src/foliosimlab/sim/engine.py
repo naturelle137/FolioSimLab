@@ -50,6 +50,7 @@ from sqlalchemy import Connection, Engine, text
 from foliosimlab.app.db import relaxed_durability
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.portfolio_admin import default_kind
 from foliosimlab.core.events import (
     TAX_BOOKINGS,
     Buy,
@@ -190,7 +191,9 @@ class Simulator:
         config: SimConfig,
         created_at: datetime | None = None,
         base_currency: str = "EUR",
+        kind: str | None = None,
     ) -> None:
+        """``kind``: ``real`` or ``simulation``; default: a taken-over depot is a real depot."""
         for iid in config.instruments:
             self.ledger.get_instrument(iid)  # raises LedgerError if unknown
         strategy = make_strategy(config.strategy)
@@ -205,6 +208,10 @@ class Simulator:
             )  # fmt: skip
         )
         with self.db.begin() as c:
+            c.execute(
+                text("UPDATE portfolio SET kind=:k WHERE id=:p"),
+                {"p": portfolio_id, "k": kind or default_kind(bool(config.opening_positions))},
+            )
             c.execute(
                 text("INSERT INTO sim_portfolio VALUES (:p,:cfg,NULL)"),
                 {"p": portfolio_id, "cfg": json.dumps(config.to_dict(), sort_keys=True)},

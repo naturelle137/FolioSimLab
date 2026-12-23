@@ -149,6 +149,15 @@ The projection needs **daily prices**. A price series counts as daily if both ho
 
 **Include tax on withdrawals** simulates German flat-rate tax on withdrawals (the "gain share" model): each sale realises the position's gain share (value against cost basis), less the partial exemption (Teilfreistellung, by the current fund types) and the remaining saver's allowance of the calendar year, taxed with capital gains tax, solidarity surcharge and church tax if any, per the portfolio's tax profile. Sales are grossed up so the net withdrawal is paid out; the Reichweite therefore refers to money after tax. The panel lists the assumptions: no Vorabpauschale, losses are not carried forward, years after the last rule table (2027) use the latest year's rules, and the allowance is fully available at the start of every year. Without the tick the result is unchanged.
 
+### Type, rename, archive and delete
+Every depot is a **real depot** ("Echtdepot") or a **simulation** (choose "Type" on creation; taking over an existing depot defaults to real depot). The type can be changed later under **Actions** and shows as a badge on the overview, the depot list, the depot page and in the Telegram message. First-run setup offers "Take over existing depot" next to "First simulated depot". The **Actions** menu (depot list and depot page) offers:
+
+- **Rename** and **change type**.
+- **Archive**: the depot disappears from the overview, the daily run no longer advances it and no message mentions it. Restore it under Depots → **Archive**.
+- **Delete**: after typing the depot name. A backup (`…-before-delete.zip`) is taken automatically first; then the depot, its bookings, decisions and versions are removed. Undo only by restoring that backup. Delete is refused while a calculation runs.
+
+API: `PATCH /api/portfolios/{id}` (`name`, `kind`, `archived`), `DELETE /api/portfolios/{id}`; MCP: `update_portfolio`, `delete_portfolio`.
+
 ## 6. Reading decisions
 **Decisions** lists each strategy proposal with date, outcome (**Hold**, **Decided**, **Executed** or **Rejected**), rationale and the **Alternatives considered** (buy, sell, switch, hold), each with its reason, for example "Taxable sale avoided" or "Advantage below the hurdle". **Doing nothing is a first-class decision.** If no price is available, the position is held and this is recorded visibly.
 

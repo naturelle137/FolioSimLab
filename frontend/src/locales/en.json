@@ -48,7 +48,7 @@
   "disclaimer": {
     "title": "Please read before use",
     "noAdvice": "FolioSimLab is a simulation tool, not investment advice. Simulations and backtests say nothing about future returns.",
-    "noOrders": "No real orders are placed and no broker connection is made. All portfolios are purely simulated.",
+    "noOrders": "No real orders are placed and no broker connection is made. Simulations and depots in FolioSimLab never trigger an order at a broker.",
     "thirdPartyData": "Market data comes from third parties (e.g. Yahoo Finance, ECB) and may contain gaps or errors.",
     "accept": "Understood and accepted",
     "saveFailed": "Your acceptance could not be saved. Please try again."
@@ -521,10 +521,21 @@
       "llm_failed": "The language model was not available; the template is shown."
     },
     "actions": {
-      "buy": "Buy",
-      "sell": "Sell",
-      "switch": "Switch",
-      "hold": "Hold"
+      "menu": "Actions",
+      "rename": "Rename",
+      "markReal": "Mark as real depot",
+      "markSimulation": "Mark as simulation",
+      "archive": "Archive",
+      "restore": "Restore from archive",
+      "delete": "Delete…",
+      "newName": "New name",
+      "save": "Save",
+      "cancel": "Cancel",
+      "deleteWarning": "\"{name}\" is deleted for good with all bookings and decisions. A backup is taken automatically first.",
+      "deleteType": "Type the name \"{name}\" to confirm",
+      "deleteConfirm": "Delete for good",
+      "saveFailed": "The change could not be saved.",
+      "deleteFailed": "The depot could not be deleted (is a calculation running?)."
     },
     "rationales": {
       "cashflow_rebalancing": "Invest the available capital in underweight positions.",
@@ -762,7 +773,18 @@
     "vorabPriceMissing": "The simulation stops: there is no price for {name} ({instrument_id}) at the end of {year}, so the advance lump sum (Vorabpauschale) cannot be calculated. Add a price dated 27 to 31 December {year} (manual price under “Data”, or a data update) and continue the simulation.",
     "openingNoTradingDay": "Nothing was booked: the price data of this portfolio has no trading day from {date} on. Load price data, or create the portfolio again with an earlier start date or with an additional instrument that has price data.",
     "openingValued": "{id}: taken over at {value}, price of {date}.",
-    "openingValuedManual": "{id}: taken over at {value}, manual price."
+    "openingValuedManual": "{id}: taken over at {value}, manual price.",
+    "kind": {
+      "label": "Type",
+      "real": "Real depot",
+      "simulation": "Simulation",
+      "note": "Selected: {kind}. A depot taken over from your positions is a real depot by default; the type can be changed later."
+    },
+    "archive": {
+      "title": "Archive ({n})",
+      "note": "Archived depots are not shown in the overview and are not advanced daily.",
+      "detail": "This depot is archived: not in the overview and not advanced daily. Restore it with \"Actions\"."
+    }
   },
   "strategy": {
     "hold": {
@@ -1267,14 +1289,20 @@
       "none": "No price data loaded yet. You can skip this step and come back to it later."
     },
     "portfolio": {
-      "title": "First simulated portfolio",
-      "intro": "Your first deposit is the starting capital of the portfolio; there are no sample values, everything comes from your input.",
+      "title": "First depot",
+      "intro": "Create a simulated depot or take over your existing one. All values come from your input; there are no sample values.",
       "deposit": "First deposit (starting capital, €)",
       "depositHint": "One deposit on the start day, then optionally the monthly savings amount.",
       "note": "Strategy: passive (buy and hold). More strategies and instruments are available later under Portfolios.",
       "toData": "Go to market data",
       "invalid": "The details do not fit the available price data (check start date, instrument or amounts).",
-      "failed": "The portfolio could not be created. Please try again."
+      "failed": "The portfolio could not be created. Please try again.",
+      "modeLabel": "Kind of first depot",
+      "modeSimulation": "First simulated depot",
+      "modeTakeover": "Take over existing depot",
+      "simulationNote": "The first deposit is the starting capital of the simulation.",
+      "takeoverNote": "Your positions on the reference date; the depot is marked as a real depot. No orders are ever placed.",
+      "noteTakeover": "Strategy: hold. You will find more strategies and purchases later under Depots."
     },
     "hint": {
       "welcome": "Setup is not finished yet.",
