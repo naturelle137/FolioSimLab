@@ -67,6 +67,11 @@ events and imported fund holdings versions are not rewritten, and figures are th
 v1.2.8; only the reading of fund holdings and market data CSV files changed (see the
 [changelog](../CHANGELOG.md)).
 
+v1.3.0 changes the schema from 0020 to 0021, adding portfolio type and archival.
+Existing portfolios with opening positions are classified as real depots. v1.2.9
+is included in the upgrade matrix. Older applications cannot open the migrated data;
+keep the backup and the matching older application.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision

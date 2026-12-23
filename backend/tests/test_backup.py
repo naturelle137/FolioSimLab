@@ -325,6 +325,7 @@ def test_cli(
         ("v1.2.6", "0020"),
         ("v1.2.7", "0020"),
         ("v1.2.8", "0020"),
+        ("v1.2.9", "0020"),
         ("main-after-359", "0021"),  # unreleased main with the portfolio type
     ],
 )

@@ -5,7 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
+Minor release. Schema 0021 adds portfolio type and archival; v1.2.9 data (0020) migrates after a backup. Simulation only, not investment advice.
+
 ### Added
+- Depot positions show instrument names, price dates, daily change and gain, with tabs and collapsed routine notices (#364).
+- Local model choices include qwen3.5:4b, qwen3.5:9b and gpt-oss:20b (#344).
+- Opening-decision explanations accept ledger sequence numbers in fact IDs (#345).
 - Lab area (#365): **Forschung** and **Wissen** move into one **Labor** entry that appears in the navigation once switched on in Settings or once a lab page was opened (remembered in the browser storage; no backend change). Empty states show no CLI commands (forecast, model hints, calibration note) but explain in words and link to the UI. The target projection form shows the depot's current value and is pre-filled with the monthly amount of the savings plans running now.
 - Weekly digest on Telegram (#358): once per week after the last trading day up to a chosen weekday (default Friday; a holiday moves it to the day before) each depot gets value, change of the week and the year (EUR and %), dividends of the year, realised gains and taxes of the year (tax engine) and Sparer-Pauschbetrag used and left, marked "geschätzt" for taken-over positions and "nicht verfügbar" when a price is missing or the case is not modelled. New event `weekly_digest` and setting `weekly_weekday` (`GET/PUT /api/notifications`), `?kind=weekly` on preview and test message (also MCP `notification_preview`), Settings section with weekday and a daily/weekly preview toggle. `perf/depot_summary.py` gains `realised`. German/English, same disclaimer and chunking as the daily message. No schema change.
 - Portfolio type and housekeeping (#359): a portfolio is a **Echtdepot** (real depot) or a **Simulation**, chosen at creation (a take-over from opening positions defaults to real), changeable later, shown as a badge on the overview, the depot page, the depot list and in the Telegram message (`Depot „X“ (Echtdepot) – Stand …`). First-run setup offers **Bestehendes Depot übernehmen** next to **Erstes simuliertes Depot**. Actions menu per portfolio: rename, change type, archive (hidden from the overview, not advanced by the daily run, not in messages; restorable under **Archiv**) and delete (name typed to confirm; a backup `…-before-delete.zip` is taken first, then the portfolio and its events, decisions and versions are removed; the immutability triggers are lifted only inside that one transaction). API `PATCH /api/portfolios/{id}` (`name`, `kind`, `archived`), `DELETE /api/portfolios/{id}`, `GET /api/portfolios?archived=true`, `kind` in `POST /api/portfolios`; MCP `update_portfolio`, `delete_portfolio` (needs `confirm_name`), `kind` in `create_portfolio`. Schema revision **0021** adds `portfolio.kind` and `portfolio.archived`; existing portfolios with opening positions become real depots.
@@ -409,7 +416,8 @@ Basiszins, foreign withholding tax
 credit, fees in acquisition cost and several corporate actions are not modelled; macOS
 builds are not notarised and Windows builds are not signed.
 
-[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.7...HEAD
+[Unreleased]: https://github.com/naturelle137/FolioSimLab/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.9...v1.3.0
 [1.2.7]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.6...v1.2.7
 [1.2.6]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/naturelle137/FolioSimLab/compare/v1.2.4...v1.2.5
