@@ -165,6 +165,7 @@ class Scheduler:
             self._update_data(detail)
             self._advance_all(detail)
             self._year_end_proposals(detail, started.date())
+            self._concentration_proposals(detail, started.date())
             refresh = detail.get("refresh")
             if refresh and refresh["held"] and not refresh["refreshed"]:
                 # Nothing held got a price from the provider: never a successful run (#357).
@@ -209,6 +210,21 @@ class Scheduler:
             except Exception:
                 log.exception("year-end proposal failed for portfolio %s", pid)
                 item["year_end_status"] = "not_modelled"
+
+    def _concentration_proposals(self, detail: dict[str, Any], today: date) -> None:
+        from foliosimlab.app.concentration import generate
+
+        for item in detail["portfolios"]:
+            if item["status"] != "ok":
+                continue
+            pid = item["portfolio_id"]
+            try:
+                result = generate(self.engine, self.data_dir, pid, today)
+                item["concentration_status"] = result["status"]
+                detail["advisory_proposals"].extend(result.get("created", []))
+            except Exception:
+                log.exception("concentration proposal failed for portfolio %s", pid)
+                item["concentration_status"] = "not_modelled"
 
     def _portfolio_ids(self) -> list[str]:
         return active_ids(self.engine, shadows=True)  # archived ones are not advanced

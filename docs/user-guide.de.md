@@ -752,3 +752,7 @@ Annahme. Ollama oder llama.cpp sind optional und für Kernfunktionen nicht erfor
 Entscheidungserklärungen können ein lokales Modell nutzen; generierte Erklärungen werden
 geprüft und können auf eine Vorlage zurückfallen. Details und Grenzen stehen in der
 [Architektur](architecture.md). Die Erklärungen sind keine Anlageberatung.
+
+## Hinweise für Echtdepots (Konzentration)
+
+Liegt nach dem Tageslauf eine Position eines Echtdepots über der Gewichtsschwelle (Standard 20 %; bei importierten Fondsbeständen mit Durchschau), erscheint oben auf der Depotseite ein **Vorschlag** mit Status „offen“ und kommt per Telegram (Ereignis „Neue Entscheidung“). Er nennt Gewicht und Schwelle, empfiehlt zuerst, die **Sparpläne umzulenken** (neue Aufteilung, Monate bis unter die Schwelle bei aktuellen Beträgen und unveränderten Kursen; kein Verkauf, keine Steuer), danach als zweite Option einen **Verkauf** mit Gebühr und geschätzter Steuer (oder „nicht modelliert“) und nennt „Nichts tun“ als Alternative. Annehmen oder Ablehnen verlangt eine Begründung und steht im Entscheidungsprotokoll; es wird nichts ausgeführt. Pro Depot und Position gibt es höchstens einen offenen Vorschlag, nach einer Antwort 30 Tage Pause. Unter **Einstellungen → Hinweise für Echtdepots** lässt sich jede Regel (Jahresende, Konzentration) ein- und ausschalten und die Schwelle setzen (API `/api/settings/watch-rules`, MCP `get_watch_rules`, `set_watch_rules`, `concentration_proposals`). Simulation, keine Anlageberatung.

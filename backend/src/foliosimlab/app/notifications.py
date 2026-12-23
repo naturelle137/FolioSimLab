@@ -717,6 +717,77 @@ def chunk(blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> list[s
     return parts
 
 
+def _percent(value: str, lang: str) -> str:
+    text_ = f"{Decimal(value) * 100:.1f}"
+    return (text_ if lang == "en" else text_.replace(".", ",")) + " %"
+
+
+def _concentration_message(payload: dict[str, Any], depot: str, lang: str) -> str:
+    """Telegram text of a concentration proposal (#378); estimates, never advice."""
+    en = lang == "en"
+    weight, limit = _percent(payload["weight"], lang), _percent(payload["threshold"], lang)
+    if en:
+        lines = [
+            f'Open concentration proposal for "{depot}"',
+            f"Trigger: {payload['name']} is {weight} of the depot (threshold {limit}).",
+        ]
+    else:
+        lines = [
+            f"Offener Konzentrationsvorschlag für Depot „{depot}“",
+            f"Anlass: {payload['name']} macht {weight} des Depots aus (Schwelle {limit}).",
+        ]
+    redirect = payload.get("redirect")
+    if redirect and redirect.get("moves"):
+        lines.append(
+            "Recommendation: redirect savings plans (no sale, no tax):"
+            if en
+            else "Empfehlung: Sparpläne umlenken (kein Verkauf, keine Steuer):"
+        )
+        unit = "month" if en else "Monat"
+        for m in redirect["moves"]:
+            old, new = _eur(Decimal(m["old_amount"]), lang), _eur(Decimal(m["new_amount"]), lang)
+            lines.append(f"- {m['name']}: {old} → {new} / {unit}")
+        months = redirect.get("months_after")
+        if months is None:
+            lines.append(
+                "Threshold not reached at current amounts."
+                if en
+                else "Schwelle wird mit den aktuellen Beträgen nicht erreicht."
+            )
+        else:
+            lines.append(
+                f"Below the threshold in about {months} months at current amounts."
+                if en
+                else f"Unter der Schwelle in etwa {months} Monaten bei aktuellen Beträgen."
+            )
+    else:
+        lines.append(
+            "No savings plan can be redirected." if en else "Kein Sparplan kann umgelenkt werden."
+        )
+    sale = payload.get("sale") or {}
+    if sale.get("status") == "not_modelled":
+        lines.append(
+            "Second option, sale: not modelled."
+            if en
+            else "Zweite Option, Verkauf: nicht modelliert."
+        )
+    elif sale:
+        fee, tax = _eur(Decimal(sale["fee"]), lang), _eur(Decimal(sale["tax"]), lang)
+        lines.append(
+            f"Second option, sale: {sale['quantity']} {sale['name']}, fee {fee}, "
+            f"estimated tax {tax}."
+            if en
+            else f"Zweite Option, Verkauf: {sale['quantity']} {sale['name']}, Gebühr {fee}, "
+            f"geschätzte Steuer {tax}."
+        )
+    lines.append(
+        "Alternative: do nothing. Simulation, not investment advice."
+        if en
+        else "Alternative: Nichts tun. Simulation, keine Anlageberatung."
+    )
+    return "\n".join(lines)
+
+
 def build_messages(
     events: list[str],
     detail: dict[str, Any],
@@ -747,6 +818,9 @@ def build_messages(
         for proposal in detail.get("advisory_proposals", []):
             payload = proposal["payload"]
             name = (names or {}).get(proposal["portfolio_id"], proposal["portfolio_id"])
+            if proposal.get("kind") == "concentration_proposal":
+                blocks.append(_concentration_message(payload, name, lang))
+                continue
             if lang == "en":
                 lines = [
                     f'Open year-end proposal for "{name}"',
