@@ -102,7 +102,7 @@ def test_comparison_of_depot_keep_and_switch(app: App) -> None:
     # tax on the gain was paid in both cases.
     assert (switch["verdict"], switch["difference"]) == ("worse", "-1.62")
     assert D(switch["value"]) - D(out["depot"]["value"]) == D("-159.81")  # 1 + 1 + 157.81
-    assert out["available"] == []
+    assert out["available"] == ["rebalance"]  # a hybrid needs a stock in the depot
     assert [p["day"] for p in switch["series"]] == [d.isoformat() for d in DAYS]
 
 
@@ -203,3 +203,192 @@ def test_a_simulation_has_no_alternatives_to_show(app: App) -> None:
     sim = app.create(start_capital="100", instruments=["FND"])
     out = app.client.get(f"/api/portfolios/{sim}/alternatives").json()
     assert out["alternatives"] == [] and out["available"] == [] and out["depot"] is None
+
+
+# -- rebalance and hybrid shadows (#382) -----------------------------------------------------
+BOND_ISIN = "DE000SYNTH02"
+STOCK_ISIN = "DE000SYNTH03"
+FIFTY = "world-allworld-50-50"  # a second benchmark: another key, so not a duplicate
+
+
+def two_funds(tmp_path: Path) -> tuple[App, str]:
+    """100 FND (cost 10, 2019) and 100 BND (cost 20): 3000 + 2000 at the take-over, weights
+    0.6 / 0.4. On the second day FND closes at 100: 10000 + 2000, FND weight 0.8333."""
+    a = App(tmp_path)
+    a.instrument("FND", FUND_ISIN, DataType.ETF)
+    a.instrument("BND", BOND_ISIN, DataType.ETF)
+    a.instrument(WORLD, WORLD, DataType.ETF)
+    a.bars("FND", {DAYS[0]: "30", DAYS[1]: "100", DAYS[2]: "100"})
+    a.bars("BND", {d: "20" for d in DAYS})
+    a.bars(WORLD, {d: "50" for d in DAYS})
+    pos = [position(FUND_ISIN, "100", "10", acquired="2019-01-01"),
+           position(BOND_ISIN, "100", "20", acquired="2019-01-01")]  # fmt: skip
+    pid = a.create(opening_positions=pos, broker_profile="neobroker")
+    a.run(pid)
+    return a, pid
+
+
+def test_rebalance_shadow_sells_the_excess_and_pays_fee_and_tax(tmp_path: Path) -> None:
+    a, pid = two_funds(tmp_path)
+    created = alternatives(a, pid, {"alternatives": [{"kind": "rebalance"}]})
+    sid = shadow(a, created, "rebalance")
+    cfg = a.get(sid)["config"]["strategy"]
+    assert cfg["kind"] == "rebalance" and cfg["weights"] == {"BND": "0.400000", "FND": "0.600000"}
+    day2 = [e for e in a.ledger.events(sid) if e.event_time.date() == DAYS[1]]
+    sells = [e for e in day2 if isinstance(e, Sell)]
+    # Weights 10000/12000 = 0.8333 vs 0.6: off by more than the band 0.05. Target 0.6 * 12000 =
+    # 7200, excess 2800 = 28 shares at 100.
+    assert [(s.instrument_id, s.quantity, s.price) for s in sells] == [("FND", D(28), D(100))]
+    # Sale 2800.00, fee 1.00 (neobroker flat). Gain 2800 - 28 * 10 - 1 = 2519.00; Teilfreistellung
+    # 30 % (§ 20 Abs. 1 InvStG): 70 % = 1763.30; Sparer-Pauschbetrag 801.00 (§ 20 Abs. 9 EStG,
+    # 2021): 962.30; KapESt 25 % = 240.575 -> 240.58 (§ 32d EStG); Soli 5.5 % of it = 13.23
+    # (§ 4 SolzG 1995).
+    # (Booked as 240.75 + 13.24 on the gain before the fee, less 0.17 + 0.01 refunded for the fee.)
+    tax = sum((e.amount.amount for e in day2 if isinstance(e, TaxPaid)), D(0)) - sum(
+        (e.amount.amount for e in day2 if isinstance(e, TaxRefund)), D(0)
+    )
+    assert tax == D("253.81")
+    assert [e.amount.amount for e in day2 if isinstance(e, Fee)] == [D("1.00"), D("1.00")]
+    buys = [e for e in day2 if isinstance(e, Buy)]
+    # Cash 2800 - 1 - 253.81 = 2545.19; buy fee 1.00; (2545.19 - 1.00) / 20 = 127.2095 shares.
+    assert [(b.instrument_id, b.quantity) for b in buys] == [("BND", D("127.2095"))]
+    assert a.ledger.state(sid).positions() == {"FND": D(72), "BND": D("227.2095")}
+    out = a.client.get(f"/api/portfolios/{pid}/alternatives").json()
+    assert out["alternatives"][0]["kind"] == "rebalance" and "rebalance" not in out["available"]
+
+
+def test_rebalance_within_the_band_sells_nothing(tmp_path: Path) -> None:
+    a, pid = two_funds(tmp_path)
+    a.bars("FND", {DAYS[1]: "31", DAYS[2]: "31"})  # 3100 / 5100 = 0.608: within 0.05 of 0.6
+    sid = shadow(a, alternatives(a, pid, {"alternatives": [{"kind": "rebalance"}]}), "rebalance")
+    assert not [e for e in a.ledger.events(sid) if isinstance(e, Sell)]
+
+
+def test_rebalance_with_entered_weights_and_invalid_ones(tmp_path: Path) -> None:
+    a, pid = two_funds(tmp_path)
+    for weights, key in (({"FND": "0.7", "BND": "0.2"}, "alternatives.weights_invalid"),
+                         ({"XXX": "1"}, "alternatives.weights_unknown:XXX")):  # fmt: skip
+        r = a.client.post(
+            f"/api/portfolios/{pid}/alternatives",
+            json={"alternatives": [{"kind": "rebalance", "weights": weights}]},
+        )
+        assert (r.status_code, r.json()["detail"]) == (422, key)
+    created = alternatives(a, pid, {"alternatives": [
+        {"kind": "rebalance", "weights": {"FND": "0.5", "BND": "0.5"}}]})  # fmt: skip
+    cfg = a.get(shadow(a, created, "rebalance"))["config"]["strategy"]
+    assert cfg["weights"] == {"BND": "0.5", "FND": "0.5"}
+
+
+def test_hybrid_shadow_has_the_same_cashflows_and_is_labelled(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    a.instrument("STK", STOCK_ISIN, DataType.EQUITY)
+    a.instrument(WORLD, WORLD, DataType.ETF)
+    a.bars("STK", {d: "10" for d in DAYS})
+    a.bars(WORLD, {d: "50" for d in DAYS})
+    plan = {"id": "1", "instrument_id": "STK", "amount": "100", "day": 2, "start": "2021-03"}
+    pos = [position(STOCK_ISIN, "10", "5", acquired="2019-01-01")]
+    pid = a.create(opening_positions=pos, savings_plans=[plan], broker_profile="neobroker")
+    a.run(pid)
+    created = alternatives(a, pid, {"alternatives": [{"kind": "hybrid"}, {"kind": "keep"}]})
+    sid = shadow(a, created, "hybrid")
+    cfg = a.get(sid)["config"]
+    assert cfg["strategy"]["kind"] == "hybrid"
+    assert (cfg["strategy"]["core"], cfg["strategy"]["universe"]) == (WORLD, ["STK"])
+    assert cfg["savings_plans"] == a.get(pid)["config"]["savings_plans"]  # not redirected
+    # The same instalment is paid in on the depot and on the hybrid shadow.
+    from foliosimlab.core.events import Deposit
+
+    def deposits(p: str) -> list[tuple[Any, D]]:
+        return [(e.event_time.date(), e.amount.amount) for e in a.ledger.events(p)
+                if isinstance(e, Deposit)]  # fmt: skip
+
+    assert deposits(sid) == deposits(pid) != []
+    report = a.client.post(
+        "/api/comparison", json={"portfolio_ids": [pid, sid], "export": False}
+    ).json()["report"]
+    assert report["conditions"]["identical"] is True
+    out = a.client.get(f"/api/portfolios/{pid}/alternatives").json()
+    by_kind = {x["kind"]: x for x in out["alternatives"]}
+    # Strategy shadows were chosen after the days since the take-over: in-sample until today.
+    assert by_kind["hybrid"]["in_sample_until"] is not None
+    assert by_kind["keep"]["in_sample_until"] is None
+
+
+def test_hybrid_needs_a_stock(app: App) -> None:
+    pid = depot(app)
+    r = app.client.post(
+        f"/api/portfolios/{pid}/alternatives", json={"alternatives": [{"kind": "hybrid"}]}
+    )
+    assert (r.status_code, r.json()["detail"]) == (422, "alternatives.hybrid_no_stocks")
+    assert app.client.get(f"/api/portfolios/{pid}/alternatives").json()["alternatives"] == []
+
+
+def test_four_alternatives_fit_and_no_fifth(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    a.instrument("STK", STOCK_ISIN, DataType.EQUITY)
+    a.instrument(WORLD, WORLD, DataType.ETF)
+    a.bars("STK", {d: "10" for d in DAYS})
+    a.bars(WORLD, {d: "50" for d in DAYS})
+    pid = a.create(opening_positions=[position(STOCK_ISIN, "10", "5", acquired="2019-01-01")],
+                   broker_profile="neobroker")  # fmt: skip
+    a.run(pid)
+    both = {"alternatives": [{"kind": k} for k in ("keep", "switch", "rebalance", "hybrid")]}
+    assert len(alternatives(a, pid, both)) == 4
+    assert a.client.get(f"/api/portfolios/{pid}/alternatives").json()["available"] == []
+    r = a.client.post(
+        f"/api/portfolios/{pid}/alternatives",
+        json={"alternatives": [{"kind": "hybrid", "benchmark": FIFTY}]},
+    )
+    assert (r.status_code, r.json()["detail"]) == (409, "alternatives.limit")
+
+
+def test_rebalance_strategy_spec_is_checked() -> None:
+    check_shape({"kind": "rebalance", "weights": {"A": "0.5", "B": "0.5"}, "band": "0.1"})
+    with pytest.raises(ValueError, match="sum to 1"):
+        make_strategy({"kind": "rebalance", "weights": {"A": "0.5"}})
+    with pytest.raises(ValueError, match="band"):
+        make_strategy({"kind": "rebalance", "weights": {"A": "1"}, "band": "0"})
+
+
+def weekly_text(a: App) -> str:
+    from foliosimlab.app import notifications as n
+
+    return str(n.preview(a.app.state.engine, a.store.data_dir, "weekly")["text"])
+
+
+def test_weekly_digest_line_only_with_shadows_best_and_worst(tmp_path: Path) -> None:
+    a, pid = two_funds(tmp_path)
+    assert "Alternativen" not in weekly_text(a)
+    alternatives(a, pid, {"alternatives": [{"kind": "keep"}, {"kind": "rebalance"}]})
+    out = a.client.get(f"/api/portfolios/{pid}/alternatives").json()
+    diff = {x["kind"]: D(x["difference"]) for x in out["alternatives"]}
+    assert diff["keep"] == D("0.00") and diff["rebalance"] != 0  # keep = the depot's own path
+    text = weekly_text(a)
+    line = next(x for x in text.splitlines() if x.startswith("Dein Depot vs. Alternativen"))
+    best, worst = sorted(diff, key=lambda k: diff[k], reverse=True)
+
+    def eur(v: D) -> str:
+        return f"{v:+,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
+
+    names = {"keep": "Depot unverändert", "rebalance": "Rebalancing"}
+    assert line == (
+        "Dein Depot vs. Alternativen seit 01.03.2021 (nach Steuern bei Verkauf): "
+        f"beste {names[best]} {eur(diff[best])}, schlechteste {names[worst]} {eur(diff[worst])}"
+    )
+
+
+def test_weekly_digest_line_of_a_single_and_a_pending_alternative(tmp_path: Path) -> None:
+    from foliosimlab.api.alternatives import digest_line
+    from foliosimlab.app.notifications import render_weekly
+    from foliosimlab.perf.depot_summary import AlternativeDiff, DepotSummary, VsAlternatives
+
+    one = VsAlternatives(date(2021, 3, 1), date(2021, 3, 3), AlternativeDiff("keep", D("-5")),
+                         AlternativeDiff("keep", D("-5")))  # fmt: skip
+    s = DepotSummary("p", "Depot", date(2021, 3, 3), None, D("100"), vs_alternatives=one)
+    assert "nach Steuern bei Verkauf): Depot unverändert -5,00 €" in render_weekly(s, "de")
+    assert "Your depot vs. alternatives since 2021-03-01 (after tax if sold): keep the depot " \
+        "-€5.00" in render_weekly(s, "en")  # fmt: skip
+    s.vs_alternatives = VsAlternatives(date(2021, 3, 1), date(2021, 3, 1))
+    assert "Dein Depot vs. Alternativen: noch nicht verfügbar" in render_weekly(s, "de")
+    a, pid = two_funds(tmp_path)
+    assert digest_line(a.app.state.engine, a.store.data_dir, pid) is None  # no shadows

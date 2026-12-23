@@ -18,6 +18,10 @@ interface FeeProfile {
   venue_fee: string; stock_savings_plan_flat: string | null; stock_savings_plan_percent: string | null
   stock_reinvest_flat: string | null; stock_reinvest_percent: string | null
 }
+type Threshold = { enabled: boolean; threshold: string }
+interface WatchRules { year_end: { enabled: boolean }; concentration: Threshold; crisis: Threshold; opportunity: Threshold }
+const THRESHOLD_RULES = ['concentration', 'crisis', 'opportunity'] as const
+type ThresholdRule = (typeof THRESHOLD_RULES)[number]
 interface Storage { data_dir: string; portable: boolean; portable_flag: string }
 
 interface Notify {
@@ -78,11 +82,43 @@ function feeError(p: FeeProfile, f: FeeField): string | null {
 }
 const taxShare = () => decimalInput(tax.value.freistellungsauftrag_share, locale.value, TAX_SHARE)
 const shownTax = (p: TaxProfile): TaxProfile => ({ ...p, freistellungsauftrag_share: shownDecimal(p.freistellungsauftrag_share, locale.value) })
+const rules = ref<WatchRules>({
+  year_end: { enabled: true },
+  concentration: { enabled: true, threshold: '0.20' },
+  crisis: { enabled: true, threshold: '0.20' },
+  opportunity: { enabled: true, threshold: '0.15' },
+})
+const watchPercent = ref<Record<ThresholdRule, string>>({ concentration: '20', crisis: '20', opportunity: '15' })
+const watchMsg = ref<{ ok: boolean; text: string } | null>(null)
+const showWatchErrors = ref(false)
+const WATCH_PERCENT = { decimals: 2, digits: 2, max: 95 }
+const WATCH_MIN = 5
+// Fraction <-> percent by moving the decimal point in the string: decimals never pass through a float.
+function fractionToPercent(fraction: string): string {
+  const [whole = '0', part = ''] = fraction.split('.')
+  const digits = part.padEnd(4, '0')
+  const percent = `${whole}${digits.slice(0, 2)}`.replace(/^0+(?=\d)/, '')
+  const rest = digits.slice(2).replace(/0+$/, '')
+  return rest ? `${percent}.${rest}` : percent
+}
+function percentToFraction(percent: string): string {
+  const [whole = '0', part = ''] = percent.split('.')
+  const n = `${whole}${part.padEnd(2, '0')}`.replace(/^0+(?=\d)/, '').padStart(5, '0')
+  return `${n.slice(0, -4)}.${n.slice(-4)}`
+}
+const watchThreshold = (name: ThresholdRule) => {
+  const v = decimalInput(watchPercent.value[name], locale.value, WATCH_PERCENT)
+  return v !== null && Number(v) >= WATCH_MIN ? v : null
+}
+function showRules() {
+  for (const name of THRESHOLD_RULES) watchPercent.value[name] = shownDecimal(fractionToPercent(rules.value[name].threshold), locale.value)
+}
 const showTaxErrors = ref(false)
 const showFeeErrors = ref(false)
 // Typed and stored values keep their meaning when the language changes on this page.
 watch(locale, (to, from) => {
   tax.value.freistellungsauftrag_share = reshownDecimal(tax.value.freistellungsauftrag_share, from, to)
+  for (const name of THRESHOLD_RULES) watchPercent.value[name] = reshownDecimal(watchPercent.value[name], from, to)
   const e = editing.value
   if (!e) return
   for (const f of FEE_FIELDS) {
@@ -100,6 +136,11 @@ onMounted(async () => {
       apiGet<Notify>('/notifications'),
     ])
     tax.value = shownTax(tax.value)
+    try {
+      const stored = await apiGet<WatchRules>('/settings/watch-rules')
+      if (stored.year_end && stored.concentration) rules.value = { ...rules.value, ...stored }
+      showRules()
+    } catch { /* optional: the other settings stay usable */ }
     loaded.value = true
     void loadPreview()
   } catch {
@@ -186,6 +227,22 @@ async function saveTax() {
     taxMsg.value = { ok: true, text: t('settings.saved') }
   } catch (e) {
     taxMsg.value = { ok: false, text: e instanceof ApiError && e.status === 422 ? t('settings.invalid') : t('settings.saveFailed') }
+  }
+}
+
+async function saveWatch() {
+  watchMsg.value = null
+  const values = THRESHOLD_RULES.map((name) => watchThreshold(name))
+  showWatchErrors.value = values.some((v) => v === null)
+  if (showWatchErrors.value) return
+  const body: Record<string, { enabled: boolean; threshold?: string }> = { year_end: { enabled: rules.value.year_end.enabled } }
+  THRESHOLD_RULES.forEach((name, i) => { body[name] = { enabled: rules.value[name].enabled, threshold: percentToFraction(values[i] as string) } })
+  try {
+    rules.value = await apiSend<WatchRules>('PUT', '/settings/watch-rules', body)
+    showRules()
+    watchMsg.value = { ok: true, text: t('settings.saved') }
+  } catch (e) {
+    watchMsg.value = { ok: false, text: e instanceof ApiError && e.status === 422 ? t('settings.invalid') : t('settings.saveFailed') }
   }
 }
 
@@ -436,6 +493,88 @@ async function saveFee() {
             role="status"
           >
             {{ taxMsg.text }}
+          </p>
+        </fieldset>
+      </form>
+    </section>
+
+    <section
+      class="card"
+      aria-labelledby="watch-h"
+      data-testid="watch-rules"
+    >
+      <h2 id="watch-h">
+        {{ $t('watchRules.title') }}
+      </h2>
+      <p class="muted">
+        {{ $t('watchRules.intro') }}
+      </p>
+      <form @submit.prevent="saveWatch">
+        <fieldset :disabled="!loaded">
+          <label class="field check">
+            <input
+              v-model="rules.year_end.enabled"
+              type="checkbox"
+            >
+            {{ $t('watchRules.yearEnd') }}
+          </label>
+          <label class="field check">
+            <input
+              v-model="rules.concentration.enabled"
+              type="checkbox"
+            >
+            {{ $t('watchRules.concentration') }}
+          </label>
+          <DecimalField
+            v-model="watchPercent.concentration"
+            :label="$t('watchRules.threshold')"
+            :error="showWatchErrors && watchThreshold('concentration') === null ? 'watchRules.invalidThreshold' : null"
+            :disabled="!rules.concentration.enabled"
+          >
+            <span class="muted">{{ $t('watchRules.thresholdHint') }}</span>
+          </DecimalField>
+          <label class="field check">
+            <input
+              v-model="rules.crisis.enabled"
+              type="checkbox"
+            >
+            {{ $t('watchRules.crisis') }}
+          </label>
+          <DecimalField
+            v-model="watchPercent.crisis"
+            :label="$t('watchRules.crisisThreshold')"
+            :error="showWatchErrors && watchThreshold('crisis') === null ? 'watchRules.invalidThreshold' : null"
+            :disabled="!rules.crisis.enabled"
+          >
+            <span class="muted">{{ $t('watchRules.crisisHint') }}</span>
+          </DecimalField>
+          <label class="field check">
+            <input
+              v-model="rules.opportunity.enabled"
+              type="checkbox"
+            >
+            {{ $t('watchRules.opportunity') }}
+          </label>
+          <DecimalField
+            v-model="watchPercent.opportunity"
+            :label="$t('watchRules.opportunityThreshold')"
+            :error="showWatchErrors && watchThreshold('opportunity') === null ? 'watchRules.invalidThreshold' : null"
+            :disabled="!rules.opportunity.enabled"
+          >
+            <span class="muted">{{ $t('watchRules.opportunityHint') }}</span>
+          </DecimalField>
+          <button
+            type="submit"
+            class="primary"
+          >
+            {{ $t('settings.save') }}
+          </button>
+          <p
+            v-if="watchMsg"
+            :class="watchMsg.ok ? 'ok' : 'error'"
+            role="status"
+          >
+            {{ watchMsg.text }}
           </p>
         </fieldset>
       </form>

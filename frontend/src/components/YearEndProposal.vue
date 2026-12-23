@@ -27,7 +27,7 @@ const reason = ref('')
 const busy = ref(false)
 const error = ref(false)
 const amount = computed(() => decimalInput(used.value, locale.value, { decimals: 2, digits: 10 }))
-const visible = computed(() => result.value && !['not_real', 'out_of_season', 'none'].includes(result.value.status))
+const visible = computed(() => result.value && !['not_real', 'out_of_season', 'none', 'disabled'].includes(result.value.status))
 let generation = 0
 async function load() {
   const n = ++generation

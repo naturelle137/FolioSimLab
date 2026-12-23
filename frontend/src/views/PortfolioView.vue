@@ -21,6 +21,8 @@ import StrategyTab from '@/components/StrategyTab.vue'
 import SavingsPlansCard from '@/components/SavingsPlansCard.vue'
 import AlternativesPanel from '@/components/AlternativesPanel.vue'
 import DepotSummaryCard, { type DepotSummary } from '@/components/DepotSummaryCard.vue'
+import ConcentrationProposal from '@/components/ConcentrationProposal.vue'
+import MarketWatchProposal from '@/components/MarketWatchProposal.vue'
 import YearEndProposal from '@/components/YearEndProposal.vue'
 import { monthText, planOfCause } from '@/savingsPlans'
 import { useFormat } from '@/i18n/format'
@@ -378,6 +380,8 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </section>
       </template>
       <div v-if="id && selected">
+        <MarketWatchProposal :portfolio-id="id" />
+        <ConcentrationProposal :portfolio-id="id" />
         <YearEndProposal :portfolio-id="id" />
         <p
           v-if="selected.archived"

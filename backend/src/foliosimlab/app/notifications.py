@@ -36,11 +36,17 @@ from foliosimlab.app.event_notices import LotView, Notice, collect, recent
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import active_ids, kind_of
+from foliosimlab.app.shadows import short_name
 from foliosimlab.app.stop_reasons import stop_text
 from foliosimlab.core.ledger import LedgerState
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MANUAL, MarketStore
-from foliosimlab.perf.depot_summary import DepotSummary, depot_summary
+from foliosimlab.perf.depot_summary import (
+    AlternativeDiff,
+    DepotSummary,
+    VsAlternatives,
+    depot_summary,
+)
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.opening import price_at
 
@@ -236,6 +242,11 @@ _EN_MESSAGE = {
     "w_realised": "Realised gains {year}: {amount}{est}",
     "w_taxes": "Taxes {year} (income tax, solidarity surcharge, church tax): {amount}{est}",
     "w_allowance": "Saver's allowance {year}: {used} of {total} used, {left} left{est}",
+    "w_vs": "Your depot vs. alternatives since {takeover} (after tax if sold): best {best}, "
+    "worst {worst}",
+    "w_vs_one": "Your depot vs. alternatives since {takeover} (after tax if sold): {best}",
+    "w_vs_na": "Your depot vs. alternatives: not available yet (still computing, or a price or "
+    "tax calculation is missing)",
     "w_tax_na": "Realised gains, taxes and allowance: not available (price missing or case not "
     "modelled)",
     "estimate": " (estimated)",
@@ -322,6 +333,11 @@ _DE_MESSAGE = {
     "w_realised": "Realisierte Gewinne {year}: {amount}{est}",
     "w_taxes": "Steuern {year} (Kapitalertragsteuer, Soli, Kirchensteuer): {amount}{est}",
     "w_allowance": "Sparer-Pauschbetrag {year}: {used} von {total} genutzt, {left} übrig{est}",
+    "w_vs": "Dein Depot vs. Alternativen seit {takeover} (nach Steuern bei Verkauf): beste "
+    "{best}, schlechteste {worst}",
+    "w_vs_one": "Dein Depot vs. Alternativen seit {takeover} (nach Steuern bei Verkauf): {best}",
+    "w_vs_na": "Dein Depot vs. Alternativen: noch nicht verfügbar (wird berechnet, oder ein Kurs "
+    "oder eine Steuerberechnung fehlt)",
     "w_tax_na": "Realisierte Gewinne, Steuern und Pauschbetrag: nicht verfügbar (Kurs fehlt "
     "oder Fall nicht modelliert)",
     "estimate": " (geschätzt)",
@@ -565,11 +581,28 @@ def render_weekly(s: DepotSummary, lang: str = "de") -> str:
         lines.append(m["w_allowance"].format(year=a.year, used=_eur(a.used, lang),
                                              total=_eur(a.total, lang), left=_eur(a.left, lang),
                                              est=est))  # fmt: skip
+    v = s.vs_alternatives
+    if v is not None:
+        lines.append(_vs_line(v, m, lang))
     if s.stale:
         items = "; ".join(m["stale_item"].format(name=x.name, day=_day(x.bar_date, lang),
                                                  age=x.age_days) for x in s.stale)  # fmt: skip
         lines.append(m["stale"].format(items=items))
     return "\n".join(lines)
+
+
+def _vs_line(v: VsAlternatives, m: dict[str, str], lang: str) -> str:
+    """ "Dein Depot vs. Alternativen": best and worst alternative, EUR difference to the depot."""
+    if v.best is None or v.worst is None:
+        return m["w_vs_na"]
+
+    def one(x: AlternativeDiff) -> str:
+        return f"{short_name(x.alternative, lang)} {_eur(x.difference, lang, True)}"
+
+    takeover = _day(v.takeover, lang)
+    if v.best.alternative == v.worst.alternative:
+        return m["w_vs_one"].format(takeover=takeover, best=one(v.best))
+    return m["w_vs"].format(takeover=takeover, best=one(v.best), worst=one(v.worst))
 
 
 def weekly_target(run_day: date, weekday: int) -> date:
@@ -608,8 +641,17 @@ def weekly_summaries(
     for i in (i for i in active_ids(engine) if wanted is None or i in wanted):
         s = depot_summary(engine, MarketStore(data_dir), sim, i, target)
         if s.day is not None and s.day >= monday:
-            out.append(s)
+            out.append(with_alternatives(engine, data_dir, s))
     return out
+
+
+def with_alternatives(engine: Engine, data_dir: Path, s: DepotSummary) -> DepotSummary:
+    """Add "Dein Depot vs. Alternativen" to the summary of a real depot that has shadows."""
+    if s.kind == "real":
+        from foliosimlab.api.alternatives import digest_line
+
+        s.vs_alternatives = digest_line(engine, data_dir, s.portfolio_id)
+    return s
 
 
 # -- data warnings -----------------------------------------------------------------------------
@@ -717,6 +759,141 @@ def chunk(blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> list[s
     return parts
 
 
+def _percent(value: str, lang: str) -> str:
+    text_ = f"{Decimal(value) * 100:.1f}"
+    return (text_ if lang == "en" else text_.replace(".", ",")) + " %"
+
+
+def _concentration_message(payload: dict[str, Any], depot: str, lang: str) -> str:
+    """Telegram text of a concentration proposal (#378); estimates, never advice."""
+    en = lang == "en"
+    weight, limit = _percent(payload["weight"], lang), _percent(payload["threshold"], lang)
+    if en:
+        lines = [
+            f'Open concentration proposal for "{depot}"',
+            f"Trigger: {payload['name']} is {weight} of the depot (threshold {limit}).",
+        ]
+    else:
+        lines = [
+            f"Offener Konzentrationsvorschlag für Depot „{depot}“",
+            f"Anlass: {payload['name']} macht {weight} des Depots aus (Schwelle {limit}).",
+        ]
+    redirect = payload.get("redirect")
+    if redirect and redirect.get("moves"):
+        lines.append(
+            "Recommendation: redirect savings plans (no sale, no tax):"
+            if en
+            else "Empfehlung: Sparpläne umlenken (kein Verkauf, keine Steuer):"
+        )
+        unit = "month" if en else "Monat"
+        for m in redirect["moves"]:
+            old, new = _eur(Decimal(m["old_amount"]), lang), _eur(Decimal(m["new_amount"]), lang)
+            lines.append(f"- {m['name']}: {old} → {new} / {unit}")
+        months = redirect.get("months_after")
+        if months is None:
+            lines.append(
+                "Threshold not reached at current amounts."
+                if en
+                else "Schwelle wird mit den aktuellen Beträgen nicht erreicht."
+            )
+        else:
+            lines.append(
+                f"Below the threshold in about {months} months at current amounts."
+                if en
+                else f"Unter der Schwelle in etwa {months} Monaten bei aktuellen Beträgen."
+            )
+    else:
+        lines.append(
+            "No savings plan can be redirected." if en else "Kein Sparplan kann umgelenkt werden."
+        )
+    sale = payload.get("sale") or {}
+    if sale.get("status") == "not_modelled":
+        lines.append(
+            "Second option, sale: not modelled."
+            if en
+            else "Zweite Option, Verkauf: nicht modelliert."
+        )
+    elif sale:
+        fee, tax = _eur(Decimal(sale["fee"]), lang), _eur(Decimal(sale["tax"]), lang)
+        lines.append(
+            f"Second option, sale: {sale['quantity']} {sale['name']}, fee {fee}, "
+            f"estimated tax {tax}."
+            if en
+            else f"Zweite Option, Verkauf: {sale['quantity']} {sale['name']}, Gebühr {fee}, "
+            f"geschätzte Steuer {tax}."
+        )
+    lines.append(
+        "Alternative: do nothing. Simulation, not investment advice."
+        if en
+        else "Alternative: Nichts tun. Simulation, keine Anlageberatung."
+    )
+    return "\n".join(lines)
+
+
+def _market_watch_message(kind: str, payload: dict[str, Any], depot: str, lang: str) -> str:
+    """Telegram text of a crisis review or opportunity proposal (#379); estimates, never advice."""
+    en = lang == "en"
+    name = payload["name"]
+    if kind == "crisis_proposal":
+        depth, level = _percent(payload["drawdown"], lang), payload["level"]
+        lines = [
+            f'Open crisis review for "{depot}"'
+            if en
+            else f"Offene Krisenprüfung für Depot „{depot}“",
+            f"Trigger: {name} is {depth} below its peak (level {level})."
+            if en
+            else f"Anlass: {name} liegt {depth} unter dem Höchststand (Stufe {level}).",
+        ]
+        history = payload.get("history") or []
+        if history:
+            worst = history[0]
+            lines.append(
+                f"Comparable earlier fall: {_percent(worst['depth'], lang)}, recovered after "
+                f"{worst['months_to_recover']} months."
+                if en
+                else f"Vergleichbarer früherer Rückgang: {_percent(worst['depth'], lang)}, "
+                f"erholt nach {worst['months_to_recover']} Monaten."
+            )
+        sale = payload.get("sale") or {}
+        if sale.get("status") == "not_modelled":
+            lines.append("Selling now: not modelled." if en else "Verkauf jetzt: nicht modelliert.")
+        elif sale:
+            fee, tax = _eur(Decimal(sale["fee"]), lang), _eur(Decimal(sale["tax"]), lang)
+            lines.append(
+                f"Selling now: fee {fee}, estimated tax {tax}."
+                if en
+                else f"Verkauf jetzt: Gebühr {fee}, geschätzte Steuer {tax}."
+            )
+    else:
+        lines = [
+            f'Open top-up proposal for "{depot}"'
+            if en
+            else f"Offener Nachkaufvorschlag für Depot „{depot}“",
+            f"Trigger: {name} is {_percent(payload['below_high'], lang)} below its 52-week high, "
+            f"{_percent(payload['below_mean'], lang)} below its 200-day mean."
+            if en
+            else f"Anlass: {name} liegt {_percent(payload['below_high'], lang)} unter dem "
+            f"52-Wochen-Hoch, {_percent(payload['below_mean'], lang)} unter dem 200-Tage-Mittel.",
+        ]
+        amount = _eur(Decimal(payload["amount"]), lang)
+        single, plan = (
+            _eur(Decimal(payload["fee_single"]), lang),
+            _eur(Decimal(payload["fee_plan"]), lang),
+        )
+        lines.append(
+            f"One-off top-up of {amount}: fee {single} as single order vs. {plan} in the plan."
+            if en
+            else f"Einmalige Aufstockung um {amount}: Gebühr {single} als Einzelorder "
+            f"statt {plan} im Sparplan."
+        )
+    lines.append(
+        "Alternative: do nothing first. Simulation, not investment advice."
+        if en
+        else "Alternative: zuerst Nichts tun. Simulation, keine Anlageberatung."
+    )
+    return "\n".join(lines)
+
+
 def build_messages(
     events: list[str],
     detail: dict[str, Any],
@@ -747,6 +924,12 @@ def build_messages(
         for proposal in detail.get("advisory_proposals", []):
             payload = proposal["payload"]
             name = (names or {}).get(proposal["portfolio_id"], proposal["portfolio_id"])
+            if proposal.get("kind") in ("crisis_proposal", "opportunity_proposal"):
+                blocks.append(_market_watch_message(proposal["kind"], payload, name, lang))
+                continue
+            if proposal.get("kind") == "concentration_proposal":
+                blocks.append(_concentration_message(payload, name, lang))
+                continue
             if lang == "en":
                 lines = [
                     f'Open year-end proposal for "{name}"',
@@ -904,7 +1087,7 @@ def preview(
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
     notices = notices_for(engine, data_dir, s, today=today) if kind != "weekly" else {}
     if kind == "weekly":  # as of each depot's last day
-        blocks = [render_weekly(x, lang) for x in summaries]
+        blocks = [render_weekly(with_alternatives(engine, data_dir, x), lang) for x in summaries]
     else:
         blocks = [render_depot(x, lang) for x in summaries]
         blocks += [render_warnings(w, lang) for w in warnings if w]

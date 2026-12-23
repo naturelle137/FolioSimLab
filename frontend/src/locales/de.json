@@ -364,7 +364,13 @@
       "received": "Neu: {name}, gebuchter Wert (Einstand):",
       "cash": "Erhaltene Barzahlung: {amount}",
       "notModelled": "Kapitalmaßnahme {action} bei {name}: nicht modelliert ({reason}), es wurde nichts gebucht.",
-      "action": { "split": "Aktiensplit", "spin_off": "Abspaltung", "stock_merger": "Aktientausch", "cash_merger": "Barabfindung", "delisting": "Delisting" },
+      "action": {
+        "split": "Aktiensplit",
+        "spin_off": "Abspaltung",
+        "stock_merger": "Aktientausch",
+        "cash_merger": "Barabfindung",
+        "delisting": "Delisting"
+      },
       "reason": {
         "spin_off_data_incomplete": "Daten unvollständig",
         "stock_merger_data_incomplete": "Daten unvollständig",
@@ -565,7 +571,8 @@
       "hybrid": "Hybrid",
       "hold": "Halten",
       "target_weights": "Zielgewichte",
-      "switch": "Umschichtung in eine Zielanlage"
+      "switch": "Umschichtung in eine Zielanlage",
+      "rebalance": "Rebalancing auf Zielgewichte"
     },
     "pricesChanged": "Ein Kurs des letzten simulierten Tages wurde nachträglich geändert, und der Kurs der Simulation ist nicht gespeichert. Gewicht und Gewinn/Verlust fehlen, damit sich keine zwei Kurse mischen. Sie erscheinen wieder, sobald ein neuer Tag simuliert ist.",
     "prices": {
@@ -612,7 +619,8 @@
       "dividend_reinvestment": "Dividende wieder anlegen.",
       "target_weight": "Auf Zielgewicht {weight} zukaufen.",
       "savings_plan": "Sparplan ausführen.",
-      "switch_to_target": "Umschichtung in die Zielanlage."
+      "switch_to_target": "Umschichtung in die Zielanlage.",
+      "rebalance_to_target": "Auf die Zielgewichte zurückgeführt."
     },
     "reasons": {
       "late_split_position_changed": "Split erst nach dem Ex-Tag bekannt: Bestand seither durch Verkauf, Umtausch, Fusion oder Abspaltung verändert, nicht nachbuchbar",
@@ -891,6 +899,9 @@
     },
     "switch": {
       "day_one": "Alle Positionen verkaufen und in die Zielanlage umschichten."
+    },
+    "rebalance": {
+      "threshold": "Abweichung über der Schwelle: Positionen an die Zielgewichte angleichen."
     }
   },
   "instrument": {
@@ -1595,9 +1606,16 @@
       "net": "Wert nach Steuern bei Verkauf",
       "difference": "Unterschied zum Depot"
     },
+    "choose": "Welche Alternativen sollen mitlaufen? (noch {n} möglich)",
+    "sample": {
+      "mixed": "Strategie: bis {date} im Nachhinein gewählt (in-sample), danach out-of-sample",
+      "out": "Strategie: ab der Übernahme out-of-sample"
+    },
     "names": {
       "keep": "Depot unverändert halten",
-      "switch": "Alles in {benchmark} umschichten"
+      "switch": "Alles in {benchmark} umschichten",
+      "rebalance": "Rebalancing auf Zielgewichte",
+      "hybrid": "Hybrid-Strategie"
     },
     "benchmarks": {
       "msci-world": "Welt-ETF (MSCI World)",
@@ -1620,6 +1638,11 @@
       "alternatives_not_a_real_depot": "Alternativen gibt es nur für ein echtes Depot.",
       "alternatives_benchmark_unknown": "Die Vergleichsanlage ist nicht registriert.",
       "alternatives_prices_missing": "Für {id} fehlen Kurse am Übernahmetag. Bitte zuerst die Kurse aktualisieren.",
+      "alternatives_hybrid_no_stocks": "Für die Hybrid-Strategie braucht das Depot mindestens eine Einzelaktie.",
+      "alternatives_hybrid_core": "Die Vergleichsanlage muss genau ein Wertpapier enthalten, um als Kern zu dienen.",
+      "alternatives_weights_invalid": "Die Zielgewichte müssen positiv sein und zusammen 100 % ergeben.",
+      "alternatives_weights_unknown": "Für {id} gibt es im Depot kein Wertpapier.",
+      "alternatives_no_positions": "Das Depot hat keine handelbare Position mit Kurs für ein Rebalancing.",
       "unknown": "Die Alternativen konnten nicht angelegt werden."
     },
     "depotRow": "{name} (Ihr Depot)"
@@ -1646,6 +1669,88 @@
     "lossNotice": "Verlusttöpfe werden vor dem Pauschbetrag verrechnet (§ 20 Abs. 6 EStG).",
     "savingAssumption": "Die spätere Ersparnis setzt dieselben Steuersätze und keinen dann verfügbaren Pauschbetrag oder Verlusttopf voraus. Gebühren und Kurse können sich ändern.",
     "alternative": "Alternative: Nichts tun.",
+    "disclaimer": "Simulation, keine Anlageberatung. Es wird nichts ausgeführt.",
+    "reason": "Begründung",
+    "accept": "Annehmen",
+    "dismiss": "Ablehnen",
+    "recordedReason": "Begründung: {reason}"
+  },
+  "concentration": {
+    "title": "Konzentrationsvorschlag: {name}",
+    "error": "Der Vorschlag konnte nicht gespeichert werden.",
+    "open": "Vorschlag · offen",
+    "accepted": "Angenommen",
+    "dismissed": "Abgelehnt",
+    "trigger": "Anlass: {name} macht {weight} des Depots aus; Schwelle {threshold}.",
+    "asOf": "Depotstand: {day}",
+    "lookThrough": "Gewichtung mit Durchschau über die importierten Fondsbestände.",
+    "notLookedThrough": "Für mindestens einen Fonds fehlen importierte Bestände; er zählt als eine Position.",
+    "redirectTitle": "Empfehlung: Sparpläne umlenken",
+    "redirectIntro": "Kein Verkauf, keine Steuer: neue Sparraten fließen in andere Positionen.",
+    "move": "{name}: {old} → {new} pro Monat",
+    "months": "Mit den aktuellen Beträgen und unveränderten Kursen liegt das Gewicht nach etwa {months} Monaten bei oder unter der Schwelle.",
+    "monthsNever": "Mit den aktuellen Beträgen wird die Schwelle in absehbarer Zeit nicht erreicht.",
+    "monthsUnchanged": "Ohne Umlenkung wäre die Schwelle nach etwa {months} Monaten erreicht.",
+    "monthsUnchangedNever": "Ohne Umlenkung wird die Schwelle mit den aktuellen Beträgen nicht erreicht.",
+    "noRedirect": "Kein Sparplan kann umgelenkt werden (kein Sparplan in diese Position oder keine andere Position als Ziel).",
+    "saleTitle": "Zweite Option: Verkauf",
+    "saleNotModelled": "Der Verkauf ist nicht modelliert (Steuerfall oder Bestand nicht berechenbar).",
+    "sale": "{quantity} Anteile {name} verkaufen; Kurs {price} vom {day}.",
+    "saleFigures": "Gewinn {gain}; Gebühr {fee}; geschätzte Steuer {tax}; netto {net}.",
+    "estimateNotice": "Steuerwerte für übernommene Lose sind geschätzt; frühere Steuerdaten fehlen.",
+    "alternative": "Alternative: Nichts tun.",
+    "disclaimer": "Simulation, keine Anlageberatung. Es wird nichts ausgeführt.",
+    "reason": "Begründung",
+    "accept": "Annehmen",
+    "dismiss": "Ablehnen",
+    "recordedReason": "Begründung: {reason}"
+  },
+  "watchRules": {
+    "title": "Hinweise für Echtdepots",
+    "intro": "Jede Regel kann ein- oder ausgeschaltet werden; Schwellen gelten für alle Echtdepots.",
+    "yearEnd": "Jahresende: ungenutzten Sparer-Pauschbetrag nutzen",
+    "concentration": "Konzentration: eine Position dominiert das Depot",
+    "threshold": "Gewichtsschwelle in Prozent",
+    "thresholdHint": "Vorschlag, sobald eine Position (bei importierten Fondsbeständen inklusive Durchschau) über dieser Schwelle liegt. Erlaubt: 5 bis 95.",
+    "invalidThreshold": "Bitte eine Zahl zwischen 5 und 95 mit höchstens zwei Nachkommastellen eingeben.",
+    "crisis": "Krisenprüfung: Kurs fällt stark vom Höchststand",
+    "crisisThreshold": "Krisenstufe „Prüfen“ in Prozent",
+    "crisisHint": "Vorschlag, sobald eine Position so weit unter ihrem bisherigen Höchststand liegt. „Beobachten“ ist die Hälfte, „Handeln“ das Anderthalbfache dieser Schwelle. Erlaubt: 5 bis 95.",
+    "opportunity": "Nachkaufchance: Sparplan-Wert ist günstig",
+    "opportunityThreshold": "Abstand zum 52-Wochen-Hoch oder 200-Tage-Mittel in Prozent",
+    "opportunityHint": "Vorschlag für eine einmalige Aufstockung, sobald ein Wert mit Sparplan mindestens so weit unter seinem 52-Wochen-Hoch oder 200-Tage-Mittel liegt. Erlaubt: 5 bis 95."
+  },
+  "marketWatch": {
+    "crisis_proposal": {
+      "title": "Krisenprüfung: {name}",
+      "trigger": "Anlass: {name} liegt {drawdown} unter dem Höchststand von {peak} ({peakDay}); aktuell {price}. Stufe: {level}."
+    },
+    "opportunity_proposal": {
+      "title": "Nachkaufvorschlag: {name}",
+      "trigger": "Anlass: {name} liegt {high} unter dem 52-Wochen-Hoch ({highDay}) und {mean} unter dem 200-Tage-Mittel."
+    },
+    "level": {
+      "observe": "Beobachten",
+      "review": "Prüfen",
+      "act": "Handeln"
+    },
+    "error": "Der Vorschlag konnte nicht gespeichert werden.",
+    "open": "Vorschlag · offen",
+    "accepted": "Angenommen",
+    "dismissed": "Abgelehnt",
+    "asOf": "Kursstand: {day}",
+    "historyTitle": "Vergleichbare frühere Rückgänge dieses Wertes",
+    "episode": "Rückgang um {depth} ab {peakDay}, Tiefpunkt {troughDay}, danach {months} Monate bis zur Erholung.",
+    "noHistory": "Im vorhandenen Kursverlauf gibt es keinen früheren, vollständig erholten Rückgang ab 10 %.",
+    "saleTitle": "Kosten eines Verkaufs jetzt",
+    "saleNotModelled": "Der Verkauf ist nicht modelliert (Steuerfall oder Bestand nicht berechenbar).",
+    "sale": "Gesamten Bestand verkaufen: {quantity} Anteile {name}; Kurs {price} vom {day}.",
+    "saleFigures": "Gewinn {gain}; Gebühr {fee}; geschätzte Steuer {tax}; netto {net}.",
+    "estimateNotice": "Steuerwerte für übernommene Lose sind geschätzt; frühere Steuerdaten fehlen.",
+    "topUpTitle": "Einmalige Aufstockung",
+    "topUp": "Vorschlag: einmal {amount} zusätzlich zur regulären Sparplanrate.",
+    "fees": "Gebühr als Einzelorder {single}; in der Sparplanausführung {plan}; Mehrkosten {extra}.",
+    "alternative": "Alternative: Nichts tun – zuerst abwarten ist eine vollwertige Option.",
     "disclaimer": "Simulation, keine Anlageberatung. Es wird nichts ausgeführt.",
     "reason": "Begründung",
     "accept": "Annehmen",
