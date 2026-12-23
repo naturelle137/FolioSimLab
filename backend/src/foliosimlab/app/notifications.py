@@ -32,7 +32,7 @@ from typing import Any, Protocol
 
 from sqlalchemy import Engine, text
 
-from foliosimlab.app.event_notices import LotView, Notice, collect
+from foliosimlab.app.event_notices import LotView, Notice, collect, recent
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import active_ids, kind_of
@@ -835,8 +835,7 @@ def notices_for(
         ):
             continue
         if detail is None:
-            since = (today or date.today()) - timedelta(days=window_days)
-            found = collect(engine, data_dir, pid, since_day=since)
+            found = recent(engine, data_dir, pid, window_days, today)
         else:
             item = next((p for p in detail.get("portfolios", []) if p["portfolio_id"] == pid), None)
             if item is None or item.get("status") != "ok" or "seq_before" not in item:

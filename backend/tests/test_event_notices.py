@@ -24,7 +24,7 @@ from foliosimlab.app.event_notices import collect
 from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.app.server import create_app
 from foliosimlab.core.instruments import Instrument, InstrumentType
-from foliosimlab.data.ports import CorporateActionKind
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind
 from foliosimlab.sim.config import OpeningPosition, SimConfig
 from test_sim import NOW, World, action, bars, world
 
@@ -187,3 +187,47 @@ def test_reverse_split_is_named_as_such(tmp_path: Path) -> None:
     # 99.9 sh / 10 = 9.99 sh, the cost basis stays 1000.00
     assert "Aktienzusammenlegung S, Verhältnis 1:10" in msg
     assert "99,9 Stück, Einstand 1.000,00 €" in msg and "9,99 Stück, Einstand 1.000,00 €" in msg
+
+
+def test_page_notice_in_performance_and_endpoint_for_real_depots_only(tmp_path: Path) -> None:
+    app = create_app(tmp_path)
+    from foliosimlab.app.ledger_service import LedgerService
+    from foliosimlab.data.store import MarketStore
+    from foliosimlab.sim.engine import Simulator
+
+    ledger = LedgerService(app.state.engine)
+    ledger.add_instrument(Instrument("S", InstrumentType.STOCK, "EUR", dividend_country="US"))
+    store = MarketStore(tmp_path)
+    store.write_bars(
+        [
+            Bar("S", d, D("10.00"), None, None, "t", f"t:{d}")
+            for d in (date(2021, 1, 4), date(2021, 2, 4))
+        ],
+        NOW,
+    )
+    store.write_actions(
+        [
+            CorporateAction(
+                "S", date(2021, 2, 4), CorporateActionKind.DIVIDEND, D("0.50"), "t", "t:d"
+            )
+        ],
+        NOW,
+    )
+    sim = Simulator(ledger, store, app.state.engine)
+    sim.create("p", "Echt", SimConfig(("S",), date(2021, 1, 1), D("1500"), strategy=STRATEGY), NOW,
+               kind="real")  # fmt: skip
+    sim.create("q", "Sim", SimConfig(("S",), date(2021, 1, 1), D("1500"), strategy=STRATEGY), NOW,
+               kind="simulation")  # fmt: skip
+    sim.advance("p")
+    sim.advance("q")
+    with TestClient(app) as client:
+        page = client.get("/api/portfolios/p/performance?net_values=false").json()
+        (notice,) = page["event_notices"]
+        assert (notice["kind"], notice["gross"], notice["net"], notice["day"]) == (
+            "dividend", "74.95", "63.71", "2021-02-04",
+        )  # fmt: skip
+        assert client.get("/api/portfolios/p/event-notices").json() == page["event_notices"]
+        assert (
+            client.get("/api/portfolios/q/performance?net_values=false").json()["event_notices"]
+            == []
+        )

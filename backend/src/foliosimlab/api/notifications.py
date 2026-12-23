@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal, get_args
 
@@ -11,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from foliosimlab.app import notifications as n
-from foliosimlab.app.event_notices import collect
+from foliosimlab.app.event_notices import recent
 from foliosimlab.app.portfolio_admin import active_ids, kind_of
 
 router = APIRouter()
@@ -132,15 +131,19 @@ def send_test(request: Request, kind: PreviewKind = "daily") -> dict[str, str]:
     return {"status": "sent"}
 
 
-@router.get("/api/portfolios/{portfolio_id}/event-notices")
-def get_event_notices(request: Request, portfolio_id: str, days: int = 30) -> list[dict[str, Any]]:
-    """Booked dividends and corporate actions of a real depot in the last ``days`` days (the
-    notice above its positions); empty for a simulation. Amounts are strings (``Decimal``)."""
+def recent_notices(request: Request, portfolio_id: str, days: int = 30) -> list[dict[str, Any]]:
+    """Booked dividends and corporate actions of a real depot in the last ``days`` days, newest
+    first; empty for a simulation. Amounts are strings (``Decimal``)."""
     engine = request.app.state.engine
-    if portfolio_id not in active_ids(engine):
-        raise HTTPException(404, "portfolio.not_found")
     if kind_of(engine, portfolio_id) != "real":
         return []
-    since = date.today() - timedelta(days=min(max(days, 1), 366))
-    found = collect(engine, request.app.state.data_dir, portfolio_id, since_day=since)
+    found = recent(engine, request.app.state.data_dir, portfolio_id, min(max(days, 1), 366))
     return [x.to_dict() for x in reversed(found)]
+
+
+@router.get("/api/portfolios/{portfolio_id}/event-notices")
+def get_event_notices(request: Request, portfolio_id: str, days: int = 30) -> list[dict[str, Any]]:
+    """The notices of ``recent_notices`` (also in the portfolio's ``/performance``)."""
+    if portfolio_id not in active_ids(request.app.state.engine):
+        raise HTTPException(404, "portfolio.not_found")
+    return recent_notices(request, portfolio_id, days)

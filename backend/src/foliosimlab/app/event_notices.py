@@ -20,11 +20,11 @@ Sources of the figures (all recomputed from the ledger, nothing is stored):
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
@@ -366,3 +366,21 @@ def _refused(
             ),  # fmt: skip
         )
     return list(seen.values())
+
+
+def reference_day(engine: Engine, portfolio_id: str, today: date | None = None) -> date:
+    """The day "the last 30 days" count back from: the depot's last simulated day (it is
+    advanced daily; a stopped depot keeps showing what it last booked), else today."""
+    with engine.connect() as c:
+        row = c.execute(
+            text("SELECT last_day FROM sim_portfolio WHERE portfolio_id=:p"), {"p": portfolio_id}
+        ).scalar()
+    return date.fromisoformat(row) if row else (today or date.today())
+
+
+def recent(
+    engine: Engine, data_dir: Any, portfolio_id: str, days: int = 30, today: date | None = None
+) -> list[Notice]:
+    """Notices of the last ``days`` days (page, preview), oldest first."""
+    since = reference_day(engine, portfolio_id, today) - timedelta(days=days)
+    return collect(engine, data_dir, portfolio_id, since_day=since)

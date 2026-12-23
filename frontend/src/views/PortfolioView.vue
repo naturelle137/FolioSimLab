@@ -16,6 +16,7 @@ import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import WithdrawalReport from '@/components/WithdrawalReport.vue'
 import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
+import EventNotices, { type EventNotice } from '@/components/EventNotices.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 import SavingsPlansCard from '@/components/SavingsPlansCard.vue'
 import DepotSummaryCard, { type DepotSummary } from '@/components/DepotSummaryCard.vue'
@@ -28,7 +29,7 @@ interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simula
 interface Point { day: string; value: string }
 /** A tax flag that names its instrument and year. */
 interface TaxNotice { code: string; instrument_id: string; name: string; year: number }
-interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[]; split_closed_day_instruments?: { instrument_id: string; name: string }[] }[]; series: Point[]; tax_notices?: TaxNotice[] }
+interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[]; split_closed_day_instruments?: { instrument_id: string; name: string }[] }[]; series: Point[]; tax_notices?: TaxNotice[]; event_notices?: EventNotice[] }
 interface Compared { portfolio_id: string; series: Point[]; metrics: Performance['metrics']; split_closed_day_valuations: Performance['valuations'] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { name?: string; isin?: string | null; price?: string | null; price_date?: string | null; price_age?: number | null; day_change?: string | null; gain_percent?: string | null; instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; price_derived?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
@@ -459,6 +460,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </details>
       </div>
     </section>
+    <EventNotices
+      v-if="id && selected && !loading"
+      :key="id"
+      :notices="performance[id]?.event_notices ?? []"
+    />
     <div
       v-if="id && selected"
       class="tabs"

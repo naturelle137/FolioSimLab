@@ -25,7 +25,7 @@ interface Notify {
   quiet_pct?: string; stale_days?: number; portfolios?: { id: string; name: string }[]
   last_result: { status: string; message_key?: string } | null
 }
-const NOTIFY_EVENTS = ['daily_summary', 'weekly_digest', 'new_decision', 'data_problem'] as const
+const NOTIFY_EVENTS = ['daily_summary', 'weekly_digest', 'new_decision', 'data_problem', 'dividend_corporate_action'] as const
 
 interface LlmSettings { provider: 'none' | 'ollama' | 'llamacpp'; endpoint: string; model: string }
 interface LlmModel { id: string; license: string; source_url: string; installed: boolean | null }
