@@ -10,7 +10,7 @@ import pytest
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import shadows
 from foliosimlab.app.scheduler import Scheduler
-from foliosimlab.core.events import Buy, Fee, Sell, TaxPaid, TaxRefund
+from foliosimlab.core.events import Buy, Deposit, Fee, Sell, TaxPaid, TaxRefund, Withdrawal
 from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.update import UpdateProgress
 from foliosimlab.strategy.factory import make_strategy
@@ -392,3 +392,112 @@ def test_weekly_digest_line_of_a_single_and_a_pending_alternative(tmp_path: Path
     assert "Dein Depot vs. Alternativen: noch nicht verfügbar" in render_weekly(s, "de")
     a, pid = two_funds(tmp_path)
     assert digest_line(a.app.state.engine, a.store.data_dir, pid) is None  # no shadows
+
+
+# -- real deposits and withdrawals reach the alternatives (#392) ---------------------------
+
+
+def book(app: App, pid: str, **body: Any) -> dict[str, Any]:
+    r = app.client.post(f"/api/portfolios/{pid}/real-bookings", json=body)
+    assert r.status_code == 201, r.text
+    return dict(r.json())
+
+
+def totals(app: App, sid: str) -> dict[str, D]:
+    return {
+        v["day"]: D(v["value"]) for v in app.get(f"{sid}/performance")["valuations"]
+    }
+
+
+def flows(app: App, sid: str) -> list[tuple[str, str, D]]:
+    return [
+        (e.event_time.date().isoformat(), type(e).__name__, e.amount.amount)
+        for e in app.ledger.events(sid)
+        if isinstance(e, Deposit | Withdrawal)
+    ]
+
+
+def test_backdated_deposit_reaches_every_shadow_and_its_reversal_removes_it(app: App) -> None:
+    pid = depot(app)
+    created = alternatives(app, pid, {"alternatives": [{"kind": "keep"}, {"kind": "switch"}]})
+    keep, switch = shadow(app, created, "keep"), shadow(app, created, "switch")
+    before = {s: totals(app, s) for s in (keep, switch)}
+    assert before[switch][DAYS[-1].isoformat()] == D("2840.19")  # 56.8038 * 50, see above
+
+    done = book(app, pid, kind="deposit", day=DAYS[1].isoformat(), amount="1000.00")
+    # Same cashflow on the same day in every shadow, nothing else copied.
+    for s in (keep, switch):
+        assert flows(app, s) == [(DAYS[1].isoformat(), "Deposit", D("1000.00"))]
+        assert not [e for e in app.ledger.events(s) if isinstance(e, Buy | Sell)
+                    and e.event_time.date() == DAYS[1] and s == keep]  # keep never trades
+    after = {s: totals(app, s) for s in (keep, switch)}
+    # Keep: the depot's rules buy nothing; the 1000.00 stay as cash: 3000.00 + 1000.00.
+    assert after[keep][DAYS[0].isoformat()] == before[keep][DAYS[0].isoformat()]
+    assert after[keep][DAYS[-1].isoformat()] == D("4000.00")
+    # Switch: the deposit is invested in the world ETF by its rules on that day: fee 1.00, then
+    # (1000.00 - 1.00) / 50 = 19.98 units; value 2840.19 + 19.98 * 50 = 3839.19 = previous
+    # value + deposit - fee.
+    assert after[switch][DAYS[0].isoformat()] == before[switch][DAYS[0].isoformat()]
+    assert after[switch][DAYS[-1].isoformat()] == D("3839.19")
+    assert app.ledger.state(switch).positions() == {WORLD: D("76.7838")}
+
+    # The comparison follows: the depot has the same deposit (3000 + 1000).
+    out = app.client.get(f"/api/portfolios/{pid}/alternatives").json()
+    assert out["depot"]["value"] == "4000.00"
+    by_kind = {a["kind"]: a for a in out["alternatives"]}
+    assert by_kind["keep"]["value"] == "4000.00"
+    assert D(by_kind["switch"]["value"]) == D("3839.19")
+
+    # Reversing the deposit removes it everywhere and restores the earlier values.
+    r = app.client.post(
+        f"/api/portfolios/{pid}/real-bookings/{done['sequences'][0]}/reverse", json={}
+    )
+    assert r.status_code == 201, r.text
+    for s in (keep, switch):
+        assert flows(app, s) == []
+        assert totals(app, s) == before[s]
+    assert app.ledger.state(switch).positions() == {WORLD: D("56.8038")}
+
+
+def test_real_trades_dividends_and_fees_are_not_copied(app: App) -> None:
+    pid = depot(app)
+    created = alternatives(app, pid, {"alternatives": [{"kind": "keep"}, {"kind": "switch"}]})
+    keep, switch = shadow(app, created, "keep"), shadow(app, created, "switch")
+    before = {s: totals(app, s) for s in (keep, switch)}
+    n = {s: len(app.ledger.events(s)) for s in (keep, switch)}
+    book(app, pid, kind="sell", day=DAYS[1].isoformat(), instrument_id="FND", quantity="10",
+         price="30.00", fee="1.00")  # fmt: skip
+    book(app, pid, kind="fee", day=DAYS[1].isoformat(), amount="2.00")
+    book(app, pid, kind="buy", day=DAYS[2].isoformat(), instrument_id="FND", quantity="5",
+         price="30.00", fee="1.00")  # fmt: skip
+    # The cash the sale brought into the depot is no external money: no cashflow anywhere.
+    for s in (keep, switch):
+        assert flows(app, s) == []
+        assert len(app.ledger.events(s)) == n[s]
+        assert totals(app, s) == before[s]
+
+
+def test_withdrawal_reaches_the_shadows_through_their_own_sales(app: App) -> None:
+    pid = depot(app)
+    created = alternatives(app, pid, {"alternatives": [{"kind": "keep"}]})
+    keep = shadow(app, created, "keep")
+    # The depot sold 10 units (real sale: a trade, never copied) and pays 100.00 out of the cash.
+    book(app, pid, kind="sell", day=DAYS[1].isoformat(), instrument_id="FND", quantity="10",
+         price="30.00", fee="1.00")  # fmt: skip
+    book(app, pid, kind="withdrawal", day=DAYS[2].isoformat(), amount="100.00")
+    # The keep shadow has no cash: it sells units of its own to pay the 100.00 (its sale rules).
+    assert flows(app, keep) == [(DAYS[2].isoformat(), "Withdrawal", D("100.00"))]
+    assert len([e for e in app.ledger.events(keep) if isinstance(e, Sell)]) == 1
+    # 3000.00 - 100.00 withdrawn - 1.00 fee of the sale (the sale gain lies within the
+    # allowance of the shadow: no tax); the fee is the only cost.
+    assert totals(app, keep)[DAYS[-1].isoformat()] == D("2899.00")
+
+
+def test_deposit_on_the_last_day_is_part_of_that_day(app: App) -> None:
+    pid = depot(app)
+    created = alternatives(app, pid, {"alternatives": [{"kind": "keep"}]})
+    keep = shadow(app, created, "keep")
+    # A flow on the last day of the shadow: replayed, that day carries it.
+    book(app, pid, kind="deposit", day=DAYS[2].isoformat(), amount="500.00")
+    assert flows(app, keep) == [(DAYS[2].isoformat(), "Deposit", D("500.00"))]
+    assert totals(app, keep)[DAYS[2].isoformat()] == D("3500.00")

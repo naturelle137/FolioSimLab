@@ -837,8 +837,16 @@ overview, the depot list, messages and the MCP list leave it out (`shadow_of` in
 `GET /api/portfolios/{id}`), deleting the depot deletes its shadows. The comparison report names a
 depot's shadows with `conditions.identical = true` (a switch's redirected instalments count as the
 same cashflows). Creation refuses a switch whose target has no price on the take-over day
-(`alternatives.prices_missing:<id>`); not modelled: bookings made on the depot after the shadows
-were created are not copied to them.
+(`alternatives.prices_missing:<id>`). Real bookings made on the depot after the shadows were
+created reach them only as external cashflows (#392): a real `Deposit` or `Withdrawal` (not
+reversed) from the shadow's start day on becomes the same cashflow on the same day in every shadow
+(`causation_id = mirror:<source sequence>`, `Simulator.mirrored_flows`); a deposit is invested by
+the shadow's own rules, a withdrawal is paid from its cash or by its own sales (decision kind
+`withdrawal`, `mode = real`, a shortfall does not end the shadow's withdrawal plan). Real buys,
+sells, dividends, fees and taxes are never copied, and the cash they move is no cashflow. A flow
+booked or reversed on a day a shadow already simulated resets the shadow's run (events, decisions,
+valuations; `portfolio_admin.reset_run`) and simulates it again from its start day
+(`shadows.sync_cashflows`, called after each such booking and before the daily run advances).
 
 `POST /api/portfolios/{id}/alternatives` (`{"alternatives": [{"kind": "keep"}, {"kind":
 "switch", "benchmark": "msci-world"}]}`, default both; 409 `alternatives.exists` /

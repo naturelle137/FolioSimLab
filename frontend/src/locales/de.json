@@ -1674,7 +1674,7 @@
     "unavailable": "Der Vergleich ist gerade nicht verfügbar.",
     "asOf": "Seit der Übernahme am {takeover}, Stand {date}.",
     "chart": "Verlauf des Werts nach Steuern bei Verkauf: Ihr Depot und die Alternativen",
-    "note": "Simulation mit denselben Einzahlungen, Gebühren und Steuerregeln für alle, keine Anlageberatung. Später im Depot gebuchte Geschäfte übernehmen die Alternativen nicht.",
+    "note": "Simulation mit denselben Einzahlungen, Gebühren und Steuerregeln für alle, keine Anlageberatung. Später im Depot gebuchte Einzahlungen und Auszahlungen übernehmen die Alternativen am selben Tag, Käufe, Verkäufe, Dividenden, Gebühren und Steuern nicht.",
     "columns": {
       "name": "Anlage",
       "value": "Wert",

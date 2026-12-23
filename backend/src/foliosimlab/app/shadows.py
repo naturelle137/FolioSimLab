@@ -16,14 +16,19 @@ copied into new simulated portfolios that start on the take-over day and run in 
 between the take-over and their creation (*in-sample*, ``Shadow.in_sample_until``); only the days
 after that are *out-of-sample*.
 
-All alternatives share the depot's external cashflows, so their values are comparable. A shadow is
+All alternatives share the depot's external cashflows, so their values are comparable: the
+start capital and savings plans are copied at creation, and every real deposit or withdrawal
+booked on the depot later (also back-dated) reaches each shadow as the same cashflow on the same
+day (:func:`sync_cashflows`, #392). A shadow is
 an ordinary portfolio plus a row in ``portfolio_shadow``; at most ``LIMIT`` per depot, one per
-alternative. Descriptive simulation, not investment advice. Not modelled: transactions booked on
-the depot after the shadows were created are not copied to them.
+alternative. Descriptive simulation, not investment advice. Real buys, sells, dividends, fees and taxes of the
+depot are never copied into a shadow (a shadow decides for itself); the cash they move is no
+cashflow either, only money paid in or out is.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -34,11 +39,13 @@ from sqlalchemy import Engine, text
 
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app.language import get_language
+from foliosimlab.core.events import Deposit, Withdrawal
 from foliosimlab.core.instruments import InstrumentType
+from foliosimlab.decisions.records import list_decisions
 from foliosimlab.perf.compare import redirect_plans
 from foliosimlab.research.benchmarks import BenchmarkError, BenchmarkRef, BenchmarkRegistry
 from foliosimlab.sim.config import GUARDRAIL_FIELDS, SimConfig
-from foliosimlab.sim.engine import Simulator
+from foliosimlab.sim.engine import MIRROR, Simulator
 from foliosimlab.sim.versions import add_plan_version, list_plan_versions, plan_instruments
 
 LIMIT = 4
@@ -50,6 +57,9 @@ STRATEGY_KINDS = (REBALANCE, HYBRID)
 KINDS = (KEEP, SWITCH, REBALANCE, HYBRID)
 BAND = Decimal("0.05")  # rebalancing threshold: 5 percentage points off a target weight
 DEFAULT_BENCHMARK = "msci-world"  # the world ETF of ``research/benchmarks.yaml``
+
+
+log = logging.getLogger(__name__)
 
 
 class ShadowError(ValueError):
@@ -323,3 +333,49 @@ def check_source(engine: Engine, portfolio_id: str) -> None:
         raise ShadowError("sim.portfolio_unknown", 404)
     if admin.is_shadow(engine, portfolio_id) or admin.kind_of(engine, portfolio_id) != "real":
         raise ShadowError("alternatives.not_a_real_depot")
+
+
+def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> list[str]:
+    """Make the shadows of a depot carry its real deposits and withdrawals (#392).
+
+    A flow booked or reversed on a day the shadow already simulated changes everything after it
+    (what the shadow buys, sells, pays in tax), so the shadow's run is thrown away and simulated
+    again from its start day with the flows as they are now (events are never edited). A flow
+    that lies after the shadow's last day needs no reset: the next advance books it. Returns the
+    shadows reset. ``advance``: simulate them again now (a failure stays for the daily run).
+    """
+    reset: list[str] = []
+    for sid in admin.shadow_ids_of(sim.db, source_id):
+        last = sim.last_day(sid)
+        if last is None:
+            continue  # not run yet: the first advance takes the flows as they are
+        wanted = {f.key: f.day for f in sim.mirrored_flows(sid)}
+        booked = _booked_keys(sim, sid)
+        stale = booked - wanted.keys()  # reversed after it was copied
+        missing = {k for k, d in wanted.items() if k not in booked and d <= last}
+        if stale or missing:
+            admin.reset_run(sim.db, sid)
+            reset.append(sid)
+    if advance:
+        for sid in reset:
+            try:
+                sim.advance(sid)
+            except Exception:  # the daily run tries again and shows the stop
+                log.exception("shadow %s could not be advanced after a cashflow change", sid)
+    return reset
+
+
+def _booked_keys(sim: Simulator, shadow_id: str) -> set[str]:
+    """The mirrored flows a shadow has dealt with: booked events and settled withdrawals."""
+    keys = {
+        e.causation_id
+        for e in sim.ledger.events(shadow_id)
+        if isinstance(e, Deposit | Withdrawal) and (e.causation_id or "").startswith(MIRROR)
+    }
+    keys |= {
+        str(d.payload["key"])
+        for d in list_decisions(sim.db, shadow_id)
+        if d.kind == "withdrawal" and str(d.payload.get("key", "")).startswith(MIRROR)
+        and d.outcome in ("executed", "shortfall")
+    }  # fmt: skip
+    return {k for k in keys if k}

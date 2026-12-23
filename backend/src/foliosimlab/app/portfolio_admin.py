@@ -145,6 +145,10 @@ def shadow_ids_of(engine: Engine, portfolio_id: str) -> list[str]:
 
 
 def _delete(c: Connection, portfolio_id: str) -> None:
+    _wipe(c, portfolio_id, _BY_PORTFOLIO)
+
+
+def _wipe(c: Connection, portfolio_id: str, tables: tuple[str, ...]) -> None:
     c.execute(text("DELETE FROM valuation_snapshot WHERE portfolio_id=:p"), {"p": portfolio_id})
     # DML above opened the transaction: the DDL below is rolled back with it on failure.
     marks = ",".join(f"'{t}'" for t in _PROTECTED)
@@ -168,11 +172,44 @@ def _delete(c: Connection, portfolio_id: str) -> None:
         ),
         p,
     )
-    for table in _BY_PORTFOLIO:
+    for table in tables:
         col = _ID_COLUMN.get(table, "portfolio_id")
         c.execute(text(f"DELETE FROM {table} WHERE {col}=:p"), p)  # noqa: S608
     for _name, sql in triggers:
         c.exec_driver_sql(sql)
+
+
+# Derived state of a simulation (the run), not its creation: a replay from the first day rebuilds it.
+_RUN = (
+    "variant_decision",
+    "variant_evaluation",
+    "sim_price_basis",
+    "valuation_snapshot",
+    "decision",
+    "ledger_realised",
+    "ledger_lot",
+    "ledger_cash",
+    "ledger_event",
+)
+# Keys the first ``advance`` stores in the config of a simulation (``sim.engine``); a new run
+# stores the current ones.
+_RUN_KEYS = ("split_rules_from", "credit_rules_from", "late_actions_from", "order_rules_from",
+             "split_totals_from", "sale_rules_from")  # fmt: skip
+
+
+def reset_run(engine: Engine, portfolio_id: str) -> None:
+    """Throw away the run of a simulation (events, decisions, valuations), keep its creation
+    (portfolio, config, strategy and plan versions): the next ``advance`` simulates it again from
+    its start day. Used for shadows whose inputs changed in the past (#392)."""
+    with engine.begin() as c:
+        _wipe(c, portfolio_id, _RUN)
+        for key in _RUN_KEYS:
+            c.execute(
+                text("UPDATE sim_portfolio SET config=json_remove(config, :k) WHERE portfolio_id=:p"),
+                {"k": f"$.{key}", "p": portfolio_id},
+            )
+        c.execute(text("UPDATE sim_portfolio SET last_day=NULL WHERE portfolio_id=:p"),
+                  {"p": portfolio_id})  # fmt: skip
 
 
 def delete(engine: Engine, portfolio_id: str) -> None:

@@ -1674,7 +1674,7 @@
     "unavailable": "The comparison is not available right now.",
     "asOf": "Since the take-over on {takeover}, as of {date}.",
     "chart": "Value after tax if sold over time: your depot and the alternatives",
-    "note": "Simulation with the same deposits, fees and tax rules for all, not investment advice. Transactions booked on the depot later are not copied to the alternatives.",
+    "note": "Simulation with the same deposits, fees and tax rules for all, not investment advice. Deposits and withdrawals booked on the depot later reach the alternatives on the same day; buys, sells, dividends, fees and taxes do not.",
     "columns": {
       "name": "Holding",
       "value": "Value",
