@@ -137,6 +137,7 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
     _seed(d, "p1", "7.00")
     before = _replay(d, "p1")
     with engine.begin() as c:  # pretend the DB is one revision behind
+        c.execute(text("DROP TABLE portfolio_shadow"))
         c.execute(text("DROP TABLE savings_plan_version"))
         c.execute(text("DROP TABLE sim_price_basis"))
         c.execute(text("DROP TABLE decision_explanation"))
@@ -174,6 +175,7 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
 
     # automatic backup before a migration on startup
     with engine.begin() as c:
+        c.execute(text("DROP TABLE portfolio_shadow"))
         c.execute(text("DROP TABLE savings_plan_version"))
         c.execute(text("DROP TABLE sim_price_basis"))
         c.execute(text("DROP TABLE decision_explanation"))
@@ -327,6 +329,7 @@ def test_cli(
         ("v1.2.8", "0020"),
         ("v1.2.9", "0020"),
         ("main-after-359", "0021"),  # unreleased main with the portfolio type
+        ("main-after-367", "0022"),  # unreleased main with shadow alternatives
     ],
 )
 def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: str) -> None:

@@ -92,8 +92,12 @@ def update(
             c.execute(text(f"UPDATE portfolio SET {', '.join(sets)} WHERE id=:p"), params)  # noqa: S608
 
 
-def active_ids(engine: Engine) -> list[str]:
-    """Simulated portfolios that are not archived, in id order (the daily run and messages)."""
+def active_ids(engine: Engine, *, shadows: bool = False) -> list[str]:
+    """Simulated portfolios that are not archived, in id order (the daily run and messages).
+
+    Shadow alternatives of a real depot (#367) are left out unless ``shadows``: only the daily
+    run advances them; overviews and messages are about the depots themselves.
+    """
     with engine.connect() as c:
         return [
             r[0]
@@ -101,8 +105,41 @@ def active_ids(engine: Engine) -> list[str]:
                 text(
                     "SELECT s.portfolio_id FROM sim_portfolio s "
                     "JOIN portfolio p ON p.id=s.portfolio_id "
-                    "WHERE p.archived=0 ORDER BY 1"
+                    "WHERE p.archived=0 "
+                    + (
+                        ""
+                        if shadows
+                        else "AND s.portfolio_id NOT IN (SELECT shadow_id FROM portfolio_shadow) "
+                    )
+                    + "ORDER BY 1"
                 )
+            )
+        ]
+
+
+def is_shadow(engine: Engine, portfolio_id: str) -> bool:
+    return shadow_of(engine, portfolio_id) is not None
+
+
+def shadow_of(engine: Engine, portfolio_id: str) -> str | None:
+    """The depot a portfolio runs alongside, or ``None`` if it is not a shadow."""
+    with engine.connect() as c:
+        return c.execute(
+            text("SELECT source_id FROM portfolio_shadow WHERE shadow_id=:p"), {"p": portfolio_id}
+        ).scalar()
+
+
+def shadow_ids_of(engine: Engine, portfolio_id: str) -> list[str]:
+    """The shadows of a depot, oldest first."""
+    with engine.connect() as c:
+        return [
+            r[0]
+            for r in c.execute(
+                text(
+                    "SELECT shadow_id FROM portfolio_shadow WHERE source_id=:p "
+                    "ORDER BY created_at, shadow_id"
+                ),
+                {"p": portfolio_id},
             )
         ]
 
@@ -139,5 +176,13 @@ def _delete(c: Connection, portfolio_id: str) -> None:
 
 
 def delete(engine: Engine, portfolio_id: str) -> None:
+    """Delete a portfolio; the shadows of a depot go with it, a shadow leaves its link."""
+    shadows = shadow_ids_of(engine, portfolio_id)
     with engine.begin() as c:
+        for shadow in shadows:
+            _delete(c, shadow)
+        c.execute(
+            text("DELETE FROM portfolio_shadow WHERE source_id=:p OR shadow_id=:p"),
+            {"p": portfolio_id},
+        )
         _delete(c, portfolio_id)

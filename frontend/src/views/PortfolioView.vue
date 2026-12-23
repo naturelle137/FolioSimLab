@@ -19,6 +19,7 @@ import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import EventNotices, { type EventNotice } from '@/components/EventNotices.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 import SavingsPlansCard from '@/components/SavingsPlansCard.vue'
+import AlternativesPanel from '@/components/AlternativesPanel.vue'
 import DepotSummaryCard, { type DepotSummary } from '@/components/DepotSummaryCard.vue'
 import YearEndProposal from '@/components/YearEndProposal.vue'
 import { monthText, planOfCause } from '@/savingsPlans'
@@ -563,6 +564,12 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         :last-day="selected.last_day"
         :start-date="selected.config.start_date ?? ''"
         @changed="load"
+      />
+      <AlternativesPanel
+        v-if="selected.kind === 'real'"
+        :portfolio-id="id"
+        :name="selected.name"
+        :last-day="selected.last_day"
       />
     </template>
     <template v-if="id && selected && tab === 'positions'">

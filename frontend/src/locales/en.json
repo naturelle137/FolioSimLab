@@ -564,7 +564,8 @@
       "core_satellite": "Core and satellites",
       "hybrid": "Hybrid",
       "hold": "Hold",
-      "target_weights": "Target weights"
+      "target_weights": "Target weights",
+      "switch": "Switch into a target holding"
     },
     "pricesChanged": "A price of the last simulated day was changed afterwards, and the price the simulation used is not stored. Weight and profit/loss are left out so that two prices are never mixed. They return once a new day is simulated.",
     "prices": {
@@ -610,7 +611,8 @@
       "crisis_rebalance": "Crisis rule: return to the target weights.",
       "dividend_reinvestment": "Reinvest the dividend.",
       "target_weight": "Buy towards the target weight of {weight}.",
-      "savings_plan": "Execute the savings plan."
+      "savings_plan": "Execute the savings plan.",
+      "switch_to_target": "Switch into the target holding."
     },
     "reasons": {
       "late_split_position_changed": "Split known only after its ex-date: holding changed since by a sale, exchange, merger or spin-off, cannot be booked",
@@ -886,6 +888,9 @@
       "hold": "Hold positions.",
       "invest": "Invest capital according to the valuation.",
       "switch": "Switch positions because of a higher valuation."
+    },
+    "switch": {
+      "day_one": "Sell all positions and switch into the target holding."
     }
   },
   "instrument": {
@@ -1574,6 +1579,50 @@
     "feeMoneyOptional": "Please enter an amount of 0 or more with at most four decimals (no thousands separators), or leave it empty.",
     "feeRate": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025.",
     "feeRateOptional": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025, or leave it empty."
+  },
+  "alternatives": {
+    "title": "Comparison with alternatives",
+    "intro": "Let alternatives run from the take-over day: you see whether your depot does better after taxes and fees than keeping it unchanged or switching into a world ETF. The alternatives take over the positions, deposits and savings plans of the depot.",
+    "start": "Let alternatives run",
+    "pending": "The alternatives are being calculated and appear once they have reached the depot's last day.",
+    "unavailable": "The comparison is not available right now.",
+    "asOf": "Since the take-over on {takeover}, as of {date}.",
+    "chart": "Value after tax if sold over time: your depot and the alternatives",
+    "note": "Simulation with the same deposits, fees and tax rules for all, not investment advice. Transactions booked on the depot later are not copied to the alternatives.",
+    "columns": {
+      "name": "Holding",
+      "value": "Value",
+      "net": "Value after tax if sold",
+      "difference": "Difference to the depot"
+    },
+    "names": {
+      "keep": "Keep the depot unchanged",
+      "switch": "Switch everything into {benchmark}"
+    },
+    "benchmarks": {
+      "msci-world": "world ETF (MSCI World)",
+      "world-allworld-50-50": "world and All-World ETF (50 % each)"
+    },
+    "basis": {
+      "net": "after taxes and fees",
+      "value": "after fees (without tax on a sale)"
+    },
+    "sentence": {
+      "better": "“{name}” would have yielded {amount} more than your depot since {date}, {basis}.",
+      "worse": "“{name}” would have yielded {amount} less than your depot since {date}, {basis}.",
+      "equal": "“{name}” stands exactly where your depot does since {date}, {basis}.",
+      "unavailable": "“{name}”: no comparison is possible because a price or a tax calculation is missing.",
+      "pending": "“{name}” is still being calculated."
+    },
+    "errors": {
+      "alternatives_exists": "This alternative is already running.",
+      "alternatives_limit": "At most four alternatives are possible per depot.",
+      "alternatives_not_a_real_depot": "Alternatives exist only for a real depot.",
+      "alternatives_benchmark_unknown": "The comparison holding is not registered.",
+      "alternatives_prices_missing": "Prices of {id} are missing on the take-over day. Please update the prices first.",
+      "unknown": "The alternatives could not be created."
+    },
+    "depotRow": "{name} (your depot)"
   },
   "yearEnd": {
     "title": "Year-end proposal",

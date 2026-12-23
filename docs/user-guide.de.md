@@ -293,6 +293,9 @@ Jedes Depot ist ein **Echtdepot** oder eine **Simulation** (Auswahl „Typ“ be
 
 API: `PATCH /api/portfolios/{id}` (`name`, `kind`, `archived`), `DELETE /api/portfolios/{id}`; MCP: `update_portfolio`, `delete_portfolio`.
 
+### Vergleich mit Alternativen
+Auf der Depotseite eines Echtdepots lässt der Abschnitt **Vergleich mit Alternativen** ab dem Übernahmetag Alternativen mitlaufen: **Depot unverändert halten** und **alles in einen Welt-ETF umschichten** (der Umstieg verkauft am ersten Tag alle Positionen und zahlt Gebühren und Steuern auf die Gewinne – FIFO, Teilfreistellung, Sparer-Pauschbetrag –, kauft dann den ETF; Sparpläne laufen ebenfalls in den ETF). Alle Alternativen bekommen dieselben Einzahlungen, Gebühren und Steuerregeln. Der Abschnitt zeigt Wert und Wert nach Steuern bei Verkauf von Depot und Alternativen, den Unterschied zum Depot in EUR seit der Übernahme, ein Diagramm und einen Satz je Alternative. Höchstens vier Alternativen je Depot; sie laufen im täglichen Lauf mit und erscheinen weder in der Übersicht noch in Nachrichten. Später im Depot gebuchte Geschäfte übernehmen die Alternativen nicht. Eine Simulation, keine Anlageberatung.
+
 ## 6. Entscheidungen lesen
 Unter **Entscheidungen** erscheint jeder Strategie-Vorschlag mit Datum, Ergebnis
 (*Halten*, *Entschieden*, *Ausgeführt*, *Abgelehnt*), Begründung und den **geprüften
