@@ -15,6 +15,9 @@ else on the depot stays what the simulation estimated and is shown as such.
   every other tax stays an estimate. The taxes of the depot are settled again after each booking
   (``_resettle``): the engine's cumulative liability moves with the new events, so estimated taxes
   after the booking day are corrected, real ones never.
+* A real deposit or withdrawal (also its reversal) reaches the depot's shadow alternatives as the
+  same cashflow on the same day (``shadows.sync_cashflows``, #392); trades, dividends, fees and
+  taxes never do.
 * Cases the replay cannot reproduce raise :class:`RealBookingError` (a message key), never an
   approximation: a fund purchase or distribution in a year whose Vorabpauschale is booked
   (§ 18 InvStG), amounts in a currency other than the depot's, a sale of units not held, cash that
@@ -32,6 +35,7 @@ from uuid import uuid4
 from sqlalchemy import Connection, text
 
 from foliosimlab.app import portfolio_admin as admin
+from foliosimlab.app import shadows
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
     SOURCE_REAL,
@@ -488,6 +492,9 @@ class RealBookings:
             raise RealBookingError(self._reason(str(exc))) from exc
         first = min([day, *(e.event_time.date() for e in events)])
         self.restate(pid, first)
+        if any(isinstance(e, Deposit | Withdrawal) for e in (*new, *gone)):
+            # External money in or out reaches the depot's alternatives, nothing else does (#392).
+            shadows.sync_cashflows(self.sim, pid, advance=True)
         return Booked(
             [e.sequence for e in sequenced],
             [e.reverses for e in (*reversals, *tax_reversals)],

@@ -55,6 +55,7 @@ from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import default_kind
 from foliosimlab.app.savings_expectations import Expectation
 from foliosimlab.core.events import (
+    SOURCE_REAL,
     TAX_BOOKINGS,
     Buy,
     CashMerger,
@@ -424,9 +425,34 @@ class Simulator:
         with self.db.connect() as c:
             return c.execute(
                 text("SELECT 1 FROM decision WHERE portfolio_id=:p AND kind='withdrawal' "
-                     "AND outcome='shortfall' LIMIT 1"),
+                     "AND outcome='shortfall' "
+                     "AND json_extract(payload,'$.key') NOT LIKE 'mirror:%' LIMIT 1"),
                 {"p": portfolio_id},
             ).first() is not None  # fmt: skip
+
+    def mirrored_flows(self, portfolio_id: str) -> list[MirroredFlow]:
+        """The real external cashflows of the depot this portfolio is a shadow of (#392).
+
+        Only money paid in or out by the user (real ``Deposit`` / ``Withdrawal`` bookings that
+        are not reversed) and only from the shadow's start day on. Nothing else of the depot's
+        real bookings: trades, dividends, fees and taxes are never copied. Empty for any
+        portfolio that is not a shadow.
+        """
+        with self.db.connect() as c:
+            source = c.execute(
+                text("SELECT source_id FROM portfolio_shadow WHERE shadow_id=:p"),
+                {"p": portfolio_id},
+            ).scalar()
+        if source is None:
+            return []
+        start = self.base_config(portfolio_id).start_date
+        out = []
+        for e in self.ledger.events(source):
+            if e.source == SOURCE_REAL and isinstance(e, Deposit | Withdrawal):
+                day = e.event_time.date()
+                if day >= start:
+                    out.append(MirroredFlow(f"{MIRROR}{e.sequence}", day, e))
+        return out
 
     def last_day(self, portfolio_id: str) -> date | None:
         with self.db.connect() as c:
@@ -557,6 +583,7 @@ class Simulator:
             (v.strategy.get("crisis") or {}).get("portfolio_drawdown") for v in versions
         )
         book = self.action_book(portfolio_id, self.reads)
+        mirrored = self.mirrored_flows(portfolio_id)
 
         def tax_state(events: list[LedgerEvent], until: date | None) -> TaxEngine:
             """Rebuild by replay with the prices now readable; its outputs are already booked."""
@@ -592,7 +619,11 @@ class Simulator:
         done.update(
             str(d.payload["key"])
             for d in recorded_before
-            if d.kind == "withdrawal" and d.outcome == "executed"
+            if d.kind == "withdrawal"
+            and (
+                d.outcome == "executed"
+                or (d.outcome == "shortfall" and str(d.payload["key"]).startswith(MIRROR))
+            )
         )
         # Percent mode: portfolio value fixed for a year, rebuilt from the records. A rejected
         # record (missing price) has no base; it only stays in the decision log.
@@ -624,7 +655,7 @@ class Simulator:
             vcfg = with_plans(vcfg, plan_versions, plans)
             return _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
                         v.version, crisis, rules, bases, day >= split_orders_from,
-                        book, plans, day >= sales_from, expect)  # fmt: skip
+                        book, plans, day >= sales_from, expect, mirrored)  # fmt: skip
 
         day = clock.next_day(prev, working.positions())
         # What this run can read, stored before its first day is (crash-safe).
@@ -710,6 +741,22 @@ def with_plans(
     return replace(
         cfg, instruments=instruments, savings_amount=Decimal(0), savings_plans=version.plans
     )
+
+
+MIRROR = "mirror:"  # causation prefix of a real cashflow copied into a shadow (``<MIRROR><seq>``)
+
+
+@dataclass(frozen=True, slots=True)
+class MirroredFlow:
+    """A real deposit or withdrawal of the source depot that a shadow takes over."""
+
+    key: str
+    day: date
+    event: Deposit | Withdrawal
+
+    @property
+    def amount(self) -> Decimal:
+        return self.event.amount.amount
 
 
 def external_flow(e: LedgerEvent) -> Decimal | None:
@@ -853,8 +900,10 @@ class _Day:
         plans: PlanVersion | None = None,
         spare_small: bool = True,
         expect_plans: bool = False,
+        mirrored: list[MirroredFlow] | None = None,
     ) -> None:
         self.plans = plans
+        self.mirrored = mirrored or []  # a shadow's copy of the depot's real cashflows (#392)
         # A real depot without auto-confirm: instalments wait for the broker (#381).
         self.expect_plans = expect_plans
         self.expectations: list[Expectation] = []
@@ -1269,6 +1318,12 @@ class _Day:
                 )  # fmt: skip
             )
         self.done.add(START_CAPITAL)
+        for f in self.mirrored:  # catching up like savings: a flow of a non-trading day comes next
+            if isinstance(f.event, Deposit) and f.key not in self.done and f.day <= self.day:
+                self.emit(Deposit(portfolio_id=self.pid, event_time=self.at,
+                                  amount=Money(f.amount, self.base),
+                                  causation_id=f.key))  # fmt: skip
+                self.done.add(f.key)  # not ``savings_today``: no savings-plan fee conditions
         if self.plans is not None:
             self._plan_deposits(self.plans)
         elif cfg.savings_amount > 0:
@@ -1335,8 +1390,22 @@ class _Day:
             )  # fmt: skip
 
     # -- withdrawal plan -------------------------------------------------------
+    def _mirrored_withdrawals(self) -> bool:
+        """Pay the depot's real withdrawals that fall due, from the shadow's own cash and, if that
+        does not cover them, by its own sales (like its withdrawal plan). False: a missing price
+        stopped the step (retried on the next clock day)."""
+        for f in self.mirrored:
+            if isinstance(f.event, Withdrawal) and f.key not in self.done and f.day <= self.day:
+                extra: dict[str, object] = {"mode": "real", "real_day": f.day.isoformat()}
+                if not self._withdraw(f.key, f.amount, extra):
+                    return False
+                self.done.add(f.key)
+        return True
+
     def _withdrawals(self) -> None:
         """Pay every due, unpaid monthly withdrawal (oldest first, catching up like savings)."""
+        if not self._mirrored_withdrawals():
+            return
         plan = self.cfg.withdrawal
         if plan is None:
             return
@@ -1449,7 +1518,7 @@ class _Day:
             self.emit(Withdrawal(portfolio_id=self.pid, event_time=self.at,
                                  amount=Money(paid, self.base), causation_id=key,
                                  decision_id=did))  # fmt: skip
-        if shortfall:
+        if shortfall and not key.startswith(MIRROR):  # a real withdrawal does not end the plan
             self.done.add(WITHDRAWAL_STOPPED)
         rationale = {"key": f"withdrawal.rationale.{reason}", "params": {}}
         self._record(did, "withdrawal", "shortfall" if shortfall else "executed", reason,

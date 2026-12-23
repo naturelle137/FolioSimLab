@@ -20,7 +20,8 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
-from foliosimlab.app import updatecheck
+from foliosimlab.app import portfolio_admin as admin
+from foliosimlab.app import shadows, updatecheck
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.notifications import Transport, notify_run, urllib_transport
@@ -314,6 +315,12 @@ class Scheduler:
 
     def _advance_all(self, detail: dict[str, Any]) -> None:
         sim = self._simulator()
+        for pid in self._portfolio_ids():
+            if not admin.is_shadow(self.engine, pid):  # real deposits/withdrawals reach shadows
+                try:
+                    shadows.sync_cashflows(sim, pid)
+                except Exception:
+                    log.exception("shadow cashflows of portfolio %s not synchronised", pid)
         for pid in self._portfolio_ids():
             before_day = sim.last_day(pid)
             with self.engine.connect() as c:
