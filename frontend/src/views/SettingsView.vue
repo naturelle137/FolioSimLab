@@ -20,11 +20,11 @@ interface FeeProfile {
 interface Storage { data_dir: string; portable: boolean; portable_flag: string }
 
 interface Notify {
-  enabled: boolean; chat_id: string; events: string[]; depots: string[] | null; token_set: boolean
+  enabled: boolean; chat_id: string; events: string[]; depots: string[] | null; weekly_weekday: number; token_set: boolean
   quiet_pct?: string; stale_days?: number; portfolios?: { id: string; name: string }[]
   last_result: { status: string; message_key?: string } | null
 }
-const NOTIFY_EVENTS = ['daily_summary', 'new_decision', 'data_problem'] as const
+const NOTIFY_EVENTS = ['daily_summary', 'weekly_digest', 'new_decision', 'data_problem'] as const
 
 interface LlmSettings { provider: 'none' | 'ollama' | 'llamacpp'; endpoint: string; model: string }
 interface LlmModel { id: string; license: string; source_url: string; installed: boolean | null }
@@ -43,7 +43,9 @@ const updateAuto = ref(false)
 const updateStatus = ref<UpdateStatus | null>(null)
 const rollingBack = ref(false)
 const updateMsg = ref<{ ok: boolean; text: string } | null>(null)
-const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], depots: null, token_set: false, last_result: null, quiet_pct: '1', stale_days: 3, portfolios: [] })
+const previewKind = ref<'daily' | 'weekly'>('daily')
+const previewText = ref('')
+const notify = ref<Notify>({ enabled: false, chat_id: '', events: [], depots: null, weekly_weekday: 4, token_set: false, last_result: null, quiet_pct: '1', stale_days: 3, portfolios: [] })
 const notifyToken = ref('')
 const notifyMsg = ref<{ ok: boolean; text: string } | null>(null)
 const tax = ref<TaxProfile>({ church_tax_rate: '0', joint: false, freistellungsauftrag_share: '1' })
@@ -98,6 +100,7 @@ onMounted(async () => {
     ])
     tax.value = shownTax(tax.value)
     loaded.value = true
+    void loadPreview()
   } catch {
     loadError.value = true
   }
@@ -200,7 +203,7 @@ async function saveNotify(removeToken = false) {
   notifyMsg.value = null
   const body: Record<string, unknown> = {
     enabled: notify.value.enabled, chat_id: notify.value.chat_id, events: notify.value.events,
-    depots: notify.value.depots,
+    depots: notify.value.depots, weekly_weekday: notify.value.weekly_weekday,
     quiet_pct: String(notify.value.quiet_pct ?? '1').replace(',', '.'),
     stale_days: Number(notify.value.stale_days ?? 3),
   }
@@ -216,10 +219,18 @@ async function saveNotify(removeToken = false) {
     return false
   }
 }
+async function loadPreview() {
+  try {
+    previewText.value = (await apiGet<{ text: string }>(`/notifications/preview?kind=${previewKind.value}`)).text
+  } catch {
+    previewText.value = ''
+  }
+}
+
 async function testNotify() {
   if (!(await saveNotify())) return // the test uses the stored values
   try {
-    await apiSend('POST', '/notifications/test')
+    await apiSend('POST', `/notifications/test?kind=${previewKind.value}`)
     notifyMsg.value = { ok: true, text: t('settings.notify.testSent') }
   } catch (e) {
     notifyMsg.value = { ok: false, text: notifyError(e) }
@@ -611,6 +622,38 @@ async function saveFee() {
               {{ $t(`settings.notify.event_${ev}`) }}
             </label>
           </fieldset>
+          <label class="field">
+            {{ $t('settings.notify.weeklyWeekday') }}
+            <select v-model.number="notify.weekly_weekday">
+              <option
+                v-for="d in [0, 1, 2, 3, 4, 5, 6]"
+                :key="d"
+                :value="d"
+              >{{ $t(`settings.notify.weekday_${d}`) }}</option>
+            </select>
+          </label>
+          <fieldset class="events">
+            <legend>{{ $t('settings.notify.preview') }}</legend>
+            <label
+              v-for="k in (['daily', 'weekly'] as const)"
+              :key="k"
+              class="field check"
+            >
+              <input
+                v-model="previewKind"
+                type="radio"
+                name="preview-kind"
+                :value="k"
+                @change="loadPreview"
+              >
+              {{ $t(`settings.notify.preview_${k}`) }}
+            </label>
+            <pre
+              v-if="previewText"
+              class="preview"
+              data-testid="notify-preview"
+            >{{ previewText }}</pre>
+          </fieldset>
           <fieldset
             v-if="(notify.portfolios ?? []).length"
             class="events"
@@ -895,6 +938,12 @@ async function saveFee() {
 }
 .events {
   margin: 0 0 var(--space-3);
+}
+.preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: var(--space-2) 0 0;
+  font-family: inherit;
 }
 .llm-state {
   margin-right: var(--space-2);

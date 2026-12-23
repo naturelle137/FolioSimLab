@@ -160,10 +160,12 @@ def make_mcp(app: FastAPI) -> FastMCP:
         return result(portfolios.delete_portfolio(request, portfolio_id))
 
     @server.tool()
-    def notification_preview() -> dict[str, Any]:
+    def notification_preview(kind: Literal["daily", "weekly"] = "daily") -> dict[str, Any]:
         """The daily Telegram message as built from the current data (text and structured
-        per-depot summary: value, change, unrealised gain, movers, next savings plan)."""
-        return result(notifications.get_preview(request))
+        per-depot summary: value, change, unrealised gain, movers, next savings plan);
+        ``kind="weekly"``: the weekly digest (week and year change, dividends, realised gains,
+        taxes, allowance left)."""
+        return result(notifications.get_preview(request, kind))
 
     @server.tool()
     def depot_summary(portfolio_id: str) -> dict[str, Any]:

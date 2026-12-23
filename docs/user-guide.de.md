@@ -360,6 +360,13 @@ Simulation, keine Anlageberatung.
   ohne neue Entscheidung) bleiben ohne Nachricht. Schwelle, Handelstage und die Depots
   stellst du in den Einstellungen ein. **Testnachricht senden** schickt den Text
   aus den aktuellen Daten; `GET /api/notifications/preview` liefert ihn ebenfalls.
+  Der **Wochenbericht** (Ereignis „Wochenbericht“, Wochentag einstellbar, Standard Freitag)
+  kommt einmal pro Woche nach dem letzten Handelstag bis zu diesem Wochentag (ein Feiertag
+  verschiebt ihn auf den Tag davor, z. B. Donnerstag). Je Depot nennt er Wert, Veränderung
+  der Woche und des Jahres (EUR und %), Dividenden, realisierte Gewinne und Steuern des Jahres
+  sowie den genutzten und verbleibenden Sparer-Pauschbetrag; bei übernommenen Positionen sind
+  Gewinne, Steuern und Pauschbetrag „geschätzt“. Die Vorschau in den Einstellungen schaltet
+  zwischen Tagesnachricht und Wochenbericht um.
 
 ![Einstellungen](screenshots/settings.png)
 
