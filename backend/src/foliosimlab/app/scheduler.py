@@ -283,10 +283,20 @@ class Scheduler:
     def _advance_all(self, detail: dict[str, Any]) -> None:
         sim = self._simulator()
         for pid in self._portfolio_ids():
+            before_day = sim.last_day(pid)
+            with self.engine.connect() as c:
+                seq_before = c.execute(
+                    text(
+                        "SELECT COALESCE(MAX(sequence), 0) FROM ledger_event WHERE portfolio_id=:p"
+                    ),
+                    {"p": pid},
+                ).scalar_one()
             try:
                 res = sim.advance(pid)
                 item = {"portfolio_id": pid, "status": "ok", "days": res.days,
-                        "last_day": res.last_day.isoformat() if res.last_day else None}  # fmt: skip
+                        "last_day": res.last_day.isoformat() if res.last_day else None,
+                        "seq_before": int(seq_before),
+                        "day_before": before_day.isoformat() if before_day else None}  # fmt: skip
             except Exception as exc:  # one portfolio must not stop the others
                 item = {"portfolio_id": pid, "status": "failed", "error": str(exc) or repr(exc)}
                 if stop := stop_reason(self.engine, pid, exc):
@@ -298,7 +308,8 @@ class Scheduler:
                     and (self.clock().date() - sim.base_config(pid).start_date).days
                     <= MAX_STALENESS_DAYS
                 ):
-                    item = {"portfolio_id": pid, "status": "ok", "days": 0, "last_day": None}
+                    item = {"portfolio_id": pid, "status": "ok", "days": 0, "last_day": None,
+                            "seq_before": int(seq_before)}  # fmt: skip
             detail["portfolios"].append(item)
 
     # -- asyncio loop ----------------------------------------------------------
