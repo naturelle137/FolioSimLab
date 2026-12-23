@@ -152,6 +152,22 @@ class Dividends:
 
 
 @dataclass
+class AlternativeDiff:
+    alternative: str  # key of the shadow (``keep``, ``rebalance``, ``switch:<benchmark>@<v>`` ...)
+    difference: Decimal  # the alternative minus the depot, EUR after tax if sold
+
+
+@dataclass
+class VsAlternatives:
+    """The depot against its shadow alternatives since the take-over (weekly digest, #382)."""
+
+    takeover: date
+    as_of: date
+    best: AlternativeDiff | None = None  # None for both: no alternative can be compared now
+    worst: AlternativeDiff | None = None
+
+
+@dataclass
 class DepotSummary:
     portfolio_id: str
     name: str
@@ -180,6 +196,7 @@ class DepotSummary:
     allowance: Allowance | None = None
     dividends: Dividends | None = None
     realised: Realised | None = None
+    vs_alternatives: VsAlternatives | None = None  # only a depot with shadow alternatives
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

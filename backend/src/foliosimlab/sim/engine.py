@@ -1038,7 +1038,11 @@ class _Day:
                 common.min_order if ctx.split_orders else MIN_ORDER,
                 common.deploy_threshold,
             )
+        pool: Decimal | None = None  # cash after the sales of a switch (:class:`SwitchStrategy`)
         for p in proposals:
+            if p.side is Side.BUY and p.share is not None:
+                pool = self.cash() if pool is None else pool
+                p = replace(p, amount=(pool * p.share).quantize(CENT, rounding=ROUND_DOWN))
             if p.side is not Side.HOLD:
                 self._order(p, "proposal", parent,
                             "crisis_pause" if pause and p.side is Side.BUY else None)  # fmt: skip

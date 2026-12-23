@@ -9,6 +9,8 @@ const ORDER_RATIONALES: Record<string, string> = {
   'crisis rebalance': 'crisis_rebalance',
   'dividend reinvestment': 'dividend_reinvestment',
   'savings plan': 'savings_plan',
+  'switch to target': 'switch_to_target',
+  'rebalance to target': 'rebalance_to_target',
 }
 const TARGET_WEIGHT = /^target weight (\d+(?:\.\d+)?)$/
 

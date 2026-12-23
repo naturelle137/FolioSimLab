@@ -364,7 +364,13 @@
       "received": "New: {name}, booked value (cost basis):",
       "cash": "Cash received: {amount}",
       "notModelled": "Corporate action {action} of {name}: not modelled ({reason}), nothing was booked.",
-      "action": { "split": "split", "spin_off": "spin-off", "stock_merger": "merger", "cash_merger": "cash buy-out", "delisting": "delisting" },
+      "action": {
+        "split": "split",
+        "spin_off": "spin-off",
+        "stock_merger": "merger",
+        "cash_merger": "cash buy-out",
+        "delisting": "delisting"
+      },
       "reason": {
         "spin_off_data_incomplete": "data incomplete",
         "stock_merger_data_incomplete": "data incomplete",
@@ -564,7 +570,9 @@
       "core_satellite": "Core and satellites",
       "hybrid": "Hybrid",
       "hold": "Hold",
-      "target_weights": "Target weights"
+      "target_weights": "Target weights",
+      "switch": "Switch into a target holding",
+      "rebalance": "Rebalancing to target weights"
     },
     "pricesChanged": "A price of the last simulated day was changed afterwards, and the price the simulation used is not stored. Weight and profit/loss are left out so that two prices are never mixed. They return once a new day is simulated.",
     "prices": {
@@ -610,7 +618,9 @@
       "crisis_rebalance": "Crisis rule: return to the target weights.",
       "dividend_reinvestment": "Reinvest the dividend.",
       "target_weight": "Buy towards the target weight of {weight}.",
-      "savings_plan": "Execute the savings plan."
+      "savings_plan": "Execute the savings plan.",
+      "switch_to_target": "Switch into the target holding.",
+      "rebalance_to_target": "Moved back to the target weights."
     },
     "reasons": {
       "late_split_position_changed": "Split known only after its ex-date: holding changed since by a sale, exchange, merger or spin-off, cannot be booked",
@@ -961,6 +971,12 @@
       "hold": "Hold positions.",
       "invest": "Invest capital according to the valuation.",
       "switch": "Switch positions because of a higher valuation."
+    },
+    "switch": {
+      "day_one": "Sell all positions and switch into the target holding."
+    },
+    "rebalance": {
+      "threshold": "Deviation above the threshold: move positions to the target weights."
     }
   },
   "instrument": {
@@ -1650,6 +1666,62 @@
     "feeRate": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025.",
     "feeRateOptional": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025, or leave it empty."
   },
+  "alternatives": {
+    "title": "Comparison with alternatives",
+    "intro": "Let alternatives run from the take-over day: you see whether your depot does better after taxes and fees than keeping it unchanged or switching into a world ETF. The alternatives take over the positions, deposits and savings plans of the depot.",
+    "start": "Let alternatives run",
+    "pending": "The alternatives are being calculated and appear once they have reached the depot's last day.",
+    "unavailable": "The comparison is not available right now.",
+    "asOf": "Since the take-over on {takeover}, as of {date}.",
+    "chart": "Value after tax if sold over time: your depot and the alternatives",
+    "note": "Simulation with the same deposits, fees and tax rules for all, not investment advice. Transactions booked on the depot later are not copied to the alternatives.",
+    "columns": {
+      "name": "Holding",
+      "value": "Value",
+      "net": "Value after tax if sold",
+      "difference": "Difference to the depot"
+    },
+    "choose": "Which alternatives should run along? ({n} left)",
+    "sample": {
+      "mixed": "Strategy: chosen with hindsight up to {date} (in-sample), out-of-sample afterwards",
+      "out": "Strategy: out-of-sample from the take-over"
+    },
+    "names": {
+      "keep": "Keep the depot unchanged",
+      "switch": "Switch everything into {benchmark}",
+      "rebalance": "Rebalancing to target weights",
+      "hybrid": "Hybrid strategy"
+    },
+    "benchmarks": {
+      "msci-world": "world ETF (MSCI World)",
+      "world-allworld-50-50": "world and All-World ETF (50 % each)"
+    },
+    "basis": {
+      "net": "after taxes and fees",
+      "value": "after fees (without tax on a sale)"
+    },
+    "sentence": {
+      "better": "“{name}” would have yielded {amount} more than your depot since {date}, {basis}.",
+      "worse": "“{name}” would have yielded {amount} less than your depot since {date}, {basis}.",
+      "equal": "“{name}” stands exactly where your depot does since {date}, {basis}.",
+      "unavailable": "“{name}”: no comparison is possible because a price or a tax calculation is missing.",
+      "pending": "“{name}” is still being calculated."
+    },
+    "errors": {
+      "alternatives_exists": "This alternative is already running.",
+      "alternatives_limit": "At most four alternatives are possible per depot.",
+      "alternatives_not_a_real_depot": "Alternatives exist only for a real depot.",
+      "alternatives_benchmark_unknown": "The comparison holding is not registered.",
+      "alternatives_prices_missing": "Prices of {id} are missing on the take-over day. Please update the prices first.",
+      "alternatives_hybrid_no_stocks": "The hybrid strategy needs at least one single stock in the depot.",
+      "alternatives_hybrid_core": "The benchmark must hold exactly one security to serve as the core.",
+      "alternatives_weights_invalid": "Target weights must be positive and add up to 100 %.",
+      "alternatives_weights_unknown": "The depot has no security {id}.",
+      "alternatives_no_positions": "The depot has no tradable position with a price to rebalance.",
+      "unknown": "The alternatives could not be created."
+    },
+    "depotRow": "{name} (your depot)"
+  },
   "yearEnd": {
     "title": "Year-end proposal",
     "error": "The proposal could not be loaded or saved.",
@@ -1672,6 +1744,88 @@
     "lossNotice": "Loss pots are offset before the allowance (§ 20 Abs. 6 EStG).",
     "savingAssumption": "The later saving assumes the same tax rates and no allowance or loss pot at that time. Fees and prices can change.",
     "alternative": "Alternative: do nothing.",
+    "disclaimer": "Simulation, not investment advice. Nothing is executed.",
+    "reason": "Reason",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "recordedReason": "Reason: {reason}"
+  },
+  "concentration": {
+    "title": "Concentration proposal: {name}",
+    "error": "The proposal could not be saved.",
+    "open": "Proposal · open",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed",
+    "trigger": "Trigger: {name} is {weight} of the depot; threshold {threshold}.",
+    "asOf": "Depot as of: {day}",
+    "lookThrough": "Weighted with look-through over the imported fund holdings.",
+    "notLookedThrough": "At least one fund has no imported holdings; it counts as one position.",
+    "redirectTitle": "Recommendation: redirect savings plans",
+    "redirectIntro": "No sale, no tax: new instalments flow into other positions.",
+    "move": "{name}: {old} → {new} per month",
+    "months": "At current amounts and unchanged prices the weight is at or below the threshold in about {months} months.",
+    "monthsNever": "At current amounts the threshold is not reached in the foreseeable future.",
+    "monthsUnchanged": "Without redirecting, the threshold would be reached in about {months} months.",
+    "monthsUnchangedNever": "Without redirecting, the threshold is not reached at current amounts.",
+    "noRedirect": "No savings plan can be redirected (no plan into this position or no other position as target).",
+    "saleTitle": "Second option: sale",
+    "saleNotModelled": "The sale is not modelled (tax case or holding cannot be computed).",
+    "sale": "Sell {quantity} shares of {name}; price {price} of {day}.",
+    "saleFigures": "Gain {gain}; fee {fee}; estimated tax {tax}; net {net}.",
+    "estimateNotice": "Tax figures for taken-over lots are estimated; earlier tax data is missing.",
+    "alternative": "Alternative: do nothing.",
+    "disclaimer": "Simulation, not investment advice. Nothing is executed.",
+    "reason": "Reason",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "recordedReason": "Reason: {reason}"
+  },
+  "watchRules": {
+    "title": "Hints for real depots",
+    "intro": "Each rule can be switched on or off; thresholds apply to all real depots.",
+    "yearEnd": "Year end: use the unused saver's allowance",
+    "concentration": "Concentration: one position dominates the depot",
+    "threshold": "Weight threshold in percent",
+    "thresholdHint": "A proposal appears as soon as a position (with look-through where fund holdings are imported) is above this threshold. Allowed: 5 to 95.",
+    "invalidThreshold": "Enter a number between 5 and 95 with at most two decimal places.",
+    "crisis": "Crisis review: price falls sharply from its peak",
+    "crisisThreshold": "Crisis level \"review\" in percent",
+    "crisisHint": "A proposal appears as soon as a position is this far below its highest close. \"Observe\" is half, \"act\" one and a half times this threshold. Allowed: 5 to 95.",
+    "opportunity": "Top-up opportunity: a savings-plan holding is cheap",
+    "opportunityThreshold": "Distance from the 52-week high or 200-day mean in percent",
+    "opportunityHint": "A proposal for a one-off top-up appears as soon as a holding with a savings plan is at least this far below its 52-week high or 200-day mean. Allowed: 5 to 95."
+  },
+  "marketWatch": {
+    "crisis_proposal": {
+      "title": "Crisis review: {name}",
+      "trigger": "Trigger: {name} is {drawdown} below its peak of {peak} ({peakDay}); now {price}. Level: {level}."
+    },
+    "opportunity_proposal": {
+      "title": "Top-up proposal: {name}",
+      "trigger": "Trigger: {name} is {high} below its 52-week high ({highDay}) and {mean} below its 200-day mean."
+    },
+    "level": {
+      "observe": "Observe",
+      "review": "Review",
+      "act": "Act"
+    },
+    "error": "The proposal could not be saved.",
+    "open": "Proposal · open",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed",
+    "asOf": "Price date: {day}",
+    "historyTitle": "Comparable earlier falls of this holding",
+    "episode": "Fall of {depth} from {peakDay}, trough {troughDay}, then {months} months to recover.",
+    "noHistory": "The available price history has no earlier, fully recovered fall of 10 % or more.",
+    "saleTitle": "Cost of selling now",
+    "saleNotModelled": "The sale is not modelled (tax case or holding cannot be calculated).",
+    "sale": "Sell the whole holding: {quantity} shares of {name}; price {price} from {day}.",
+    "saleFigures": "Gain {gain}; fee {fee}; estimated tax {tax}; net {net}.",
+    "estimateNotice": "Tax figures for taken-over lots are estimated; earlier tax data is missing.",
+    "topUpTitle": "One-off top-up",
+    "topUp": "Proposal: {amount} once, on top of the regular savings-plan instalment.",
+    "fees": "Fee as a single order {single}; in the plan execution {plan}; extra cost {extra}.",
+    "alternative": "Alternative: do nothing – waiting first is a full option.",
     "disclaimer": "Simulation, not investment advice. Nothing is executed.",
     "reason": "Reason",
     "accept": "Accept",

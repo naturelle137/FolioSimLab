@@ -52,6 +52,7 @@ from sqlalchemy import Engine, text
 
 from foliosimlab.app.db import make_engine, run_migrations
 from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.shadows import list_shadows
 from foliosimlab.core.events import LedgerEvent
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.data.instruments import InstrumentMaster
@@ -99,6 +100,17 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, date):
         return v.isoformat()
     return v
+
+
+def _instalments(plans: Sequence[Any] | None) -> dict[tuple[Any, ...], Decimal] | None:
+    """Money paid in per schedule, whatever instrument the plans buy."""
+    if plans is None:
+        return None
+    out: dict[tuple[Any, ...], Decimal] = {}
+    for q in plans:
+        key = (q.day, q.start, q.end, q.pause_start, q.pause_end)
+        out[key] = out.get(key, Decimal(0)) + q.amount
+    return out
 
 
 class _Window:
@@ -276,11 +288,19 @@ def build_comparison(
         p: with_plans(c, plan_versions[p], plan_version_for(plan_versions[p], end))
         for p, c in configs.items()
     }
+    linked = {s.shadow_id for s in list_shadows(engine, ref_id)}  # alternatives of the reference
+
+    def differs(p: str, field: str) -> bool:
+        mine, ref = getattr(final[p], field), getattr(final[ref_id], field)
+        if field == "savings_plans" and p in linked:  # the same instalments, maybe another target
+            mine, ref = _instalments(mine), _instalments(ref)
+        return bool(mine != ref)
+
     differences = [
         {"portfolio_id": p, "field": f}
         for p in portfolio_ids[1:]
         for f in CONDITION_FIELDS
-        if getattr(final[p], f) != getattr(final[ref_id], f)
+        if differs(p, f)
     ]
     agents: list[dict[str, Any]] = []
     split_reader = Simulator(ledger, store.cached(), engine)

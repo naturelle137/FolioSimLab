@@ -446,6 +446,7 @@ class PortfolioOut(BaseModel):
     not_simulatable: list[NotSimulatableOut] = []  # configured, but never traded (currency)
     kind: Literal["real", "simulation"] = "simulation"
     archived: bool = False
+    shadow_of: str | None = None  # the real depot this portfolio is an alternative of (#367)
 
 
 @router.get("/api/portfolios")
@@ -455,7 +456,8 @@ def list_portfolios(request: Request, archived: bool = False) -> list[PortfolioO
         ids = c.execute(
             text(
                 "SELECT p.id FROM portfolio p JOIN sim_portfolio s ON s.portfolio_id=p.id "
-                "WHERE p.archived=:a ORDER BY p.created_at, p.id"
+                "WHERE p.archived=:a AND p.id NOT IN (SELECT shadow_id FROM portfolio_shadow) "
+                "ORDER BY p.created_at, p.id"
             ),
             {"a": int(archived)},
         )
@@ -513,6 +515,7 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         not_simulatable=blocked,
         kind=admin.kind_of(request.app.state.engine, pid),
         archived=admin.is_archived(request.app.state.engine, pid),
+        shadow_of=admin.shadow_of(request.app.state.engine, pid),
     )
 
 
@@ -890,6 +893,10 @@ def get_year_end(request: Request, pid: str) -> dict[str, Any]:
         raise HTTPException(404, "sim.portfolio_unknown") from None
     if not cfg.opening_positions:
         return {"status": "not_real"}
+    from foliosimlab.app import watch_rules
+
+    if not watch_rules.enabled(request.app.state.engine, "year_end"):
+        return {"status": "disabled"}
     if not date(today.year, 11, 15) <= today <= date(today.year, 12, 31):
         return {"status": "out_of_season"}
     return year_end.status(request.app.state.engine, pid, today)
@@ -901,7 +908,7 @@ def set_year_end_allowance(request: Request, pid: str, body: YearEndAllowanceIn)
 
     today = _today()
     current = get_year_end(request, pid)
-    if current["status"] in ("not_real", "out_of_season"):
+    if current["status"] in ("not_real", "out_of_season", "disabled"):
         raise HTTPException(409, "year_end.not_available")
     year_end.save_allowance(request.app.state.engine, pid, today.year, body.amount)
     return evaluate_year_end(request, pid)
@@ -935,6 +942,114 @@ def respond_year_end(
 
     try:
         return year_end.resolve(
+            request.app.state.engine, pid, proposal_id, body.action, body.reason, _today()
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.get("/api/portfolios/{pid}/concentration")
+def get_concentration(request: Request, pid: str) -> dict[str, Any]:
+    """Open concentration proposals of a real depot and those answered within the cool-down."""
+    from foliosimlab.app import concentration, watch_rules
+
+    try:
+        cfg = _sim(request).config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    engine = request.app.state.engine
+    if not cfg.opening_positions:
+        return {"status": "not_real", "items": []}
+    if not watch_rules.enabled(engine, concentration.RULE):
+        return {"status": "disabled", "items": []}
+    return concentration.status(engine, pid, _today())
+
+
+@router.post("/api/portfolios/{pid}/concentration/evaluate")
+def evaluate_concentration(request: Request, pid: str) -> dict[str, Any]:
+    from foliosimlab.app import concentration
+    from foliosimlab.app.notifications import notify_run
+
+    today = _today()
+    get_concentration(request, pid)  # validates the portfolio
+    result = concentration.generate(
+        request.app.state.engine, request.app.state.data_dir, pid, today
+    )
+    if result.get("created"):
+        notify_run(
+            request.app.state.engine,
+            request.app.state.data_dir,
+            {"decisions": len(result["created"]), "portfolios": [],
+             "advisory_proposals": result["created"]},
+            "ok",
+            today.isoformat(),
+            request.app.state.scheduler.notify_transport,
+        )  # fmt: skip
+    return result
+
+
+@router.post("/api/portfolios/{pid}/concentration/{proposal_id}/response")
+def respond_concentration(
+    request: Request, pid: str, proposal_id: str, body: YearEndResponseIn
+) -> dict[str, Any]:
+    from foliosimlab.app import concentration
+
+    try:
+        return concentration.resolve(
+            request.app.state.engine, pid, proposal_id, body.action, body.reason, _today()
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.get("/api/portfolios/{pid}/market-watch")
+def get_market_watch(request: Request, pid: str) -> dict[str, Any]:
+    """Open crisis-review and opportunity proposals of a real depot (and answered ones in the
+    cool-down)."""
+    from foliosimlab.app import market_watch, watch_rules
+
+    try:
+        cfg = _sim(request).config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    engine = request.app.state.engine
+    if not cfg.opening_positions:
+        return {"status": "not_real", "items": []}
+    rules = watch_rules.get_rules(engine)
+    if not any(rules[name]["enabled"] for name in market_watch.KINDS):
+        return {"status": "disabled", "items": []}
+    return market_watch.status(engine, pid, _today())
+
+
+@router.post("/api/portfolios/{pid}/market-watch/evaluate")
+def evaluate_market_watch(request: Request, pid: str) -> dict[str, Any]:
+    from foliosimlab.app import market_watch
+    from foliosimlab.app.notifications import notify_run
+
+    today = _today()
+    get_market_watch(request, pid)  # validates the portfolio
+    result = market_watch.generate(request.app.state.engine, request.app.state.data_dir, pid, today)
+    if result.get("created"):
+        notify_run(
+            request.app.state.engine,
+            request.app.state.data_dir,
+            {"decisions": len(result["created"]), "portfolios": [],
+             "advisory_proposals": result["created"]},
+            "ok",
+            today.isoformat(),
+            request.app.state.scheduler.notify_transport,
+        )  # fmt: skip
+    return result
+
+
+@router.post("/api/portfolios/{pid}/market-watch/{proposal_id}/response")
+def respond_market_watch(
+    request: Request, pid: str, proposal_id: str, body: YearEndResponseIn
+) -> dict[str, Any]:
+    from foliosimlab.app import market_watch
+
+    try:
+        return market_watch.resolve(
             request.app.state.engine, pid, proposal_id, body.action, body.reason, _today()
         )
     except ValueError as exc:

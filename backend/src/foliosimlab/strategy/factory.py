@@ -22,11 +22,17 @@ from typing import Any
 import yaml
 
 from foliosimlab.strategy.agents import CoreSatelliteStrategy, HybridStrategy, PassiveStrategy
-from foliosimlab.strategy.base import HoldStrategy, Strategy, TargetWeightsStrategy
+from foliosimlab.strategy.base import (
+    HoldStrategy,
+    RebalanceStrategy,
+    Strategy,
+    SwitchStrategy,
+    TargetWeightsStrategy,
+)
 from foliosimlab.strategy.crisis import CrisisRules
 
 SUPPORTED_VERSIONS = (1,)
-KINDS = ("hold", "target_weights", "passive", "core_satellite", "hybrid")
+KINDS = ("hold", "target_weights", "switch", "rebalance", "passive", "core_satellite", "hybrid")
 
 
 def parse_strategy_yaml(text: str) -> dict[str, Any]:
@@ -61,6 +67,13 @@ def _build(spec: dict[str, Any]) -> Strategy:
             return HoldStrategy()
         if kind == "target_weights":
             return TargetWeightsStrategy({k: Decimal(str(v)) for k, v in spec["weights"].items()})
+        if kind == "rebalance":
+            return RebalanceStrategy(
+                {k: Decimal(str(v)) for k, v in spec["weights"].items()},
+                Decimal(str(spec.get("band", "0.05"))),
+            )
+        if kind == "switch":
+            return SwitchStrategy({k: Decimal(str(v)) for k, v in spec["weights"].items()})
         if kind == "passive":
             return PassiveStrategy(spec)
         if kind == "core_satellite":

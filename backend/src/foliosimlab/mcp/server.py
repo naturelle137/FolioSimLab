@@ -12,6 +12,7 @@ from mcp.types import CallToolResult, TextContent
 from sqlalchemy import text
 
 from foliosimlab.api import data, notifications, performance, portfolios
+from foliosimlab.api import settings as settings_api
 from foliosimlab.api.explain import explanation
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.core.instruments import simulatable
@@ -49,7 +50,8 @@ def make_mcp(app: FastAPI) -> FastMCP:
                 text(
                     "SELECT s.portfolio_id FROM sim_portfolio s "
                     "JOIN portfolio p ON p.id=s.portfolio_id "
-                    "WHERE p.archived=:a ORDER BY s.portfolio_id"
+                    "WHERE p.archived=:a AND p.id NOT IN (SELECT shadow_id FROM portfolio_shadow) "
+                    "ORDER BY s.portfolio_id"
                 ),
                 {"a": int(archived)},
             ).all()
@@ -223,6 +225,60 @@ def make_mcp(app: FastAPI) -> FastMCP:
         (lots before and after) or a refused action flagged ``not_modelled``. Empty for a
         simulation. Booked events only, never announced amounts."""
         return result({"notices": notifications.get_event_notices(request, portfolio_id, days)})
+
+    @server.tool()
+    def get_watch_rules() -> dict[str, Any]:
+        """Hints for real depots: each rule (``year_end``, ``concentration``, ``crisis``,
+        ``opportunity``) on/off, with its threshold as a fraction where it has one
+        (``concentration`` 0.20, ``crisis`` 0.20 = review level, ``opportunity`` 0.15)."""
+        return result(settings_api.get_watch_rules(request))
+
+    @server.tool()
+    def set_watch_rules(
+        year_end_enabled: bool | None = None,
+        concentration_enabled: bool | None = None,
+        concentration_threshold: Decimal | None = None,
+        crisis_enabled: bool | None = None,
+        crisis_threshold: Decimal | None = None,
+        opportunity_enabled: bool | None = None,
+        opportunity_threshold: Decimal | None = None,
+    ) -> dict[str, Any]:
+        """Switch watch rules on/off and set their thresholds (fractions, 0.05-0.95, e.g.
+        ``0.25``); omitted values stay unchanged."""
+        body = settings_api.WatchRulesModel(
+            year_end=None if year_end_enabled is None
+            else settings_api.WatchRuleModel(enabled=year_end_enabled),
+            concentration=None
+            if concentration_enabled is None and concentration_threshold is None
+            else settings_api.WatchRuleModel(
+                enabled=concentration_enabled, threshold=concentration_threshold
+            ),
+            crisis=None
+            if crisis_enabled is None and crisis_threshold is None
+            else settings_api.WatchRuleModel(enabled=crisis_enabled, threshold=crisis_threshold),
+            opportunity=None
+            if opportunity_enabled is None and opportunity_threshold is None
+            else settings_api.WatchRuleModel(
+                enabled=opportunity_enabled, threshold=opportunity_threshold
+            ),
+        )  # fmt: skip
+        return result(settings_api.put_watch_rules(body, request))
+
+    @server.tool()
+    def concentration_proposals(portfolio_id: str) -> dict[str, Any]:
+        """Open concentration proposals of a real depot (and those answered in the last 30
+        days): trigger (weight, threshold), savings-plan redirect with new split and months until
+        below the threshold, sale as second option with fee and tax (or ``not_modelled``),
+        alternative ``do_nothing``. Simulation, not investment advice."""
+        return result(portfolios.get_concentration(request, portfolio_id))
+
+    @server.tool()
+    def market_watch_proposals(portfolio_id: str) -> dict[str, Any]:
+        """Open crisis-review (``crisis_proposal``) and opportunity (``opportunity_proposal``)
+        proposals of a real depot: drawdown from the peak with comparable earlier drawdowns,
+        cost of selling now (fee, tax) or the one-off top-up with the fee of a single order against
+        the plan execution; alternative ``do_nothing``. Simulation, not investment advice."""
+        return result(portfolios.get_market_watch(request, portfolio_id))
 
     @server.tool()
     def depot_summary(portfolio_id: str) -> dict[str, Any]:

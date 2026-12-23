@@ -53,6 +53,13 @@ def test_stdio(tmp_path: Path) -> None:
                 "record_real_transaction",
                 "reverse_real_transaction",
             } <= names
+            assert {"get_watch_rules", "set_watch_rules", "concentration_proposals"} <= names
+            await session.call_tool(
+                "set_watch_rules",
+                {"concentration_enabled": False, "concentration_threshold": "0.25"},
+            )
+            rules = (await session.call_tool("get_watch_rules", {})).structuredContent or {}
+            assert rules["data"]["concentration"] == {"enabled": False, "threshold": "0.25"}
             instruments = await session.call_tool("list_instruments", {})
             assert (instruments.structuredContent or {})["disclaimer"] is True
             listed_instruments = (instruments.structuredContent or {})["data"]

@@ -14,9 +14,10 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import watch_rules
 from foliosimlab.app.language import LANGUAGES, get_language, set_language
 from foliosimlab.app.paths import PORTABLE_FLAG, app_base_dir
 from foliosimlab.app.scheduler import (
@@ -120,6 +121,40 @@ def get_language_setting(request: Request) -> LanguageModel:
 def put_language_setting(body: LanguageModel, request: Request) -> LanguageModel:
     set_language(request.app.state.engine, body.language)
     return body
+
+
+class WatchRuleModel(BaseModel):
+    enabled: bool | None = None
+    threshold: Annotated[Decimal, Field(max_digits=6, decimal_places=4)] | None = None
+
+
+class WatchRulesModel(BaseModel):
+    """Partial update: only the rules sent change (``year_end``, ``concentration``, ...)."""
+
+    model_config = ConfigDict(extra="forbid")
+    year_end: WatchRuleModel | None = None
+    concentration: WatchRuleModel | None = None
+    crisis: WatchRuleModel | None = None
+    opportunity: WatchRuleModel | None = None
+
+
+@router.get("/api/settings/watch-rules")
+def get_watch_rules(request: Request) -> dict[str, dict[str, Any]]:
+    """Hints for real depots: each rule on/off with its threshold (a fraction, ``0.20`` = 20 %)."""
+    return watch_rules.get_rules(request.app.state.engine)
+
+
+@router.put("/api/settings/watch-rules")
+def put_watch_rules(body: WatchRulesModel, request: Request) -> dict[str, dict[str, Any]]:
+    values = {
+        name: getattr(body, name).model_dump(exclude_none=True)
+        for name in body.model_fields_set
+        if getattr(body, name) is not None
+    }
+    try:
+        return watch_rules.save_rules(request.app.state.engine, values)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 class TaxProfileModel(BaseModel):

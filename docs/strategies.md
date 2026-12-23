@@ -103,6 +103,34 @@ invested on the next decision day. The 26.375 % (KapESt 25 % + Soli) only
 raises the hurdle, actual tax comes from the tax engine. Output is a
 simulation, not investment advice.
 
+## Switch (shadow alternatives of a real depot)
+`switch` sells every tradable position outside `weights` on the portfolio's first
+day (fee, FIFO tax and Teilfreistellung as for any sale), then invests the cash
+left towards `weights` (which must sum to 1); positions marked not tradable stay.
+On later days new money is invested towards the weights, nothing is sold. It is
+used by the "switch" alternative of a real depot (`docs/architecture.md`, Shadow
+alternatives) and can be chosen like any other kind.
+```yaml
+version: 1
+kind: switch
+weights: {WORLD_ETF: "1"}
+```
+
+## Rebalance (shadow alternatives of a real depot)
+`rebalance` keeps `weights` (sum 1) with a threshold: on a day on which a weighted
+position is more than `band` (default 0.05, absolute share of the weighted holdings and cash) off
+its weight, the excess of the overweight positions is sold (fee, FIFO tax and
+Teilfreistellung as for any sale) and the cash left is bought into the underweight ones in
+proportion to their deficits. Within the band new money is invested towards the weights.
+Without a price of a weighted instrument that day nothing is rebalanced. Positions outside
+`weights` or marked not tradable stay.
+```yaml
+version: 1
+kind: rebalance
+weights: {WORLD_ETF: "0.6", STOCK_A: "0.4"}
+band: "0.05"
+```
+
 ## Crisis rules (observe / review / act)
 Optional `crisis` block in any strategy config; part of the versioned strategy,
 so thresholds change only through a new config version (next step on).
