@@ -19,7 +19,9 @@ from pathlib import Path
 from types import FrameType
 from typing import IO
 
+from foliosimlab import __version__
 from foliosimlab.app.paths import resolve_data_dir
+from foliosimlab.app.updater import Updater, startup_guard
 
 HOST = "127.0.0.1"
 LOCK_NAME = "instance.lock"
@@ -93,6 +95,14 @@ def window_background(theme: str) -> str:
     return THEME_BACKGROUND.get(theme, THEME_BACKGROUND["light"])
 
 
+def _close_windows() -> None:
+    """Let ``webview.start()`` return (self-update restart); a no-op without a native window."""
+    webview = sys.modules.get("webview")
+    for w in getattr(webview, "windows", []):
+        with contextlib.suppress(Exception):
+            w.destroy()
+
+
 def _open_window(url: str, stop: threading.Event, background: str = "#f5f7fa") -> None:
     """Block until the user closes the window (native) or the process is told to stop."""
     if sys.platform in ("win32", "darwin"):
@@ -116,6 +126,19 @@ def run_desktop(
     port: int | None = None,
     headless: bool = False,
 ) -> int:
+    """Serve until stopped. A requested self-update swaps and restarts after the lock is gone."""
+    holder: list[Updater] = []
+    rc = _serve(data_dir, static_dir, port, headless, holder)
+    return holder[0].finish(rc) if holder else rc
+
+
+def _serve(
+    data_dir: Path | None,
+    static_dir: Path | None,
+    port: int | None,
+    headless: bool,
+    holder: list[Updater],
+) -> int:
     import uvicorn
 
     from foliosimlab.api.settings import stored_theme
@@ -131,10 +154,28 @@ def run_desktop(
             webbrowser.open(url)
         return 0
     try:
+        early = startup_guard(data_dir, __version__)
+        if early is not None:  # the new version failed to start before: previous one restored
+            return early
         app = create_app(data_dir=data_dir, static_dir=static_dir)
         port = free_port() if port is None else port
+        updater: Updater = app.state.updater
+        holder.append(updater)
+        # a restart keeps the port, so the open page finds the new version again
+        updater.launch_args = ["desktop", "--port", str(port)] + (
+            ["--headless"] if headless else []
+        )
+        if static_dir is not None:
+            updater.launch_args += ["--static-dir", str(static_dir)]
         server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=port, log_level="info"))
         stop = threading.Event()
+
+        def _stop_for_update() -> None:
+            server.should_exit = True
+            stop.set()
+            _close_windows()
+
+        updater.stop_hooks.append(_stop_for_update)
         thread = threading.Thread(target=server.run, name="uvicorn", daemon=True)
         thread.start()
         deadline = time.monotonic() + START_TIMEOUT_S

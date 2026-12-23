@@ -988,13 +988,26 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     import uvicorn
 
+    from foliosimlab.app.paths import resolve_data_dir
     from foliosimlab.app.server import create_app
+    from foliosimlab.app.updater import startup_guard
 
+    early = startup_guard(resolve_data_dir(), __version__)
+    if early is not None:
+        return early
     port = args.port if args.port is not None else free_port()
     app = create_app(static_dir=args.static_dir, mcp_http=args.mcp_http)
     print(f"FolioSimLab: http://{HOST}:{port}/", flush=True)
-    uvicorn.run(app, host=HOST, port=port, log_level="info")
-    return 0
+    server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=port, log_level="info"))
+    updater = app.state.updater
+    updater.launch_args = ["serve", "--port", str(port)]
+    if args.static_dir is not None:
+        updater.launch_args += ["--static-dir", str(args.static_dir)]
+    if args.mcp_http:
+        updater.launch_args.append("--mcp-http")
+    updater.stop_hooks.append(lambda: setattr(server, "should_exit", True))
+    server.run()
+    return int(updater.finish(0))
 
 
 if __name__ == "__main__":
