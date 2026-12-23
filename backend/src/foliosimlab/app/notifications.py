@@ -32,9 +32,10 @@ from typing import Any, Protocol
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app.event_notices import LotView, Notice, collect, recent
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
-from foliosimlab.app.portfolio_admin import active_ids
+from foliosimlab.app.portfolio_admin import active_ids, kind_of
 from foliosimlab.app.stop_reasons import stop_text
 from foliosimlab.core.ledger import LedgerState
 from foliosimlab.data.instruments import InstrumentMaster
@@ -46,7 +47,8 @@ from foliosimlab.sim.opening import price_at
 log = logging.getLogger(__name__)
 
 SETTING_KEY = "notifications"
-EVENTS = ("daily_summary", "weekly_digest", "new_decision", "data_problem")
+DCA = "dividend_corporate_action"  # booked dividends and corporate actions of real depots (#377)
+EVENTS = ("daily_summary", "weekly_digest", "new_decision", "data_problem", DCA)
 TOKEN_FILE = Path("secrets") / "telegram_token"
 API = "https://api.telegram.org/bot{token}/sendMessage"
 TIMEOUT_SECONDS = 10.0
@@ -124,10 +126,13 @@ def load_settings(engine: Engine) -> NotificationSettings:
     if row is None:
         return NotificationSettings()
     d = json.loads(row[0])
+    events = [e for e in d.get("events", EVENTS) if e in EVENTS]
+    if not d.get("dca_known") and DCA not in events:  # settings saved before #377: on by default
+        events.append(DCA)
     return NotificationSettings(
         bool(d.get("enabled", False)),
         str(d.get("chat_id", "")),
-        [e for e in d.get("events", EVENTS) if e in EVENTS],
+        events,
         d.get("depots"),
         Decimal(str(d.get("quiet_pct", DEFAULT_QUIET_PCT))),
         int(d.get("stale_days", DEFAULT_STALE_DAYS)),
@@ -142,6 +147,7 @@ def save_settings(engine: Engine, s: NotificationSettings) -> None:
             "enabled": s.enabled,
             "chat_id": s.chat_id,
             "events": s.events,
+            "dca_known": True,
             "depots": s.depots,
             "weekly_weekday": s.weekly_weekday,
             "weekly_last": s.weekly_last,
@@ -233,6 +239,49 @@ _EN_MESSAGE = {
     "w_tax_na": "Realised gains, taxes and allowance: not available (price missing or case not "
     "modelled)",
     "estimate": " (estimated)",
+    "n_head": 'Depot "{name}": dividends and corporate actions of {day}',
+    "n_dividend": "Dividend {name}",
+    "n_gross": "Gross: {amount}",
+    "n_withholding": "Foreign withholding tax: {amount} (creditable: {credit})",
+    "n_withholding_na": "Foreign withholding tax: {amount} (creditable part: not modelled)",
+    "n_taxes": "Income tax {kapest}, solidarity surcharge {soli}, church tax {kist}{est}",
+    "n_net": "Net: {amount}",
+    "n_allowance": "Saver's allowance used by it: {used}; left in {year}: {left}{est}",
+    "n_allowance_na": "Saver's allowance: not available (case not modelled)",
+    "n_paid_out": "Paid out: {amount}",
+    "n_reinvested": "Reinvested: {amount}",
+    "n_rule_below_minimum": "Rule: net below the minimum of {minimum}, paid out instead",
+    "n_rule_minimum_reached": "Rule: net reaches the minimum of {minimum}, reinvested",
+    "n_split": "Split {name}, ratio {ratio}",
+    "n_reverse_split": "Reverse split {name}, ratio {ratio}",
+    "n_spin_off": "Spin-off from {name}: {ratio} new share(s) per share, {share} of the cost "
+    "basis moves to the new shares",
+    "n_stock_merger": "Merger {name}: {ratio} new share(s) per share",
+    "n_cash_merger": "Cash buy-out {name}",
+    "n_delisting": "Delisting {name}",
+    "n_cash": "Cash received: {amount}",
+    "n_before": "Before:",
+    "n_after": "After:",
+    "n_none": "- no shares",
+    "n_lot": "- {day}: {qty} units, cost basis {cost}",
+    "n_lot_unknown": "- acquired: unknown: {qty} units, cost basis {cost}",
+    "n_lots_more": "- … and {n} more lots",
+    "n_new": "New: {name}, booked value (cost basis):",
+    "n_not_modelled": "Corporate action {action} of {name}: not modelled ({reason}), nothing "
+    "was booked.",
+    "r_spin_off_data_incomplete": "data incomplete",
+    "r_stock_merger_data_incomplete": "data incomplete",
+    "r_currency_not_modelled": "currency not modelled",
+    "r_instrument_type_not_modelled": "instrument type not modelled",
+    "r_child_instrument_unknown": "new instrument unknown",
+    "r_late_action_position_changed": "position changed since the ex-date",
+    "r_late_action_received_share_changed": "received shares changed since the ex-date",
+    "r_other": "reason in the decision log",
+    "a_split": "split",
+    "a_spin_off": "spin-off",
+    "a_stock_merger": "merger",
+    "a_cash_merger": "cash buy-out",
+    "a_delisting": "delisting",
 }
 _DE_MESSAGE = {
     "depot": "Depot „{name}“ ({kind}) – Stand {day}",
@@ -276,6 +325,52 @@ _DE_MESSAGE = {
     "w_tax_na": "Realisierte Gewinne, Steuern und Pauschbetrag: nicht verfügbar (Kurs fehlt "
     "oder Fall nicht modelliert)",
     "estimate": " (geschätzt)",
+    "n_head": "Depot „{name}“: Dividenden und Kapitalmaßnahmen vom {day}",
+    "n_dividend": "Dividende {name}",
+    "n_gross": "Brutto: {amount}",
+    "n_withholding": "Ausländische Quellensteuer: {amount} (anrechenbar: {credit})",
+    "n_withholding_na": "Ausländische Quellensteuer: {amount} (anrechenbarer Teil: nicht "
+    "modelliert)",
+    "n_taxes": "Kapitalertragsteuer {kapest}, Soli {soli}, Kirchensteuer {kist}{est}",
+    "n_net": "Netto: {amount}",
+    "n_allowance": "Sparer-Pauschbetrag dadurch genutzt: {used}; übrig {year}: {left}{est}",
+    "n_allowance_na": "Sparer-Pauschbetrag: nicht verfügbar (Fall nicht modelliert)",
+    "n_paid_out": "Ausgezahlt: {amount}",
+    "n_reinvested": "Wieder angelegt: {amount}",
+    "n_rule_below_minimum": "Regel: Netto unter dem Mindestbetrag von {minimum}, stattdessen "
+    "ausgezahlt",
+    "n_rule_minimum_reached": "Regel: Netto erreicht den Mindestbetrag von {minimum}, wieder "
+    "angelegt",
+    "n_split": "Aktiensplit {name}, Verhältnis {ratio}",
+    "n_reverse_split": "Aktienzusammenlegung {name}, Verhältnis {ratio}",
+    "n_spin_off": "Abspaltung von {name}: {ratio} neue Aktie(n) je Aktie, {share} der "
+    "Anschaffungskosten gehen auf die neuen Aktien über",
+    "n_stock_merger": "Aktientausch {name}: {ratio} neue Aktie(n) je Aktie",
+    "n_cash_merger": "Barabfindung {name}",
+    "n_delisting": "Delisting {name}",
+    "n_cash": "Erhaltene Barzahlung: {amount}",
+    "n_before": "Vorher:",
+    "n_after": "Nachher:",
+    "n_none": "- keine Stücke",
+    "n_lot": "- {day}: {qty} Stück, Einstand {cost}",
+    "n_lot_unknown": "- Kaufdatum unbekannt: {qty} Stück, Einstand {cost}",
+    "n_lots_more": "- … und {n} weitere Lots",
+    "n_new": "Neu: {name}, gebuchter Wert (Einstand):",
+    "n_not_modelled": "Kapitalmaßnahme {action} bei {name}: nicht modelliert ({reason}), es "
+    "wurde nichts gebucht.",
+    "r_spin_off_data_incomplete": "Daten unvollständig",
+    "r_stock_merger_data_incomplete": "Daten unvollständig",
+    "r_currency_not_modelled": "Währung nicht modelliert",
+    "r_instrument_type_not_modelled": "Wertpapierart nicht modelliert",
+    "r_child_instrument_unknown": "neues Wertpapier unbekannt",
+    "r_late_action_position_changed": "Bestand seit dem Ex-Tag verändert",
+    "r_late_action_received_share_changed": "erhaltene Aktien seit dem Ex-Tag verändert",
+    "r_other": "Grund im Entscheidungsprotokoll",
+    "a_split": "Aktiensplit",
+    "a_spin_off": "Abspaltung",
+    "a_stock_merger": "Aktientausch",
+    "a_cash_merger": "Barabfindung",
+    "a_delisting": "Delisting",
 }
 
 
@@ -303,6 +398,96 @@ def _day(d: date, lang: str) -> str:
 
 def _month(ym: str, lang: str) -> str:
     return ym if lang == "en" else f"{ym[5:]}/{ym[:4]}"
+
+
+def _qty(value: Decimal, lang: str) -> str:
+    places = max(0, min(6, -value.normalize().as_tuple().exponent))  # type: ignore[operator]
+    return _num(value, lang, places)
+
+
+def _lots_lines(lots: list[LotView], m: dict[str, str], lang: str, limit: int = 6) -> list[str]:
+    if not lots:
+        return [m["n_none"]]
+    lines = [
+        (m["n_lot"] if x.acquired_on else m["n_lot_unknown"]).format(
+            day=_day(x.acquired_on, lang) if x.acquired_on else "",
+            qty=_qty(x.quantity, lang),
+            cost=_eur(x.cost, lang),
+        )
+        for x in lots[:limit]
+    ]
+    if len(lots) > limit:
+        lines.append(m["n_lots_more"].format(n=len(lots) - limit))
+    return lines
+
+
+def render_notice(n: Notice, lang: str = "de") -> str:
+    """One booked dividend or corporate action (or a refused action) in money terms."""
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    if n.kind == "not_modelled":
+        reason = m.get(f"r_{n.reason}", m["r_other"])
+        return m["n_not_modelled"].format(
+            action=m.get(f"a_{n.action}", n.action or ""), name=n.instrument, reason=reason
+        )
+    if n.kind == "dividend":
+        assert n.gross is not None and n.withholding is not None and n.net is not None
+        est = m["estimate"] if n.estimate else ""
+
+        def e(v: Decimal | None) -> str:
+            return _eur(v if v is not None else Decimal(0), lang)
+
+        lines = [m["n_dividend"].format(name=n.instrument), m["n_gross"].format(amount=e(n.gross))]
+        if n.creditable is None:
+            lines.append(m["n_withholding_na"].format(amount=e(n.withholding)))
+        else:
+            lines.append(m["n_withholding"].format(amount=e(n.withholding), credit=e(n.creditable)))
+        lines.append(
+            m["n_taxes"].format(kapest=e(n.kapest), soli=e(n.soli), kist=e(n.church_tax), est=est)
+        )
+        lines.append(m["n_net"].format(amount=e(n.net)))
+        if n.allowance_used_by is None:
+            lines.append(m["n_allowance_na"])
+        else:
+            lines.append(
+                m["n_allowance"].format(
+                    used=e(n.allowance_used_by), year=n.day.year, left=e(n.allowance_left), est=est
+                )
+            )
+        if n.payout:
+            lines.append(m["n_paid_out"].format(amount=e(n.payout)))
+        if n.reinvested:
+            lines.append(m["n_reinvested"].format(amount=e(n.reinvested)))
+        if n.rule:
+            lines.append(m[f"n_rule_{n.rule}"].format(minimum=e(n.minimum)))
+        return "\n".join(lines)
+    key = {"split": "n_split", "reverse_split": "n_reverse_split"}.get(n.kind, f"n_{n.kind}")
+    share = _pct(n.cost_share, lang).replace("+", "") if n.cost_share is not None else ""
+    lines = [m[key].format(name=n.instrument, ratio=n.ratio, share=share)]
+    lines.append(m["n_before"])
+    lines += _lots_lines(n.before, m, lang)
+    lines.append(m["n_after"])
+    lines += _lots_lines(n.after, m, lang)
+    if n.new_instrument:
+        lines.append(m["n_new"].format(name=n.new_instrument))
+        lines += _lots_lines(n.new_lots, m, lang)
+    if n.cash:
+        lines.append(m["n_cash"].format(amount=_eur(n.cash, lang)))
+    return "\n".join(lines)
+
+
+def render_notice_blocks(name: str, notices: list[Notice], lang: str = "de") -> list[str]:
+    """One block per depot and day; a day too long for one message is split by notice."""
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    blocks: list[str] = []
+    for day in sorted({n.day for n in notices}):
+        head = m["n_head"].format(name=name, day=_day(day, lang))
+        parts = [render_notice(n, lang) for n in notices if n.day == day]
+        whole = "\n\n".join([head, *parts])
+        if len(whole) <= TELEGRAM_LIMIT - 200:
+            blocks.append(whole)
+        else:
+            blocks += [f"{head}\n\n{p}" for p in parts]
+    return blocks
 
 
 def render_depot(s: DepotSummary, lang: str = "de") -> str:
@@ -539,20 +724,64 @@ def build_messages(
     lang: str = "de",
     warnings: list[DepotWarnings] | None = None,
     names: dict[str, str] | None = None,
+    notices: dict[str, list[Notice]] | None = None,
 ) -> list[str]:
     """Messages (German or English) for the selected events; empty when nothing is to report.
 
     ``summaries``: the depots to describe, already restricted to those that advanced and are not
-    quiet. ``warnings``: data warnings per depot; ``names``: depot names by portfolio id.
+    quiet. ``warnings``: data warnings per depot; ``names``: depot names by portfolio id;
+    ``notices``: booked dividends and corporate actions per portfolio id.
     """
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
     portfolios = detail.get("portfolios", [])
     blocks: list[str] = []
     if "daily_summary" in events:
         blocks += [render_depot(s, lang) for s in summaries]
+    if DCA in events:
+        for pid, items in (notices or {}).items():
+            blocks += render_notice_blocks((names or {}).get(pid, pid), items, lang)
     n = int(detail.get("decisions", 0))
     if "new_decision" in events and n:
         blocks.append(m["decisions"].format(n=n))
+    if "new_decision" in events:
+        for proposal in detail.get("advisory_proposals", []):
+            payload = proposal["payload"]
+            name = (names or {}).get(proposal["portfolio_id"], proposal["portfolio_id"])
+            if lang == "en":
+                lines = [
+                    f'Open year-end proposal for "{name}"',
+                    "Trigger: unused annual saver's allowance.",
+                ]
+            else:
+                lines = [
+                    f"Offener Jahresendvorschlag für Depot „{name}“",
+                    "Anlass: noch nicht genutzter Sparer-Pauschbetrag.",
+                ]
+            for sale in payload["sales"]:
+                lots = ", ".join(f"{lot['id']}: {lot['quantity']}" for lot in sale["lots"])
+                if lang == "en":
+                    lines.append(
+                        f"Sell and rebuy {sale['quantity']} {sale['name']} (lots {lots}); "
+                        f"gain {_eur(Decimal(sale['gain']), lang)}, "
+                        f"order fees {_eur(Decimal(sale['sell_fee']), lang)} + "
+                        f"{_eur(Decimal(sale['buy_fee']), lang)}, estimated later tax saved "
+                        f"{_eur(Decimal(sale['later_tax_saved']), lang)}."
+                    )
+                else:
+                    lines.append(
+                        f"{sale['quantity']} {sale['name']} verkaufen und zurückkaufen "
+                        f"(Lose {lots}); Gewinn {_eur(Decimal(sale['gain']), lang)}, "
+                        f"Ordergebühren {_eur(Decimal(sale['sell_fee']), lang)} + "
+                        f"{_eur(Decimal(sale['buy_fee']), lang)}, später geschätzt "
+                        f"{_eur(Decimal(sale['later_tax_saved']), lang)} Steuern gespart."
+                    )
+            lines.append(
+                "Estimates; loss pots are offset first. Alternative: do nothing."
+                if lang == "en"
+                else "Steuerwerte geschätzt; Verlusttöpfe werden zuerst verrechnet "
+                "(§ 20 Abs. 6 EStG). Alternative: Nichts tun."
+            )
+            blocks.append("\n".join(lines))
     if "data_problem" in events:
         errors = detail.get("data_errors", [])
         failed = [p for p in portfolios if p["status"] == "failed"]
@@ -622,6 +851,44 @@ def _warnings_for(
     ]
 
 
+def notices_for(
+    engine: Engine,
+    data_dir: Path,
+    settings: NotificationSettings,
+    detail: dict[str, Any] | None = None,
+    today: date | None = None,
+    window_days: int = 30,
+) -> dict[str, list[Notice]]:
+    """Booked dividends and corporate actions of the real depots, by portfolio id.
+
+    With ``detail`` (a scheduler run): what that run booked (ledger sequence above the one before
+    the run, refused actions after the last day before it). Without: the last ``window_days``
+    days up to ``today`` (preview). Only depots the user marked as real, and chosen ones.
+    """
+    if DCA not in settings.events:
+        return {}
+    out: dict[str, list[Notice]] = {}
+    for pid in active_ids(engine):
+        if (settings.depots is not None and pid not in settings.depots) or (
+            kind_of(engine, pid) != "real"
+        ):
+            continue
+        if detail is None:
+            found = recent(engine, data_dir, pid, window_days, today)
+        else:
+            item = next((p for p in detail.get("portfolios", []) if p["portfolio_id"] == pid), None)
+            if item is None or item.get("status") != "ok" or "seq_before" not in item:
+                continue
+            before = item.get("day_before")
+            found = collect(
+                engine, data_dir, pid, since_sequence=item["seq_before"],
+                after_day=date.fromisoformat(before) if before else None,
+            )  # fmt: skip
+        if found:
+            out[pid] = found
+    return out
+
+
 def preview(
     engine: Engine, data_dir: Path, kind: str = "daily", today: date | None = None
 ) -> dict[str, Any]:
@@ -634,11 +901,15 @@ def preview(
     warnings = _warnings_for(engine, data_dir, s, today) if "data_problem" in s.events else []
     flagged = {w.portfolio_id for w in warnings if w}
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    notices = notices_for(engine, data_dir, s, today=today) if kind != "weekly" else {}
     if kind == "weekly":  # as of each depot's last day
         blocks = [render_weekly(x, lang) for x in summaries]
     else:
         blocks = [render_depot(x, lang) for x in summaries]
         blocks += [render_warnings(w, lang) for w in warnings if w]
+        names = depot_names(engine)
+        for pid, items in notices.items():
+            blocks += render_notice_blocks(names.get(pid, pid), items, lang)
     messages = chunk(blocks, m["footer"])
     if not messages:
         messages = [f"{m['nothing']}\n\n{m['footer']}"]
@@ -647,6 +918,7 @@ def preview(
         "messages": messages,
         "summaries": [x.to_dict() for x in summaries],
         "warnings": [asdict(w) for w in warnings if w],
+        "notices": {pid: [x.to_dict() for x in items] for pid, items in notices.items()},
         "quiet": [
             x.portfolio_id
             for x in summaries
@@ -678,13 +950,19 @@ def notify_run(
         )
         flagged = {w.portfolio_id for w in warnings if w}
         has_event = "new_decision" in settings.events and int(detail.get("decisions", 0)) > 0
+        notices = notices_for(engine, data_dir, settings, detail)
         summaries = (
             [
                 x
                 for x in summaries_for(
                     engine, data_dir, only=advanced(detail), wanted=settings.depots
                 )
-                if not is_quiet(x, settings.quiet_pct, x.portfolio_id in flagged, has_event)
+                if not is_quiet(
+                    x,
+                    settings.quiet_pct,
+                    x.portfolio_id in flagged,
+                    has_event or x.portfolio_id in notices,
+                )
             ]
             if "daily_summary" in settings.events
             else []
@@ -696,9 +974,14 @@ def notify_run(
                 "portfolios": [
                     p for p in detail.get("portfolios", []) if p["portfolio_id"] in settings.depots
                 ],
+                "advisory_proposals": [
+                    p
+                    for p in detail.get("advisory_proposals", [])
+                    if p["portfolio_id"] in settings.depots
+                ],
             }
         messages = build_messages(
-            settings.events, detail, summaries, lang, warnings, depot_names(engine)
+            settings.events, detail, summaries, lang, warnings, depot_names(engine), notices
         )
         for message in messages:
             notifier.send(message)

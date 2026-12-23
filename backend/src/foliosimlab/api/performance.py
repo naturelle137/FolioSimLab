@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from foliosimlab.api.notifications import recent_notices
 from foliosimlab.api.portfolios import _sim
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.optimise_service import run_optimise
@@ -279,7 +280,10 @@ def get_performance(
     request: Request, pid: str, risk_free: Decimal = Decimal(0), net_values: bool = True
 ) -> dict[str, Any]:
     """``net_values=false`` leaves out ``net_liquidation_value``; all notices stay (much faster)."""
-    return performance(request, pid, risk_free, liquidation="values" if net_values else "flags")
+    out = performance(request, pid, risk_free, liquidation="values" if net_values else "flags")
+    # The notice above the positions of a real depot (#377): booked in the last 30 days.
+    out["event_notices"] = recent_notices(request, pid)
+    return out
 
 
 @router.get("/api/portfolios/{pid}/withdrawals")

@@ -99,6 +99,7 @@ from foliosimlab.tax.rules import (
     basiszins_for,
     rules_for,
 )
+from foliosimlab.tax.withholding import WithholdingRule
 from foliosimlab.tax.withholding import rule_for as withholding_rule
 
 EUR = "EUR"
@@ -190,6 +191,17 @@ class _Year:
     paid: dict[str, Decimal] = field(
         default_factory=lambda: {"kapest": ZERO, "soli": ZERO, "kist": ZERO}
     )
+
+
+def creditable_withholding(
+    rule: WithholdingRule, gross: Decimal, withheld: Decimal, kapest_rate: Decimal
+) -> Decimal:
+    """Creditable part of the foreign withholding tax on one dividend.
+
+    § 32d Abs. 5 Satz 1 EStG: at most 25 % foreign tax on the single dividend (``kapest_rate``)
+    and, by the treaty, at most the treaty rate; never more than was withheld.
+    """
+    return min(withheld, round_cents(gross * min(rule.treaty_rate, kapest_rate)))
 
 
 class TaxEngine:
@@ -395,12 +407,13 @@ class TaxEngine:
         Abs. 1 Satz 4. Dividends before ``credit_rules_from`` were booked before the #235 fix,
         which deducted the credit in full; they keep that so replay equals the ledger.
         """
-        rule = withholding_rule(self._inst(e.instrument_id).dividend_country, e.event_time.year)
+        inst = self._inst(e.instrument_id)
+        rule = withholding_rule(inst.dividend_country, e.event_time.year)
         if rule is None or self._is_fund(e.instrument_id):
             self._flag(WITHHOLDING_CREDIT, e, e.instrument_id)
             return
         w, g = e.withholding.amount, e.gross.amount
-        credit = min(w, round_cents(g * min(rule.treaty_rate, cur.rules.kapest_rate)))
+        credit = creditable_withholding(rule, g, w, cur.rules.kapest_rate)
         # Without church tax q is deducted after rounding, as always (same result by the law).
         if e.event_time.date() < self.credit_rules_from or not self.profile.church_tax_rate:
             cur.booked_credit += credit

@@ -130,6 +130,7 @@
       "preview_weekly": "Wochenbericht",
       "event_new_decision": "Neue Entscheidung",
       "event_data_problem": "Daten veraltet oder fehlerhaft",
+      "event_dividend_corporate_action": "Dividende und Kapitalmaßnahme (Echtdepot)",
       "depots": "Depots in der Nachricht",
       "quietPct": "Ruhige Tage: Schwelle der Tagesänderung (%)",
       "quietPctHint": "Liegt die Tagesänderung eines Depots darunter und gibt es weder Warnung noch neue Entscheidung, entfällt seine Tageszusammenfassung. Warnungen werden immer gesendet.",
@@ -326,6 +327,55 @@
     }
   },
   "portfolio": {
+    "eventNotices": {
+      "title": "Dividenden und Kapitalmaßnahmen der letzten 30 Tage",
+      "dot": "–",
+      "dismiss": "Ausblenden",
+      "dismissLabel": "Hinweis zu {name} ausblenden",
+      "disclaimer": "Nur gebuchte Ereignisse, keine angekündigten Beträge. Simulation, keine Anlageberatung.",
+      "estimate": "geschätzt",
+      "kind": {
+        "dividend": "Dividende {name}",
+        "split": "Aktiensplit {name}, Verhältnis {ratio}",
+        "reverse_split": "Aktienzusammenlegung {name}, Verhältnis {ratio}",
+        "spin_off": "Abspaltung von {name}: {ratio} neue Aktie(n) je Aktie, {share} der Anschaffungskosten gehen auf die neuen Aktien über",
+        "stock_merger": "Aktientausch {name}: {ratio} neue Aktie(n) je Aktie",
+        "cash_merger": "Barabfindung {name}",
+        "delisting": "Delisting {name}"
+      },
+      "gross": "Brutto: {amount}",
+      "withholding": "Ausländische Quellensteuer: {amount} (anrechenbar: {credit})",
+      "withholdingNa": "Ausländische Quellensteuer: {amount} (anrechenbarer Teil: nicht modelliert)",
+      "taxes": "Kapitalertragsteuer {kapest}, Soli {soli}, Kirchensteuer {kist}",
+      "net": "Netto: {amount}",
+      "allowance": "Sparer-Pauschbetrag dadurch genutzt: {used}; übrig {year}: {left}",
+      "allowanceNa": "Sparer-Pauschbetrag: nicht verfügbar (Fall nicht modelliert)",
+      "paidOut": "Ausgezahlt: {amount}",
+      "reinvested": "Wieder angelegt: {amount}",
+      "rule": {
+        "below_minimum": "Regel: Netto unter dem Mindestbetrag von {minimum}, stattdessen ausgezahlt",
+        "minimum_reached": "Regel: Netto erreicht den Mindestbetrag von {minimum}, wieder angelegt"
+      },
+      "before": "Vorher:",
+      "after": "Nachher:",
+      "none": "keine Stücke",
+      "lot": "{day}: {qty} Stück, Einstand {cost}",
+      "lotUnknown": "Kaufdatum unbekannt: {qty} Stück, Einstand {cost}",
+      "received": "Neu: {name}, gebuchter Wert (Einstand):",
+      "cash": "Erhaltene Barzahlung: {amount}",
+      "notModelled": "Kapitalmaßnahme {action} bei {name}: nicht modelliert ({reason}), es wurde nichts gebucht.",
+      "action": { "split": "Aktiensplit", "spin_off": "Abspaltung", "stock_merger": "Aktientausch", "cash_merger": "Barabfindung", "delisting": "Delisting" },
+      "reason": {
+        "spin_off_data_incomplete": "Daten unvollständig",
+        "stock_merger_data_incomplete": "Daten unvollständig",
+        "currency_not_modelled": "Währung nicht modelliert",
+        "instrument_type_not_modelled": "Wertpapierart nicht modelliert",
+        "child_instrument_unknown": "neues Wertpapier unbekannt",
+        "late_action_position_changed": "Bestand seit dem Ex-Tag verändert",
+        "late_action_received_share_changed": "erhaltene Aktien seit dem Ex-Tag verändert",
+        "other": "Grund im Entscheidungsprotokoll"
+      }
+    },
     "depot": {
       "realTitle": "Echtdepots",
       "real": "Echtdepot",
@@ -680,7 +730,9 @@
       "delisting": "Delisting",
       "tax_shortfall": "Nachschuss für die Steuer",
       "savings_plan": "Sparplan-Ausführung",
-      "opening": "Übernahme aus Bestandsdepot"
+      "opening": "Übernahme aus Bestandsdepot",
+      "year_end_proposal": "Jahresendvorschlag",
+      "year_end_response": "Antwort auf Jahresendvorschlag"
     },
     "outcomes": {
       "hold": "Halten",
@@ -691,7 +743,10 @@
       "review": "Prüfen",
       "act": "Handeln",
       "resolved": "Beendet",
-      "skipped": "Übersprungen"
+      "skipped": "Übersprungen",
+      "proposed": "Offen",
+      "accepted": "Angenommen",
+      "dismissed": "Abgelehnt"
     },
     "flags": {
       "late_distribution_year_not_modelled": "Nachgebuchte Fondsausschüttung zählt im Buchungsjahr; Vorabpauschale des Ex-Jahres nicht korrigiert",
@@ -1519,5 +1574,33 @@
     "feeMoneyOptional": "Bitte einen Betrag ab 0 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen) oder leer lassen.",
     "feeRate": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen).",
     "feeRateOptional": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen), oder leer lassen."
+  },
+  "yearEnd": {
+    "title": "Jahresendvorschlag",
+    "error": "Der Vorschlag konnte nicht geladen oder gespeichert werden.",
+    "ask": "Wie viel Sparer-Pauschbetrag wurde in diesem Jahr bereits außerhalb dieses Depots genutzt? Die Angabe gilt für dieses Kalenderjahr.",
+    "usedElsewhere": "Anderswo bereits genutzter Pauschbetrag in Euro",
+    "calculate": "Vorschlag berechnen",
+    "missingData": "Für einen Vorschlag fehlen aktuelle Kurse oder ein aktueller Depotstand.",
+    "notModelled": "Dieser Steuerfall ist nicht modelliert; ein Vorschlag ist nicht möglich.",
+    "open": "Vorschlag · offen",
+    "accepted": "Angenommen",
+    "dismissed": "Abgelehnt",
+    "trigger": "Anlass: Noch {amount} Sparer-Pauschbetrag verfügbar.",
+    "asOf": "Depotstand: {day}",
+    "trade": "{quantity} Anteile verkaufen und zurückkaufen; Kurs {price} vom {day}.",
+    "lot": "FIFO-Los {id}: {quantity} Anteile",
+    "estimated": "(geschätzt)",
+    "figures": "Realisierter Gewinn {gain}; steuerpflichtig {taxable}; genutzter Pauschbetrag {allowance}.",
+    "costs": "Verkaufsgebühr {sell}, Kaufgebühr {buy}; später geschätzt {saved} Steuern gespart.",
+    "estimateNotice": "Steuerwerte für übernommene Lose sind geschätzt; frühere Steuerdaten fehlen.",
+    "lossNotice": "Verlusttöpfe werden vor dem Pauschbetrag verrechnet (§ 20 Abs. 6 EStG).",
+    "savingAssumption": "Die spätere Ersparnis setzt dieselben Steuersätze und keinen dann verfügbaren Pauschbetrag oder Verlusttopf voraus. Gebühren und Kurse können sich ändern.",
+    "alternative": "Alternative: Nichts tun.",
+    "disclaimer": "Simulation, keine Anlageberatung. Es wird nichts ausgeführt.",
+    "reason": "Begründung",
+    "accept": "Annehmen",
+    "dismiss": "Ablehnen",
+    "recordedReason": "Begründung: {reason}"
   }
 }
