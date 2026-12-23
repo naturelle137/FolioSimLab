@@ -36,11 +36,17 @@ from foliosimlab.app.event_notices import LotView, Notice, collect, recent
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import active_ids, kind_of
+from foliosimlab.app.shadows import short_name
 from foliosimlab.app.stop_reasons import stop_text
 from foliosimlab.core.ledger import LedgerState
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MANUAL, MarketStore
-from foliosimlab.perf.depot_summary import DepotSummary, depot_summary
+from foliosimlab.perf.depot_summary import (
+    AlternativeDiff,
+    DepotSummary,
+    VsAlternatives,
+    depot_summary,
+)
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.sim.opening import price_at
 
@@ -236,6 +242,11 @@ _EN_MESSAGE = {
     "w_realised": "Realised gains {year}: {amount}{est}",
     "w_taxes": "Taxes {year} (income tax, solidarity surcharge, church tax): {amount}{est}",
     "w_allowance": "Saver's allowance {year}: {used} of {total} used, {left} left{est}",
+    "w_vs": "Your depot vs. alternatives since {takeover} (after tax if sold): best {best}, "
+    "worst {worst}",
+    "w_vs_one": "Your depot vs. alternatives since {takeover} (after tax if sold): {best}",
+    "w_vs_na": "Your depot vs. alternatives: not available yet (still computing, or a price or "
+    "tax calculation is missing)",
     "w_tax_na": "Realised gains, taxes and allowance: not available (price missing or case not "
     "modelled)",
     "estimate": " (estimated)",
@@ -322,6 +333,11 @@ _DE_MESSAGE = {
     "w_realised": "Realisierte Gewinne {year}: {amount}{est}",
     "w_taxes": "Steuern {year} (Kapitalertragsteuer, Soli, Kirchensteuer): {amount}{est}",
     "w_allowance": "Sparer-Pauschbetrag {year}: {used} von {total} genutzt, {left} übrig{est}",
+    "w_vs": "Dein Depot vs. Alternativen seit {takeover} (nach Steuern bei Verkauf): beste "
+    "{best}, schlechteste {worst}",
+    "w_vs_one": "Dein Depot vs. Alternativen seit {takeover} (nach Steuern bei Verkauf): {best}",
+    "w_vs_na": "Dein Depot vs. Alternativen: noch nicht verfügbar (wird berechnet, oder ein Kurs "
+    "oder eine Steuerberechnung fehlt)",
     "w_tax_na": "Realisierte Gewinne, Steuern und Pauschbetrag: nicht verfügbar (Kurs fehlt "
     "oder Fall nicht modelliert)",
     "estimate": " (geschätzt)",
@@ -565,11 +581,28 @@ def render_weekly(s: DepotSummary, lang: str = "de") -> str:
         lines.append(m["w_allowance"].format(year=a.year, used=_eur(a.used, lang),
                                              total=_eur(a.total, lang), left=_eur(a.left, lang),
                                              est=est))  # fmt: skip
+    v = s.vs_alternatives
+    if v is not None:
+        lines.append(_vs_line(v, m, lang))
     if s.stale:
         items = "; ".join(m["stale_item"].format(name=x.name, day=_day(x.bar_date, lang),
                                                  age=x.age_days) for x in s.stale)  # fmt: skip
         lines.append(m["stale"].format(items=items))
     return "\n".join(lines)
+
+
+def _vs_line(v: VsAlternatives, m: dict[str, str], lang: str) -> str:
+    """ "Dein Depot vs. Alternativen": best and worst alternative, EUR difference to the depot."""
+    if v.best is None or v.worst is None:
+        return m["w_vs_na"]
+
+    def one(x: AlternativeDiff) -> str:
+        return f"{short_name(x.alternative, lang)} {_eur(x.difference, lang, True)}"
+
+    takeover = _day(v.takeover, lang)
+    if v.best.alternative == v.worst.alternative:
+        return m["w_vs_one"].format(takeover=takeover, best=one(v.best))
+    return m["w_vs"].format(takeover=takeover, best=one(v.best), worst=one(v.worst))
 
 
 def weekly_target(run_day: date, weekday: int) -> date:
@@ -608,8 +641,17 @@ def weekly_summaries(
     for i in (i for i in active_ids(engine) if wanted is None or i in wanted):
         s = depot_summary(engine, MarketStore(data_dir), sim, i, target)
         if s.day is not None and s.day >= monday:
-            out.append(s)
+            out.append(with_alternatives(engine, data_dir, s))
     return out
+
+
+def with_alternatives(engine: Engine, data_dir: Path, s: DepotSummary) -> DepotSummary:
+    """Add "Dein Depot vs. Alternativen" to the summary of a real depot that has shadows."""
+    if s.kind == "real":
+        from foliosimlab.api.alternatives import digest_line
+
+        s.vs_alternatives = digest_line(engine, data_dir, s.portfolio_id)
+    return s
 
 
 # -- data warnings -----------------------------------------------------------------------------
@@ -904,7 +946,7 @@ def preview(
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
     notices = notices_for(engine, data_dir, s, today=today) if kind != "weekly" else {}
     if kind == "weekly":  # as of each depot's last day
-        blocks = [render_weekly(x, lang) for x in summaries]
+        blocks = [render_weekly(with_alternatives(engine, data_dir, x), lang) for x in summaries]
     else:
         blocks = [render_depot(x, lang) for x in summaries]
         blocks += [render_warnings(w, lang) for w in warnings if w]

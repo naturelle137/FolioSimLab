@@ -121,6 +121,8 @@ RATIONALES = {
     "strategy.hold.not_tradable": "Instrument nicht handelbar; Position halten.",
     "strategy.passive.invest_cashflow": "Verfügbares Kapital passiv investieren.",
     "strategy.switch.day_one": "Alle Positionen verkaufen und in die Zielanlage umschichten.",
+    "strategy.rebalance.threshold": "Abweichung über der Schwelle: Positionen an die Zielgewichte "
+    "angleichen.",
     "strategy.core_satellite.hold": "Positionen halten.",
     "strategy.core_satellite.invest": "Zahlungsmittel gemäß Zielgewichten investieren.",
     "strategy.core_satellite.rebalance": "Positionen an Zielgewichte annähern.",
@@ -182,7 +184,7 @@ REASONS = {
 }  # fmt: skip
 STRATEGIES = {
     "passive": "Passiv", "core_satellite": "Kern und Satelliten", "hybrid": "Hybrid",
-    "target_weights": "Zielgewicht", "switch": "Umschichtung",
+    "target_weights": "Zielgewicht", "switch": "Umschichtung", "rebalance": "Rebalancing",
 }  # fmt: skip
 # Enumerated payload values by field name.
 _LEVELS = {"none": "Keine", "observe": "Beobachten", "review": "Prüfen", "act": "Handeln"}
@@ -220,6 +222,7 @@ ORDER_RATIONALES = {
     "crisis rebalance": "Umschichtung durch die Krisenregel",
     "savings plan": "Sparplan ausführen",
     "switch to target": "Umschichtung in die Zielanlage",
+    "rebalance to target": "Auf die Zielgewichte zurückführen",
 }
 # Upper-case tokens that are not instruments.
 SAFE_TOKENS = {"EUR", "USD", "ETF", "TWR", "XIRR", "ISIN", "KI", "FIFO", "GBP", "CHF"}
@@ -342,6 +345,8 @@ _EN = {
         "strategy.hold.not_tradable": "Instrument not tradable; hold the position.",
         "strategy.passive.invest_cashflow": "Invest the available capital passively.",
         "strategy.switch.day_one": "Sell all positions and switch into the target holding.",
+        "strategy.rebalance.threshold": "Deviation above the threshold: move positions to the "
+        "target weights.",
         "strategy.core_satellite.hold": "Hold positions.",
         "strategy.core_satellite.invest": "Invest cash according to the target weights.",
         "strategy.core_satellite.rebalance": "Move positions towards the target weights.",
@@ -402,7 +407,7 @@ _EN = {
     },
     "STRATEGIES": {
         "passive": "Passive", "core_satellite": "Core and satellites", "hybrid": "Hybrid",
-        "target_weights": "Target weight", "switch": "Switch",
+        "target_weights": "Target weight", "switch": "Switch", "rebalance": "Rebalancing",
     },
     "ORDER_RATIONALES": {
         "invest cashflow": "Invest the cash flow",
@@ -413,6 +418,7 @@ _EN = {
         "crisis rebalance": "Rebalancing by the crisis rule",
         "savings plan": "Execute the savings plan",
         "switch to target": "Switch into the target holding",
+        "rebalance to target": "Move back to the target weights",
     },
 }  # fmt: skip
 _VALUES_EN = {

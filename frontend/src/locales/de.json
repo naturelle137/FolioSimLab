@@ -565,7 +565,8 @@
       "hybrid": "Hybrid",
       "hold": "Halten",
       "target_weights": "Zielgewichte",
-      "switch": "Umschichtung in eine Zielanlage"
+      "switch": "Umschichtung in eine Zielanlage",
+      "rebalance": "Rebalancing auf Zielgewichte"
     },
     "pricesChanged": "Ein Kurs des letzten simulierten Tages wurde nachträglich geändert, und der Kurs der Simulation ist nicht gespeichert. Gewicht und Gewinn/Verlust fehlen, damit sich keine zwei Kurse mischen. Sie erscheinen wieder, sobald ein neuer Tag simuliert ist.",
     "prices": {
@@ -612,7 +613,8 @@
       "dividend_reinvestment": "Dividende wieder anlegen.",
       "target_weight": "Auf Zielgewicht {weight} zukaufen.",
       "savings_plan": "Sparplan ausführen.",
-      "switch_to_target": "Umschichtung in die Zielanlage."
+      "switch_to_target": "Umschichtung in die Zielanlage.",
+      "rebalance_to_target": "Auf die Zielgewichte zurückgeführt."
     },
     "reasons": {
       "late_split_position_changed": "Split erst nach dem Ex-Tag bekannt: Bestand seither durch Verkauf, Umtausch, Fusion oder Abspaltung verändert, nicht nachbuchbar",
@@ -891,6 +893,9 @@
     },
     "switch": {
       "day_one": "Alle Positionen verkaufen und in die Zielanlage umschichten."
+    },
+    "rebalance": {
+      "threshold": "Abweichung über der Schwelle: Positionen an die Zielgewichte angleichen."
     }
   },
   "instrument": {
@@ -1595,9 +1600,16 @@
       "net": "Wert nach Steuern bei Verkauf",
       "difference": "Unterschied zum Depot"
     },
+    "choose": "Welche Alternativen sollen mitlaufen? (noch {n} möglich)",
+    "sample": {
+      "mixed": "Strategie: bis {date} im Nachhinein gewählt (in-sample), danach out-of-sample",
+      "out": "Strategie: ab der Übernahme out-of-sample"
+    },
     "names": {
       "keep": "Depot unverändert halten",
-      "switch": "Alles in {benchmark} umschichten"
+      "switch": "Alles in {benchmark} umschichten",
+      "rebalance": "Rebalancing auf Zielgewichte",
+      "hybrid": "Hybrid-Strategie"
     },
     "benchmarks": {
       "msci-world": "Welt-ETF (MSCI World)",
@@ -1620,6 +1632,11 @@
       "alternatives_not_a_real_depot": "Alternativen gibt es nur für ein echtes Depot.",
       "alternatives_benchmark_unknown": "Die Vergleichsanlage ist nicht registriert.",
       "alternatives_prices_missing": "Für {id} fehlen Kurse am Übernahmetag. Bitte zuerst die Kurse aktualisieren.",
+      "alternatives_hybrid_no_stocks": "Für die Hybrid-Strategie braucht das Depot mindestens eine Einzelaktie.",
+      "alternatives_hybrid_core": "Die Vergleichsanlage muss genau ein Wertpapier enthalten, um als Kern zu dienen.",
+      "alternatives_weights_invalid": "Die Zielgewichte müssen positiv sein und zusammen 100 % ergeben.",
+      "alternatives_weights_unknown": "Für {id} gibt es im Depot kein Wertpapier.",
+      "alternatives_no_positions": "Das Depot hat keine handelbare Position mit Kurs für ein Rebalancing.",
       "unknown": "Die Alternativen konnten nicht angelegt werden."
     },
     "depotRow": "{name} (Ihr Depot)"

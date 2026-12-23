@@ -49,6 +49,7 @@ def valid(kind: str) -> dict[str, Any]:
         "hold": {},
         "target_weights": {"weights": {"EUR1": "0.5", "EUR3": "0.5"}},
         "switch": {"weights": {"EUR1": "0.5", "EUR3": "0.5"}},
+        "rebalance": {"weights": {"EUR1": "0.5", "EUR3": "0.5"}},
         "passive": {"instrument": "EUR1"},
         "core_satellite": {"core": "EUR1", "satellites": ["EUR3"], "core_weight": "0.8"},
         "hybrid": {"core": "EUR1", "universe": ["EUR3"], "holdings": 1},
@@ -176,7 +177,13 @@ def test_every_documented_and_form_strategy_is_accepted(client: TestClient) -> N
     full = [s for s in specs if "kind" in s]
     full += [{"version": 1, "kind": "passive", "instrument": "WORLD_ETF", **s}
              for s in specs if "kind" not in s]  # fmt: skip  # the crisis block
-    assert {s["kind"] for s in full} == {"passive", "core_satellite", "hybrid", "switch"}
+    assert {s["kind"] for s in full} == {
+        "passive",
+        "core_satellite",
+        "hybrid",
+        "switch",
+        "rebalance",
+    }
     assert any("crisis" in s for s in full)
     for spec in full:
         request = body(spec, False)

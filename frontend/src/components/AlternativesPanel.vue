@@ -12,7 +12,8 @@ interface Entry { value: string | null; net_liquidation_value: string | null; fe
 interface Alternative extends Partial<Entry> {
   shadow_id: string
   alternative: string
-  kind: 'keep' | 'switch'
+  kind: 'keep' | 'switch' | 'rebalance' | 'hybrid'
+  in_sample_until: string | null
   benchmark: string | null
   status: 'ok' | 'pending'
   verdict: 'better' | 'worse' | 'equal' | 'unavailable' | 'pending'
@@ -40,7 +41,15 @@ const benchmarkName = (ref: string | null) => {
   const id = (ref ?? '').split('@')[0] ?? ''
   return te(`alternatives.benchmarks.${id}`) ? t(`alternatives.benchmarks.${id}`) : id
 }
-const label = (a: Alternative) => (a.kind === 'keep' ? t('alternatives.names.keep') : t('alternatives.names.switch', { benchmark: benchmarkName(a.benchmark) }))
+const label = (a: Alternative) => (a.kind === 'switch' ? t('alternatives.names.switch', { benchmark: benchmarkName(a.benchmark) }) : t(`alternatives.names.${a.kind}`))
+/** Strategy shadows only: which part of the run was chosen with hindsight (in-sample). */
+const isStrategy = (a: Alternative) => a.kind === 'rebalance' || a.kind === 'hybrid'
+const sample = (a: Alternative) => (a.in_sample_until ? t('alternatives.sample.mixed', { date: day(a.in_sample_until) }) : t('alternatives.sample.out'))
+/** The key of an available alternative as the request that creates it. */
+const request = (key: string) => {
+  const [kind = '', ref = ''] = key.split(':')
+  return kind === 'switch' || kind === 'hybrid' ? { kind, benchmark: ref.split('@')[0] } : { kind }
+}
 /** One plain sentence per alternative: what it would have yielded compared with the depot. */
 const sentence = (a: Alternative) => {
   const params = { name: label(a), date: day(data.value?.takeover ?? ''), amount: a.difference == null ? '' : money(String(Math.abs(Number(a.difference)))), basis: a.basis ? t(`alternatives.basis.${a.basis}`) : '' }
@@ -49,6 +58,10 @@ const sentence = (a: Alternative) => {
 const rows = computed(() => (data.value?.alternatives ?? []).filter(a => a.status === 'ok'))
 const pending = computed(() => (data.value?.alternatives ?? []).some(a => a.status === 'pending'))
 const missing = computed(() => data.value?.available ?? [])
+const chosen = ref<string[]>([])
+const slots = computed(() => Math.max((data.value?.limit ?? 0) - (data.value?.alternatives.length ?? 0), 0))
+const nameOf = (key: string) => label({ kind: request(key).kind, benchmark: key.split(':')[1] ?? null } as Alternative)
+watch(missing, m => { chosen.value = m.slice(0, slots.value) }, { immediate: true })
 const series = computed(() => {
   const d = data.value
   if (!d?.depot) return []
@@ -85,7 +98,7 @@ async function load() {
 async function start() {
   busy.value = true
   errorKey.value = ''
-  const alternatives = missing.value.map(a => (a === 'keep' ? { kind: 'keep' } : { kind: 'switch', benchmark: a.split(':')[1]?.split('@')[0] }))
+  const alternatives = chosen.value.map(request)
   try {
     await apiSend<{ shadows: { job: Job }[] }>('POST', `/portfolios/${props.portfolioId}/alternatives`, { alternatives })
   } catch (e) { errorKey.value = e instanceof ApiError ? e.message : 'unknown' }
@@ -125,11 +138,31 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       >
         {{ errorText }}
       </p>
+      <fieldset
+        v-if="missing.length && slots"
+        class="choices"
+      >
+        <legend>{{ $t('alternatives.choose', { n: slots }) }}</legend>
+        <label
+          v-for="key in missing"
+          :key="key"
+          class="choice"
+        >
+          <input
+            v-model="chosen"
+            type="checkbox"
+            :value="key"
+            :data-testid="`alternative-choice-${key.split(':')[0]}`"
+            :disabled="!chosen.includes(key) && chosen.length >= slots"
+          >
+          {{ nameOf(key) }}
+        </label>
+      </fieldset>
       <button
-        v-if="missing.length && data.alternatives.length < data.limit"
+        v-if="missing.length && slots"
         type="button"
         data-testid="alternatives-start"
-        :disabled="busy"
+        :disabled="busy || !chosen.length"
         @click="start"
       >
         {{ $t('alternatives.start') }}
@@ -185,6 +218,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
               >
                 <th scope="row">
                   {{ label(a) }}
+                  <small
+                    v-if="isStrategy(a)"
+                    class="muted sample"
+                    data-testid="alternative-sample"
+                  >{{ sample(a) }}</small>
                 </th>
                 <td class="num">
                   {{ money(a.value) }}
@@ -227,6 +265,9 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
 
 <style scoped>
 .chart { height: 18rem; width: 100%; margin-block: var(--space-4); }
+.choices { border: 0; padding: 0; margin: 0 0 var(--space-3); }
+.choice { display: block; }
+.sample { display: block; font-weight: normal; }
 .sentences { padding-left: var(--space-4); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
