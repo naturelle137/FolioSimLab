@@ -440,6 +440,7 @@ class PortfolioOut(BaseModel):
     not_simulatable: list[NotSimulatableOut] = []  # configured, but never traded (currency)
     kind: Literal["real", "simulation"] = "simulation"
     archived: bool = False
+    shadow_of: str | None = None  # the real depot this portfolio is an alternative of (#367)
 
 
 @router.get("/api/portfolios")
@@ -449,7 +450,8 @@ def list_portfolios(request: Request, archived: bool = False) -> list[PortfolioO
         ids = c.execute(
             text(
                 "SELECT p.id FROM portfolio p JOIN sim_portfolio s ON s.portfolio_id=p.id "
-                "WHERE p.archived=:a ORDER BY p.created_at, p.id"
+                "WHERE p.archived=:a AND p.id NOT IN (SELECT shadow_id FROM portfolio_shadow) "
+                "ORDER BY p.created_at, p.id"
             ),
             {"a": int(archived)},
         )
@@ -507,6 +509,7 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         not_simulatable=blocked,
         kind=admin.kind_of(request.app.state.engine, pid),
         archived=admin.is_archived(request.app.state.engine, pid),
+        shadow_of=admin.shadow_of(request.app.state.engine, pid),
     )
 
 

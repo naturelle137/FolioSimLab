@@ -514,7 +514,8 @@
       "core_satellite": "Kern und Satelliten",
       "hybrid": "Hybrid",
       "hold": "Halten",
-      "target_weights": "Zielgewichte"
+      "target_weights": "Zielgewichte",
+      "switch": "Umschichtung in eine Zielanlage"
     },
     "pricesChanged": "Ein Kurs des letzten simulierten Tages wurde nachträglich geändert, und der Kurs der Simulation ist nicht gespeichert. Gewicht und Gewinn/Verlust fehlen, damit sich keine zwei Kurse mischen. Sie erscheinen wieder, sobald ein neuer Tag simuliert ist.",
     "prices": {
@@ -560,7 +561,8 @@
       "crisis_rebalance": "Krisenregel: Rückführung auf Zielgewichte.",
       "dividend_reinvestment": "Dividende wieder anlegen.",
       "target_weight": "Auf Zielgewicht {weight} zukaufen.",
-      "savings_plan": "Sparplan ausführen."
+      "savings_plan": "Sparplan ausführen.",
+      "switch_to_target": "Umschichtung in die Zielanlage."
     },
     "reasons": {
       "late_split_position_changed": "Split erst nach dem Ex-Tag bekannt: Bestand seither durch Verkauf, Umtausch, Fusion oder Abspaltung verändert, nicht nachbuchbar",
@@ -831,6 +833,9 @@
       "hold": "Positionen halten.",
       "invest": "Kapital gemäß Bewertung investieren.",
       "switch": "Positionen aufgrund höherer Bewertung wechseln."
+    },
+    "switch": {
+      "day_one": "Alle Positionen verkaufen und in die Zielanlage umschichten."
     }
   },
   "instrument": {
@@ -1519,5 +1524,49 @@
     "feeMoneyOptional": "Bitte einen Betrag ab 0 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen) oder leer lassen.",
     "feeRate": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen).",
     "feeRateOptional": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen), oder leer lassen."
+  },
+  "alternatives": {
+    "title": "Vergleich mit Alternativen",
+    "intro": "Lassen Sie Alternativen ab dem Übernahmetag mitlaufen: Sie sehen, ob Ihr Depot nach Steuern und Gebühren besser abschneidet als das unveränderte Halten oder ein Umstieg in einen Welt-ETF. Die Alternativen übernehmen Bestand, Einzahlungen und Sparpläne des Depots.",
+    "start": "Alternativen mitlaufen lassen",
+    "pending": "Die Alternativen werden berechnet und erscheinen, sobald sie den letzten Tag des Depots erreicht haben.",
+    "unavailable": "Der Vergleich ist gerade nicht verfügbar.",
+    "asOf": "Seit der Übernahme am {takeover}, Stand {date}.",
+    "chart": "Verlauf des Werts nach Steuern bei Verkauf: Ihr Depot und die Alternativen",
+    "note": "Simulation mit denselben Einzahlungen, Gebühren und Steuerregeln für alle, keine Anlageberatung. Später im Depot gebuchte Geschäfte übernehmen die Alternativen nicht.",
+    "columns": {
+      "name": "Anlage",
+      "value": "Wert",
+      "net": "Wert nach Steuern bei Verkauf",
+      "difference": "Unterschied zum Depot"
+    },
+    "names": {
+      "keep": "Depot unverändert halten",
+      "switch": "Alles in {benchmark} umschichten"
+    },
+    "benchmarks": {
+      "msci-world": "Welt-ETF (MSCI World)",
+      "world-allworld-50-50": "Welt- und All-World-ETF (je 50 %)"
+    },
+    "basis": {
+      "net": "nach Steuern und Gebühren",
+      "value": "nach Gebühren (ohne Steuer bei einem Verkauf)"
+    },
+    "sentence": {
+      "better": "»{name}« hätte seit dem {date} {basis} {amount} mehr ergeben als Ihr Depot.",
+      "worse": "»{name}« hätte seit dem {date} {basis} {amount} weniger ergeben als Ihr Depot.",
+      "equal": "»{name}« steht seit dem {date} {basis} genau gleich da wie Ihr Depot.",
+      "unavailable": "»{name}«: Ein Vergleich ist nicht möglich, weil ein Kurs oder eine Steuerberechnung fehlt.",
+      "pending": "»{name}« wird noch berechnet."
+    },
+    "errors": {
+      "alternatives_exists": "Diese Alternative läuft schon mit.",
+      "alternatives_limit": "Pro Depot sind höchstens vier Alternativen möglich.",
+      "alternatives_not_a_real_depot": "Alternativen gibt es nur für ein echtes Depot.",
+      "alternatives_benchmark_unknown": "Die Vergleichsanlage ist nicht registriert.",
+      "alternatives_prices_missing": "Für {id} fehlen Kurse am Übernahmetag. Bitte zuerst die Kurse aktualisieren.",
+      "unknown": "Die Alternativen konnten nicht angelegt werden."
+    },
+    "depotRow": "{name} (Ihr Depot)"
   }
 }

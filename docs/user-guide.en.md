@@ -158,6 +158,9 @@ Every depot is a **real depot** ("Echtdepot") or a **simulation** (choose "Type"
 
 API: `PATCH /api/portfolios/{id}` (`name`, `kind`, `archived`), `DELETE /api/portfolios/{id}`; MCP: `update_portfolio`, `delete_portfolio`.
 
+### Compare with alternatives
+On the depot page of a real depot the section **Vergleich mit Alternativen** (Comparison with alternatives) lets alternatives run from the take-over day: **keep the depot unchanged** and **switch everything into a world ETF** (the switch sells all positions on day one and pays fees and tax on the gains – FIFO, Teilfreistellung, saver's allowance – then buys the ETF; savings plans go into the ETF too). All alternatives get the same deposits, fees and tax rules. The section shows value and value after tax if sold for the depot and each alternative, the difference to the depot in EUR since the take-over, a chart and one sentence per alternative. At most four alternatives per depot; they advance with the daily run and do not appear in the overview or in messages. Bookings made on the depot after the alternatives were created are not copied to them. A simulation, not investment advice.
+
 ## 6. Reading decisions
 **Decisions** lists each strategy proposal with date, outcome (**Hold**, **Decided**, **Executed** or **Rejected**), rationale and the **Alternatives considered** (buy, sell, switch, hold), each with its reason, for example "Taxable sale avoided" or "Advantage below the hurdle". **Doing nothing is a first-class decision.** If no price is available, the position is held and this is recorded visibly.
 

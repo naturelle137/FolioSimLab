@@ -17,6 +17,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.types import Scope
 
 from foliosimlab import __version__
+from foliosimlab.api.alternatives import router as alternatives_router
 from foliosimlab.api.backups import router as backups_router
 from foliosimlab.api.comparison import router as comparison_router
 from foliosimlab.api.data import router as data_router
@@ -124,6 +125,7 @@ def create_app(
     app.include_router(notifications_router)
     app.include_router(fred_router)
     app.include_router(portfolios_router)
+    app.include_router(alternatives_router)
     app.include_router(performance_router)
     app.include_router(settings_router)
     app.include_router(onboarding_router)

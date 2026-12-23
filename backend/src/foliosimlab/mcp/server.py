@@ -49,7 +49,8 @@ def make_mcp(app: FastAPI) -> FastMCP:
                 text(
                     "SELECT s.portfolio_id FROM sim_portfolio s "
                     "JOIN portfolio p ON p.id=s.portfolio_id "
-                    "WHERE p.archived=:a ORDER BY s.portfolio_id"
+                    "WHERE p.archived=:a AND p.id NOT IN (SELECT shadow_id FROM portfolio_shadow) "
+                    "ORDER BY s.portfolio_id"
                 ),
                 {"a": int(archived)},
             ).all()

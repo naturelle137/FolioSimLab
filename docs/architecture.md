@@ -800,6 +800,38 @@ cancels in the deltas. Interfaces: `foliosimlab sim counterfactual --portfolio I
 `run_counterfactual`. Errors are message keys (`counterfactual.*`). A what-if simulation,
 not investment advice.
 
+## Shadow alternatives of a real depot (`app/shadows.py`, `api/alternatives.py`, #367)
+"Alternativen mitlaufen lassen" copies a real depot's opening state into new simulated portfolios
+that start on its take-over day: positions with cost and acquisition date, start capital,
+savings plans (all versions), withdrawal plan, dividend mode, fee and tax profile; guardrails are
+dropped. Same cashflows and conditions, one decision made differently:
+
+- `keep`: the depot's own strategy, nothing sold.
+- `switch:<benchmark id>@<version>`: strategy `switch` (`strategy/base.py`): the first step sells all
+  tradable positions outside the benchmark (`Proposal.share` lets the engine size the buy from the
+  cash left after the sales' fee and tax), then invests that cash in the benchmark's weights; the
+  savings plans are redirected to the benchmark (`perf.compare.redirect_plans`). The default
+  benchmark is `msci-world` of `research/benchmarks.yaml` (registered when first used).
+
+The link is table `portfolio_shadow` (migration 0022: shadow id, depot id, alternative key;
+unique per depot and alternative, at most `shadows.LIMIT` = 4 per depot). A shadow is an ordinary
+portfolio of kind `simulation`: the daily run advances it (`active_ids(shadows=True)`), the
+overview, the depot list, messages and the MCP list leave it out (`shadow_of` in
+`GET /api/portfolios/{id}`), deleting the depot deletes its shadows. The comparison report names a
+depot's shadows with `conditions.identical = true` (a switch's redirected instalments count as the
+same cashflows). Creation refuses a switch whose target has no price on the take-over day
+(`alternatives.prices_missing:<id>`); not modelled: bookings made on the depot after the shadows
+were created are not copied to them.
+
+`POST /api/portfolios/{id}/alternatives` (`{"alternatives": [{"kind": "keep"}, {"kind":
+"switch", "benchmark": "msci-world"}]}`, default both; 409 `alternatives.exists` /
+`alternatives.limit`, 422 `alternatives.not_a_real_depot`) creates them and starts their jobs.
+`GET` returns the depot and each alternative on the last day all of them share: value, net
+liquidation value after tax (the performance API's hypothetical sale), fees and taxes paid, the
+difference to the depot (net, else gross: `basis`), the series for the chart and a `verdict`
+(`better|worse|equal|unavailable|pending`) the depot page turns into one sentence. A simulation,
+not investment advice.
+
 ## Performance API
 `GET /api/portfolios/{id}/performance` derives daily gross valuations from
 snapshots and estimates net liquidation value by replaying the tax engine and
