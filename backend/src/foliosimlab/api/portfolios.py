@@ -894,6 +894,60 @@ def respond_concentration(
         raise HTTPException(409, str(exc)) from None
 
 
+@router.get("/api/portfolios/{pid}/market-watch")
+def get_market_watch(request: Request, pid: str) -> dict[str, Any]:
+    """Open crisis-review and opportunity proposals of a real depot (and answered ones in the
+    cool-down)."""
+    from foliosimlab.app import market_watch, watch_rules
+
+    try:
+        cfg = _sim(request).config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    engine = request.app.state.engine
+    if not cfg.opening_positions:
+        return {"status": "not_real", "items": []}
+    rules = watch_rules.get_rules(engine)
+    if not any(rules[name]["enabled"] for name in market_watch.KINDS):
+        return {"status": "disabled", "items": []}
+    return market_watch.status(engine, pid, _today())
+
+
+@router.post("/api/portfolios/{pid}/market-watch/evaluate")
+def evaluate_market_watch(request: Request, pid: str) -> dict[str, Any]:
+    from foliosimlab.app import market_watch
+    from foliosimlab.app.notifications import notify_run
+
+    today = _today()
+    get_market_watch(request, pid)  # validates the portfolio
+    result = market_watch.generate(request.app.state.engine, request.app.state.data_dir, pid, today)
+    if result.get("created"):
+        notify_run(
+            request.app.state.engine,
+            request.app.state.data_dir,
+            {"decisions": len(result["created"]), "portfolios": [],
+             "advisory_proposals": result["created"]},
+            "ok",
+            today.isoformat(),
+            request.app.state.scheduler.notify_transport,
+        )  # fmt: skip
+    return result
+
+
+@router.post("/api/portfolios/{pid}/market-watch/{proposal_id}/response")
+def respond_market_watch(
+    request: Request, pid: str, proposal_id: str, body: YearEndResponseIn
+) -> dict[str, Any]:
+    from foliosimlab.app import market_watch
+
+    try:
+        return market_watch.resolve(
+            request.app.state.engine, pid, proposal_id, body.action, body.reason, _today()
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
 @router.get("/api/portfolios/{pid}/crisis")
 def get_crisis(request: Request, pid: str) -> dict[str, Any]:
     """Current crisis level and the history of its changes (newest first)."""

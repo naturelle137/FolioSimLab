@@ -830,6 +830,70 @@ def _concentration_message(payload: dict[str, Any], depot: str, lang: str) -> st
     return "\n".join(lines)
 
 
+def _market_watch_message(kind: str, payload: dict[str, Any], depot: str, lang: str) -> str:
+    """Telegram text of a crisis review or opportunity proposal (#379); estimates, never advice."""
+    en = lang == "en"
+    name = payload["name"]
+    if kind == "crisis_proposal":
+        depth, level = _percent(payload["drawdown"], lang), payload["level"]
+        lines = [
+            f'Open crisis review for "{depot}"'
+            if en
+            else f"Offene Krisenprüfung für Depot „{depot}“",
+            f"Trigger: {name} is {depth} below its peak (level {level})."
+            if en
+            else f"Anlass: {name} liegt {depth} unter dem Höchststand (Stufe {level}).",
+        ]
+        history = payload.get("history") or []
+        if history:
+            worst = history[0]
+            lines.append(
+                f"Comparable earlier fall: {_percent(worst['depth'], lang)}, recovered after "
+                f"{worst['months_to_recover']} months."
+                if en
+                else f"Vergleichbarer früherer Rückgang: {_percent(worst['depth'], lang)}, "
+                f"erholt nach {worst['months_to_recover']} Monaten."
+            )
+        sale = payload.get("sale") or {}
+        if sale.get("status") == "not_modelled":
+            lines.append("Selling now: not modelled." if en else "Verkauf jetzt: nicht modelliert.")
+        elif sale:
+            fee, tax = _eur(Decimal(sale["fee"]), lang), _eur(Decimal(sale["tax"]), lang)
+            lines.append(
+                f"Selling now: fee {fee}, estimated tax {tax}."
+                if en
+                else f"Verkauf jetzt: Gebühr {fee}, geschätzte Steuer {tax}."
+            )
+    else:
+        lines = [
+            f'Open top-up proposal for "{depot}"'
+            if en
+            else f"Offener Nachkaufvorschlag für Depot „{depot}“",
+            f"Trigger: {name} is {_percent(payload['below_high'], lang)} below its 52-week high, "
+            f"{_percent(payload['below_mean'], lang)} below its 200-day mean."
+            if en
+            else f"Anlass: {name} liegt {_percent(payload['below_high'], lang)} unter dem "
+            f"52-Wochen-Hoch, {_percent(payload['below_mean'], lang)} unter dem 200-Tage-Mittel.",
+        ]
+        amount = _eur(Decimal(payload["amount"]), lang)
+        single, plan = (
+            _eur(Decimal(payload["fee_single"]), lang),
+            _eur(Decimal(payload["fee_plan"]), lang),
+        )
+        lines.append(
+            f"One-off top-up of {amount}: fee {single} as single order vs. {plan} in the plan."
+            if en
+            else f"Einmalige Aufstockung um {amount}: Gebühr {single} als Einzelorder "
+            f"statt {plan} im Sparplan."
+        )
+    lines.append(
+        "Alternative: do nothing first. Simulation, not investment advice."
+        if en
+        else "Alternative: zuerst Nichts tun. Simulation, keine Anlageberatung."
+    )
+    return "\n".join(lines)
+
+
 def build_messages(
     events: list[str],
     detail: dict[str, Any],
@@ -860,6 +924,9 @@ def build_messages(
         for proposal in detail.get("advisory_proposals", []):
             payload = proposal["payload"]
             name = (names or {}).get(proposal["portfolio_id"], proposal["portfolio_id"])
+            if proposal.get("kind") in ("crisis_proposal", "opportunity_proposal"):
+                blocks.append(_market_watch_message(proposal["kind"], payload, name, lang))
+                continue
             if proposal.get("kind") == "concentration_proposal":
                 blocks.append(_concentration_message(payload, name, lang))
                 continue

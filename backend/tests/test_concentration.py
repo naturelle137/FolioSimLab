@@ -245,6 +245,8 @@ def test_api_settings_and_proposal_flow_with_telegram(
     assert client.get("/api/settings/watch-rules").json() == {
         "year_end": {"enabled": True},
         "concentration": {"enabled": True, "threshold": "0.20"},
+        "crisis": {"enabled": True, "threshold": "0.20"},
+        "opportunity": {"enabled": True, "threshold": "0.15"},
     }
     r = client.put("/api/settings/watch-rules", json={"concentration": {"threshold": "0.9"}})
     assert r.status_code == 200 and r.json()["concentration"]["threshold"] == "0.9"

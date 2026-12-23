@@ -22,7 +22,7 @@ const proposal = { id: 'dec-1', payload }
 
 async function mock(page: Page, calls: { path: string; method: string; body: unknown }[]) {
   let state: Record<string, unknown> = { status: 'open', items: [{ status: 'open', proposal, response: null }] }
-  let rules = { year_end: { enabled: true }, concentration: { enabled: true, threshold: '0.20' } }
+  let rules = { year_end: { enabled: true }, concentration: { enabled: true, threshold: '0.20' }, crisis: { enabled: true, threshold: '0.20' }, opportunity: { enabled: true, threshold: '0.15' } }
   await page.route('**/api/**', async (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname
@@ -107,7 +107,12 @@ for (const width of [1440, 390]) {
     await card.getByLabel('Jahresende: ungenutzten Sparer-Pauschbetrag nutzen').uncheck()
     await card.getByRole('button', { name: 'Speichern' }).click()
     await expect(card.getByRole('status')).toBeVisible()
-    expect(calls[0].body).toEqual({ year_end: { enabled: false }, concentration: { enabled: true, threshold: '0.2550' } })
+    expect(calls[0].body).toEqual({
+      year_end: { enabled: false },
+      concentration: { enabled: true, threshold: '0.2550' },
+      crisis: { enabled: true, threshold: '0.2000' },
+      opportunity: { enabled: true, threshold: '0.1500' },
+    })
     expect((await new AxeBuilder({ page }).include('[data-testid=watch-rules]').analyze()).violations).toEqual([])
     await page.screenshot({ path: shotPath(`watch-rules-${width}.png`), fullPage: true })
   })

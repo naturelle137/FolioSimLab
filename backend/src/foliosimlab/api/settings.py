@@ -134,6 +134,8 @@ class WatchRulesModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
     year_end: WatchRuleModel | None = None
     concentration: WatchRuleModel | None = None
+    crisis: WatchRuleModel | None = None
+    opportunity: WatchRuleModel | None = None
 
 
 @router.get("/api/settings/watch-rules")

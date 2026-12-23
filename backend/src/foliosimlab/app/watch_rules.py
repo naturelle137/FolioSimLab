@@ -28,6 +28,8 @@ class RuleSpec:
 RULES: dict[str, RuleSpec] = {
     "year_end": RuleSpec(),
     "concentration": RuleSpec(default_threshold=Decimal("0.20")),
+    "crisis": RuleSpec(default_threshold=Decimal("0.20")),
+    "opportunity": RuleSpec(default_threshold=Decimal("0.15")),
 }
 
 
