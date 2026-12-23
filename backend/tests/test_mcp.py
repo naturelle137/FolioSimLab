@@ -50,6 +50,8 @@ def test_stdio(tmp_path: Path) -> None:
                 "project_portfolio",
                 "update_portfolio",
                 "delete_portfolio",
+                "record_real_transaction",
+                "reverse_real_transaction",
             } <= names
             assert {"get_watch_rules", "set_watch_rules", "concentration_proposals"} <= names
             await session.call_tool(

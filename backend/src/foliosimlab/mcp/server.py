@@ -153,6 +153,53 @@ def make_mcp(app: FastAPI) -> FastMCP:
         )
 
     @server.tool()
+    def record_real_transaction(
+        portfolio_id: str,
+        kind: Literal["buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal"],
+        day: date,
+        instrument_id: str | None = None,
+        quantity: Decimal | None = None,
+        price: Decimal | None = None,
+        fee: Decimal = Decimal(0),
+        amount: Decimal | None = None,
+        gross: Decimal | None = None,
+        withholding: Decimal = Decimal(0),
+        kapest: Decimal | None = None,
+        soli: Decimal | None = None,
+        kist: Decimal | None = None,
+    ) -> dict[str, Any]:
+        """Record what the broker actually did on a real depot (type "real"): buy, sell,
+        savings_plan (an executed savings plan), dividend (``gross``, foreign ``withholding``),
+        fee, deposit, withdrawal. ``day`` is the real date, up to the last simulated day; a past
+        day updates that day and all later ones. ``kapest``/``soli``/``kist`` (sell, dividend):
+        the tax the broker withheld; entered, it replaces the estimate for that event, left out
+        the estimate stays marked as such. No broker connection, no order is placed."""
+        return result(
+            portfolios.record_real_booking(
+                request,
+                portfolio_id,
+                portfolios.RealBookingIn(
+                    kind=kind, day=day, instrument_id=instrument_id, quantity=quantity,
+                    price=price, fee=fee, amount=amount, gross=gross, withholding=withholding,
+                    kapest=kapest, soli=soli, kist=kist,
+                ),
+            )
+        )  # fmt: skip
+
+    @server.tool()
+    def reverse_real_transaction(
+        portfolio_id: str, sequence: int, reason: str | None = None
+    ) -> dict[str, Any]:
+        """Correct a real booking: cancel it (with its fee and tax entries) by a reversal event,
+        then record it again with ``record_real_transaction``. Both stay in the journal.
+        ``sequence`` is the journal sequence of the real booking."""
+        return result(
+            portfolios.reverse_real_booking(
+                request, portfolio_id, sequence, portfolios.ReverseIn(reason=reason)
+            )
+        )
+
+    @server.tool()
     def delete_portfolio(portfolio_id: str, confirm_name: str) -> dict[str, Any]:
         """Delete a portfolio and all its events for good (a backup is taken first). The caller
         must pass the portfolio's exact name as ``confirm_name``."""

@@ -409,6 +409,22 @@ Under **Settings**, section **Local language model**, choose the **Provider** (*
 ### Decision explanations
 **Show explanation** in the decision journal gives a source-labelled explanation of a decision. It starts as a fixed template in the interface language, based on stored facts. A model-generated text is accepted only if every number, date and instrument appears in the cited facts; otherwise the template is used and the reason recorded. Explanations are cached immutably. Internal record references and technical field names are not shown; the cited facts carry translated labels and values. They document the simulation and are not recommendations.
 
+## Real bookings on a real depot
+
+On a real depot the journal offers **Record a real booking**: buy, sell,
+savings-plan execution, dividend (gross, foreign withholding), fee, deposit and withdrawal with the
+real date, price, quantity and order fee. Nothing is sent to the broker. A date in the past (at most
+the last calculated day) changes that day and all later ones: positions, FIFO lots, tax pots and
+performance are recalculated from the events.
+
+If the broker withheld tax (capital gains tax, solidarity surcharge, church tax), enter it on a sale
+or dividend; it replaces the tax engine's estimate for that booking (also an entered 0). Blank
+fields stay estimates. The journal marks bookings **real** and the simulation's figures
+**estimated**. A correction is a reversal: original and reversal stay visible, then you
+book again. A real dividend replaces the simulated one of the same security including its payout or
+reinvestment. Not modelled and refused: a fund purchase or distribution in a closed year (advance lump
+sum already booked), securities outside the depot, foreign currency, negative cash. Not investment advice.
+
 ## Hints for real depots (concentration)
 
 If after the daily run one position of a real depot is above the weight threshold (default 20 %; with look-through where fund holdings are imported), a **proposal** with status "open" appears at the top of the depot page and arrives via Telegram (event "New decision"). It names weight and threshold, first recommends to **redirect the savings plans** (new split, months until below the threshold at current amounts and unchanged prices; no sale, no tax), then a **sale** as second option with fee and estimated tax (or "not modelled"), and lists "do nothing" as the alternative. Accepting or dismissing needs a reason and is kept in the decision log; nothing is executed. There is at most one open proposal per depot and position, and a 30-day pause after an answer. Under **Settings → Hints for real depots** each rule (year end, concentration) can be switched on or off and its threshold set (API `/api/settings/watch-rules`, MCP `get_watch_rules`, `set_watch_rules`, `concentration_proposals`). Simulation, not investment advice.

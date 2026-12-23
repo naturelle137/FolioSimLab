@@ -4,6 +4,7 @@
 portfolio, gap-free); freshly built events carry ``sequence=0``.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -22,6 +23,12 @@ def parse_ref(ref: object) -> tuple[str, date, str] | None:
     return head.split(":", 2)[2], date.fromisoformat(day), kind
 
 
+# ``source`` of an event: the simulation books it (an estimate) or the user recorded it from the
+# broker's statements (#360).
+SOURCE_SIM = "sim"
+SOURCE_REAL = "real"
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LedgerEvent:
     portfolio_id: str
@@ -30,6 +37,7 @@ class LedgerEvent:
     causation_id: str | None = None
     decision_id: str | None = None
     data_ref: str | None = None  # reference to the market-data observation used
+    source: str = SOURCE_SIM
 
 
 def effective_day(e: LedgerEvent) -> date:
@@ -205,6 +213,19 @@ class InterestPaid(LedgerEvent):
     amount: Money
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Reversal(LedgerEvent):
+    """Cancels the event with sequence ``reverses``; both stay in the journal (#360).
+
+    ``event_time`` is that of the cancelled event, so every view of that day and later ones
+    replays without it. A replay leaves the cancelled event out (:func:`effective`): lots,
+    cash, realised results and tax pots follow from the remaining events. No money moves.
+    """
+
+    reverses: int
+    reason: str | None = None
+
+
 EVENT_TYPES: dict[str, type[LedgerEvent]] = {
     t.__name__: t
     for t in (
@@ -224,8 +245,23 @@ EVENT_TYPES: dict[str, type[LedgerEvent]] = {
         TaxRefund,
         InterestPaid,
         Vorabpauschale,
+        Reversal,
     )
 }
 
 # What the tax engine books itself: never its input.
 TAX_BOOKINGS = (TaxPaid, TaxRefund, Vorabpauschale)
+
+
+def voided(events: Iterable[LedgerEvent]) -> set[int]:
+    """Sequences cancelled by a :class:`Reversal`."""
+    return {e.reverses for e in events if isinstance(e, Reversal)}
+
+
+def effective(events: Iterable[LedgerEvent]) -> list[LedgerEvent]:
+    """What a replay applies: cancelled events and the reversals themselves left out, in
+    time order (the sequence breaks ties). A booking on a past day sorts into its day."""
+    events = list(events)
+    gone = voided(events)
+    keep = [e for e in events if e.sequence not in gone and not isinstance(e, Reversal)]
+    return sorted(keep, key=lambda e: (e.event_time, e.sequence))
