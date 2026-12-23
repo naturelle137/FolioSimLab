@@ -78,6 +78,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByText('Wird geladen…')).toHaveCount(0, { timeout: 30_000 })
     await page.getByRole('tab', { name: 'Positionen' }).click()
     const row = page.getByRole('row', { name: /Synthetik Altwert/ })
+    await expect(row).toBeVisible({ timeout: 30_000 })
     await expect(row).toContainText('DE000SYNTH09')
     await expect(row).toContainText('26.02.2021')
     await expect(row).toContainText('7 Tage alt')
