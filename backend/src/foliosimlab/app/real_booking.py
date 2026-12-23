@@ -27,6 +27,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Literal
+from uuid import uuid4
 
 from sqlalchemy import Connection, text
 
@@ -51,7 +52,7 @@ from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.ledger import LedgerError, LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.store import MarketStore
-from foliosimlab.decisions.records import list_decisions
+from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
 from foliosimlab.perf.depot_summary import _value
 from foliosimlab.sim.engine import Simulator, booked_fund_prices
 from foliosimlab.sim.received import instrument_map
@@ -62,6 +63,12 @@ Kind = Literal["buy", "sell", "savings_plan", "dividend", "fee", "deposit", "wit
 KINDS: tuple[str, ...] = ("buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal")
 TAX_KINDS = ("kapest", "soli", "kist")  # kinds of the tax events of the engine
 SAVINGS_PLAN_CAUSE = "real:savings_plan"
+# Decisions of the advisory proposals (#366, #378, #379), their answers, and the booking record.
+PROPOSAL_KINDS = (
+    "year_end_proposal", "concentration_proposal", "crisis_proposal", "opportunity_proposal",
+)  # fmt: skip
+PROPOSAL_RESPONSES = ("year_end_response", "concentration_response", "market_watch_response")
+PROPOSAL_BOOKING = "proposal_booking"
 OWN = "@own"  # causation of a booking's fee and taxes until its sequence is known
 # An estimated dividend stands for a real one paid up to this long after its ex-date.
 DIVIDEND_WINDOW = timedelta(days=120)
@@ -130,13 +137,63 @@ class RealBookings:
         self.ledger: LedgerService = sim.ledger
 
     # -- entry points ----------------------------------------------------------------
-    def record(self, pid: str, b: RealBooking) -> Booked:
-        """Record ``b``; also cancels the estimates it replaces. All or nothing."""
+    def record(
+        self, pid: str, b: RealBooking, proposal_id: str | None = None, today: date | None = None
+    ) -> Booked:
+        """Record ``b``; also cancels the estimates it replaces. All or nothing.
+
+        ``proposal_id``: the accepted proposal (#393) the form was opened from; the booking is
+        linked to it by a ``proposal_booking`` decision (the proposal and its answer stay as
+        they are). An unknown or not accepted proposal refuses the booking.
+        """
         base_currency, last = self._check_depot(pid, b.day)
+        if proposal_id is not None:
+            self._check_proposal(pid, proposal_id)
         current = self.ledger.events(pid)
         after_last = self.ledger.state(pid).last_sequence
         events, gone = self._events(pid, b, base_currency, current, last)
-        return self._commit(pid, events, gone, current, b.day, after_last)
+        done = self._commit(pid, events, gone, current, b.day, after_last)
+        if proposal_id is not None:
+            self._link_proposal(pid, proposal_id, done.sequences, today or date.today())
+        return done
+
+    def _check_proposal(self, pid: str, proposal_id: str) -> None:
+        decisions = list_decisions(self.engine, pid)
+        if not any(d.id == proposal_id and d.kind in PROPOSAL_KINDS for d in decisions):
+            raise RealBookingError("real.proposal_unknown")
+        if not any(
+            d.kind in PROPOSAL_RESPONSES
+            and d.outcome == "accepted"
+            and d.payload.get("proposal_id") == proposal_id
+            for d in decisions
+        ):
+            raise RealBookingError("real.proposal_not_accepted")
+
+    def _link_proposal(self, pid: str, proposal_id: str, sequences: list[int], day: date) -> None:
+        """The decision log's record that the accepted proposal was booked (immutable)."""
+        with self.engine.begin() as c:
+            ordinal = c.execute(
+                text(
+                    "SELECT COALESCE(MAX(ordinal),0)+1 FROM decision "
+                    "WHERE portfolio_id=:p AND day=:d"
+                ),
+                {"p": pid, "d": day.isoformat()},
+            ).scalar_one()
+            insert_decisions(
+                c,
+                [
+                    DecisionRecord(
+                        str(uuid4()),
+                        pid,
+                        day,
+                        int(ordinal),
+                        PROPOSAL_BOOKING,
+                        "advisory",
+                        "booked",
+                        payload={"proposal_id": proposal_id, "sequences": sequences},
+                    )  # fmt: skip
+                ],
+            )
 
     def reverse(self, pid: str, sequence: int, reason: str | None = None) -> Booked:
         """Cancel a real booking (and what belongs to it); enter it again to correct it."""

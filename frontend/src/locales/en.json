@@ -745,7 +745,8 @@
       "savings_plan": "Savings-plan execution",
       "opening": "Taken over from existing depot",
       "year_end_proposal": "Year-end proposal",
-      "year_end_response": "Response to year-end proposal"
+      "year_end_response": "Response to year-end proposal",
+      "proposal_booking": "Booking for proposal"
     },
     "outcomes": {
       "hold": "Hold",
@@ -759,7 +760,8 @@
       "skipped": "Skipped",
       "proposed": "Open",
       "accepted": "Accepted",
-      "dismissed": "Dismissed"
+      "dismissed": "Dismissed",
+      "booked": "Booked"
     },
     "flags": {
       "late_distribution_year_not_modelled": "Late fund distribution counts in the booking year; the Vorabpauschale of the ex-date's year is not corrected",
@@ -950,9 +952,13 @@
         "event_unknown": "No such booking.",
         "invalid": "The booking is not valid: {value}",
         "sim_job_running": "A calculation is running. Try again afterwards.",
-        "sim_portfolio_unknown": "Unknown depot."
-      }
-    }
+        "sim_portfolio_unknown": "Unknown depot.",
+        "proposal_unknown": "The proposal this booking comes from is unknown.",
+        "proposal_not_accepted": "The proposal was not accepted."
+      },
+      "fromProposal": "Pre-filled from the accepted proposal (order {n} of {total}): {kind} {quantity} × {name} at the last close {price} of {day}. Compare with the broker's statement and adjust; nothing is sent to the broker."
+    },
+    "proposalBooked": "Booked as entry no. {sequences} – for proposal {proposal}."
   },
   "strategy": {
     "hold": {
@@ -1778,7 +1784,9 @@
     "reason": "Reason",
     "accept": "Accept",
     "dismiss": "Dismiss",
-    "recordedReason": "Reason: {reason}"
+    "recordedReason": "Reason: {reason}",
+    "redirectAccepted": "Accepted: adjust these savings plans in the \"Strategy\" tab. Nothing is booked for this.",
+    "bookSale": "Record the sale as a real booking"
   },
   "watchRules": {
     "title": "Hints for real depots",

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { apiGet, apiSend } from '@/api/client'
 import { useFormat } from '@/i18n/format'
+import { saleOrder, topUpOrder, type BookRequest } from '@/proposalOrders'
 
 interface Sale {
   status?: string; name?: string; quantity?: string; price?: string; price_date?: string; proceeds?: string
@@ -24,6 +25,7 @@ interface Item {
 }
 interface Result { status: string; items: Item[] }
 const props = defineProps<{ portfolioId: string }>()
+const emit = defineEmits<{ book: [request: BookRequest] }>()
 const { number, day } = useFormat()
 const money = (s: string | undefined) => number(s ?? '0', { style: 'currency', currency: 'EUR' })
 const percent = (s: string | undefined) => number(s ?? '0', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -46,7 +48,13 @@ async function respond(item: Item, action: 'accepted' | 'dismissed') {
   const reason = (reasons.value[item.proposal.id] ?? '').trim()
   if (!reason) return
   busy.value = true; error.value = false
-  try { result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/market-watch/${item.proposal.id}/response`, { action, reason }) }
+  try {
+    result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/market-watch/${item.proposal.id}/response`, { action, reason })
+    // Accepted: the real-booking form opens with the sale (crisis) or one instalment (top-up), #393.
+    const p = item.proposal.payload
+    const order = action !== 'accepted' ? null : item.proposal.kind === 'crisis_proposal' ? saleOrder(p.sale, p.key, p.name) : topUpOrder(p)
+    if (order) emit('book', { proposalId: item.proposal.id, orders: [order] })
+  }
   catch { error.value = true } finally { busy.value = false }
 }
 watch(() => props.portfolioId, () => { result.value = null; void load() })

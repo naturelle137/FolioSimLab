@@ -745,7 +745,8 @@
       "savings_plan": "Sparplan-Ausführung",
       "opening": "Übernahme aus Bestandsdepot",
       "year_end_proposal": "Jahresendvorschlag",
-      "year_end_response": "Antwort auf Jahresendvorschlag"
+      "year_end_response": "Antwort auf Jahresendvorschlag",
+      "proposal_booking": "Buchung zum Vorschlag"
     },
     "outcomes": {
       "hold": "Halten",
@@ -759,7 +760,8 @@
       "skipped": "Übersprungen",
       "proposed": "Offen",
       "accepted": "Angenommen",
-      "dismissed": "Abgelehnt"
+      "dismissed": "Abgelehnt",
+      "booked": "Gebucht"
     },
     "flags": {
       "late_distribution_year_not_modelled": "Nachgebuchte Fondsausschüttung zählt im Buchungsjahr; Vorabpauschale des Ex-Jahres nicht korrigiert",
@@ -950,9 +952,13 @@
         "event_unknown": "Diese Buchung gibt es nicht.",
         "invalid": "Die Buchung ist nicht zulässig: {value}",
         "sim_job_running": "Es läuft gerade eine Berechnung. Bitte danach erneut versuchen.",
-        "sim_portfolio_unknown": "Depot unbekannt."
-      }
-    }
+        "sim_portfolio_unknown": "Depot unbekannt.",
+        "proposal_unknown": "Der Vorschlag, aus dem die Buchung stammt, ist unbekannt.",
+        "proposal_not_accepted": "Der Vorschlag wurde nicht angenommen."
+      },
+      "fromProposal": "Vorbelegt aus dem angenommenen Vorschlag (Order {n} von {total}): {kind} {quantity} × {name} zum letzten Schlusskurs {price} vom {day}. Bitte mit der Abrechnung des Brokers abgleichen und anpassen; es wird nichts an den Broker gesendet."
+    },
+    "proposalBooked": "Gebucht als Buchung Nr. {sequences} – zum Vorschlag {proposal}."
   },
   "strategy": {
     "hold": {
@@ -1778,7 +1784,9 @@
     "reason": "Begründung",
     "accept": "Annehmen",
     "dismiss": "Ablehnen",
-    "recordedReason": "Begründung: {reason}"
+    "recordedReason": "Begründung: {reason}",
+    "redirectAccepted": "Angenommen: Passe diese Sparpläne im Reiter „Strategie“ an. Dafür wird nichts gebucht.",
+    "bookSale": "Verkauf als echte Buchung erfassen"
   },
   "watchRules": {
     "title": "Hinweise für Echtdepots",

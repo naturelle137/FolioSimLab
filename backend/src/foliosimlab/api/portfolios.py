@@ -651,9 +651,10 @@ class RealBookingIn(BaseModel):
     kapest: Decimal | None = None
     soli: Decimal | None = None
     kist: Decimal | None = None
+    proposal_id: str | None = None  # the accepted proposal the form was opened from (#393)
 
     def booking(self) -> RealBooking:
-        return RealBooking(**self.model_dump())
+        return RealBooking(**self.model_dump(exclude={"proposal_id"}))
 
 
 class RealBookingOut(BaseModel):
@@ -690,7 +691,7 @@ def record_real_booking(request: Request, pid: str, body: RealBookingIn) -> Real
     broker withheld. No broker connection, no order. Estimates it replaces are cancelled."""
     service = _real_bookings(request, pid)
     try:
-        done = service.record(pid, body.booking())
+        done = service.record(pid, body.booking(), body.proposal_id, _today())
     except RealBookingError as exc:
         raise _real_error(exc) from exc
     return RealBookingOut(

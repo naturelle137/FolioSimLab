@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { apiGet, apiSend } from '@/api/client'
 import { decimalInput } from '@/decimal'
 import { useFormat } from '@/i18n/format'
+import { yearEndOrders, type BookRequest } from '@/proposalOrders'
 
 interface Sale {
   instrument_id: string; name: string; quantity: string; price: string; price_date: string
@@ -17,6 +18,7 @@ interface Result {
   response?: { payload: { reason: string } } | null
 }
 const props = defineProps<{ portfolioId: string }>()
+const emit = defineEmits<{ book: [request: BookRequest] }>()
 const { locale } = useI18n()
 const { number, day } = useFormat()
 const punctuation = { dot: '·', open: '(', close: ')' }
@@ -47,7 +49,13 @@ async function save() {
 async function respond(action: 'accepted' | 'dismissed') {
   if (!result.value?.proposal || !reason.value.trim()) return
   busy.value = true; error.value = false
-  try { result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/year-end/${result.value.proposal.id}/response`, { action, reason: reason.value.trim() }) }
+  try {
+    const id = result.value.proposal.id
+    result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/year-end/${id}/response`, { action, reason: reason.value.trim() })
+    // Accepted: the real-booking form opens with the proposed sale and re-buy (#393); cancelling keeps the answer.
+    const orders = action === 'accepted' ? yearEndOrders(result.value.proposal?.payload.sales ?? []) : []
+    if (orders.length) emit('book', { proposalId: id, orders })
+  }
   catch { error.value = true } finally { busy.value = false }
 }
 watch(() => props.portfolioId, () => { result.value = null; void load() })

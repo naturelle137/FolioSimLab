@@ -25,6 +25,7 @@ import DepotSummaryCard, { type DepotSummary } from '@/components/DepotSummaryCa
 import ConcentrationProposal from '@/components/ConcentrationProposal.vue'
 import MarketWatchProposal from '@/components/MarketWatchProposal.vue'
 import YearEndProposal from '@/components/YearEndProposal.vue'
+import type { BookRequest } from '@/proposalOrders'
 import { monthText, planOfCause } from '@/savingsPlans'
 import type { Instrument } from '@/instruments'
 import { useFormat } from '@/i18n/format'
@@ -99,6 +100,13 @@ const splits = (r: Risk) => [
 const uncorrected = (d: Decision) => String(d.payload.unadjusted_dividends ?? d.payload.received_share_dividends ?? '')
 // Positions a withdrawal did not sell, because the sale would bring no more than its fee (#292).
 const leftOut = (d: Decision) => (Array.isArray(d.payload.left_out) ? d.payload.left_out : []).join(', ')
+// The booking a proposal led to (#393): which entries, for which proposal.
+const proposalBooked = (d: Decision) => {
+  if (d.kind !== 'proposal_booking') return ''
+  const proposal = decisions.value.find(x => x.id === d.payload.proposal_id)
+  const sequences = (Array.isArray(d.payload.sequences) ? d.payload.sequences : []).join(', ')
+  return t('portfolio.proposalBooked', { sequences, proposal: proposal ? day(proposal.day) : '' })
+}
 const alternatives = (d: Decision) => (Array.isArray(d.payload.alternatives) ? d.payload.alternatives : []) as Record<string, unknown>[]
 const punctuation = { colon: ':', dot: '·', dash: '–', open: '(', close: ')' }
 const route = useRoute()
@@ -119,6 +127,13 @@ const holdings = ref<Holding[]>([])
 const journal = ref<Event[]>([])
 const statusInstruments = ref<Instrument[]>([])
 const booking = ref(false)
+const bookRequest = ref<BookRequest | null>(null)
+// An accepted proposal opens the real-booking form (journal tab) with its order (#393).
+function openBooking(request: BookRequest) {
+  bookRequest.value = request
+  booking.value = true
+  tab.value = 'journal'
+}
 /** The instruments a real booking can name: those of the depot. */
 const depotInstruments = computed(() => {
   const ids = new Set([...(selected.value?.config.instruments ?? []), ...holdings.value.map(h => h.instrument_id)])
@@ -394,9 +409,18 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </section>
       </template>
       <div v-if="id && selected">
-        <MarketWatchProposal :portfolio-id="id" />
-        <ConcentrationProposal :portfolio-id="id" />
-        <YearEndProposal :portfolio-id="id" />
+        <MarketWatchProposal
+          :portfolio-id="id"
+          @book="openBooking"
+        />
+        <ConcentrationProposal
+          :portfolio-id="id"
+          @book="openBooking"
+        />
+        <YearEndProposal
+          :portfolio-id="id"
+          @book="openBooking"
+        />
         <p
           v-if="selected.archived"
           class="muted"
@@ -759,7 +783,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             class="primary"
             data-testid="real-booking-open"
             :aria-expanded="booking"
-            @click="booking = !booking"
+            @click="booking = !booking; bookRequest = null"
           >
             {{ $t('portfolio.real.open') }}
           </button>
@@ -769,8 +793,9 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           :instruments="depotInstruments"
           :start-date="selected.config.start_date ?? ''"
           :last-day="selected.last_day"
+          :request="bookRequest"
           @booked="load"
-          @close="booking = false"
+          @close="booking = false; bookRequest = null"
         /><label>{{ $t('portfolio.filter') }} <select v-model="filter"><option value="">{{ $t('portfolio.all') }}</option><option
           v-for="type in types"
           :key="type"
@@ -858,6 +883,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             data-testid="left-out"
           >
             {{ $t('portfolio.leftOut', { instruments: leftOut(d) }) }}
+          </p><p
+            v-if="proposalBooked(d)"
+            data-testid="proposal-booked"
+          >
+            {{ proposalBooked(d) }}
           </p><p
             v-if="decisionPlan(d)"
             data-testid="decision-plan"
