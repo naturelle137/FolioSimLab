@@ -199,6 +199,20 @@ Released 2026-12-20 (schema unchanged at revision 0020; v1.2.8 data opens unchan
 holdings CSV is also accepted as a German Excel saves it, and rows with a cut-off decimal comma
 in fund holdings and market data files are refused. See `CHANGELOG.md`.
 
+## v1.3.0 — Daily depot message and real depots first
+
+Schema 0022 adds portfolio type, archival and shadow alternatives (#367); v1.2.9 data migrates after a backup.
+Daily and weekly messages with data warnings, the real-depot overview, real bookings
+(#360), dividend and corporate-action notices (#377), year-end (#366), concentration
+(#378), crisis and top-up (#379) proposals, keep/switch/rebalance/hybrid shadows
+(#367, #382), self-update and the Labor area are described in `CHANGELOG.md`.
+
+## v1.4.0 — Real depot workflow
+
+Open milestone: broker re-import and reconciliation (#380), savings-plan
+confirmation (#381), real bookings as shadow cashflows, proposals that open the
+real-booking form.
+
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks
 beatable), graph and multimodal models.

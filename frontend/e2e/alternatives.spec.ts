@@ -53,7 +53,7 @@ for (const width of [1440, 390]) {
     await expect(panel.getByRole('heading', { name: 'Vergleich mit Alternativen' })).toBeVisible()
     await page.screenshot({ path: shotPath(`alternatives-empty-${width}.png`), fullPage: true })
     await panel.getByRole('button', { name: 'Alternativen mitlaufen lassen' }).click()
-    expect(posted).toEqual({ alternatives: [{ kind: 'keep' }, { kind: 'switch', benchmark: 'msci-world' }, { kind: 'rebalance' }, { kind: 'hybrid', benchmark: 'msci-world' }] })
+    await expect.poll(() => posted).toEqual({ alternatives: [{ kind: 'keep' }, { kind: 'switch', benchmark: 'msci-world' }, { kind: 'rebalance' }, { kind: 'hybrid', benchmark: 'msci-world' }] })
     await expect(panel.getByTestId('alternative-switch')).toContainText('Alles in Welt-ETF (MSCI World) umschichten')
     await expect(panel.getByTestId('alternative-switch')).toContainText('+45,00')
     const sentences = panel.getByTestId('alternative-sentence')
