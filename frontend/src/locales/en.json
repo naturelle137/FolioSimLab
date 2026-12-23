@@ -680,7 +680,9 @@
       "delisting": "Delisting",
       "tax_shortfall": "Payment to cover tax",
       "savings_plan": "Savings-plan execution",
-      "opening": "Taken over from existing depot"
+      "opening": "Taken over from existing depot",
+      "year_end_proposal": "Year-end proposal",
+      "year_end_response": "Response to year-end proposal"
     },
     "outcomes": {
       "hold": "Hold",
@@ -691,7 +693,10 @@
       "review": "Review",
       "act": "Act",
       "resolved": "Resolved",
-      "skipped": "Skipped"
+      "skipped": "Skipped",
+      "proposed": "Open",
+      "accepted": "Accepted",
+      "dismissed": "Dismissed"
     },
     "flags": {
       "late_distribution_year_not_modelled": "Late fund distribution counts in the booking year; the Vorabpauschale of the ex-date's year is not corrected",
@@ -1519,5 +1524,33 @@
     "feeMoneyOptional": "Please enter an amount of 0 or more with at most four decimals (no thousands separators), or leave it empty.",
     "feeRate": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025.",
     "feeRateOptional": "Please enter a share from 0 to 1 with at most six decimals, e.g. 0.0025, or leave it empty."
+  },
+  "yearEnd": {
+    "title": "Year-end proposal",
+    "error": "The proposal could not be loaded or saved.",
+    "ask": "How much of this year’s saver’s allowance has already been used outside this portfolio? This applies to the calendar year.",
+    "usedElsewhere": "Allowance already used elsewhere in euros",
+    "calculate": "Calculate proposal",
+    "missingData": "Current prices or an up-to-date portfolio are missing.",
+    "notModelled": "This tax case is not modelled; a proposal is unavailable.",
+    "open": "Proposal · open",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed",
+    "trigger": "Trigger: {amount} of the annual allowance remains.",
+    "asOf": "Portfolio as of {day}",
+    "trade": "Sell and rebuy {quantity} units; price {price} as of {day}.",
+    "lot": "FIFO lot {id}: {quantity} units",
+    "estimated": "(estimated)",
+    "figures": "Realised gain {gain}; taxable {taxable}; allowance used {allowance}.",
+    "costs": "Selling fee {sell}, buying fee {buy}; estimated later tax saved {saved}.",
+    "estimateNotice": "Tax figures for transferred lots are estimates; earlier tax data is missing.",
+    "lossNotice": "Loss pots are offset before the allowance (§ 20 Abs. 6 EStG).",
+    "savingAssumption": "The later saving assumes the same tax rates and no allowance or loss pot at that time. Fees and prices can change.",
+    "alternative": "Alternative: do nothing.",
+    "disclaimer": "Simulation, not investment advice. Nothing is executed.",
+    "reason": "Reason",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "recordedReason": "Reason: {reason}"
   }
 }
