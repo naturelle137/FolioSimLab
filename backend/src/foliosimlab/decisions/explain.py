@@ -86,6 +86,7 @@ LABELS = {
     "tradable": "Handelbar",
     "lots": "Beträge je Kauf", "start_price": "Kurs am Jahresanfang",
     "end_price": "Kurs am Jahresende", "start_price_day": "Datum des Anfangskurses",
+    "reverses": "Storniert Buchung Nr.", "reason": "Grund",
     "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
     "received_share_dividends": "Ohne diese Anteile gebuchte Dividenden des erhaltenen "
     "Anteils (Ex-Tage)",
@@ -114,6 +115,7 @@ EVENTS = {
     "SpinOff": "Abspaltung", "StockMerger": "Aktientausch",
     "CashMerger": "Barabfindung", "Delisting": "Delisting", "InterestPaid": "Zinsen",
     "Vorabpauschale": "Vorabpauschale",
+    "Reversal": "Stornierung",
 }  # fmt: skip
 SIDES = {"buy": "Kauf", "sell": "Verkauf", "hold": "Halten"}
 RATIONALES = {
@@ -305,6 +307,7 @@ _EN = {
         "lots": "Amounts per purchase",
         "start_price": "Price at the start of the year",
         "end_price": "Price at the end of the year", "start_price_day": "Date of the start price",
+        "reverses": "Reverses booking no.", "reason": "Reason",
         "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
         "received_share_dividends": "Dividends of the received share booked without these "
         "shares (ex-dates)",
@@ -333,6 +336,7 @@ _EN = {
         "SpinOff": "Spin-off", "StockMerger": "Stock merger",
         "CashMerger": "Cash merger", "Delisting": "Delisting", "InterestPaid": "Interest",
         "Vorabpauschale": "Advance lump sum",
+        "Reversal": "Reversal",
     },
     "SIDES": {"buy": "Buy", "sell": "Sell", "hold": "Hold"},
     "RATIONALES": {
