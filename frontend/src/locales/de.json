@@ -11,6 +11,7 @@
     "data": "Daten",
     "research": "Forschung",
     "knowledge": "Wissen",
+    "lab": "Labor",
     "comparison": "Vergleichsbericht",
     "settings": "Einstellungen"
   },
@@ -175,7 +176,7 @@
       "installedYes": "Ja",
       "installedNo": "Nein",
       "installedUnknown": "–",
-      "pullHint": "Modelle selbst bereitstellen, z. B. mit „ollama pull qwen3:4b“. Bei llama.cpp den Server mit --alias starten.",
+      "pullHint": "Modelle selbst bereitstellen, zum Beispiel über die Modellverwaltung von Ollama. Bei llama.cpp muss der Server das Modell unter dem hier eingetragenen Namen anbieten.",
       "error": {
         "endpoint_not_local": "Nur lokale Adressen (127.0.0.1, localhost, ::1) sind erlaubt.",
         "endpoint_invalid": "Die Adresse ist ungültig.",
@@ -386,6 +387,8 @@
     },
     "projection": {
       "title": "Zielprojektion (Monte-Carlo)",
+      "startValue": "Startwert aus dem Depot: {value} (Stand {day}).",
+      "prefilled": "Der monatliche Sparbetrag ist aus den aktuell laufenden Sparplänen übernommen und lässt sich ändern.",
       "disclaimer": "Projektion, keine Prognose: Sie überträgt die Verteilung vergangener Renditen auf die Zukunft und ist keine Anlageberatung.",
       "target": "Zielwert",
       "targetInput": "Zielwert (€)",
@@ -929,12 +932,13 @@
     "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
     "unavailable": "Nicht verfügbar",
     "loadFailed": "Prognosedaten konnten nicht geladen werden.",
-    "empty": "Noch kein Prognoselauf vorhanden. Erzeugen mit:",
+    "dataLink": "Zu den Kursdaten",
+    "empty": "Noch kein Prognoselauf vorhanden. Prognoseläufe entstehen aus dem Training eines Forschungsmodells auf deinen Kursdaten; dafür müssen zuerst Kursdaten geladen sein.",
     "model": "Modell",
     "horizonDays": "{n} Handelstage",
     "perFold": "Abdeckung der Intervalle je Fold (gestrichelt: nominal)",
     "chartLabel": "Diagramm: empirische Abdeckung der Prognoseintervalle je Fold im Vergleich zum nominalen Niveau",
-    "notConformal": "Dieser Lauf wurde nicht konformal kalibriert (Option --conformal).",
+    "notConformal": "Dieser Lauf wurde nicht konformal kalibriert (ohne konforme Kalibrierung).",
     "noBenchmark": "Kein Chronos-2-Benchmark für diesen Horizont vorhanden.",
     "notPitCleanHint": "Chronos-2 ist zeitgenössisch vortrainiert; seine Trainingsdaten reichen in die Testzeiträume. Die Werte sind nicht point-in-time-sauber und nur ein Vergleichsmaßstab, kein Gate.",
     "unreadable": "Prognosebericht {file} nicht lesbar.",
@@ -1207,6 +1211,12 @@
       "extract_running": "Für dieses Dokument läuft bereits eine Extraktion.",
       "unknown": "Unbekannter Fehler."
     }
+  },
+  "lab": {
+    "tabs": "Labor-Bereiche",
+    "title": "Labor",
+    "intro": "Forschung und Wissen sind Werkzeuge für Fortgeschrittene und standardmäßig ausgeblendet. Sie erscheinen im Menü, sobald du sie einschaltest oder bereits Inhalte vorhanden sind.",
+    "enabled": "Labor im Menü anzeigen (Forschung und Wissen)"
   },
   "update": {
     "title": "Update",

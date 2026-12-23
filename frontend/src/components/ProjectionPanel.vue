@@ -3,7 +3,9 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as echarts from 'echarts'
 import { activeTheme, chartBase } from '@/theme'
-import { apiSend } from '@/api/client'
+import { apiGet, apiSend } from '@/api/client'
+import type { DepotSummary } from '@/components/DepotSummaryCard.vue'
+import { activeMonthlyAmount, type SavingsPlan } from '@/savingsPlans'
 import { useFormat } from '@/i18n/format'
 
 interface Projection {
@@ -24,10 +26,12 @@ const withTax = ref(false)
 const benchmark = ref('')
 const result = ref<Projection | null>(null)
 const failed = ref(false)
+const startValue = ref<{ value: string; day: string } | null>(null)
+const prefilled = ref(false)
 const busy = ref(false)
 const chart = ref<HTMLElement>()
 let plot: echarts.ECharts | undefined
-const { number } = useFormat()
+const { number, day } = useFormat()
 const money = (v: string | number | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | undefined) => number(v, { style: 'percent', maximumFractionDigits: 1 })
 const PERCENTILES = ['5', '25', '50', '75', '95']
@@ -76,7 +80,25 @@ function draw() {
   })
 }
 watch([result, activeTheme], async () => { await nextTick(); draw() })
-watch(() => props.portfolioId, () => { result.value = null })
+/** Pre-fills the form from the depot: its current value and the savings plans active now. */
+async function prefill() {
+  startValue.value = null
+  prefilled.value = false
+  const id = props.portfolioId
+  try {
+    const [sum, plans] = await Promise.all([
+      apiGet<DepotSummary>(`/portfolios/${id}/summary`),
+      apiGet<{ savings_amount: string; versions: { plans: SavingsPlan[] }[] }>(`/portfolios/${id}/savings-plans`),
+    ])
+    if (id !== props.portfolioId) return
+    if (sum.value && sum.day) startValue.value = { value: sum.value, day: sum.day }
+    const current = plans.versions.at(-1)
+    const amount = current ? activeMonthlyAmount(current.plans, (sum.day ?? new Date().toISOString().slice(0, 10)).slice(0, 7)) : plans.savings_amount
+    monthly.value = amount
+    prefilled.value = true
+  } catch { /* the form keeps its defaults */ }
+}
+watch(() => props.portfolioId, () => { result.value = null; void prefill() }, { immediate: true })
 const resize = () => plot?.resize()
 window.addEventListener('resize', resize)
 onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose() })
@@ -89,6 +111,19 @@ onUnmounted(() => { window.removeEventListener('resize', resize); plot?.dispose(
   >
     <h2>{{ $t('portfolio.projection.title') }}</h2>
     <p>{{ $t('portfolio.projection.disclaimer') }}</p>
+    <p
+      v-if="startValue"
+      data-testid="projection-start"
+    >
+      {{ $t('portfolio.projection.startValue', { value: money(startValue.value), day: day(startValue.day) }) }}
+    </p>
+    <p
+      v-if="prefilled"
+      class="muted"
+      data-testid="projection-prefilled"
+    >
+      {{ $t('portfolio.projection.prefilled') }}
+    </p>
     <form
       class="projection-form"
       @submit.prevent="run"
