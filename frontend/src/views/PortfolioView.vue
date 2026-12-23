@@ -15,16 +15,18 @@ import CrisisPanel from '@/components/CrisisPanel.vue'
 import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import WithdrawalReport from '@/components/WithdrawalReport.vue'
+import RealBookingDialog from '@/components/RealBookingDialog.vue'
 import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 import SavingsPlansCard from '@/components/SavingsPlansCard.vue'
 import DepotSummaryCard, { type DepotSummary } from '@/components/DepotSummaryCard.vue'
 import { monthText, planOfCause } from '@/savingsPlans'
+import type { Instrument } from '@/instruments'
 import { useFormat } from '@/i18n/format'
 
 interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
 interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean; venue_fee?: string; stock_savings_plan_flat?: string; stock_savings_plan_percent?: string; stock_reinvest_flat?: string; stock_reinvest_percent?: string }
-interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; config: { start_date?: string; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; config: { start_date?: string; instruments?: string[]; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 /** A tax flag that names its instrument and year. */
 interface TaxNotice { code: string; instrument_id: string; name: string; year: number }
@@ -33,7 +35,7 @@ interface Compared { portfolio_id: string; series: Point[]; metrics: Performance
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { name?: string; isin?: string | null; price?: string | null; price_date?: string | null; price_age?: number | null; day_change?: string | null; gain_percent?: string | null; instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; price_derived?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Risk { status: 'ok' | 'empty' | 'incomplete' | 'price_changed'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
-interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown>; causation_id?: string | null }
+interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown>; causation_id?: string | null; origin?: 'real' | 'estimate' | null; reversed_by?: number | null; reversible?: boolean; savings_plan_execution?: boolean }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null; error_params?: Record<string, string> | null }
 defineProps<{ section?: string }>()
 const { t, te } = useI18n()
@@ -110,6 +112,17 @@ const realDepots = computed(() => portfolios.value.map(p => summaries.value[p.po
 const simulations = computed(() => portfolios.value.filter(p => summaries.value[p.portfolio_id]?.kind !== 'real'))
 const holdings = ref<Holding[]>([])
 const journal = ref<Event[]>([])
+const statusInstruments = ref<Instrument[]>([])
+const booking = ref(false)
+/** The instruments a real booking can name: those of the depot. */
+const depotInstruments = computed(() => {
+  const ids = new Set([...(selected.value?.config.instruments ?? []), ...holdings.value.map(h => h.instrument_id)])
+  return statusInstruments.value.filter(i => ids.has(i.instrument_id))
+})
+async function reverseBooking(e: Event) {
+  await apiSend('POST', `/portfolios/${id.value}/real-bookings/${e.sequence}/reverse`, {})
+  await load()
+}
 const risk = ref<Risk | null>(null)
 const lookThrough = ref(false)
 async function loadRisk() {
@@ -212,12 +225,13 @@ async function load() {
       pid
         ? apiGet<Performance>(`/portfolios/${pid}/performance?net_values=false`).then(own => ({ own: { [pid]: own }, series: [] }))
         : overview(list),
-      apiGet<{ instruments: { state: string }[] }>('/data/status'),
+      apiGet<{ instruments: (Instrument & { state: string })[] }>('/data/status'),
     ])
     if (current !== generation) return
     performance.value = stats.own
     comparison.value = stats.series
     freshness.value = status.instruments.some(i => i.state !== 'ok')
+    statusInstruments.value = status.instruments
     if (!pid) {
       const logs = await Promise.all(list.map(p => apiGet<Decision[]>(`/portfolios/${p.portfolio_id}/decisions`)))
       if (current !== generation) return
@@ -720,7 +734,25 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
     </template>
     <template v-if="id && selected && tab === 'journal'">
       <section class="card">
-        <h2>{{ $t('portfolio.journal') }}</h2><label>{{ $t('portfolio.filter') }} <select v-model="filter"><option value="">{{ $t('portfolio.all') }}</option><option
+        <h2>{{ $t('portfolio.journal') }}</h2><p v-if="selected.kind === 'real'">
+          <button
+            type="button"
+            class="primary"
+            data-testid="real-booking-open"
+            :aria-expanded="booking"
+            @click="booking = !booking"
+          >
+            {{ $t('portfolio.real.open') }}
+          </button>
+        </p><RealBookingDialog
+          v-if="booking && selected.kind === 'real'"
+          :portfolio-id="id"
+          :instruments="depotInstruments"
+          :start-date="selected.config.start_date ?? ''"
+          :last-day="selected.last_day"
+          @booked="load"
+          @close="booking = false"
+        /><label>{{ $t('portfolio.filter') }} <select v-model="filter"><option value="">{{ $t('portfolio.all') }}</option><option
           v-for="type in types"
           :key="type"
           :value="type"
@@ -733,9 +765,27 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
               <tr
                 v-for="e in filtered"
                 :key="e.sequence"
+                :class="{ reversed: e.reversed_by }"
+                :data-origin="e.origin ?? undefined"
+                data-testid="journal-row"
               >
-                <td>{{ day(e.event_time) }}</td><td>{{ label(`portfolio.events.${e.type}`) }}</td><td>
+                <td>{{ day(e.event_time) }}</td><td>
+                  {{ label(`portfolio.events.${e.type}`) }}<span
+                    v-if="e.origin"
+                    class="origin"
+                    :data-testid="`origin-${e.origin}`"
+                  >{{ $t(`portfolio.origin.${e.origin}`) }}</span><span
+                    v-if="e.savings_plan_execution"
+                    class="origin"
+                  >{{ $t('portfolio.origin.savingsPlan') }}</span>
+                </td><td>
                   <p
+                    v-if="e.reversed_by"
+                    class="plan-ref"
+                    data-testid="journal-reversed"
+                  >
+                    {{ $t('portfolio.origin.reversedBy', { n: e.reversed_by }) }}
+                  </p><p
                     v-if="eventPlan(e)"
                     class="plan-ref"
                     data-testid="journal-plan"
@@ -749,7 +799,14 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
                     >
                       <dt>{{ f.name }}</dt><dd>{{ f.text }}</dd>
                     </template>
-                  </dl>
+                  </dl><button
+                    v-if="e.reversible"
+                    type="button"
+                    data-testid="journal-reverse"
+                    @click="reverseBooking(e)"
+                  >
+                    {{ $t('portfolio.real.reverse') }}
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -893,6 +950,10 @@ caption { text-align: left; font-weight: var(--font-weight-bold); }
 .chart { width: 100%; height: 20rem; }
 form { margin-top: var(--space-3); }
 .plan-ref { margin: 0; font-weight: var(--font-weight-bold); }
+.origin { margin-left: var(--space-2); padding: 0 var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-lg); font-size: var(--font-size-sm, 0.875rem); }
+.journal tr[data-origin='real'] .origin:first-of-type { border-color: var(--color-positive); }
+.journal tr.reversed td { text-decoration: line-through; }
+.journal tr.reversed td .plan-ref { text-decoration: none; display: inline-block; }
 dl.fields { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: 0; overflow-wrap: anywhere; }
 dl.fields dt { color: var(--color-text-muted, inherit); }
 dl.fields dd { margin: 0; }

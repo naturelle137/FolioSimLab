@@ -14,12 +14,14 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
-from foliosimlab.core.events import EVENT_TYPES, LedgerEvent
+from foliosimlab.core.events import EVENT_TYPES, SOURCE_SIM, LedgerEvent, Reversal, effective
 from foliosimlab.core.instruments import FundType, Instrument, InstrumentType, Portfolio
 from foliosimlab.core.ledger import LedgerError, LedgerState, Lot, RealisedLot
 from foliosimlab.core.money import Money
 
-_BASE = {"portfolio_id", "event_time", "sequence", "causation_id", "decision_id", "data_ref"}
+_BASE = {
+    "portfolio_id", "event_time", "sequence", "causation_id", "decision_id", "data_ref", "source"
+}  # fmt: skip
 _LATE_FIELDS = {"acquired_before", "per_unit"}  # set on late bookings only
 _DERIVED = ("ledger_cash", "ledger_lot", "ledger_realised")
 
@@ -56,6 +58,8 @@ def encode_event(e: LedgerEvent) -> dict[str, Any]:
             if isinstance(v, Money)
             else (str(v) if isinstance(v, Decimal) else v)
         )
+    if e.source != SOURCE_SIM:
+        out["source"] = e.source  # estimates carry nothing: older rows stay as they are
     return out
 
 
@@ -79,6 +83,7 @@ def decode_event(row: Any) -> LedgerEvent:
             v = Decimal(v)
         kwargs[f.name] = v
     return cls(
+        source=payload.get("source", SOURCE_SIM),
         portfolio_id=row.portfolio_id,
         event_time=datetime.fromisoformat(row.event_time),
         sequence=row.sequence,
@@ -165,26 +170,78 @@ class LedgerService:
                 inst = getattr(e, "instrument_id", None)
                 if inst is not None and inst not in known:
                     raise LedgerError(f"unknown instrument {inst}")
-                e = replace(e, sequence=state.last_sequence + 1)
-                state.apply(e)
-                out.append(e)
-                c.execute(
-                    text(
-                        "INSERT INTO ledger_event VALUES "
-                        "(:p,:seq,:t,:type,:cau,:dec,:ref,:payload)"
-                    ),
-                    {
-                        "p": pid, "seq": e.sequence, "t": _ts(e.event_time),
-                        "type": type(e).__name__, "cau": e.causation_id, "dec": e.decision_id,
-                        "ref": e.data_ref, "payload": json.dumps(encode_event(e), sort_keys=True),
-                    },
-                )  # fmt: skip
+            if self._needs_replay(events, state):
+                # A booking on a past day or a reversal changes what came after it: validate
+                # and derive by replaying every event in time order (#360).
+                booked = self._booked(c, pid)
+                seq = state.last_sequence
+                for e in events:
+                    seq += 1
+                    e = replace(e, sequence=seq)
+                    self._check_reversal(e, booked + out)
+                    out.append(e)
+                state = LedgerState.replay(pid, [*booked, *out], portfolio.allow_negative_cash)
+                for e in out:
+                    self._insert(c, e)
+            else:
+                for e in events:
+                    e = replace(e, sequence=state.last_sequence + 1)
+                    state.apply(e)
+                    out.append(e)
+                    self._insert(c, e)
             self._write_derived(c, state)
             if within is not None:
                 within(c)
         return out
 
-    def events(self, portfolio_id: str, as_of: datetime | None = None) -> list[LedgerEvent]:
+    @staticmethod
+    def _needs_replay(events: list[LedgerEvent], state: LedgerState) -> bool:
+        last = state.last_event_time
+        return any(
+            isinstance(e, Reversal) or (last is not None and e.event_time < last) for e in events
+        )
+
+    @staticmethod
+    def _booked(c: Connection, pid: str) -> list[LedgerEvent]:
+        rows = c.execute(
+            text("SELECT * FROM ledger_event WHERE portfolio_id=:p ORDER BY sequence"), {"p": pid}
+        )
+        return [decode_event(r) for r in rows]
+
+    @staticmethod
+    def _check_reversal(e: LedgerEvent, before: list[LedgerEvent]) -> None:
+        if not isinstance(e, Reversal):
+            return
+        target = next((x for x in before if x.sequence == e.reverses), None)
+        if target is None:
+            raise LedgerError(f"nothing to reverse: no event {e.reverses}")
+        if isinstance(target, Reversal):
+            raise LedgerError("a reversal cannot be reversed; book the event again")
+        if any(isinstance(x, Reversal) and x.reverses == e.reverses for x in before):
+            raise LedgerError(f"event {e.reverses} is already reversed")
+        if e.event_time != target.event_time:
+            raise LedgerError("a reversal carries the time of the event it cancels")
+
+    @staticmethod
+    def _insert(c: Connection, e: LedgerEvent) -> None:
+        c.execute(
+            text("INSERT INTO ledger_event VALUES (:p,:seq,:t,:type,:cau,:dec,:ref,:payload)"),
+            {
+                "p": e.portfolio_id, "seq": e.sequence, "t": _ts(e.event_time),
+                "type": type(e).__name__, "cau": e.causation_id, "dec": e.decision_id,
+                "ref": e.data_ref, "payload": json.dumps(encode_event(e), sort_keys=True),
+            },
+        )  # fmt: skip
+
+    def events(
+        self, portfolio_id: str, as_of: datetime | None = None, *, raw: bool = False
+    ) -> list[LedgerEvent]:
+        """The events a replay applies: cancelled ones (``Reversal``) and the reversals left out,
+        in time order. ``raw``: everything as booked, in sequence (the journal)."""
+        out = self._events(portfolio_id, as_of)
+        return out if raw else effective(out)
+
+    def _events(self, portfolio_id: str, as_of: datetime | None = None) -> list[LedgerEvent]:
         sql = "SELECT * FROM ledger_event WHERE portfolio_id=:p"
         params: dict[str, Any] = {"p": portfolio_id}
         if as_of is not None:
@@ -204,7 +261,7 @@ class LedgerService:
             if as_of is None:
                 return self._load_derived(c, portfolio)
         return LedgerState.replay(
-            portfolio_id, self.events(portfolio_id, as_of), portfolio.allow_negative_cash
+            portfolio_id, self.events(portfolio_id, as_of, raw=True), portfolio.allow_negative_cash
         )
 
     def rebuild(self, portfolio_id: str) -> LedgerState:

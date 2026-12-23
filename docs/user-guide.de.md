@@ -749,3 +749,21 @@ Annahme. Ollama oder llama.cpp sind optional und für Kernfunktionen nicht erfor
 Entscheidungserklärungen können ein lokales Modell nutzen; generierte Erklärungen werden
 geprüft und können auf eine Vorlage zurückfallen. Details und Grenzen stehen in der
 [Architektur](architecture.md). Die Erklärungen sind keine Anlageberatung.
+
+## Echte Buchungen auf einem Echtdepot
+
+Auf einem Echtdepot bietet das Journal **Echte Buchung erfassen**: Kauf, Verkauf,
+Sparplan-Ausführung, Dividende (brutto, ausländische Quellensteuer), Gebühr, Einzahlung und
+Auszahlung mit dem tatsächlichen Datum, Kurs, Menge und Orderentgelt. Es wird nichts an den
+Broker gesendet. Ein Datum in der Vergangenheit (höchstens der letzte berechnete Tag) ändert
+diesen Tag und alle späteren: Positionen, Kaufposten (FIFO), Steuertöpfe und Wertentwicklung
+werden aus den Ereignissen neu berechnet.
+
+Hat der Broker Steuer einbehalten (Kapitalertragsteuer, Solidaritätszuschlag, Kirchensteuer),
+trägst du sie bei Verkauf oder Dividende ein; sie ersetzt die Schätzung der Steuer-Engine für
+diese Buchung (auch eine eingetragene 0). Leere Felder bleiben Schätzungen. Das Journal kennzeichnet
+Buchungen als **echt** und die Zahlen der Simulation als **geschätzt**. Eine Korrektur ist eine
+Stornierung: Original und Stornierung bleiben sichtbar, danach buchst du neu. Eine echte Dividende
+ersetzt die simulierte desselben Wertpapiers samt Auszahlung oder Wiederanlage. Nicht modelliert und
+abgelehnt: Fondskauf oder -ausschüttung in einem abgeschlossenen Jahr (Vorabpauschale schon
+gebucht), Wertpapiere außerhalb des Depots, Fremdwährung, negativer Cash. Keine Anlageberatung.

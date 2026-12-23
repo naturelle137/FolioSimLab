@@ -20,8 +20,14 @@ from foliosimlab.app.backup import BackupError, create_backup
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.app.notifications import load_settings, save_settings
+from foliosimlab.app.real_booking import (
+    SAVINGS_PLAN_CAUSE,
+    RealBooking,
+    RealBookingError,
+    RealBookings,
+)
 from foliosimlab.app.stop_reasons import stop_reason
-from foliosimlab.core.events import TransferIn
+from foliosimlab.core.events import SOURCE_REAL, Reversal, TransferIn, Vorabpauschale
 from foliosimlab.core.instruments import InstrumentType, simulatable
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
@@ -585,21 +591,123 @@ def _derived_flag(e: Any) -> dict[str, bool]:
 
 @router.get("/api/portfolios/{pid}/journal")
 def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
+    """Every event as booked, cancelled ones and their reversals included.
+
+    ``origin`` on a real depot: ``real`` (entered from the broker, #360) or ``estimate`` (the
+    simulation's figure, until a real booking replaces it); ``null`` elsewhere. ``reversed_by``:
+    the reversal that cancels the event."""
     try:
         _sim(request).config(pid)
     except KeyError:
         raise HTTPException(404, "sim.portfolio_unknown") from None
+    engine = request.app.state.engine
+    real_depot = admin.kind_of(engine, pid) == "real"
+    events = LedgerService(engine).events(pid, raw=True)
+    cancelled = {e.reverses: e.sequence for e in events if isinstance(e, Reversal)}
+
+    def origin(e: Any) -> str | None:
+        if not real_depot or isinstance(e, TransferIn | Vorabpauschale):
+            return None
+        return "real" if e.source == SOURCE_REAL else "estimate"
+
     return [
         {
             "sequence": e.sequence,
             "event_time": e.event_time.isoformat(),
             "type": type(e).__name__,
             # The lot ids of a Vorabpauschale are internal to the tax replay.
-            "payload": {k: v for k, v in encode_event(e).items() if k != "lots"} | _derived_flag(e),
+            "payload": {k: v for k, v in encode_event(e).items() if k not in ("lots", "source")}
+            | _derived_flag(e),
             "causation_id": e.causation_id,  # names the savings plan of a plan's bookings
+            "origin": origin(e),
+            "reversed_by": cancelled.get(e.sequence),
+            # What the form can cancel: a real booking itself, not its fee and taxes (they go
+            # with it) nor a reversal.
+            "reversible": e.source == SOURCE_REAL
+            and not isinstance(e, Reversal)
+            and e.sequence not in cancelled
+            and not (e.causation_id or "").startswith(f"{pid}:"),
+            "savings_plan_execution": e.causation_id == SAVINGS_PLAN_CAUSE,
         }
-        for e in LedgerService(request.app.state.engine).events(pid)
+        for e in events
     ]
+
+
+class RealBookingIn(BaseModel):
+    """The form "Echte Buchung erfassen". Amounts are strings of decimals (no floats)."""
+
+    kind: Literal["buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal"]
+    day: date
+    instrument_id: str | None = None
+    quantity: Decimal | None = None
+    price: Decimal | None = None
+    fee: Decimal = Decimal(0)
+    amount: Decimal | None = None
+    gross: Decimal | None = None
+    withholding: Decimal = Decimal(0)
+    kapest: Decimal | None = None
+    soli: Decimal | None = None
+    kist: Decimal | None = None
+
+    def booking(self) -> RealBooking:
+        return RealBooking(**self.model_dump())
+
+
+class RealBookingOut(BaseModel):
+    sequences: list[int]  # the real events booked
+    reversed: list[int]  # estimates and earlier entries cancelled by it
+    estimated_taxes: int  # estimated tax events booked or corrected after it
+
+
+class ReverseIn(BaseModel):
+    reason: str | None = None
+
+
+def _real_bookings(request: Request, pid: str) -> RealBookings:
+    sim = _sim(request)
+    try:
+        sim.config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    jobs: Jobs = request.app.state.jobs
+    with jobs.lock:
+        if any(j.portfolio_id == pid and j.state == "running" for j in jobs.by_id.values()):
+            raise HTTPException(409, "sim.job_running")
+    return RealBookings(sim, MarketStore(request.app.state.data_dir))
+
+
+def _real_error(exc: RealBookingError) -> HTTPException:
+    key = str(exc)
+    return HTTPException(409 if key == "real.not_a_real_depot" else 422, key)
+
+
+@router.post("/api/portfolios/{pid}/real-bookings", status_code=201)
+def record_real_booking(request: Request, pid: str, body: RealBookingIn) -> RealBookingOut:
+    """Record a trade, dividend, fee, deposit or withdrawal of the real depot, with the tax the
+    broker withheld. No broker connection, no order. Estimates it replaces are cancelled."""
+    service = _real_bookings(request, pid)
+    try:
+        done = service.record(pid, body.booking())
+    except RealBookingError as exc:
+        raise _real_error(exc) from exc
+    return RealBookingOut(
+        sequences=done.sequences, reversed=done.reversed, estimated_taxes=done.estimated_taxes
+    )
+
+
+@router.post("/api/portfolios/{pid}/real-bookings/{sequence}/reverse", status_code=201)
+def reverse_real_booking(
+    request: Request, pid: str, sequence: int, body: ReverseIn
+) -> RealBookingOut:
+    """Cancel a real booking by a reversal event (the journal keeps both)."""
+    service = _real_bookings(request, pid)
+    try:
+        done = service.reverse(pid, sequence, body.reason)
+    except RealBookingError as exc:
+        raise _real_error(exc) from exc
+    return RealBookingOut(
+        sequences=done.sequences, reversed=done.reversed, estimated_taxes=done.estimated_taxes
+    )
 
 
 @router.get("/api/portfolios/{pid}/holdings")

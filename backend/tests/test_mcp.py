@@ -50,6 +50,8 @@ def test_stdio(tmp_path: Path) -> None:
                 "project_portfolio",
                 "update_portfolio",
                 "delete_portfolio",
+                "record_real_transaction",
+                "reverse_real_transaction",
             } <= names
             instruments = await session.call_tool("list_instruments", {})
             assert (instruments.structuredContent or {})["disclaimer"] is True

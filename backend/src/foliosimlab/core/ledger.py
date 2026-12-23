@@ -25,6 +25,7 @@ from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from typing import Any
 
 from foliosimlab.core.events import (
+    SOURCE_REAL,
     Buy,
     CashMerger,
     Delisting,
@@ -33,6 +34,7 @@ from foliosimlab.core.events import (
     Fee,
     InterestPaid,
     LedgerEvent,
+    Reversal,
     Sell,
     SpinOff,
     Split,
@@ -42,6 +44,7 @@ from foliosimlab.core.events import (
     TransferIn,
     Vorabpauschale,
     Withdrawal,
+    effective,
 )
 from foliosimlab.core.money import Money, round_cents
 
@@ -102,8 +105,10 @@ class LedgerState:
         cls, portfolio_id: str, events: Iterable[LedgerEvent], allow_negative_cash: bool = False
     ) -> "LedgerState":
         state = cls(portfolio_id, allow_negative_cash)
-        for e in events:
+        booked = list(events)
+        for e in effective(booked):  # cancelled events out, back-dated bookings in their day
             state.apply(e)
+        state.last_sequence = max([state.last_sequence, *(e.sequence for e in booked)])
         return state
 
     def position(self, instrument_id: str) -> Decimal:
@@ -147,8 +152,10 @@ class LedgerState:
             raise LedgerError("event belongs to another portfolio")
         if e.event_time.tzinfo is None:
             raise LedgerError("event_time must be timezone-aware")
-        if e.sequence != self.last_sequence + 1:
-            raise LedgerError(f"expected sequence {self.last_sequence + 1}, got {e.sequence}")
+        # Sequences may have gaps (cancelled events) and a booking on a past day comes later
+        # in sequence than events after its day: only a missing sequence is an error.
+        if e.sequence <= 0:
+            raise LedgerError("event has no sequence")
         if self.last_event_time is not None and e.event_time < self.last_event_time:
             raise LedgerError("event_time must not go backwards")
 
@@ -174,9 +181,13 @@ class LedgerState:
                 positive(a)
                 credit(Money(-a.amount, a.currency))
                 attributed = self._book_fee(e, lots, realised)
+            case TaxPaid(amount=a) if e.source == SOURCE_REAL and a.amount == 0:
+                pass  # the broker withheld nothing: an entered 0 replaces the estimate
             case Withdrawal(amount=a) | TaxPaid(amount=a):
                 positive(a)
                 credit(Money(-a.amount, a.currency))
+            case Reversal():  # replays leave the cancelled event out; nothing to apply
+                pass
             case Vorabpauschale(amount=a):  # a tax record: no money, no shares
                 if a.amount < 0:
                     raise LedgerError("amount must not be negative")
@@ -239,10 +250,14 @@ class LedgerState:
         self.fee_attributed = attributed
         if isinstance(e, Buy | Sell | Delisting | CashMerger):
             self.open_order = (e.sequence, e.instrument_id, isinstance(e, Buy))
-        elif not isinstance(e, TaxPaid | TaxRefund | Vorabpauschale):
+        elif not isinstance(e, TaxPaid | TaxRefund | Vorabpauschale | Reversal):
             self.open_order = None
-        self.last_sequence = e.sequence
-        self.last_event_time = e.event_time
+        self.last_sequence = max(self.last_sequence, e.sequence)
+        self.last_event_time = (
+            e.event_time
+            if self.last_event_time is None
+            else max(self.last_event_time, e.event_time)
+        )
 
     def _book_fee(self, e: Fee, lots: list[Lot], realised: list[RealisedLot]) -> bool:
         """Book an order fee into the basis of ``open_order``; False if it is not attributable."""

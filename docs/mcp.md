@@ -62,6 +62,14 @@ or restores. `delete_portfolio(portfolio_id, confirm_name)` needs the exact name
 first and then removes the portfolio with its events (refused while a job runs). Archived portfolios
 are not advanced by the daily run.
 
+`record_real_transaction(portfolio_id, kind, day, …)` records what the broker actually did on a real
+depot (`kind`: `buy`, `sell`, `savings_plan`, `dividend`, `fee`, `deposit`, `withdrawal`; `day` up to the
+last calculated day, also in the past). Trades take `instrument_id`, `quantity`, `price`, `fee`; a
+dividend `gross` and `withholding`; sale and dividend the tax the broker withheld (`kapest`, `soli`,
+`kist`: entered, it replaces the estimate, left out the estimate stays). `reverse_real_transaction(
+portfolio_id, sequence)` cancels a real booking by a reversal event. No broker connection, no orders;
+refused on a simulation.
+
 ## Counterfactuals
 
 `run_counterfactual(portfolio_id, alternative, fork_date?)` replays a portfolio from
