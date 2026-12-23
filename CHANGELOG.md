@@ -7,7 +7,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [1.3.0] - 2026-12-23
 
-Minor release. Schema 0021 adds portfolio type and archival; v1.2.9 data (0020) migrates after a backup. Simulation only, not investment advice.
+Minor release. Schema 0022 adds portfolio type, archival and shadow alternatives; v1.2.9 data (0020) migrates after a backup. Simulation only, not investment advice.
 
 ### Added
 - Dividend and corporate-action notices for real depots (#377): Telegram, depot page, API and MCP describe booked dividends (gross, withholding tax, creditable part, KapESt/Soli/church tax, net, allowance used) and splits, mergers and spin-offs (quantity and cost basis before and after). Only booked events are described; a refused action becomes a "not modelled" notice. No schema change.

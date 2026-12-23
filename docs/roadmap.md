@@ -201,15 +201,14 @@ in fund holdings and market data files are refused. See `CHANGELOG.md`.
 
 ## v1.3.0 — Daily depot message and real depots first
 
-Schema 0021 adds portfolio type and archival; v1.2.9 data migrates after a backup.
+Schema 0022 adds portfolio type, archival and shadow alternatives (#367); v1.2.9 data migrates after a backup.
 Daily and weekly messages, the real-depot overview, dividend and corporate-action
 notices (#377), the year-end proposal (#366), self-update and the Labor area
 are described in `CHANGELOG.md`.
 
 ## v1.4.0 — Real depot workflow
 
-Open milestone: real transactions (#360), shadow
-alternatives (#367), concentration
+Open milestone: real transactions (#360), concentration
 proposals (#378), crisis and opportunity proposals (#379), broker reconciliation
 (#380), savings-plan confirmation (#381), and alternative-strategy shadows (#382).
 
