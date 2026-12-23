@@ -50,7 +50,6 @@ const fmt = useFormat()
 const pct = (v: number) => fmt.percent(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const num = (v: number) => fmt.number(v, { maximumFractionDigits: 4 })
 const range = (b: [number, number]) => `${pct(b[0])} – ${pct(b[1])}`
-const cli = 'foliosimlab research forecast train --config forecast.yaml --conformal'
 const interval = (nominal: string) => pct(Number(nominal))
 
 watch(models, (m) => { if (!m.some((r) => r.file === file.value)) file.value = m[0]?.file ?? '' }, { immediate: true })
@@ -127,7 +126,9 @@ onMounted(async () => {
         <p class="muted">
           {{ $t('forecast.empty') }}
         </p>
-        <code class="cmd">{{ cli }}</code>
+        <RouterLink to="/daten">
+          {{ $t('forecast.dataLink') }}
+        </RouterLink>
       </div>
       <template v-else>
         <div class="controls">
@@ -376,7 +377,6 @@ onMounted(async () => {
 <style scoped>
 .controls { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .chart { width: 100%; height: 18rem; }
-.cmd { display: block; padding: var(--space-2) var(--space-3); background: var(--color-surface-alt); border-radius: var(--radius-sm); font-family: var(--font-family-mono); overflow-wrap: anywhere; }
 .badge { display: inline-block; padding: 0 var(--space-3); border: 2px solid var(--color-border); border-radius: var(--radius-lg); font-weight: var(--font-weight-bold); background: var(--color-surface-alt); }
 .badge.ok { border-color: var(--color-positive); color: var(--color-positive); }
 .badge.bad { border-color: var(--color-negative); color: var(--color-negative); }

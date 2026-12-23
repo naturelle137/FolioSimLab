@@ -47,8 +47,9 @@ for (const [name, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844
   test(`research view: lists, detail, empty state (${name})`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await mockApi(page, false)
+    await page.addInitScript(() => localStorage.setItem('foliosimlab.lab.enabled', '1'))
     await page.goto('/')
-    await page.getByRole('link', { name: 'Forschung' }).click()
+    await page.getByRole('link', { name: 'Labor' }).click()
     await expect(page.getByRole('heading', { name: 'Forschung', level: 1 })).toBeVisible()
     await expect(page.getByRole('row', { name: /syn-ridge 2/ })).toContainText('Champion')
     await expect(page.getByText('syn-walkforward.json')).toBeVisible()

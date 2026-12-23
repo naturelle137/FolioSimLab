@@ -135,8 +135,8 @@ def test_api_roundtrip_token_is_write_only(tmp_path: Path) -> None:
     c = TestClient(app)
     assert c.get("/api/notifications").json() == {
         "enabled": False, "chat_id": "", "events": list(n.EVENTS), "depots": None,
-        "quiet_pct": "1", "stale_days": 3, "portfolios": [], "token_set": False,
-        "last_result": None,
+        "weekly_weekday": 4, "quiet_pct": "1", "stale_days": 3, "portfolios": [],
+        "token_set": False, "last_result": None,
     }  # fmt: skip
     r = c.put(
         "/api/notifications",
@@ -145,7 +145,8 @@ def test_api_roundtrip_token_is_write_only(tmp_path: Path) -> None:
     assert r.status_code == 200 and TOKEN not in r.text
     got = c.get("/api/notifications").json()
     assert got == {"enabled": True, "chat_id": "42", "events": ["daily_summary"], "depots": None,
-                   "quiet_pct": "1", "stale_days": 3, "portfolios": [], "token_set": True,
+                   "weekly_weekday": 4, "quiet_pct": "1", "stale_days": 3, "portfolios": [],
+                   "token_set": True,
                    "last_result": None}  # fmt: skip
     c.put("/api/notifications", json={**got, "enabled": False})  # token omitted: kept
     assert c.get("/api/notifications").json()["token_set"] is True

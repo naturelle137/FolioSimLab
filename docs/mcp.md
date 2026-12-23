@@ -53,6 +53,15 @@ can be simulated; `create_portfolio` and `run_backtest` with any other one fail 
 `sim.opening_price_missing:<id>:<day>`; no trading day from the start date on fails it with
 `sim.opening_no_trading_day:<start>`.
 
+## Portfolio type, archive and delete
+
+`list_portfolios` returns `kind` (`real` | `simulation`) and `archived`; `archived=true` lists the
+archived ones. `create_portfolio` takes `kind` (default: `real` with opening positions, else
+`simulation`). `update_portfolio(portfolio_id, name?, kind?, archived?)` renames, retypes, archives
+or restores. `delete_portfolio(portfolio_id, confirm_name)` needs the exact name; it takes a backup
+first and then removes the portfolio with its events (refused while a job runs). Archived portfolios
+are not advanced by the daily run.
+
 ## Counterfactuals
 
 `run_counterfactual(portfolio_id, alternative, fork_date?)` replays a portfolio from

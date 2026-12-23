@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LabTabs from '@/components/LabTabs.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend, apiUpload } from '@/api/client'
@@ -153,6 +154,7 @@ onUnmounted(() => clearTimeout(timer))
 
 <template>
   <div>
+    <LabTabs />
     <section class="card">
       <h1>{{ $t('views.knowledge.title') }}</h1>
       <p class="muted">

@@ -11,6 +11,7 @@
     "data": "Daten",
     "research": "Forschung",
     "knowledge": "Wissen",
+    "lab": "Labor",
     "comparison": "Vergleichsbericht",
     "settings": "Einstellungen"
   },
@@ -48,7 +49,7 @@
   "disclaimer": {
     "title": "Bitte vor der Nutzung lesen",
     "noAdvice": "FolioSimLab ist ein Simulationswerkzeug und keine Anlageberatung. Simulationen und Rückblicke sagen nichts über künftige Erträge voraus.",
-    "noOrders": "Es werden keine echten Orders erteilt und keine Verbindung zu Brokern aufgebaut. Alle Depots sind rein simuliert.",
+    "noOrders": "Es werden keine echten Orders erteilt und keine Verbindung zu Brokern aufgebaut. Simulationen und Depots in FolioSimLab lösen nie eine Order beim Broker aus.",
     "thirdPartyData": "Marktdaten stammen von Dritten (z. B. Yahoo Finance, EZB) und können Lücken oder Fehler enthalten.",
     "accept": "Verstanden und akzeptiert",
     "saveFailed": "Die Zustimmung konnte nicht gespeichert werden. Bitte erneut versuchen."
@@ -115,6 +116,18 @@
       "chatId": "Chat-ID",
       "events": "Ereignisse",
       "event_daily_summary": "Tageszusammenfassung",
+      "event_weekly_digest": "Wochenbericht",
+      "weeklyWeekday": "Wochenbericht nach dem letzten Handelstag bis einschließlich",
+      "weekday_0": "Montag",
+      "weekday_1": "Dienstag",
+      "weekday_2": "Mittwoch",
+      "weekday_3": "Donnerstag",
+      "weekday_4": "Freitag",
+      "weekday_5": "Samstag",
+      "weekday_6": "Sonntag",
+      "preview": "Vorschau",
+      "preview_daily": "Tagesnachricht",
+      "preview_weekly": "Wochenbericht",
       "event_new_decision": "Neue Entscheidung",
       "event_data_problem": "Daten veraltet oder fehlerhaft",
       "depots": "Depots in der Nachricht",
@@ -163,7 +176,7 @@
       "installedYes": "Ja",
       "installedNo": "Nein",
       "installedUnknown": "–",
-      "pullHint": "Modelle selbst bereitstellen, z. B. mit „ollama pull qwen3:4b“. Bei llama.cpp den Server mit --alias starten.",
+      "pullHint": "Modelle selbst bereitstellen, zum Beispiel über die Modellverwaltung von Ollama. Bei llama.cpp muss der Server das Modell unter dem hier eingetragenen Namen anbieten.",
       "error": {
         "endpoint_not_local": "Nur lokale Adressen (127.0.0.1, localhost, ::1) sind erlaubt.",
         "endpoint_invalid": "Die Adresse ist ungültig.",
@@ -374,6 +387,8 @@
     },
     "projection": {
       "title": "Zielprojektion (Monte-Carlo)",
+      "startValue": "Startwert aus dem Depot: {value} (Stand {day}).",
+      "prefilled": "Der monatliche Sparbetrag ist aus den aktuell laufenden Sparplänen übernommen und lässt sich ändern.",
       "disclaimer": "Projektion, keine Prognose: Sie überträgt die Verteilung vergangener Renditen auf die Zukunft und ist keine Anlageberatung.",
       "target": "Zielwert",
       "targetInput": "Zielwert (€)",
@@ -521,10 +536,21 @@
       "llm_failed": "Das Sprachmodell war nicht verfügbar; es wird die Vorlage gezeigt."
     },
     "actions": {
-      "buy": "Kauf",
-      "sell": "Verkauf",
-      "switch": "Tausch",
-      "hold": "Halten"
+      "menu": "Aktionen",
+      "rename": "Umbenennen",
+      "markReal": "Als Echtdepot markieren",
+      "markSimulation": "Als Simulation markieren",
+      "archive": "Archivieren",
+      "restore": "Aus dem Archiv holen",
+      "delete": "Löschen…",
+      "newName": "Neuer Name",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "deleteWarning": "„{name}“ wird mit allen Buchungen und Entscheidungen endgültig gelöscht. Vorher wird automatisch eine Sicherung angelegt.",
+      "deleteType": "Zur Bestätigung den Namen „{name}“ eingeben",
+      "deleteConfirm": "Endgültig löschen",
+      "saveFailed": "Die Änderung konnte nicht gespeichert werden.",
+      "deleteFailed": "Das Depot konnte nicht gelöscht werden (läuft gerade eine Berechnung?)."
     },
     "rationales": {
       "cashflow_rebalancing": "Verfügbares Kapital in untergewichtete Positionen investieren.",
@@ -767,7 +793,18 @@
     "vorabPriceMissing": "Die Simulation hält an: Für {name} ({instrument_id}) fehlt ein Kurs vom Jahresende {year}; ohne ihn lässt sich die Vorabpauschale nicht berechnen. Einen Kurs mit Datum vom 27. bis 31.12.{year} ergänzen (manueller Kurs unter „Daten“ oder Datenaktualisierung) und die Simulation erneut fortsetzen.",
     "openingNoTradingDay": "Es wurde nichts gebucht: Ab dem {date} enthalten die Kursdaten dieses Depots keinen Handelstag. Kursdaten laden oder das Depot neu anlegen – mit früherem Startdatum oder zusätzlich mit einem Instrument mit Kursdaten.",
     "openingValued": "{id}: übernommen mit {value}, Kurs vom {date}.",
-    "openingValuedManual": "{id}: übernommen mit {value}, manueller Kurs."
+    "openingValuedManual": "{id}: übernommen mit {value}, manueller Kurs.",
+    "kind": {
+      "label": "Typ",
+      "real": "Echtdepot",
+      "simulation": "Simulation",
+      "note": "Gewählt: {kind}. Ein übernommenes Depot ist standardmäßig ein Echtdepot; der Typ ist später änderbar."
+    },
+    "archive": {
+      "title": "Archiv ({n})",
+      "note": "Archivierte Depots erscheinen nicht in der Übersicht und werden nicht täglich fortgeschrieben.",
+      "detail": "Dieses Depot ist archiviert: nicht in der Übersicht und ohne tägliche Fortschreibung. Über „Aktionen“ lässt es sich zurückholen."
+    }
   },
   "strategy": {
     "hold": {
@@ -900,12 +937,13 @@
     "disclaimer": "Simulation und Forschung, keine Anlageberatung.",
     "unavailable": "Nicht verfügbar",
     "loadFailed": "Prognosedaten konnten nicht geladen werden.",
-    "empty": "Noch kein Prognoselauf vorhanden. Erzeugen mit:",
+    "dataLink": "Zu den Kursdaten",
+    "empty": "Noch kein Prognoselauf vorhanden. Prognoseläufe entstehen aus dem Training eines Forschungsmodells auf deinen Kursdaten; dafür müssen zuerst Kursdaten geladen sein.",
     "model": "Modell",
     "horizonDays": "{n} Handelstage",
     "perFold": "Abdeckung der Intervalle je Fold (gestrichelt: nominal)",
     "chartLabel": "Diagramm: empirische Abdeckung der Prognoseintervalle je Fold im Vergleich zum nominalen Niveau",
-    "notConformal": "Dieser Lauf wurde nicht konformal kalibriert (Option --conformal).",
+    "notConformal": "Dieser Lauf wurde nicht konformal kalibriert (ohne konforme Kalibrierung).",
     "noBenchmark": "Kein Chronos-2-Benchmark für diesen Horizont vorhanden.",
     "notPitCleanHint": "Chronos-2 ist zeitgenössisch vortrainiert; seine Trainingsdaten reichen in die Testzeiträume. Die Werte sind nicht point-in-time-sauber und nur ein Vergleichsmaßstab, kein Gate.",
     "unreadable": "Prognosebericht {file} nicht lesbar.",
@@ -1179,14 +1217,72 @@
       "unknown": "Unbekannter Fehler."
     }
   },
+  "lab": {
+    "tabs": "Labor-Bereiche",
+    "title": "Labor",
+    "intro": "Forschung und Wissen sind Werkzeuge für Fortgeschrittene und standardmäßig ausgeblendet. Sie erscheinen im Menü, sobald du sie einschaltest oder bereits Inhalte vorhanden sind.",
+    "enabled": "Labor im Menü anzeigen (Forschung und Wissen)"
+  },
   "update": {
-    "title": "Update-Prüfung",
-    "intro": "Optional und standardmäßig aus. Wenn aktiviert, fragt FolioSimLab höchstens einmal täglich bei GitHub an, ob eine neuere Version erschienen ist. Dabei werden keine Kennungen oder Nutzungsdaten gesendet. Es wird nichts automatisch heruntergeladen oder installiert.",
+    "title": "Update",
+    "intro": "Optional und standardmäßig aus. Wenn aktiviert, fragt FolioSimLab höchstens einmal täglich bei GitHub an, ob eine neuere Version erschienen ist. Dabei werden keine Kennungen oder Nutzungsdaten gesendet. Installiert wird nur auf deinen Klick (oder, wenn du es unten erlaubst, automatisch): Das Paket kommt von github.com, wird gegen die Prüfsumme (SHA256SUMS) des Releases geprüft, deine Daten werden gesichert, und bei jedem Fehler läuft die alte Version weiter.",
     "enabled": "Nach Updates suchen (Anfrage an api.github.com)",
-    "notice": "Neue Version verfügbar: {version}",
+    "auto": "Neue Versionen automatisch installieren (nur mit Update-Prüfung; aus ist die Voreinstellung)",
+    "notice": "Version {version} verfügbar",
     "notesTitle": "Änderungen:",
     "link": "Zur Release-Seite",
-    "dismiss": "Hinweis schließen"
+    "dismiss": "Hinweis schließen",
+    "install": "Jetzt aktualisieren",
+    "running": "Installierte Version: {version}",
+    "oldVersionRuns": "Die bisherige Version läuft unverändert weiter.",
+    "reconnectFailed": "FolioSimLab ist nach dem Neustart nicht wieder erreichbar. Starte die App von Hand; schlägt der Start fehl, stellt sie die vorherige Version selbst wieder her.",
+    "phase": {
+      "downloading": "Paket wird heruntergeladen …",
+      "verifying": "Prüfsumme wird geprüft …",
+      "backup": "Datensicherung wird erstellt …",
+      "staging": "Neue Version wird vorbereitet …",
+      "restarting": "FolioSimLab startet neu …"
+    },
+    "manual": {
+      "installer": "Diese Installation (Windows-Installer) aktualisiert sich nicht selbst: Lade den neuen Installer von der Release-Seite und führe ihn aus; deine Daten bleiben erhalten.",
+      "dmg": "Unter macOS lädst du das neue Paket (.dmg) von der Release-Seite und ersetzt die App im Ordner „Programme“; deine Daten bleiben erhalten.",
+      "readonly": "Der Programmordner ist nicht beschreibbar. Lade die neue Version von der Release-Seite.",
+      "dev": "Dies ist keine installierte App (Entwicklungsstand). Aktualisiere sie mit git.",
+      "platform": "Für diese Plattform gibt es keine Selbst-Aktualisierung. Lade die neue Version von der Release-Seite."
+    },
+    "error": {
+      "busy": "Es läuft bereits ein Update.",
+      "not_installable": "Diese Installation kann sich nicht selbst aktualisieren.",
+      "unexpected": "Das Update ist unerwartet fehlgeschlagen.",
+      "no_release": "Die neue Version konnte bei GitHub nicht abgerufen werden.",
+      "no_asset": "Das Release enthält kein Paket für diese Installation.",
+      "no_checksums": "Das Release enthält keine Prüfsummen-Datei (SHA256SUMS). Es wurde nichts installiert.",
+      "checksum_missing": "Für das Paket steht keine Prüfsumme in SHA256SUMS. Es wurde nichts installiert.",
+      "checksum_mismatch": "Die Prüfsumme des Downloads stimmt nicht. Das Paket wurde verworfen und nichts installiert.",
+      "bad_origin": "Die Download-Adresse liegt nicht bei github.com. Es wurde nichts geladen.",
+      "download_failed": "Der Download ist fehlgeschlagen oder wurde unterbrochen.",
+      "disk_full": "Nicht genug freier Speicherplatz für das Update.",
+      "backup_failed": "Die Datensicherung vor dem Update ist fehlgeschlagen. Es wurde nichts geändert.",
+      "extract_failed": "Das Paket konnte nicht entpackt werden oder ist unvollständig.",
+      "swap_failed": "Die neue Version konnte nicht eingesetzt werden.",
+      "no_previous": "Es gibt keine vorherige Version zum Zurückkehren.",
+      "no_backup": "Die Datensicherung der vorherigen Version fehlt."
+    },
+    "last": {
+      "updated": "FolioSimLab wurde auf Version {version} aktualisiert.",
+      "rolled_back": "FolioSimLab ist wieder auf Version {version}.",
+      "startup_failed": "Version {version} ist nicht gestartet. Die vorherige Version und die Datensicherung wurden wiederhergestellt.",
+      "swap_failed": "Die neue Version konnte nicht eingesetzt werden; die bisherige Version läuft weiter.",
+      "checksum_mismatch": "Update auf {version} abgebrochen: Die Prüfsumme stimmte nicht. Die bisherige Version läuft weiter.",
+      "download_failed": "Update auf {version} abgebrochen: Der Download ist fehlgeschlagen. Die bisherige Version läuft weiter.",
+      "other": "Das Update auf {version} ist fehlgeschlagen. Die bisherige Version läuft weiter."
+    },
+    "rollback": {
+      "title": "Zurück zur vorherigen Version",
+      "text": "Stellt Version {version} und die Datensicherung von vor dem Update wieder her. Änderungen seit dem Update gehen dabei verloren (sie bleiben in einer Sicherung im Datenordner). Möglich für eine Version.",
+      "button": "Zurück zur vorherigen Version",
+      "confirm": "Version {version} wiederherstellen? Änderungen seit dem Update gehen verloren."
+    }
   },
   "onboarding": {
     "progress": "Schritt {current} von {total}",
@@ -1220,14 +1316,20 @@
       "none": "Noch keine Kursdaten geladen. Dieser Schritt kann übersprungen und später nachgeholt werden."
     },
     "portfolio": {
-      "title": "Erstes simuliertes Depot",
-      "intro": "Die erste Einzahlung ist das Startkapital deines Depots; Beispielwerte gibt es nicht, alles stammt aus deinen Eingaben.",
+      "title": "Erstes Depot",
+      "intro": "Lege ein simuliertes Depot an oder übernimm dein bestehendes Depot. Alle Werte stammen aus deinen Eingaben; Beispielwerte gibt es nicht.",
       "deposit": "Erste Einzahlung (Startkapital, €)",
       "depositHint": "Eine Einzahlung am Starttag, danach optional die monatliche Sparrate.",
       "note": "Strategie: passiv (Kaufen und Halten). Weitere Strategien und Instrumente findest du später unter Depots.",
       "toData": "Zu den Marktdaten",
       "invalid": "Die Angaben passen nicht zu den vorhandenen Kursdaten (Startdatum, Instrument oder Beträge prüfen).",
-      "failed": "Das Depot konnte nicht angelegt werden. Bitte erneut versuchen."
+      "failed": "Das Depot konnte nicht angelegt werden. Bitte erneut versuchen.",
+      "modeLabel": "Art des ersten Depots",
+      "modeSimulation": "Erstes simuliertes Depot",
+      "modeTakeover": "Bestehendes Depot übernehmen",
+      "simulationNote": "Die erste Einzahlung ist das Startkapital der Simulation.",
+      "takeoverNote": "Deine Positionen am Stichtag; das Depot wird als Echtdepot markiert. Es werden nie Orders erteilt.",
+      "noteTakeover": "Strategie: halten. Weitere Strategien und Käufe findest du später unter Depots."
     },
     "hint": {
       "welcome": "Die Einrichtung ist noch nicht abgeschlossen.",

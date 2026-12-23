@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
+import BrandLogo from '@/components/BrandLogo.vue'
 import { useDialog } from '@/a11y'
 import { apiGet, apiSend } from '@/api/client'
 
@@ -45,6 +46,7 @@ async function accept() {
       aria-modal="true"
       aria-labelledby="disclaimer-title"
     >
+      <BrandLogo />
       <h2 id="disclaimer-title">
         {{ $t('disclaimer.title') }}
       </h2>

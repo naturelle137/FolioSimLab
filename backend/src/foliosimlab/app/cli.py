@@ -47,6 +47,10 @@ def build_parser() -> argparse.ArgumentParser:
     desktop.add_argument("--port", type=int, default=None, help="port (default: a free port)")
     desktop.add_argument("--static-dir", type=Path, default=None, help="UI directory")
     desktop.add_argument("--headless", action="store_true", help="serve only, open no window")
+    sub.add_parser(
+        "install-desktop", help="Linux: install the launcher entry and icons into ~/.local/share"
+    )
+    sub.add_parser("uninstall-desktop", help="Linux: remove the launcher entry and icons")
     data = sub.add_parser("data", help="market data commands").add_subparsers(
         dest="data_command", required=True
     )
@@ -955,6 +959,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return sim_counterfactual(args)
     if args.command == "backup":
         return backup_command(args)
+    if args.command in ("install-desktop", "uninstall-desktop"):
+        from foliosimlab.app import desktop_entry
+
+        if sys.platform != "linux":
+            print("foliosimlab: install-desktop is only needed on Linux", file=sys.stderr)
+            return 1
+        install = args.command == "install-desktop"
+        for path in desktop_entry.install() if install else desktop_entry.uninstall():
+            print(path)
+        return 0
     if args.command == "desktop":
         from foliosimlab.app.desktop import run_desktop
 
@@ -974,13 +988,26 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     import uvicorn
 
+    from foliosimlab.app.paths import resolve_data_dir
     from foliosimlab.app.server import create_app
+    from foliosimlab.app.updater import startup_guard
 
+    early = startup_guard(resolve_data_dir(), __version__)
+    if early is not None:
+        return early
     port = args.port if args.port is not None else free_port()
     app = create_app(static_dir=args.static_dir, mcp_http=args.mcp_http)
     print(f"FolioSimLab: http://{HOST}:{port}/", flush=True)
-    uvicorn.run(app, host=HOST, port=port, log_level="info")
-    return 0
+    server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=port, log_level="info"))
+    updater = app.state.updater
+    updater.launch_args = ["serve", "--port", str(port)]
+    if args.static_dir is not None:
+        updater.launch_args += ["--static-dir", str(args.static_dir)]
+    if args.mcp_http:
+        updater.launch_args.append("--mcp-http")
+    updater.stop_hooks.append(lambda: setattr(server, "should_exit", True))
+    server.run()
+    return int(updater.finish(0))
 
 
 if __name__ == "__main__":

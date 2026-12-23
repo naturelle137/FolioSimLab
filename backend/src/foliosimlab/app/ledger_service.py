@@ -98,7 +98,9 @@ class LedgerService:
         with self.engine.begin() as c:
             c.execute(
                 text(
-                    "INSERT INTO portfolio VALUES (:id,:name,:cur,:created,:start,:strat,:neg)"
+                    "INSERT INTO portfolio (id, name, base_currency, created_at, start_date, "
+                    "strategy_ref, allow_negative_cash) "
+                    "VALUES (:id,:name,:cur,:created,:start,:strat,:neg)"
                 ),
                 {
                     "id": p.id, "name": p.name, "cur": p.base_currency,

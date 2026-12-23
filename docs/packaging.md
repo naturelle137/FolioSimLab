@@ -9,7 +9,9 @@ built frontend (PyInstaller one-folder bundle). Release artifacts per OS:
 | macOS arm64 | `FolioSimLab-<v>-macos-arm64.dmg` (`.app`, ad-hoc signed) |
 | Linux x64 | `FolioSimLab-<v>-linux-x64.AppImage`, `…-linux-x64.tar.gz` |
 
-Each release also carries `SHA256SUMS`. Third-party licence notices
+Each release also carries `SHA256SUMS`. The built-in self-update uses the Linux AppImage and
+`.tar.gz` and the Windows portable `.zip` (asset names above are part of its contract); the
+Windows installer and the macOS `.dmg` are updated by hand. Third-party licence notices
 (`THIRD_PARTY_LICENSES.txt`: runtime Python packages via `pip-licenses`, frontend
 production deps via `pnpm licenses`) and `LICENSE` are inside every bundle.
 
@@ -24,12 +26,18 @@ closing the window shuts the server down.
 Portable mode: `portable.flag` next to the executable → data in `./data`
 (the `.zip` and `.tar.gz` ship with the flag; installers do not).
 
+## Launcher icon
+Header, tab and dialogs use `assets/brand/` (`frontend/index.html`, `BrandLogo.vue`); Windows/macOS
+bundles take `icon.ico`/`icon.icns` from `assets/brand/icons`. On Linux the tar.gz has no installer:
+`FolioSimLab install-desktop` writes `applications/foliosimlab.desktop` and the hicolor icons below
+`$XDG_DATA_HOME` (default `~/.local/share`); `uninstall-desktop` removes them. The AppImage carries both.
+
 ## Build locally
 Needs `uv`, `pnpm`; Windows: Inno Setup 6; Linux: `appimagetool` (`APPIMAGETOOL=/path`).
 
     python packaging/build.py [--version X.Y.Z]   # artifacts in packaging/out/
 
-It builds the frontend, icons (from `assets/brand/source/mark.png`), licence notices,
+It builds the frontend, icons (staged from `assets/brand/icons`), licence notices,
 the bundle, the installers, then runs `packaging/smoke.py` (start, `GET /api/health`,
 `GET /` via `desktop --headless` and via `serve` without `--static-dir`, stop). Packaging-only dependencies live in the `packaging` dependency group,
 `pywebview` in the `desktop` extra (Windows/macOS only).
