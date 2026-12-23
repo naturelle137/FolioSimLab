@@ -303,7 +303,7 @@ def test_short_daily_history_with_a_weekly_benchmark_does_not_run(tmp_path: Path
     cfg = SimConfig(
         ("S",), START, D("1000"), strategy={"kind": "target_weights", "weights": {"S": "1"}}
     )
-    w.sim.create("p", "p", cfg, NOW)
+    w.sim.create("p", "p", cfg, NOW, kind="simulation")
     w.sim.advance("p")
     client = TestClient(create_app(tmp_path))
     body = {"target": "5000", "years": 5, "paths": 100}
@@ -327,7 +327,7 @@ def test_daily_etf_with_a_monthly_priced_fund_stays_daily(tmp_path: Path) -> Non
         strategy={"kind": "target_weights", "weights": {"ETF": "1"}},
         opening_positions=(OpeningPosition(fund, D(10), D(90), tradable=False),),
     )  # fmt: skip
-    w.sim.create("p", "p", cfg, NOW)
+    w.sim.create("p", "p", cfg, NOW, kind="simulation")
     w.sim.advance("p")
     client = TestClient(create_app(tmp_path))
     figures = client.get("/api/portfolios/p/performance").json()["metrics"]

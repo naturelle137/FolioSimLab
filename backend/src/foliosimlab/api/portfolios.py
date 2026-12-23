@@ -16,6 +16,7 @@ from sqlalchemy import text
 
 from foliosimlab.api.settings import fee_profiles
 from foliosimlab.app import portfolio_admin as admin
+from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app.backup import BackupError, create_backup
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService, encode_event
@@ -433,6 +434,14 @@ class NotSimulatableOut(BaseModel):
     currency: str
 
 
+class ExpectedSavingsOut(BaseModel):
+    key: str
+    instrument_id: str
+    name: str
+    due: date
+    amount: str
+
+
 class PortfolioOut(BaseModel):
     portfolio_id: str
     name: str
@@ -447,6 +456,14 @@ class PortfolioOut(BaseModel):
     kind: Literal["real", "simulation"] = "simulation"
     archived: bool = False
     shadow_of: str | None = None  # the real depot this portfolio is an alternative of (#367)
+    auto_confirm_savings: bool = False  # book savings plans at the close (#381)
+    # Open instalments of a real depot, "erwartet" until confirmed or failed (#381).
+    expected_savings: list[ExpectedSavingsOut] = []
+
+
+def _instrument_name(master: InstrumentMaster, iid: str) -> str:
+    found = master.get(iid)
+    return found.name if found else iid
 
 
 @router.get("/api/portfolios")
@@ -516,6 +533,17 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         kind=admin.kind_of(request.app.state.engine, pid),
         archived=admin.is_archived(request.app.state.engine, pid),
         shadow_of=admin.shadow_of(request.app.state.engine, pid),
+        auto_confirm_savings=admin.auto_confirms_savings(request.app.state.engine, pid),
+        expected_savings=[
+            ExpectedSavingsOut(
+                key=e.key,
+                instrument_id=e.instrument_id,
+                name=_instrument_name(master, e.instrument_id),
+                due=e.due,
+                amount=str(e.amount),
+            )
+            for e in expectations.listing(request.app.state.engine, pid, expectations.EXPECTED)
+        ],
     )
 
 
@@ -523,6 +551,7 @@ class PortfolioPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     kind: Literal["real", "simulation"] | None = None
     archived: bool | None = None
+    auto_confirm_savings: bool | None = None
 
     @field_validator("name")
     @classmethod
@@ -538,7 +567,10 @@ def patch_portfolio(request: Request, pid: str, body: PortfolioPatch) -> Portfol
     engine = request.app.state.engine
     if not admin.exists(engine, pid):
         raise HTTPException(404, "sim.portfolio_unknown")
-    admin.update(engine, pid, name=body.name, kind=body.kind, archived=body.archived)
+    admin.update(
+        engine, pid, name=body.name, kind=body.kind, archived=body.archived,
+        auto_confirm_savings=body.auto_confirm_savings,
+    )  # fmt: skip
     return get_portfolio(request, pid)
 
 
@@ -711,6 +743,81 @@ def reverse_real_booking(
     return RealBookingOut(
         sequences=done.sequences, reversed=done.reversed, estimated_taxes=done.estimated_taxes
     )
+
+
+class ExpectationOut(BaseModel):
+    key: str
+    plan_id: str
+    instrument_id: str
+    name: str
+    due: date
+    amount: str
+    status: Literal["expected", "confirmed", "failed"]
+    booking_sequence: int | None
+
+
+class ConfirmIn(BaseModel):
+    """What the broker executed. Amounts are strings of decimals (no floats)."""
+
+    price: Decimal
+    quantity: Decimal
+    fee: Decimal = Decimal(0)
+    day: date | None = None  # default: the plan day
+
+
+@router.get("/api/portfolios/{pid}/savings-expectations")
+def list_savings_expectations(
+    request: Request, pid: str, status: str | None = None
+) -> list[ExpectationOut]:
+    """Savings-plan instalments of a real depot: ``expected`` until confirmed or failed (#381)."""
+    engine = request.app.state.engine
+    if not admin.exists(engine, pid):
+        raise HTTPException(404, "sim.portfolio_unknown")
+    master = InstrumentMaster(engine)
+
+    def name(iid: str) -> str:
+        found = master.get(iid)
+        return found.name if found else iid
+
+    return [
+        ExpectationOut(
+            key=e.key,
+            plan_id=e.plan_id,
+            instrument_id=e.instrument_id,
+            name=name(e.instrument_id),
+            due=e.due,
+            amount=str(e.amount),
+            status=e.status,  # type: ignore[arg-type]
+            booking_sequence=e.booking_sequence,
+        )
+        for e in expectations.listing(engine, pid, status)
+    ]
+
+
+@router.post("/api/portfolios/{pid}/savings-expectations/confirm", status_code=201)
+def confirm_savings_expectation(
+    request: Request, pid: str, key: str, body: ConfirmIn
+) -> RealBookingOut:
+    """Book the broker's execution of an expected instalment (price, quantity, fee)."""
+    service = _real_bookings(request, pid)
+    try:
+        done = expectations.confirm(
+            service, pid, key, body.price, body.quantity, body.fee, body.day
+        )
+    except RealBookingError as exc:
+        raise _real_error(exc) from exc
+    return RealBookingOut(sequences=done, reversed=[], estimated_taxes=0)
+
+
+@router.post("/api/portfolios/{pid}/savings-expectations/fail", status_code=201)
+def fail_savings_expectation(request: Request, pid: str, key: str) -> dict[str, str]:
+    """Close an expected instalment without a booking ("ausgefallen")."""
+    _real_bookings(request, pid)
+    try:
+        expectations.fail(request.app.state.engine, pid, key)
+    except RealBookingError as exc:
+        raise _real_error(exc) from exc
+    return {"key": key, "status": expectations.FAILED}
 
 
 @router.get("/api/portfolios/{pid}/holdings")

@@ -22,6 +22,7 @@ export interface DepotSummary {
   unpriced: string[]
   next_savings: { status: string; date: string | null; amount: string | null; paused_until: string | null }
   kind: 'real' | 'simulation'
+  expected_savings?: { key: string; instrument_id: string; name: string; due: string; amount: string }[]
   tax_if_sold: { status: string; fees: string | null; tax: string | null; net_value: string | null; estimate: boolean; notices: string[]; not_sold: string[] } | null
   allowance: { year: number; total: string; used: string; left: string; estimate: boolean } | null
   dividends: { year: number; received_net: string; expected_12m: string | null; not_modelled: string[] } | null
@@ -144,7 +145,15 @@ const warnings = computed(() => {
       </div>
       <div>
         <dt>{{ $t('portfolio.depot.savings') }}</dt>
-        <dd>{{ savings }}</dd>
+        <dd>
+          {{ savings }}
+          <span
+            v-for="x in s.expected_savings ?? []"
+            :key="x.key"
+            class="muted"
+            data-testid="savings-expected-line"
+          ><br>{{ $t('portfolio.depot.savingsExpected', { name: x.name, amount: money(x.amount), date: date(x.due) }) }}</span>
+        </dd>
       </div>
     </dl>
     <ul

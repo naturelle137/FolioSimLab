@@ -32,10 +32,12 @@ from typing import Any, Protocol
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app.event_notices import LotView, Notice, collect, recent
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import active_ids, kind_of
+from foliosimlab.app.savings_expectations import Expectation
 from foliosimlab.app.shadows import short_name
 from foliosimlab.app.stop_reasons import stop_text
 from foliosimlab.core.ledger import LedgerState
@@ -219,6 +221,7 @@ _EN_MESSAGE = {
     "savings": "Next savings plan: {day}, {amount}",
     "savings_paused": "Savings plan paused until {month}",
     "savings_paused_open": "Savings plan paused",
+    "expected": "Expected, not yet confirmed: savings plan {name}, {amount} of {day}",
     "stale": "Last known close used: {items}",
     "stale_item": "{name} of {day} ({age} d old)",
     "decisions": "New decisions in the simulation: {n}.",
@@ -231,6 +234,8 @@ _EN_MESSAGE = {
     "warn_no_price": "- No close at all for {name}",
     "warn_manual": "- Manual price for {name} of {day} ({age} days old)",
     "warn_manual_undated": "- Manual price for {name} (set at the start of the depot)",
+    "warn_expected": "- Savings plan {name} of {day} ({amount}) is still unconfirmed "
+    "({age} trading days): enter the broker's execution or mark it failed",
     "footer": "Simulation, not investment advice.",
     "test": "FolioSimLab: test message. Notifications work.",
     "nothing": "No depot to report yet.",
@@ -309,6 +314,7 @@ _DE_MESSAGE = {
     "savings": "Nächster Sparplan: {day}, {amount}",
     "savings_paused": "Sparplan pausiert bis {month}",
     "savings_paused_open": "Sparplan pausiert",
+    "expected": "Erwartet, noch nicht bestätigt: Sparplan {name}, {amount} vom {day}",
     "stale": "Letzter bekannter Schlusskurs verwendet: {items}",
     "stale_item": "{name} vom {day} ({age} Tage alt)",
     "decisions": "Neue Entscheidungen in der Simulation: {n}.",
@@ -322,6 +328,8 @@ _DE_MESSAGE = {
     "warn_no_price": "- Kein Schlusskurs für {name} vorhanden",
     "warn_manual": "- Manueller Kurs für {name} vom {day} ({age} Tage alt)",
     "warn_manual_undated": "- Manueller Kurs für {name} (zum Depotstart gesetzt)",
+    "warn_expected": "- Sparplan {name} vom {day} ({amount}) ist noch nicht bestätigt "
+    "({age} Handelstage): Ausführung des Brokers erfassen oder als ausgefallen markieren",
     "footer": "Simulation, keine Anlageberatung.",
     "test": "FolioSimLab: Testnachricht. Benachrichtigungen funktionieren.",
     "nothing": "Noch kein Depot zum Berichten.",
@@ -539,6 +547,10 @@ def render_depot(s: DepotSummary, lang: str = "de") -> str:
     elif ns.status == "paused":
         lines.append(m["savings_paused"].format(month=_month(ns.paused_until, lang))
                      if ns.paused_until else m["savings_paused_open"])  # fmt: skip
+    lines += [
+        m["expected"].format(name=x.name, amount=_eur(x.amount, lang), day=_day(x.due, lang))
+        for x in s.expected_savings
+    ]
     if s.stale:
         items = "; ".join(m["stale_item"].format(name=x.name, day=_day(x.bar_date, lang),
                                                  age=x.age_days) for x in s.stale)  # fmt: skip
@@ -669,9 +681,13 @@ class DepotWarnings:
     portfolio_id: str
     name: str
     prices: list[PriceWarning] = field(default_factory=list)
+    # Savings-plan instalments of a real depot still unconfirmed after ``OVERDUE_DAYS`` (#381).
+    overdue: list[Expectation] = field(default_factory=list)
+    overdue_names: dict[str, str] = field(default_factory=dict)  # instrument id -> name
+    today: date = date.min
 
     def __bool__(self) -> bool:
-        return bool(self.prices)
+        return bool(self.prices or self.overdue)
 
 
 def trading_days_between(start: date, end: date) -> int:
@@ -698,6 +714,11 @@ def depot_warnings(
         ledger.get_portfolio(portfolio_id).allow_negative_cash,
     )
     master, store = InstrumentMaster(engine), MarketStore(data_dir).cached()
+    out.today = today
+    out.overdue = expectations.overdue(engine, portfolio_id, today)
+    for e in out.overdue:
+        found = InstrumentMaster(engine).get(e.instrument_id)
+        out.overdue_names[e.instrument_id] = found.name if found else e.instrument_id
     for iid, qty in sorted(state.positions().items()):
         if qty <= 0:
             continue
@@ -729,6 +750,15 @@ def render_warnings(w: DepotWarnings, lang: str = "de") -> str:
             key = "warn_manual" if p.kind == "manual" else "warn_stale"
             assert p.bar_date is not None
             lines.append(m[key].format(name=p.name, day=_day(p.bar_date, lang), age=p.age))
+    for e in w.overdue:
+        lines.append(
+            m["warn_expected"].format(
+                name=w.overdue_names.get(e.instrument_id, e.instrument_id),
+                day=_day(e.due, lang),
+                amount=_eur(e.amount, lang),
+                age=trading_days_between(e.due, w.today),
+            )
+        )
     return "\n".join(lines)
 
 
