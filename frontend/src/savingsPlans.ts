@@ -80,3 +80,15 @@ export function planOfCause(cause: unknown): { id: string; month: string } | nul
   const m = /^savings:(\d+):(\d{4}-\d{2})$/.exec(typeof cause === 'string' ? cause : '')
   return m ? { id: m[1]!, month: m[2]! } : null
 }
+
+/**
+ * Monthly total of the plans that run in `month` (YYYY-MM): started, not ended, not paused.
+ * Decimal arithmetic on cents; amounts are validated EUR values with at most 2 decimals.
+ */
+export function activeMonthlyAmount(plans: SavingsPlan[], month: string): string {
+  const paused = (p: SavingsPlan) => !!p.pause_start && p.pause_start <= month && (!p.pause_end || p.pause_end >= month)
+  const cents = plans
+    .filter((p) => p.start <= month && (!p.end || p.end >= month) && !paused(p))
+    .reduce((sum, p) => sum + Math.round(Number(p.amount) * 100), 0)
+  return (cents / 100).toString()
+}

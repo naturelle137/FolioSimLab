@@ -171,13 +171,13 @@ def test_opt_out_depot_gets_no_warning(tmp_path: Path) -> None:
 def test_preview_and_api_reflect_settings(tmp_path: Path) -> None:
     e = held(tmp_path, [2, 3])
     configure(tmp_path, e.engine, quiet_pct=D(1), stale_days=3)
-    stale = n.preview(e.engine, tmp_path, date(2024, 1, 9))
+    stale = n.preview(e.engine, tmp_path, today=date(2024, 1, 9))
     assert "Warnung zu Depot „p“" in stale["text"] and len(stale["warnings"]) == 1
     n.save_settings(
         e.engine, n.NotificationSettings(True, "42", ["daily_summary", "data_problem"], None,
                                          D(1), 10)
     )  # fmt: skip
-    assert "Warnung" not in n.preview(e.engine, tmp_path, date(2024, 1, 9))["text"]
+    assert "Warnung" not in n.preview(e.engine, tmp_path, today=date(2024, 1, 9))["text"]
 
 
 def test_settings_api_validates_and_roundtrips(tmp_path: Path) -> None:

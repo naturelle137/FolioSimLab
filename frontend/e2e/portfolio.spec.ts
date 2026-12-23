@@ -71,7 +71,7 @@ for (const width of [1440, 390]) {
         case 'GET /api/settings/disclaimer': return json({ accepted })
         case 'PUT /api/settings/disclaimer': accepted = true; return json({ accepted })
         case 'GET /api/settings/tax-profile': return json({ church_tax_rate: '0.09', joint: true, freistellungsauftrag_share: '0.5' })
-        case 'GET /api/portfolios': return json(portfolios)
+        case 'GET /api/portfolios': return json(new URL(req.url()).searchParams.get('archived') === 'true' ? [] : portfolios)
         case 'POST /api/portfolios': {
           const body = req.postDataJSON()
           portfolios.push({ ...body, portfolio_id: String(portfolios.length + 1) })

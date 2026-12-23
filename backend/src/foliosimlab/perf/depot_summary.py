@@ -35,11 +35,14 @@ Start screen figures (#363), all estimates for a depot taken over from a real on
 * *allowance*: the Sparer-Pauschbetrag of the year (§ 20 Abs. 9 EStG, scaled by the
   Freistellungsauftrag share) and how much of it the booked income used so far. Use at the
   broker before the take-over is unknown and not included.
+* *realised* (#358): the year's net realised gains (``stock_pnl`` of the tax engine) and other
+  income, and the Kapitalertragsteuer, Soli and church tax of the year so far, as the tax engine
+  computes them for the booked events (estimate for a taken-over depot).
 * *dividends*: net dividends booked this year; expected next 12 months = gross dividends per
   share of the last 12 months (ex-dates after ``day - 365``, split-adjusted) x the current
   quantity, EUR instruments only. An estimate, not a forecast.
-* ``kind``: "real" when the depot was taken over from a real one (opening positions), else
-  "simulation".
+* ``kind``: "real" when the user marked the depot as a real one (default for a taken-over
+  depot), else "simulation".
 """
 
 from __future__ import annotations
@@ -52,6 +55,7 @@ from typing import Any
 from sqlalchemy import Engine, text
 
 from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.portfolio_admin import kind_of
 from foliosimlab.core.events import (
     TAX_BOOKINGS,
     Buy,
@@ -129,6 +133,17 @@ class Allowance:
 
 
 @dataclass
+class Realised:
+    """Booked this year (weekly digest, #358)."""
+
+    year: int
+    gains: Decimal  # net realised gains (+) / losses (-) on stocks and funds after Teilfreistellung
+    other_income: Decimal  # dividends and interest after Teilfreistellung, before the allowance
+    taxes: Decimal  # Kapitalertragsteuer + Soli + church tax of the year
+    estimate: bool = False
+
+
+@dataclass
 class Dividends:
     year: int
     received_net: Decimal  # booked this year
@@ -164,6 +179,7 @@ class DepotSummary:
     tax_if_sold: TaxIfSold | None = None
     allowance: Allowance | None = None
     dividends: Dividends | None = None
+    realised: Realised | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -292,11 +308,11 @@ def _snapshot_on_or_before(engine: Engine, portfolio_id: str, day: date) -> date
 def _tax_if_sold(
     engine: Engine, store: MarketStore, simulator: Any, ledger: LedgerService, cfg: SimConfig,
     portfolio_id: str, events: list[LedgerEvent], day: date, now: _Valuation, label: Any,
-) -> tuple[TaxIfSold, Allowance | None]:  # fmt: skip
+) -> tuple[TaxIfSold, Allowance | None, Realised | None]:  # fmt: skip
     """Trial sale of every tradable position at the closes of ``day`` and the allowance used."""
     estimate = bool(cfg.opening_positions)
     if now.unpriced:
-        return TaxIfSold("unavailable", estimate=estimate), None
+        return TaxIfSold("unavailable", estimate=estimate), None, None
     upto = [e for e in events if e.event_time.date() <= day]
     instruments = instrument_map(ledger, cfg.instruments, upto)
     rules_from = simulator.split_rules_from(portfolio_id)
@@ -321,6 +337,10 @@ def _tax_if_sold(
             year.year, year.allowance, year.allowance_used, year.allowance - year.allowance_used,
             estimate,
         )  # fmt: skip
+        realised = Realised(
+            year.year, year.stock_pnl, year.other_income,
+            year.kapest + year.soli + year.church_tax, estimate,
+        )  # fmt: skip
         at = datetime.combine(day, time.max, tzinfo=UTC)
         locked = cfg.locked()
         sales = [
@@ -333,12 +353,12 @@ def _tax_if_sold(
             raise ValueError("liquidation not modelled")  # the ledger refuses such a sale
         fees, taxes, codes = liquidate(tax, cfg, sales)
     except (TaxNotModelled, ValueError):
-        return TaxIfSold("not_modelled", estimate=estimate), None
+        return TaxIfSold("not_modelled", estimate=estimate), None, None
     assert now.total is not None
     not_sold = [label(i) for i in sorted(locked) if i in now.values]
     return TaxIfSold(
         "ok", fees, taxes, now.total - fees - taxes, estimate, codes, not_sold
-    ), allowance  # fmt: skip
+    ), allowance, realised  # fmt: skip
 
 
 def _dividends(
@@ -388,7 +408,9 @@ def depot_summary(
     name = ledger.get_portfolio(portfolio_id).name
     day = day or simulator.last_day(portfolio_id)
     if day is None:
-        return DepotSummary(portfolio_id, name, None, None, None)
+        return DepotSummary(
+            portfolio_id, name, None, None, None, kind=kind_of(engine, portfolio_id)
+        )
     days = _snapshot_days(engine, portfolio_id, day)
     day = days[0] if days else day
     prev_day = days[1] if len(days) > 1 else None
@@ -420,9 +442,9 @@ def depot_summary(
         out.since_start_pct = _pct(out.since_start, out.invested)
     plans = plan_version_for(list_plan_versions(engine, portfolio_id), day)
     out.next_savings = next_savings(cfg, None if plans is None else plans.plans, day)
-    out.kind = "real" if cfg.opening_positions else "simulation"
+    out.kind = kind_of(engine, portfolio_id)
     out.dividends = _dividends(store, ledger, events, day, now, label)
-    out.tax_if_sold, out.allowance = _tax_if_sold(
+    out.tax_if_sold, out.allowance, out.realised = _tax_if_sold(
         engine, store, simulator, ledger, cfg, portfolio_id, events, day, now, label
     )
     if now.total is not None:

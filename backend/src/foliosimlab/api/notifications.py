@@ -12,7 +12,8 @@ from pydantic import BaseModel, Field, field_validator
 from foliosimlab.app import notifications as n
 
 router = APIRouter()
-Event = Literal["daily_summary", "new_decision", "data_problem"]
+PreviewKind = Literal["daily", "weekly"]
+Event = Literal["daily_summary", "weekly_digest", "new_decision", "data_problem"]
 
 
 class NotificationsOut(BaseModel):
@@ -20,6 +21,7 @@ class NotificationsOut(BaseModel):
     chat_id: str
     events: list[Event]
     depots: list[str] | None  # portfolio ids of the daily summary; None: all depots
+    weekly_weekday: int  # weekday of the weekly digest, 0 = Monday
     quiet_pct: Decimal
     stale_days: int
     portfolios: list[dict[str, str]] = []  # {id, name} of the depots to choose from
@@ -30,8 +32,9 @@ class NotificationsOut(BaseModel):
 class NotificationsIn(BaseModel):
     enabled: bool = False
     chat_id: str = Field(default="", max_length=64)
-    events: list[Event] = ["daily_summary", "new_decision", "data_problem"]
+    events: list[Event] = ["daily_summary", "weekly_digest", "new_decision", "data_problem"]
     depots: list[str] | None = None
+    weekly_weekday: int = Field(default=4, ge=0, le=6)
     quiet_pct: Decimal = Field(
         default=n.DEFAULT_QUIET_PCT, ge=0, le=100, max_digits=6, decimal_places=2
     )
@@ -56,6 +59,7 @@ def _out(request: Request) -> NotificationsOut:
         chat_id=s.chat_id,
         events=[e for e in s.events if e in get_args(Event)],  # type: ignore[misc]
         depots=s.depots,
+        weekly_weekday=s.weekly_weekday,
         quiet_pct=s.quiet_pct,
         stale_days=s.stale_days,
         portfolios=[
@@ -80,8 +84,9 @@ def put_notifications(body: NotificationsIn, request: Request) -> NotificationsO
         n.clear_token(data_dir)
     elif token:
         n.save_token(data_dir, token)
+    engine = request.app.state.engine
     n.save_settings(
-        request.app.state.engine,
+        engine,
         n.NotificationSettings(
             body.enabled,
             body.chat_id,
@@ -89,19 +94,22 @@ def put_notifications(body: NotificationsIn, request: Request) -> NotificationsO
             body.depots,
             body.quiet_pct,
             body.stale_days,
+            body.weekly_weekday,
+            n.load_settings(engine).weekly_last,
         ),
     )
     return _out(request)
 
 
 @router.get("/api/notifications/preview")
-def get_preview(request: Request) -> dict[str, Any]:
-    """The message built from the current data (what \"send test message\" sends)."""
-    return n.preview(request.app.state.engine, request.app.state.data_dir)
+def get_preview(request: Request, kind: PreviewKind = "daily") -> dict[str, Any]:
+    """The message built from the current data (what \"send test message\" sends); ``kind``
+    ``weekly``: the weekly digest."""
+    return n.preview(request.app.state.engine, request.app.state.data_dir, kind)
 
 
 @router.post("/api/notifications/test")
-def send_test(request: Request) -> dict[str, str]:
+def send_test(request: Request, kind: PreviewKind = "daily") -> dict[str, str]:
     """Send the message built from the current data, regardless of the enable flag."""
     s = n.load_settings(request.app.state.engine)
     token = n.load_token(request.app.state.data_dir)
@@ -110,7 +118,9 @@ def send_test(request: Request) -> dict[str, str]:
     transport = request.app.state.scheduler.notify_transport
     try:
         notifier = n.TelegramNotifier(token, s.chat_id, transport)
-        for message in n.preview(request.app.state.engine, request.app.state.data_dir)["messages"]:
+        for message in n.preview(request.app.state.engine, request.app.state.data_dir, kind)[
+            "messages"
+        ]:
             notifier.send(message)
     except n.NotificationError as exc:
         raise HTTPException(502, exc.key) from None

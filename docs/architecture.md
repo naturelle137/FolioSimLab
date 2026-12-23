@@ -877,9 +877,9 @@ repaired or invented. Every call logs model id, SHA-256 of the prompt, seed and 
 they are installed. The settings view shows both.
 
 ## Update check (implemented, `app/updatecheck.py`)
-Opt-in, off by default (never pre-ticked), notice only: nothing is downloaded or
-installed. Setting `update_check` (`GET/PUT /api/settings/update-check`,
-`{enabled}`); the scheduler loop calls `check_if_due` every tick, which returns
+Opt-in, off by default (never pre-ticked). The check itself only notifies; installing
+is a separate, explicit step (see "Self-update" below). Setting `update_check`
+(`GET/PUT /api/settings/update-check`, `{enabled, auto_install}`); the scheduler loop calls `check_if_due` every tick, which returns
 without any request unless enabled and the last attempt is a day old. Then one
 `GET https://api.github.com/repos/naturelle137/FolioSimLab/releases` (5 s timeout,
 stdlib `urllib` behind an injectable transport) picks the newest non-draft release
@@ -891,8 +891,44 @@ attempt still counts as the day's attempt. `GET /api/update` returns the notice
 (version, release-notes excerpt, release page link) unless dismissed
 (`POST /api/update/dismiss`, per version); the shell shows it above the view.
 
+## Self-update (implemented, `app/updater.py`)
+One click (`POST /api/update/install`, progress via `GET /api/update/status`) or, opt-in and
+off by default, the scheduler (`auto_install`, only with the check on, never again for a
+version that failed). Steps, in this order, any failure stops the chain and leaves the
+running version untouched, with a message key `update.error.<key>`:
+
+1. fresh release list; the asset for this installation is picked by name
+   (`FolioSimLab-<v>-linux-x64.AppImage` / `-linux-x64.tar.gz` / `-windows-x64-portable.zip`);
+2. `SHA256SUMS` and the asset are downloaded over HTTPS. The first URL must be
+   `https://github.com/naturelle137/FolioSimLab/releases/download/…`; redirects may only end on
+   `github.com` or `*.githubusercontent.com` over HTTPS. Size is bounded, a short body is an
+   error;
+3. SHA-256 of the file must equal the `SHA256SUMS` line of that asset. Nothing is unpacked,
+   imported or run before this. (The sums come from the same release: this protects against
+   corrupt, truncated or swapped assets, not against a compromised release.);
+4. data backup (`backup.create_backup`, label `pre-update`);
+5. unpack next to the installation (`<program>.new`; tar `data` filter, zip names checked;
+   `portable.flag` follows the existing installation so the data location cannot change);
+6. the app shuts down (stop hooks of the launcher), then `Updater.finish` renames the program
+   to `<program>.old`, moves the portable `data/` along and renames `.new` into place. A failing
+   rename puts everything back; the old version restarts and the reason lands in
+   `update/last.json`;
+7. restart with the same arguments and port: `exec` (with `PYINSTALLER_RESET_ENVIRONMENT=1`),
+   exit code 75 when `INVOCATION_ID` is set (systemd `Restart=on-failure`), a detached batch
+   script on Windows (a running `.exe` cannot be renamed; this path has no CI coverage).
+
+`update/pending.json` marks the first start of the new version; `confirm_started` (server
+lifespan) clears it and writes `update/previous.json`. A second start while it is still there
+means the new version never came up: `startup_guard` restores the data backup and the previous
+program. `POST /api/update/rollback` ("Zurück zur vorherigen Version") does the same on demand
+for one release (restores the pre-update backup, so later changes are lost; they stay in the
+automatic pre-restore backup). Installer, dmg, read-only and development installations only
+get the release link (`manual_reason`).
+
 ### Privacy: network calls
-The update check is the only call to a GitHub endpoint, made only after opt-in. The
+The update check is the only call to a GitHub API endpoint, made only after opt-in; a click
+on "Jetzt aktualisieren" (or the opt-in automatic update) additionally downloads the release
+files from `github.com` and its CDN. The
 request has no body, cookies, account or install identifier; the only application
 detail is the generic `User-Agent: FolioSimLab/<version>` GitHub requires. GitHub
 sees the user's IP address like any web request. Disabling the setting stops all
@@ -903,7 +939,7 @@ own sections (market data, FRED, Telegram, local LLM on loopback).
 Opt-in, off by default, outbound only. `Notifier` port with a Telegram Bot API
 adapter (`sendMessage`, stdlib `urllib` behind an injectable `Transport`; tests
 use a fake). Settings (`setting` key `notifications`): `enabled`, `chat_id`,
-`events` (`daily_summary`, `new_decision`, `data_problem`). The bot token is
+`events` (`daily_summary`, `weekly_digest`, `new_decision`, `data_problem`), `weekly_weekday` (0 = Monday, default 4) and `weekly_last` (ISO week of the digest sent last). The bot token is
 stored only in `<data_dir>/secrets/telegram_token` (mode 0600): not in SQLite,
 so not in backups; the API never returns it (`token_set` only). It is never
 logged: failures are reduced to a message key + HTTP status. After each
@@ -919,6 +955,13 @@ engine; fees and Kapitalertragsteuer/Soli/church tax), Sparer-Pauschbetrag used/
 (`TaxEngine.summary_for`), dividends this year and expected for the next 12 months (trailing 12
 months of stored dividends per share × current quantity, an estimate) and `kind` (`real` when
 the depot has opening positions, else `simulation`). Real depots are listed first.
+The weekly digest (#358, `render_weekly`) is sent by the same run once per ISO week:
+`weekly_target` is the latest day on or before the run day with the chosen weekday; each depot is read
+`as_of` that day (a holiday on it gives the last stored day before it, e.g. Thursday), depots without a valued
+day in that week are left out, a digest missed while the app was closed is caught up for 3 days. It adds
+`realised` (year's net gains and taxes from `TaxEngine.summary_for`) to the summary; realised gains,
+taxes and allowance of a taken-over depot are marked estimated and an unpriced or not modelled depot shows
+"not available" instead of a figure. `GET /api/notifications/preview?kind=weekly`.
 Data warnings (#357, `depot_warnings`): per depot and held instrument, a last close older than
 `stale_days` trading days (weekdays; no exchange calendar), a manual latest price with its age,
 no close at all; a failed advance names the depot and the reason (stop-reason key text); a run in

@@ -38,6 +38,7 @@ from foliosimlab.app.backup import migrate_with_backup
 from foliosimlab.app.db import make_engine
 from foliosimlab.app.paths import bundled_static_dir, resolve_data_dir
 from foliosimlab.app.scheduler import Scheduler
+from foliosimlab.app.updater import Updater, confirm_started
 from foliosimlab.data.listings import Lookup
 from foliosimlab.data.update import UpdateProgress, default_providers
 
@@ -93,6 +94,7 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Only runs under a real server (or ``with TestClient``), never for plain test clients.
         app.state.scheduler.start()
+        confirm_started(data_dir, __version__)  # an update only counts once the server is up
         try:
             if mcp_http:
                 async with app.state.mcp.session_manager.run():
@@ -114,6 +116,8 @@ def create_app(
     app.state.scheduler = Scheduler(
         engine, data_dir, lambda: app.state.provider_factory(), app.state.update_progress
     )
+    app.state.updater = Updater(engine, data_dir)  # tests swap transports and target
+    app.state.scheduler.auto_update = lambda: app.state.updater.auto_if_due()
     app.include_router(data_router)
     app.include_router(instruments_router)
     app.include_router(scheduler_router)
