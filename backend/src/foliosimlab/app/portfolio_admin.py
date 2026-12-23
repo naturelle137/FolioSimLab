@@ -179,7 +179,7 @@ def _wipe(c: Connection, portfolio_id: str, tables: tuple[str, ...]) -> None:
         c.exec_driver_sql(sql)
 
 
-# Derived state of a simulation (the run), not its creation: a replay from the first day rebuilds it.
+# Derived state of a simulation (its run), not its creation: a replay from day one rebuilds it.
 _RUN = (
     "variant_decision",
     "variant_evaluation",
@@ -205,7 +205,9 @@ def reset_run(engine: Engine, portfolio_id: str) -> None:
         _wipe(c, portfolio_id, _RUN)
         for key in _RUN_KEYS:
             c.execute(
-                text("UPDATE sim_portfolio SET config=json_remove(config, :k) WHERE portfolio_id=:p"),
+                text(
+                    "UPDATE sim_portfolio SET config=json_remove(config, :k) WHERE portfolio_id=:p"
+                ),
                 {"k": f"$.{key}", "p": portfolio_id},
             )
         c.execute(text("UPDATE sim_portfolio SET last_day=NULL WHERE portfolio_id=:p"),

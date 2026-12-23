@@ -19,11 +19,11 @@ after that are *out-of-sample*.
 All alternatives share the depot's external cashflows, so their values are comparable: the
 start capital and savings plans are copied at creation, and every real deposit or withdrawal
 booked on the depot later (also back-dated) reaches each shadow as the same cashflow on the same
-day (:func:`sync_cashflows`, #392). A shadow is
-an ordinary portfolio plus a row in ``portfolio_shadow``; at most ``LIMIT`` per depot, one per
-alternative. Descriptive simulation, not investment advice. Real buys, sells, dividends, fees and taxes of the
-depot are never copied into a shadow (a shadow decides for itself); the cash they move is no
-cashflow either, only money paid in or out is.
+day (:func:`sync_cashflows`, #392). A shadow is an ordinary portfolio plus a row in
+``portfolio_shadow``; at most ``LIMIT`` per depot, one per alternative. Descriptive simulation,
+not investment advice. Real buys, sells, dividends, fees and taxes of the depot are never copied
+into a shadow (a shadow decides for itself); the cash they move is no cashflow either, only money
+paid in or out is.
 """
 
 from __future__ import annotations

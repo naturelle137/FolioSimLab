@@ -615,8 +615,10 @@ class Simulator:
             str(d.payload["key"])
             for d in recorded_before
             if d.kind == "withdrawal"
-            and (d.outcome == "executed"
-                 or (d.outcome == "shortfall" and str(d.payload["key"]).startswith(MIRROR)))
+            and (
+                d.outcome == "executed"
+                or (d.outcome == "shortfall" and str(d.payload["key"]).startswith(MIRROR))
+            )
         )
         # Percent mode: portfolio value fixed for a year, rebuilt from the records. A rejected
         # record (missing price) has no base; it only stays in the decision log.
@@ -1309,7 +1311,8 @@ class _Day:
         for f in self.mirrored:  # catching up like savings: a flow of a non-trading day comes next
             if isinstance(f.event, Deposit) and f.key not in self.done and f.day <= self.day:
                 self.emit(Deposit(portfolio_id=self.pid, event_time=self.at,
-                                  amount=Money(f.amount, self.base), causation_id=f.key))  # fmt: skip
+                                  amount=Money(f.amount, self.base),
+                                  causation_id=f.key))  # fmt: skip
                 self.done.add(f.key)  # not ``savings_today``: no savings-plan fee conditions
         if self.plans is not None:
             self._plan_deposits(self.plans)
@@ -1375,7 +1378,8 @@ class _Day:
         stopped the step (retried on the next clock day)."""
         for f in self.mirrored:
             if isinstance(f.event, Withdrawal) and f.key not in self.done and f.day <= self.day:
-                if not self._withdraw(f.key, f.amount, {"mode": "real", "real_day": f.day.isoformat()}):
+                extra: dict[str, object] = {"mode": "real", "real_day": f.day.isoformat()}
+                if not self._withdraw(f.key, f.amount, extra):
                     return False
                 self.done.add(f.key)
         return True

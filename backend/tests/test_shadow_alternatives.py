@@ -404,9 +404,7 @@ def book(app: App, pid: str, **body: Any) -> dict[str, Any]:
 
 
 def totals(app: App, sid: str) -> dict[str, D]:
-    return {
-        v["day"]: D(v["value"]) for v in app.get(f"{sid}/performance")["valuations"]
-    }
+    return {v["day"]: D(v["value"]) for v in app.get(f"{sid}/performance")["valuations"]}
 
 
 def flows(app: App, sid: str) -> list[tuple[str, str, D]]:
@@ -428,8 +426,11 @@ def test_backdated_deposit_reaches_every_shadow_and_its_reversal_removes_it(app:
     # Same cashflow on the same day in every shadow, nothing else copied.
     for s in (keep, switch):
         assert flows(app, s) == [(DAYS[1].isoformat(), "Deposit", D("1000.00"))]
-        assert not [e for e in app.ledger.events(s) if isinstance(e, Buy | Sell)
-                    and e.event_time.date() == DAYS[1] and s == keep]  # keep never trades
+        assert not [
+            e
+            for e in app.ledger.events(s)
+            if isinstance(e, Buy | Sell) and e.event_time.date() == DAYS[1] and s == keep
+        ]  # keep never trades
     after = {s: totals(app, s) for s in (keep, switch)}
     # Keep: the depot's rules buy nothing; the 1000.00 stay as cash: 3000.00 + 1000.00.
     assert after[keep][DAYS[0].isoformat()] == before[keep][DAYS[0].isoformat()]
