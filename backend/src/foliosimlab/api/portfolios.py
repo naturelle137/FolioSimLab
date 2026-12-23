@@ -27,11 +27,13 @@ from foliosimlab.app.real_booking import (
     RealBookingError,
     RealBookings,
 )
+from foliosimlab.app.reconcile import Reconciler
 from foliosimlab.app.stop_reasons import stop_reason
 from foliosimlab.core.events import SOURCE_REAL, Reversal, TransferIn, Vorabpauschale
 from foliosimlab.core.instruments import InstrumentType, simulatable
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
+from foliosimlab.data.depot_export import DepotExportError
 from foliosimlab.data.holdings import HoldingsStore
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import DERIVED, MANUAL, AsOfResult, MarketStore
@@ -744,6 +746,46 @@ def reverse_real_booking(
     return RealBookingOut(
         sequences=done.sequences, reversed=done.reversed, estimated_taxes=done.estimated_taxes
     )
+
+
+class ReconcileIn(BaseModel):
+    csv: str = Field(max_length=300_000)
+    as_of: date | None = None  # the statement date; else the file's, else the last simulated day
+
+
+class ReconcileBookIn(ReconcileIn):
+    isins: list[str] | None = None  # None: every bookable difference
+
+
+def _reconciler(request: Request, pid: str) -> Reconciler:
+    service = _real_bookings(request, pid)
+    return Reconciler(service, InstrumentMaster(request.app.state.engine))
+
+
+@router.post("/api/portfolios/{pid}/reconcile")
+def reconcile_depot_diff(request: Request, pid: str, body: ReconcileIn) -> dict[str, Any]:
+    """Compare the broker's depot statement (generic CSV or ING Depotübersicht) with the real
+    depot as of the statement date, per position. Nothing is booked, no broker connection."""
+    reconciler = _reconciler(request, pid)
+    try:
+        return reconciler.diff(pid, body.csv, body.as_of).out()
+    except DepotExportError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except RealBookingError as exc:
+        raise _real_error(exc) from exc
+
+
+@router.post("/api/portfolios/{pid}/reconcile/book", status_code=201)
+def reconcile_depot_book(request: Request, pid: str, body: ReconcileBookIn) -> dict[str, Any]:
+    """Book the chosen differences as real position corrections (units and cost basis, no cash
+    movement). All or nothing; the result is the comparison afterwards."""
+    reconciler = _reconciler(request, pid)
+    try:
+        return reconciler.book(pid, body.csv, body.as_of, body.isins).out()
+    except DepotExportError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except RealBookingError as exc:
+        raise _real_error(exc) from exc
 
 
 class ExpectationOut(BaseModel):

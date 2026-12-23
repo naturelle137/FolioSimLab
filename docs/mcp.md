@@ -70,6 +70,16 @@ dividend `gross` and `withholding`; sale and dividend the tax the broker withhel
 portfolio_id, sequence)` cancels a real booking by a reversal event. No broker connection, no orders;
 refused on a simulation.
 
+`reconcile_depot(portfolio_id, statement, as_of=None, book=None)` compares the broker's depot statement
+(`statement`: the CSV text, generic `isin,quantity,avg_cost[,acquired]` or the ING "Depotübersicht") with a
+real depot per position as of the statement date (`as_of`, else the date in the file, else the last
+calculated day): `differences` (status `quantity`, `cost`, `quantity_cost`, `missing_in_app`,
+`extra_in_app`, `unknown_isin`, with units, total cost and a plain-language `text`) and `matches`.
+Without `book` nothing changes. `book` = a list of ISINs or `"all"` books those differences as real
+position corrections (units and cost basis only, no cash, no sale; all or nothing) and returns the
+comparison afterwards. An unknown format or unreadable row is refused with line and reason. No broker
+connection; refused on a simulation.
+
 ## Counterfactuals
 
 `run_counterfactual(portfolio_id, alternative, fork_date?)` replays a portfolio from

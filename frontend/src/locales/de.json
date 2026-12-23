@@ -726,7 +726,8 @@
       "Delisting": "Delisting",
       "TransferIn": "Depotübernahme",
       "Vorabpauschale": "Vorabpauschale",
-      "Reversal": "Stornierung"
+      "Reversal": "Stornierung",
+      "PositionCorrection": "Bestandskorrektur"
     },
     "kinds": {
       "split": "Aktiensplit",
@@ -958,6 +959,59 @@
         "proposal_not_accepted": "Der Vorschlag wurde nicht angenommen."
       },
       "fromProposal": "Vorbelegt aus dem angenommenen Vorschlag (Order {n} von {total}): {kind} {quantity} × {name} zum letzten Schlusskurs {price} vom {day}. Bitte mit der Abrechnung des Brokers abgleichen und anpassen; es wird nichts an den Broker gesendet."
+    },
+    "reconcile": {
+      "open": "Depotauszug abgleichen",
+      "title": "Depotauszug abgleichen",
+      "hint": "Lade den Depotauszug deines Brokers als CSV (allgemeines Format „isin,quantity,avg_cost“ oder „Depotübersicht“ von ING). Die Datei bleibt auf diesem Rechner; es gibt keine Verbindung zum Broker. Gebucht wird nur, was du auswählst.",
+      "file": "Depotauszug (CSV)",
+      "asOf": "Stand des Auszugs",
+      "asOfHint": "Leer: Datum aus der Datei, sonst der letzte berechnete Tag.",
+      "dayRange": "Das Datum liegt außerhalb des berechneten Zeitraums des Depots.",
+      "compare": "Abgleichen",
+      "summary": "Format {format}, Stand {date}: {n} Abweichungen, {m} stimmen überein.",
+      "clean": "Keine Abweichungen: Depot und Auszug stimmen überein.",
+      "done": "Gebucht. Keine Abweichungen mehr; Bestand, Steuerlose und Bewertung wurden neu berechnet.",
+      "bookHint": "Eine Korrektur ändert Stückzahl und Einstandskosten, bewegt aber kein Geld und ist kein Verkauf. Ein tatsächlicher Verkauf gehört als echte Buchung erfasst, damit die Steuer stimmt.",
+      "book": "Eine Korrektur buchen | {n} Korrekturen buchen",
+      "matches": "Eine Position stimmt überein | {n} Positionen stimmen überein",
+      "formats": {
+        "generic": "Allgemeines CSV",
+        "ing-depotuebersicht": "ING Depotübersicht"
+      },
+      "status": {
+        "quantity": "{name}: hier {app} Stück, beim Broker {broker} ({delta}).",
+        "cost": "{name}: Einstandskosten hier {appCost}, beim Broker {brokerCost} ({costDelta}).",
+        "quantity_cost": "{name}: hier {app} Stück für {appCost}, beim Broker {broker} Stück für {brokerCost}.",
+        "missing_in_app": "{name}: beim Broker {broker} Stück für {brokerCost}, im Depot nicht vorhanden.",
+        "extra_in_app": "{name}: im Depot {app} Stück für {appCost}, beim Broker nicht vorhanden.",
+        "unknown_isin": "{name}: Diese ISIN ist nicht in der Wertpapierliste und kann nicht gebucht werden.",
+        "match": "{name}: stimmt überein."
+      },
+      "reasons": {
+        "format_unknown": "Format nicht erkannt",
+        "empty": "Keine Positionen",
+        "header": "Kopfzeile nicht lesbar",
+        "cost_column": "Spalte für Einstandskurs oder Einstandswert fehlt",
+        "columns": "Spaltenzahl passt nicht",
+        "isin": "ISIN ungültig",
+        "quantity": "Stückzahl ungültig",
+        "quantity_format": "Stückzahl nicht lesbar",
+        "avg_cost": "Einstandskurs ungültig",
+        "avg_cost_format": "Einstandskurs nicht lesbar",
+        "currency": "Währung nicht modelliert (nur EUR)",
+        "acquired": "Kaufdatum nicht lesbar",
+        "isin_duplicate": "ISIN kommt mehrfach vor",
+        "too_many_rows": "Zu viele Zeilen"
+      },
+      "errors": {
+        "generic": "Der Abgleich ist fehlgeschlagen.",
+        "import_invalid": "Datei abgelehnt, Zeile {line}: {reason}. Es wurde nichts gebucht.",
+        "no_difference": "Für {value} gibt es keine Abweichung. Es wurde nichts gebucht.",
+        "not_bookable": "{value} kann nicht gebucht werden (ISIN unbekannt).",
+        "nothing_to_book": "Es gibt nichts zu buchen."
+      },
+      "matchLine": "{name} ({isin}): {qty} Stück, Einstandskosten {cost}"
     },
     "savingsExpected": {
       "title": "Sparpläne: erwartete Ausführungen",

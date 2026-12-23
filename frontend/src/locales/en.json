@@ -726,7 +726,8 @@
       "Delisting": "Delisting",
       "TransferIn": "Transfer in",
       "Vorabpauschale": "Vorabpauschale",
-      "Reversal": "Reversal"
+      "Reversal": "Reversal",
+      "PositionCorrection": "Position correction"
     },
     "kinds": {
       "split": "Stock split",
@@ -958,6 +959,59 @@
         "proposal_not_accepted": "The proposal was not accepted."
       },
       "fromProposal": "Pre-filled from the accepted proposal (order {n} of {total}): {kind} {quantity} × {name} at the last close {price} of {day}. Compare with the broker's statement and adjust; nothing is sent to the broker."
+    },
+    "reconcile": {
+      "open": "Reconcile depot statement",
+      "title": "Reconcile depot statement",
+      "hint": "Upload your broker's depot statement as CSV (generic \"isin,quantity,avg_cost\" or the ING \"Depotübersicht\"). The file stays on this computer; there is no broker connection. Only what you select is booked.",
+      "file": "Depot statement (CSV)",
+      "asOf": "Statement date",
+      "asOfHint": "Empty: the date in the file, else the last calculated day.",
+      "dayRange": "The date is outside the depot's calculated period.",
+      "compare": "Compare",
+      "summary": "Format {format}, as of {date}: {n} differences, {m} match.",
+      "clean": "No differences: depot and statement match.",
+      "done": "Booked. No differences left; holdings, tax lots and valuation were recalculated.",
+      "bookHint": "A correction changes units and cost basis but moves no money and is not a sale. An actual sale should be recorded as a real booking so the tax is right.",
+      "book": "Book one correction | Book {n} corrections",
+      "matches": "One position matches | {n} positions match",
+      "formats": {
+        "generic": "Generic CSV",
+        "ing-depotuebersicht": "ING Depotübersicht"
+      },
+      "status": {
+        "quantity": "{name}: {app} units here, {broker} at the broker ({delta}).",
+        "cost": "{name}: cost basis {appCost} here, {brokerCost} at the broker ({costDelta}).",
+        "quantity_cost": "{name}: {app} units for {appCost} here, {broker} units for {brokerCost} at the broker.",
+        "missing_in_app": "{name}: the broker holds {broker} units for {brokerCost}, the depot has none.",
+        "extra_in_app": "{name}: the depot holds {app} units for {appCost}, the broker none.",
+        "unknown_isin": "{name}: this ISIN is not in the instrument list and cannot be booked.",
+        "match": "{name}: matches."
+      },
+      "reasons": {
+        "format_unknown": "Format not recognised",
+        "empty": "No positions",
+        "header": "Header row not readable",
+        "cost_column": "Column for average cost or total cost is missing",
+        "columns": "Column count does not match",
+        "isin": "Invalid ISIN",
+        "quantity": "Invalid quantity",
+        "quantity_format": "Quantity not readable",
+        "avg_cost": "Invalid average cost",
+        "avg_cost_format": "Average cost not readable",
+        "currency": "Currency not modelled (EUR only)",
+        "acquired": "Purchase date not readable",
+        "isin_duplicate": "ISIN appears more than once",
+        "too_many_rows": "Too many rows"
+      },
+      "errors": {
+        "generic": "The reconciliation failed.",
+        "import_invalid": "File refused, line {line}: {reason}. Nothing was booked.",
+        "no_difference": "There is no difference for {value}. Nothing was booked.",
+        "not_bookable": "{value} cannot be booked (unknown ISIN).",
+        "nothing_to_book": "There is nothing to book."
+      },
+      "matchLine": "{name} ({isin}): {qty} units, cost basis {cost}"
     },
     "savingsExpected": {
       "title": "Savings plans: expected executions",

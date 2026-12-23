@@ -46,6 +46,7 @@ from foliosimlab.core.events import (
     DividendPaid,
     Fee,
     LedgerEvent,
+    PositionCorrection,
     Reversal,
     Sell,
     TaxPaid,
@@ -216,6 +217,22 @@ class RealBookings:
                     )  # fmt: skip
                 ],
             )
+
+    def correct(self, pid: str, day: date, corrections: list[PositionCorrection]) -> Booked:
+        """Book position corrections of the reconciliation (#380) on ``day``: units and cost
+        basis only, no cash, no sale. All or nothing; the taxes are settled again."""
+        base_currency, last = self._check_depot(pid, day)
+        current = self.ledger.events(pid)
+        after_last = self.ledger.state(pid).last_sequence
+        new: list[LedgerEvent] = []
+        for c in corrections:
+            inst = self.ledger.get_instrument(c.instrument_id)
+            if inst.currency != base_currency or c.cost.currency != base_currency:
+                raise RealBookingError(f"real.currency_not_modelled:{c.instrument_id}")
+            if inst.type is InstrumentType.ETF and c.quantity != 0 and day.year < last.year:
+                raise RealBookingError(f"real.backdated_fund_closed_year:{c.instrument_id}")
+            new.append(replace(c, portfolio_id=pid, event_time=_at(day), source=SOURCE_REAL))
+        return self._commit(pid, new, [], current, day, after_last)
 
     def reverse(self, pid: str, sequence: int, reason: str | None = None) -> Booked:
         """Cancel a real booking (and what belongs to it); enter it again to correct it."""

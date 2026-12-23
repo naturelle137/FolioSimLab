@@ -425,6 +425,21 @@ book again. A real dividend replaces the simulated one of the same security incl
 reinvestment. Not modelled and refused: a fund purchase or distribution in a closed year (advance lump
 sum already booked), securities outside the depot, foreign currency, negative cash. Not investment advice.
 
+## Reconcile the depot statement
+
+In the journal of a real depot, **Reconcile depot statement** reads your broker's depot statement as CSV
+(generic `isin,quantity,avg_cost[,acquired]` or the ING "Depotübersicht"; see `docs/data-import.md`).
+The file stays on your computer, there is no broker connection. Each position is compared as of the
+statement date (the date entered, else the one in the file, else the last calculated day): units and cost
+basis, missing and extra positions, each with one plain sentence. Positions that match are collapsed.
+
+You book the chosen differences as a **position correction**: units and cost basis are adjusted, no money
+moves and no sale is recorded. If the difference is an actual sale or dividend, record it as a real
+booking instead so the tax is right. Afterwards the same statement shows no difference; holdings, tax lots
+and valuation are recalculated from the events. A file in an unknown format or with an unreadable row is
+refused with line and reason and nothing is booked. An ISIN outside the instrument list is shown but not
+booked. Not investment advice.
+
 ## Hints for real depots (concentration)
 
 If after the daily run one position of a real depot is above the weight threshold (default 20 %; with look-through where fund holdings are imported), a **proposal** with status "open" appears at the top of the depot page and arrives via Telegram (event "New decision"). It names weight and threshold, first recommends to **redirect the savings plans** (new split, months until below the threshold at current amounts and unchanged prices; no sale, no tax), then a **sale** as second option with fee and estimated tax (or "not modelled"), and lists "do nothing" as the alternative. Accepting or dismissing needs a reason and is kept in the decision log; nothing is executed. There is at most one open proposal per depot and position, and a 30-day pause after an answer. Under **Settings → Hints for real depots** each rule (year end, concentration) can be switched on or off and its threshold set (API `/api/settings/watch-rules`, MCP `get_watch_rules`, `set_watch_rules`, `concentration_proposals`). Simulation, not investment advice.

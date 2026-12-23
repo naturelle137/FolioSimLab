@@ -34,6 +34,7 @@ from foliosimlab.core.events import (
     Fee,
     InterestPaid,
     LedgerEvent,
+    PositionCorrection,
     Reversal,
     Sell,
     SpinOff,
@@ -186,6 +187,8 @@ class LedgerState:
             case Withdrawal(amount=a) | TaxPaid(amount=a):
                 positive(a)
                 credit(Money(-a.amount, a.currency))
+            case PositionCorrection():
+                lots = self._correct(e, lots)
             case Reversal():  # replays leave the cancelled event out; nothing to apply
                 pass
             case Vorabpauschale(amount=a):  # a tax record: no money, no shares
@@ -299,6 +302,65 @@ class LedgerState:
         return Lot(
             e.sequence, e.instrument_id, acquired, e.quantity, e.cost.amount, e.cost.currency
         )
+
+    @staticmethod
+    def _correct(e: PositionCorrection, lots: list[Lot]) -> list[Lot]:
+        """Units and cost basis of one instrument set right; no cash, no realised result."""
+        if not e.cost.is_cent_exact():
+            raise LedgerError("correction amounts must be cent-exact")
+        if e.quantity == 0 and e.cost.amount == 0:
+            raise LedgerError("correction changes nothing")
+        iid, residual = e.instrument_id, e.cost.amount
+        if any(x.instrument_id == iid and x.currency != e.cost.currency for x in lots):
+            raise LedgerError("correction currency differs from lot currency")
+        if e.quantity > 0:
+            added = max(residual, Decimal(0))
+            residual -= added
+            lots = [
+                *lots,
+                Lot(e.sequence, iid, e.event_time, e.quantity, added, e.cost.currency),
+            ]
+            lots.sort(key=lambda x: x.lot_id)
+        elif e.quantity < 0:
+            held = sum((x.quantity for x in lots if x.instrument_id == iid), Decimal(0))
+            if -e.quantity > held:
+                raise LedgerError(f"cannot correct {e.quantity} of {iid}, held {held}")
+            remaining = -e.quantity
+            fifo = sorted(
+                (i for i, x in enumerate(lots) if x.instrument_id == iid),
+                key=lambda i: (lots[i].acquired_at, lots[i].lot_id),
+            )
+            lots = list(lots)
+            for i in fifo:
+                if remaining == 0:
+                    break
+                lot = lots[i]
+                take = min(lot.quantity, remaining)
+                gone = (
+                    lot.cost
+                    if take == lot.quantity
+                    else round_cents(lot.cost * take / lot.quantity)
+                )
+                remaining -= take
+                residual += gone  # what the lots lose with the units is part of the change
+                lots[i] = replace(lot, quantity=lot.quantity - take, cost=lot.cost - gone)
+            lots = [x for x in lots if x.quantity > 0]
+        if residual != 0:
+            idx = [i for i, x in enumerate(lots) if x.instrument_id == iid]
+            total = sum((lots[i].quantity for i in idx), Decimal(0))
+            if not idx:
+                raise LedgerError(f"no position in {iid} to correct the cost of")
+            lots = list(lots)
+            left = residual
+            for n, i in enumerate(idx):
+                part = (
+                    left if n == len(idx) - 1 else round_cents(residual * lots[i].quantity / total)
+                )
+                left -= part
+                if lots[i].cost + part < 0:
+                    raise LedgerError("cost basis would become negative")
+                lots[i] = replace(lots[i], cost=lots[i].cost + part)
+        return lots
 
     @staticmethod
     def _check_trade(quantity: Decimal, price: Decimal) -> None:

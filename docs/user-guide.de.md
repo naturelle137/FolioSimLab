@@ -773,6 +773,23 @@ gebucht), Wertpapiere außerhalb des Depots, Fremdwährung, negativer Cash. Kein
 
 **Aus einem Vorschlag buchen:** Nimmst du auf einem Echtdepot einen Vorschlag an (Jahresende, Konzentration, Krise, Nachkauf), wird die Antwort wie bisher im Entscheidungsprotokoll festgehalten und danach **Echte Buchung erfassen** vorbelegt geöffnet: Jahresende mit Verkauf und anschließendem Rückkauf der vorgeschlagenen Menge (nacheinander), Krise mit dem Verkauf der Position, Nachkauf mit dem Kauf einer Sparplanrate (abgerundet auf sechs Nachkommastellen), Konzentration mit dem Verkauf, wenn es keine Sparplan-Umlenkung gibt; eine Umlenkung zeigt die neuen Sparplanbeträge ohne Buchung, den Verkauf erfasst du bei Bedarf über eine Schaltfläche. Datum ist heute (höchstens der letzte berechnete Tag), Kurs der zuletzt gezeigte Schlusskurs mit Datum; du passt alles an die Abrechnung an. Schließen des Formulars lässt die Antwort bestehen und bucht nichts. Eine gespeicherte Buchung verknüpft sich mit dem Vorschlag: das Entscheidungsprotokoll zeigt „Gebucht“ mit der Buchungsnummer.
 
+## Depotauszug abgleichen
+
+Im Journal eines Echtdepots lädt **Depotauszug abgleichen** den Depotauszug deines Brokers als CSV
+(allgemeines Format `isin,quantity,avg_cost[,acquired]` oder die „Depotübersicht“ von ING; siehe
+`docs/data-import.md`). Die Datei bleibt auf deinem Rechner, es gibt keine Verbindung zum Broker.
+Verglichen wird je Position zum Stand des Auszugs (Datum aus der Eingabe, sonst aus der Datei, sonst
+der letzte berechnete Tag): Stückzahl und Einstandskosten, fehlende und überzählige Positionen, jeweils
+mit einem Satz in Klartext. Positionen, die übereinstimmen, sind eingeklappt.
+
+Die gewählten Abweichungen buchst du als **Bestandskorrektur**: Stückzahl und Einstandskosten werden
+angepasst, es bewegt sich kein Geld und es entsteht kein Verkauf. Ist die Abweichung ein echter Verkauf
+oder eine Dividende, erfasse sie besser als echte Buchung, damit die Steuer stimmt. Danach zeigt derselbe
+Auszug keine Abweichung mehr; Bestand, Steuerlose und Bewertung werden aus den Ereignissen neu berechnet.
+Eine Datei in unbekanntem Format oder mit einer unlesbaren Zeile wird mit Zeile und Grund abgelehnt, es
+wird nichts gebucht. Eine ISIN außerhalb der Wertpapierliste wird gezeigt, aber nicht gebucht. Keine
+Anlageberatung.
+
 ## Hinweise für Echtdepots (Konzentration)
 
 Liegt nach dem Tageslauf eine Position eines Echtdepots über der Gewichtsschwelle (Standard 20 %; bei importierten Fondsbeständen mit Durchschau), erscheint oben auf der Depotseite ein **Vorschlag** mit Status „offen“ und kommt per Telegram (Ereignis „Neue Entscheidung“). Er nennt Gewicht und Schwelle, empfiehlt zuerst, die **Sparpläne umzulenken** (neue Aufteilung, Monate bis unter die Schwelle bei aktuellen Beträgen und unveränderten Kursen; kein Verkauf, keine Steuer), danach als zweite Option einen **Verkauf** mit Gebühr und geschätzter Steuer (oder „nicht modelliert“) und nennt „Nichts tun“ als Alternative. Annehmen oder Ablehnen verlangt eine Begründung und steht im Entscheidungsprotokoll; es wird nichts ausgeführt. Pro Depot und Position gibt es höchstens einen offenen Vorschlag, nach einer Antwort 30 Tage Pause. Unter **Einstellungen → Hinweise für Echtdepots** lässt sich jede Regel (Jahresende, Konzentration) ein- und ausschalten und die Schwelle setzen (API `/api/settings/watch-rules`, MCP `get_watch_rules`, `set_watch_rules`, `concentration_proposals`). Simulation, keine Anlageberatung.

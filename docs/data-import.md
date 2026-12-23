@@ -93,6 +93,24 @@ An unreadable or ambiguous number is reported as `opening.csv_invalid:<line>:qua
 *Not tradable* and a manual price are set in the form, or per position in the API/MCP list
 `opening_positions` (`tradable`, `manual_price`).
 
+## Depot statement of a broker (reconciliation of a real depot)
+
+**Reconcile depot statement** (journal of a real depot, API `POST /api/portfolios/{id}/reconcile`, MCP
+`reconcile_depot`) reads the statement you export from your broker. Two formats are detected:
+
+- **generic**: `isin,quantity,avg_cost[,acquired]` exactly as for opening positions (above).
+- **ING Depotübersicht** (`ing-depotuebersicht`, version 1): `;`-separated with German numbers
+  (`1.234,56`). A few lines of header information come first (a line with `Stand`, `Bewertungsdatum` or
+  `per` and a date `TT.MM.JJJJ` gives the statement date); the table starts at the row that contains
+  `ISIN` and a quantity column (`Stück/Nominal`, `Stück`, `Nominal`, `Bestand`, `Anzahl`) and needs
+  `Einstandskurs` (average cost per unit) or `Einstandswert` (total cost); `Währung` must be EUR if
+  present; other columns are ignored; the table ends at the first empty line. The adapter follows the
+  documented column layout and is tested with a synthetic file; if a real export differs it is refused
+  with line and reason, never read on a guess.
+
+The whole file is refused (`reconcile.import_invalid:<line>:<code>`, nothing booked) for an unknown
+format, a missing or duplicated ISIN, an unreadable quantity or cost, or a non-EUR currency.
+
 ## Fund holdings (ETF look-through)
 
 For the optional look-through in the risk analysis (`GET /api/portfolios/{id}/risk?look_through=true`,

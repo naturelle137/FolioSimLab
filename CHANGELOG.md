@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Reconcile a real depot with the broker's depot statement (#380): on the journal tab of a real depot **Depotauszug abgleichen** takes the generic CSV (`isin,quantity,avg_cost[,acquired]`, German Excel variants as for opening positions) or the ING **Depotübersicht** CSV (versioned adapter built from the documented column layout, synthetic fixture; format `ing-depotuebersicht` v1) and compares per position, as of the statement date (the date entered, else the one in the file, else the last calculated day): units, cost basis, positions missing here, extra positions here; matching positions are collapsed. A cost difference of one cent or less counts as equal. The chosen differences are booked as real `PositionCorrection` events (new ledger event, source `real`, journal label *Bestandskorrektur*): signed change of units and cost basis, no cash, no sale (added units form one lot on the statement date, removed units leave FIFO with their cost); afterwards the same statement shows no difference and holdings, lots, tax pots and valuations replay from the events. A file in an unknown format or with an unreadable row is refused with line and reason (`reconcile.import_invalid:<line>:<code>`) and nothing is booked; an ISIN outside the instrument list is shown but never booked; a fund correction in a closed year is refused like a fund purchase (Vorabpauschale already booked). API `POST /api/portfolios/{id}/reconcile` (diff) and `…/reconcile/book`, MCP `reconcile_depot`. No broker connection. No schema change.
+
 ## [1.3.0] - 2026-12-23
 
 Minor release. Schema 0022 adds portfolio type, archival and shadow alternatives; v1.2.9 data (0020) migrates after a backup. Simulation only, not investment advice.
