@@ -408,7 +408,7 @@ Under **Settings**, section **Local language model**, choose the **Provider** (*
 
 ## Real bookings on a real depot
 
-On a real depot the journal offers **Echte Buchung erfassen** (record a real booking): buy, sell,
+On a real depot the journal offers **Record a real booking**: buy, sell,
 savings-plan execution, dividend (gross, foreign withholding), fee, deposit and withdrawal with the
 real date, price, quantity and order fee. Nothing is sent to the broker. A date in the past (at most
 the last calculated day) changes that day and all later ones: positions, FIFO lots, tax pots and
@@ -416,8 +416,8 @@ performance are recalculated from the events.
 
 If the broker withheld tax (capital gains tax, solidarity surcharge, church tax), enter it on a sale
 or dividend; it replaces the tax engine's estimate for that booking (also an entered 0). Blank
-fields stay estimates. The journal marks bookings **echt** (real) and the simulation's figures
-**geschätzt** (estimated). A correction is a reversal: original and reversal stay visible, then you
+fields stay estimates. The journal marks bookings **real** and the simulation's figures
+**estimated**. A correction is a reversal: original and reversal stay visible, then you
 book again. A real dividend replaces the simulated one of the same security including its payout or
 reinvestment. Not modelled and refused: a fund purchase or distribution in a closed year (advance lump
 sum already booked), securities outside the depot, foreign currency, negative cash. Not investment advice.
