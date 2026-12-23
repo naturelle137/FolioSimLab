@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { apiGet, apiSend } from '@/api/client'
 import { useFormat } from '@/i18n/format'
+import { saleOrder, type BookRequest } from '@/proposalOrders'
 
 interface Move { plan_id: string; instrument_id: string; name: string; old_amount: string; new_amount: string }
 interface Sale {
@@ -21,6 +22,7 @@ interface Item {
 }
 interface Result { status: string; items: Item[] }
 const props = defineProps<{ portfolioId: string }>()
+const emit = defineEmits<{ book: [request: BookRequest] }>()
 const { number, day } = useFormat()
 const money = (s: string) => number(s, { style: 'currency', currency: 'EUR' })
 const percent = (s: string) => number(s, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -43,8 +45,17 @@ async function respond(item: Item, action: 'accepted' | 'dismissed') {
   const reason = (reasons.value[item.proposal.id] ?? '').trim()
   if (!reason) return
   busy.value = true; error.value = false
-  try { result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/concentration/${item.proposal.id}/response`, { action, reason }) }
+  try {
+    result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/concentration/${item.proposal.id}/response`, { action, reason })
+    // Accepted: a savings-plan redirect is shown as settings to change (no booking); without one the sale opens the form (#393).
+    if (action === 'accepted' && !item.proposal.payload.redirect?.moves.length) book(item)
+  }
   catch { error.value = true } finally { busy.value = false }
+}
+function book(item: Item) {
+  const p = item.proposal.payload
+  const order = saleOrder(p.sale, p.key, p.name)
+  if (order) emit('book', { proposalId: item.proposal.id, orders: [order] })
 }
 watch(() => props.portfolioId, () => { result.value = null; void load() })
 onMounted(() => { void load() })
@@ -141,9 +152,23 @@ onMounted(() => { void load() })
         </button>
       </div>
     </form>
-    <p v-else-if="item.response">
-      {{ $t('concentration.recordedReason', { reason: item.response.payload.reason }) }}
-    </p>
+    <template v-else-if="item.response">
+      <p>{{ $t('concentration.recordedReason', { reason: item.response.payload.reason }) }}</p>
+      <p
+        v-if="item.status === 'accepted' && item.proposal.payload.redirect?.moves.length"
+        data-testid="concentration-redirect-accepted"
+      >
+        {{ $t('concentration.redirectAccepted') }}
+      </p>
+      <button
+        v-if="item.status === 'accepted' && item.proposal.payload.sale && item.proposal.payload.sale.status !== 'not_modelled'"
+        type="button"
+        data-testid="concentration-book-sale"
+        @click="book(item)"
+      >
+        {{ $t('concentration.bookSale') }}
+      </button>
+    </template>
   </section>
 </template>
 

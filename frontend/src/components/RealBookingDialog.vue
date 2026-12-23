@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiSend } from '@/api/client'
 import DecimalField from '@/components/DecimalField.vue'
-import { decimalInput, type DecimalRule } from '@/decimal'
+import { decimalInput, shownDecimal, type DecimalRule } from '@/decimal'
+import { useFormat } from '@/i18n/format'
+import type { BookRequest } from '@/proposalOrders'
 import { instrumentLabel, type Instrument } from '@/instruments'
 
 /**
@@ -11,9 +13,10 @@ import { instrumentLabel, type Instrument } from '@/instruments'
  * taken from the broker's statements; nothing is sent anywhere and no order is placed. A tax left
  * blank stays the engine's estimate, an entered one (also 0) replaces it.
  */
-const props = defineProps<{ portfolioId: string; instruments: Instrument[]; startDate: string; lastDay: string | null }>()
+const props = defineProps<{ portfolioId: string; instruments: Instrument[]; startDate: string; lastDay: string | null; request?: BookRequest | null }>()
 const emit = defineEmits<{ booked: []; close: [] }>()
 const { t, te, locale } = useI18n()
+const { number, day: dayText } = useFormat()
 
 const KINDS = ['buy', 'sell', 'savings_plan', 'dividend', 'fee', 'deposit', 'withdrawal'] as const
 type Kind = (typeof KINDS)[number]
@@ -71,10 +74,43 @@ const unit = (name: string) => (name === 'quantity' ? '' : ` (${t(name === 'pric
 
 watch(kind, () => { showErrors.value = false; failure.value = ''; done.value = null })
 
+// Opened from an accepted proposal (#393): the proposed order, one after the other. Date = today
+// (not after the last calculated day), price = the last close the proposal showed; the user edits.
+const step = ref(0)
+const order = computed(() => props.request?.orders[step.value] ?? null)
+const todayIso = () => {
+  const n = new Date()
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`
+}
+function fill() {
+  const o = order.value
+  if (!o) return
+  kind.value = o.kind
+  const today = todayIso()
+  day.value = props.lastDay && today > props.lastDay ? props.lastDay : today
+  instrument.value = o.instrumentId
+  for (const k of Object.keys(text.value)) text.value[k] = ''
+  text.value.quantity = shownDecimal(o.quantity, locale.value)
+  text.value.price = shownDecimal(o.price, locale.value)
+  text.value.fee = Number(o.fee) > 0 ? shownDecimal(o.fee, locale.value) : ''
+  showErrors.value = false; failure.value = ''; done.value = null
+}
+watch(() => props.request, () => { step.value = 0; fill() }, { immediate: true })
+const proposalNote = computed(() => {
+  const o = order.value
+  if (!o || !props.request) return ''
+  return t('portfolio.real.fromProposal', {
+    n: step.value + 1, total: props.request.orders.length, kind: t(`portfolio.real.kinds.${o.kind}`),
+    quantity: number(o.quantity, { maximumFractionDigits: 12 }), name: o.name,
+    price: number(o.price, { style: 'currency', currency: 'EUR' }), day: dayText(o.priceDate),
+  })
+})
+
 function body(): Record<string, unknown> | null {
   showErrors.value = true
   if (dayError.value || instrumentError.value) return null
   const out: Record<string, unknown> = { kind: kind.value, day: day.value }
+  if (props.request) out.proposal_id = props.request.proposalId
   if (hasInstrument.value) out.instrument_id = instrument.value
   for (const name of shown.value) {
     const v = parse(name)
@@ -96,9 +132,11 @@ async function submit() {
   done.value = null
   try {
     const r = await apiSend<{ sequences: number[]; reversed: number[] }>('POST', `/portfolios/${props.portfolioId}/real-bookings`, payload)
-    done.value = { replaced: r.reversed.length }
+    const replaced = r.reversed.length
     for (const k of Object.keys(text.value)) text.value[k] = ''
     showErrors.value = false
+    if (props.request && step.value + 1 < props.request.orders.length) { step.value++; fill(); await nextTick() } // the kind watcher resets the message
+    done.value = { replaced }
     emit('booked')
   } catch (e) {
     failure.value = errorText(e instanceof ApiError ? e.message : '')
@@ -118,6 +156,13 @@ async function submit() {
     <h3>{{ $t('portfolio.real.title') }}</h3>
     <p class="hint">
       {{ $t('portfolio.real.hint') }}
+    </p>
+    <p
+      v-if="proposalNote"
+      class="hint"
+      data-testid="real-from-proposal"
+    >
+      {{ proposalNote }}
     </p>
     <label class="field">{{ $t('portfolio.real.kind') }}<select
       v-model="kind"

@@ -409,3 +409,47 @@ def test_mcp_tool_records_and_reverses(app: App) -> None:
     refused = asyncio.run(server.call_tool("record_real_transaction",
         {"portfolio_id": sim, "kind": "deposit", "day": "2021-03-02", "amount": "5"}))  # fmt: skip
     assert getattr(refused, "isError", False)
+
+
+def _proposal(app: App, pid: str, kind: str = "year_end_proposal") -> str:
+    """A proposal decision as the advisory modules store it (their generation is tested there)."""
+    from foliosimlab.decisions.records import DecisionRecord, insert_decisions
+
+    did = f"prop-{kind}"
+    with app.engine.begin() as c:
+        insert_decisions(c, [DecisionRecord(did, pid, D2, 1, kind, "advisory", "proposed")])
+    return did
+
+
+def test_a_booking_from_an_accepted_proposal_is_linked_in_the_decision_log(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from foliosimlab.api import portfolios
+
+    monkeypatch.setattr(portfolios, "_today", lambda: D4)
+    pid = app.create()
+    did = _proposal(app, pid)
+    sale = {"kind": "sell", "day": D3.isoformat(), "instrument_id": "AAA", "quantity": "2",
+            "price": "30", "proposal_id": did}  # fmt: skip
+    # not answered yet: refused, nothing booked, nothing linked
+    app.refuse(pid, 422, "real.proposal_not_accepted", **sale)
+    app.refuse(pid, 422, "real.proposal_unknown", **{**sale, "proposal_id": "nope"})
+    assert not [r for r in app.journal(pid) if r["origin"] == "real"]
+    r = app.client.post(f"/api/portfolios/{pid}/year-end/{did}/response",
+                        json={"action": "accepted", "reason": "ok"})  # fmt: skip
+    assert r.status_code == 200, r.text
+    booked = app.book(pid, **sale)
+    links = [d for d in app.client.get(f"/api/portfolios/{pid}/decisions").json()
+             if d["kind"] == "proposal_booking"]  # fmt: skip
+    assert len(links) == 1
+    assert links[0]["outcome"] == "booked"
+    assert links[0]["day"] == D4.isoformat()
+    assert links[0]["payload"] == {"proposal_id": did, "sequences": booked["sequences"]}
+    # the proposal and its answer are unchanged
+    kinds = [d["kind"] for d in app.client.get(f"/api/portfolios/{pid}/decisions").json()]
+    assert kinds.count("year_end_proposal") == 1
+    assert kinds.count("year_end_response") == 1
+    # a booking without a proposal links nothing
+    app.book(pid, kind="deposit", day=D3.isoformat(), amount="1")
+    after = app.client.get(f"/api/portfolios/{pid}/decisions").json()
+    assert sum(d["kind"] == "proposal_booking" for d in after) == 1

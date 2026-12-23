@@ -15,6 +15,9 @@ else on the depot stays what the simulation estimated and is shown as such.
   every other tax stays an estimate. The taxes of the depot are settled again after each booking
   (``_resettle``): the engine's cumulative liability moves with the new events, so estimated taxes
   after the booking day are corrected, real ones never.
+* A real deposit or withdrawal (also its reversal) reaches the depot's shadow alternatives as the
+  same cashflow on the same day (``shadows.sync_cashflows``, #392); trades, dividends, fees and
+  taxes never do.
 * Cases the replay cannot reproduce raise :class:`RealBookingError` (a message key), never an
   approximation: a fund purchase or distribution in a year whose Vorabpauschale is booked
   (§ 18 InvStG), amounts in a currency other than the depot's, a sale of units not held, cash that
@@ -27,10 +30,12 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Literal
+from uuid import uuid4
 
 from sqlalchemy import Connection, text
 
 from foliosimlab.app import portfolio_admin as admin
+from foliosimlab.app import shadows
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
     SOURCE_REAL,
@@ -52,7 +57,7 @@ from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.ledger import LedgerError, LedgerState
 from foliosimlab.core.money import Money, round_cents
 from foliosimlab.data.store import MarketStore
-from foliosimlab.decisions.records import list_decisions
+from foliosimlab.decisions.records import DecisionRecord, insert_decisions, list_decisions
 from foliosimlab.perf.depot_summary import _value
 from foliosimlab.sim.engine import Simulator, booked_fund_prices
 from foliosimlab.sim.received import instrument_map
@@ -63,6 +68,12 @@ Kind = Literal["buy", "sell", "savings_plan", "dividend", "fee", "deposit", "wit
 KINDS: tuple[str, ...] = ("buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal")
 TAX_KINDS = ("kapest", "soli", "kist")  # kinds of the tax events of the engine
 SAVINGS_PLAN_CAUSE = "real:savings_plan"
+# Decisions of the advisory proposals (#366, #378, #379), their answers, and the booking record.
+PROPOSAL_KINDS = (
+    "year_end_proposal", "concentration_proposal", "crisis_proposal", "opportunity_proposal",
+)  # fmt: skip
+PROPOSAL_RESPONSES = ("year_end_response", "concentration_response", "market_watch_response")
+PROPOSAL_BOOKING = "proposal_booking"
 OWN = "@own"  # causation of a booking's fee and taxes until its sequence is known
 # An estimated dividend stands for a real one paid up to this long after its ex-date.
 DIVIDEND_WINDOW = timedelta(days=120)
@@ -131,13 +142,26 @@ class RealBookings:
         self.ledger: LedgerService = sim.ledger
 
     # -- entry points ----------------------------------------------------------------
-    def record(self, pid: str, b: RealBooking, fund: bool = False) -> Booked:
+    def record(
+        self,
+        pid: str,
+        b: RealBooking,
+        fund: bool = False,
+        proposal_id: str | None = None,
+        today: date | None = None,
+    ) -> Booked:
         """Record ``b``; also cancels the estimates it replaces. All or nothing.
 
         ``fund``: a purchase of a savings-plan instalment the simulation did not pay in (#381): a
         real deposit of what the broker took comes first, with the purchase as its cause.
+
+        ``proposal_id``: the accepted proposal (#393) the form was opened from; the booking is
+        linked to it by a ``proposal_booking`` decision (the proposal and its answer stay as
+        they are). An unknown or not accepted proposal refuses the booking.
         """
         base_currency, last = self._check_depot(pid, b.day)
+        if proposal_id is not None:
+            self._check_proposal(pid, proposal_id)
         current = self.ledger.events(pid)
         after_last = self.ledger.state(pid).last_sequence
         events, gone = self._events(pid, b, base_currency, current, last)
@@ -151,7 +175,48 @@ class RealBookings:
                 amount=Money(paid, base_currency), causation_id=OWN,
             )  # fmt: skip
             events, lead = [deposit, order, *rest], 1
-        return self._commit(pid, events, gone, current, b.day, after_last, lead=lead)
+        done = self._commit(pid, events, gone, current, b.day, after_last, lead=lead)
+        if proposal_id is not None:
+            self._link_proposal(pid, proposal_id, done.sequences, today or date.today())
+        return done
+
+    def _check_proposal(self, pid: str, proposal_id: str) -> None:
+        decisions = list_decisions(self.engine, pid)
+        if not any(d.id == proposal_id and d.kind in PROPOSAL_KINDS for d in decisions):
+            raise RealBookingError("real.proposal_unknown")
+        if not any(
+            d.kind in PROPOSAL_RESPONSES
+            and d.outcome == "accepted"
+            and d.payload.get("proposal_id") == proposal_id
+            for d in decisions
+        ):
+            raise RealBookingError("real.proposal_not_accepted")
+
+    def _link_proposal(self, pid: str, proposal_id: str, sequences: list[int], day: date) -> None:
+        """The decision log's record that the accepted proposal was booked (immutable)."""
+        with self.engine.begin() as c:
+            ordinal = c.execute(
+                text(
+                    "SELECT COALESCE(MAX(ordinal),0)+1 FROM decision "
+                    "WHERE portfolio_id=:p AND day=:d"
+                ),
+                {"p": pid, "d": day.isoformat()},
+            ).scalar_one()
+            insert_decisions(
+                c,
+                [
+                    DecisionRecord(
+                        str(uuid4()),
+                        pid,
+                        day,
+                        int(ordinal),
+                        PROPOSAL_BOOKING,
+                        "advisory",
+                        "booked",
+                        payload={"proposal_id": proposal_id, "sequences": sequences},
+                    )  # fmt: skip
+                ],
+            )
 
     def correct(self, pid: str, day: date, corrections: list[PositionCorrection]) -> Booked:
         """Book position corrections of the reconciliation (#380) on ``day``: units and cost
@@ -444,6 +509,9 @@ class RealBookings:
             raise RealBookingError(self._reason(str(exc))) from exc
         first = min([day, *(e.event_time.date() for e in events)])
         self.restate(pid, first)
+        if any(isinstance(e, Deposit | Withdrawal) for e in (*new, *gone)):
+            # External money in or out reaches the depot's alternatives, nothing else does (#392).
+            shadows.sync_cashflows(self.sim, pid, advance=True)
         return Booked(
             [e.sequence for e in sequenced],
             [e.reverses for e in (*reversals, *tax_reversals)],

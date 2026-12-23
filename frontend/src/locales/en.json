@@ -747,7 +747,8 @@
       "savings_plan": "Savings-plan execution",
       "opening": "Taken over from existing depot",
       "year_end_proposal": "Year-end proposal",
-      "year_end_response": "Response to year-end proposal"
+      "year_end_response": "Response to year-end proposal",
+      "proposal_booking": "Booking for proposal"
     },
     "outcomes": {
       "hold": "Hold",
@@ -761,7 +762,8 @@
       "skipped": "Skipped",
       "proposed": "Open",
       "accepted": "Accepted",
-      "dismissed": "Dismissed"
+      "dismissed": "Dismissed",
+      "booked": "Booked"
     },
     "flags": {
       "late_distribution_year_not_modelled": "Late fund distribution counts in the booking year; the Vorabpauschale of the ex-date's year is not corrected",
@@ -952,8 +954,11 @@
         "event_unknown": "No such booking.",
         "invalid": "The booking is not valid: {value}",
         "sim_job_running": "A calculation is running. Try again afterwards.",
-        "sim_portfolio_unknown": "Unknown depot."
-      }
+        "sim_portfolio_unknown": "Unknown depot.",
+        "proposal_unknown": "The proposal this booking comes from is unknown.",
+        "proposal_not_accepted": "The proposal was not accepted."
+      },
+      "fromProposal": "Pre-filled from the accepted proposal (order {n} of {total}): {kind} {quantity} × {name} at the last close {price} of {day}. Compare with the broker's statement and adjust; nothing is sent to the broker."
     },
     "reconcile": {
       "open": "Reconcile depot statement",
@@ -1026,7 +1031,8 @@
         "expectation_closed": "This execution is already confirmed or closed as failed.",
         "expectation_unknown": "This expected execution does not exist."
       }
-    }
+    },
+    "proposalBooked": "Booked as entry no. {sequences} – for proposal {proposal}."
   },
   "strategy": {
     "hold": {
@@ -1748,7 +1754,7 @@
     "unavailable": "The comparison is not available right now.",
     "asOf": "Since the take-over on {takeover}, as of {date}.",
     "chart": "Value after tax if sold over time: your depot and the alternatives",
-    "note": "Simulation with the same deposits, fees and tax rules for all, not investment advice. Transactions booked on the depot later are not copied to the alternatives.",
+    "note": "Simulation with the same deposits, fees and tax rules for all, not investment advice. Deposits and withdrawals booked on the depot later reach the alternatives on the same day; buys, sells, dividends, fees and taxes do not.",
     "columns": {
       "name": "Holding",
       "value": "Value",
@@ -1852,7 +1858,9 @@
     "reason": "Reason",
     "accept": "Accept",
     "dismiss": "Dismiss",
-    "recordedReason": "Reason: {reason}"
+    "recordedReason": "Reason: {reason}",
+    "redirectAccepted": "Accepted: adjust these savings plans in the \"Strategy\" tab. Nothing is booked for this.",
+    "bookSale": "Record the sale as a real booking"
   },
   "watchRules": {
     "title": "Hints for real depots",
