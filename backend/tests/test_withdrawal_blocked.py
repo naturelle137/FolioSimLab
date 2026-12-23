@@ -101,7 +101,7 @@ def depot(
         withdrawal=plan,
         **kw,
     )
-    w.sim.create("p", "t", cfg, NOW)
+    w.sim.create("p", "t", cfg, NOW, kind="simulation")
     w.sim.advance("p")
     assert w.ledger.rebuild("p").to_dict() == w.ledger.state("p").to_dict()
     return w
@@ -122,7 +122,7 @@ def test_percent_plan_continues_after_a_missing_base_price(tmp_path: Path) -> No
             strategy={"kind": "target_weights", "weights": {"S": "1"}},
             withdrawal=WithdrawalPlan(D(0), 1, "2024-02", None, WithdrawalMode.PERCENT, D("4")),
         )  # fmt: skip
-        w.sim.create("p", "t", cfg, NOW)
+        w.sim.create("p", "t", cfg, NOW, kind="simulation")
         return w
 
     daily, once = make(tmp_path / "daily"), make(tmp_path / "once")
@@ -238,7 +238,7 @@ def test_tax_withheld_before_the_fee_leaves_the_sale_out(tmp_path: Path) -> None
         opening_positions=(OpeningPosition("A", D(1), D(0)),),
         withdrawal=WithdrawalPlan(D("5"), 1, "2024-02"),
     )  # fmt: skip
-    w.sim.create("p", "t", cfg, NOW)
+    w.sim.create("p", "t", cfg, NOW, kind="simulation")
     w.sim.advance("p")
     assert sold(w) == [] and w.sim.withdrawal_shortfall("p")
 
@@ -271,7 +271,7 @@ def test_days_simulated_before_the_fix_keep_their_sales(tmp_path: Path) -> None:
         ),
         withdrawal=WithdrawalPlan(D("50"), 1, "2024-02"),
     )  # fmt: skip
-    w.sim.create("p", "t", cfg, NOW)
+    w.sim.create("p", "t", cfg, NOW, kind="simulation")
     w.sim.store_sale_rules_from("p", date.max)  # what the earlier version does
     w.sim.advance("p", date(2024, 2, 1))
     assert [i for i, _ in sold(w)] == ["A", "B"]
@@ -290,7 +290,9 @@ def test_a_withdrawal_of_nothing_is_recorded_once(tmp_path: Path) -> None:
         w = world(path)
         bars(w, "S", {d: "10.00" for d in MONTHS})
         plan = WithdrawalPlan(D(0), 1, "2024-02", None, WithdrawalMode.PERCENT, D("4"))
-        w.sim.create("p", "t", SimConfig(("S",), START, D(0), withdrawal=plan), NOW)
+        w.sim.create(
+            "p", "t", SimConfig(("S",), START, D(0), withdrawal=plan), NOW, kind="simulation"
+        )
         return w
 
     daily, once = make(tmp_path / "daily"), make(tmp_path / "once")
@@ -378,7 +380,7 @@ def random_world(
         bars(w, iid, series)
     for a in actions:
         action(w, *a)
-    w.sim.create("p", "t", cfg, NOW)
+    w.sim.create("p", "t", cfg, NOW, kind="simulation")
     return w
 
 

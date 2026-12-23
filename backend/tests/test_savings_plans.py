@@ -63,7 +63,7 @@ def plan_world(
     cfg = SimConfig(
         ("E", "S"), JAN, kw.pop("capital", D("0")), savings_plans=plans, fee_profile=FEES, **kw
     )
-    w.sim.create("p", "t", cfg, NOW)
+    w.sim.create("p", "t", cfg, NOW, kind="simulation")
     return w
 
 
@@ -120,7 +120,7 @@ def test_plan_without_price_is_rejected_and_keeps_the_cash(tmp_path: Path) -> No
     w.ledger.add_instrument(Instrument("E", InstrumentType.ETF, "EUR"))
     cfg = SimConfig(("E", "S"), JAN, D("0"), savings_plans=(SavingsPlan(
         "1", "E", D("100"), 2, "2024-01"),), fee_profile=FEES)  # fmt: skip
-    w.sim.create("p", "t", cfg, NOW)
+    w.sim.create("p", "t", cfg, NOW, kind="simulation")
     w.sim.advance("p")
     (run,) = runs(w)
     assert (run.outcome, run.reason_key) == ("rejected", "price_missing")
@@ -148,7 +148,7 @@ def test_crisis_pause_blocks_plan_buys(tmp_path: Path) -> None:
             "crisis": {"portfolio_drawdown": {"act": "0.30"}}}  # fmt: skip
     cfg = SimConfig(("S",), days[0], D("1001"), strategy=spec, savings_plans=(
         SavingsPlan("1", "S", D("100"), 5, "2021-01"),))  # fmt: skip
-    w.sim.create("p", "t", cfg, NOW)
+    w.sim.create("p", "t", cfg, NOW, kind="simulation")
     w.sim.advance("p")
     (run,) = runs(w)
     assert (run.outcome, run.reason_key) == ("rejected", "crisis_pause")

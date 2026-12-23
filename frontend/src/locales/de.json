@@ -410,7 +410,8 @@
       "stale": "Letzter bekannter Schlusskurs: {name} vom {date} ({age} Tage alt)",
       "taxNotModelled": "Steuer bei Verkauf nicht modelliert: Für diesen Fall gibt es noch keine Berechnung.",
       "notSold": "Nicht handelbar, im Verkauf nicht enthalten: {names}",
-      "dividendsForeign": "Dividendenschätzung ohne Fremdwährungswerte: {names}"
+      "dividendsForeign": "Dividendenschätzung ohne Fremdwährungswerte: {names}",
+      "savingsExpected": "Erwartet, noch nicht bestätigt: {name}, {amount} vom {date}"
     },
     "lateBooking": "Nachträglich gebucht, Ex-Tag {date}",
     "lateKnown": "Nachträglich bekannt, Ex-Tag {date}",
@@ -951,6 +952,25 @@
         "invalid": "Die Buchung ist nicht zulässig: {value}",
         "sim_job_running": "Es läuft gerade eine Berechnung. Bitte danach erneut versuchen.",
         "sim_portfolio_unknown": "Depot unbekannt."
+      }
+    },
+    "savingsExpected": {
+      "title": "Sparpläne: erwartete Ausführungen",
+      "hint": "Auf einem Echtdepot kauft die Simulation nicht zu einem simulierten Schlusskurs. Am Sparplantag steht die Ausführung als „erwartet“ da; der Bestand ändert sich erst, wenn du die Ausführung deines Brokers bestätigst.",
+      "auto": "Sparpläne automatisch zum Schlusskurs bestätigen",
+      "autoHint": "Neue Sparplantage werden wie in einer Simulation zum Schlusskurs gebucht (Schätzung). Schon erwartete Ausführungen bleiben offen.",
+      "none": "Keine offene Ausführung.",
+      "badge": "erwartet",
+      "row": "{date}: Sparplan {name}, {amount}",
+      "confirm": "Bestätigen",
+      "fail": "Ausgefallen",
+      "formTitle": "Ausführung bestätigen: {name}",
+      "formHint": "Trage ein, was der Broker ausgeführt hat (Sparrate {amount}). Datum und Betrag sind vorbelegt; Kurs, Stückzahl und Entgelt stehen auf der Abrechnung.",
+      "save": "Ausführung buchen",
+      "invalidNumber": "Bitte eine gültige Zahl eingeben (höchstens zwei Nachkommastellen beim Entgelt, sechs bei Menge und Kurs).",
+      "errors": {
+        "expectation_closed": "Diese Ausführung ist schon bestätigt oder als ausgefallen geschlossen.",
+        "expectation_unknown": "Diese erwartete Ausführung gibt es nicht."
       }
     }
   },

@@ -20,6 +20,7 @@ KINDS: tuple[str, ...] = ("real", "simulation")
 _BY_PORTFOLIO = (
     "variant_decision",
     "variant_evaluation",
+    "savings_expectation",
     "savings_plan_version",
     "strategy_config_version",
     "sim_price_basis",
@@ -49,6 +50,23 @@ def kind_of(engine: Engine, portfolio_id: str) -> Kind:
     return "real" if row == "real" else "simulation"
 
 
+def auto_confirms_savings(engine: Engine, portfolio_id: str) -> bool:
+    """Whether the depot books its savings-plan instalments at the simulated close (#381)."""
+    with engine.connect() as c:
+        return bool(
+            c.execute(
+                text("SELECT auto_confirm_savings FROM portfolio WHERE id=:p"), {"p": portfolio_id}
+            ).scalar()
+        )
+
+
+def expects_savings(engine: Engine, portfolio_id: str) -> bool:
+    """A real depot without auto-confirm: its instalments wait for the broker's execution."""
+    return kind_of(engine, portfolio_id) == "real" and not auto_confirms_savings(
+        engine, portfolio_id
+    )
+
+
 def is_archived(engine: Engine, portfolio_id: str) -> bool:
     with engine.connect() as c:
         return bool(
@@ -75,6 +93,7 @@ def update(
     name: str | None = None,
     kind: str | None = None,
     archived: bool | None = None,
+    auto_confirm_savings: bool | None = None,
 ) -> None:
     sets: list[str] = []
     params: dict[str, object] = {"p": portfolio_id}
@@ -87,6 +106,9 @@ def update(
     if archived is not None:
         sets.append("archived=:a")
         params["a"] = int(archived)
+    if auto_confirm_savings is not None:
+        sets.append("auto_confirm_savings=:ac")
+        params["ac"] = int(auto_confirm_savings)
     if sets:
         with engine.begin() as c:
             c.execute(text(f"UPDATE portfolio SET {', '.join(sets)} WHERE id=:p"), params)  # noqa: S608

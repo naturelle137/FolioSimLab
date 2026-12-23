@@ -47,7 +47,7 @@ def portfolio(path: Path, trend: str = "0") -> World:
         strategy={"kind": "target_weights", "weights": {"F": "0.5", "S": "0.5"}},
         freistellungsauftrag_share=D(0),
     )  # fmt: skip
-    w.sim.create("p", "t", cfg, NOW)
+    w.sim.create("p", "t", cfg, NOW, kind="simulation")
     w.sim.advance("p")
     return w
 
