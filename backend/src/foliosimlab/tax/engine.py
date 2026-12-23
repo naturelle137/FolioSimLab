@@ -303,8 +303,8 @@ class TaxEngine:
         before = list(self._state.realised)
         cash_before = self._state.cash.get(e.currency, ZERO) if isinstance(e, StockMerger) else ZERO
         lot_ids = {x.lot_id for x in self._state.lots}
-        sequence = max(e.sequence, self._state.last_sequence + 1)
-        self._state.last_sequence = sequence - 1  # skip what was not fed
+        # A booking on a past day has a later sequence than events that follow it in time.
+        sequence = e.sequence or self._state.last_sequence + 1
         self._state.apply(replace(e, sequence=sequence))
         if isinstance(e, SpinOff | StockMerger):
             day = effective_day(e)

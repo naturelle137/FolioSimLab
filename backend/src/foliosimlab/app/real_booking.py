@@ -1,0 +1,537 @@
+"""Real bookings: what the broker actually did, recorded on a real depot (#360).
+
+The user enters trades, dividends, taxes and fees from the broker's statements. They are ledger
+events with ``source = real``; nothing is sent to a broker and no order is placed. Everything
+else on the depot stays what the simulation estimated and is shown as such.
+
+* A booking is dated by the user's day, which may lie in the past (up to the last simulated day).
+  A replay puts it in its day; lots, cash, tax pots, holdings and the stored valuation of that
+  day and every later one follow (:func:`restate`).
+* A correction is a ``Reversal`` plus the booking entered again; both stay in the journal.
+* An estimate the real booking stands for is reversed with it: the estimated dividend of the same
+  instrument (its ``data_ref`` moves to the real one, so the simulation does not book it again),
+  the simulated purchase or sale of the same day and instrument.
+* The broker's tax (KapESt, Soli, KiSt) replaces the engine's estimate for that event, kind by kind;
+  every other tax stays an estimate. The taxes of the depot are settled again after each booking
+  (``_resettle``): the engine's cumulative liability moves with the new events, so estimated taxes
+  after the booking day are corrected, real ones never.
+* Cases the replay cannot reproduce raise :class:`RealBookingError` (a message key), never an
+  approximation: a fund purchase or distribution in a year whose Vorabpauschale is booked
+  (§ 18 InvStG), amounts in a currency other than the depot's, a sale of units not held, cash that
+  would become negative.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
+from typing import Any, Literal
+
+from sqlalchemy import Connection, text
+
+from foliosimlab.app import portfolio_admin as admin
+from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.core.events import (
+    SOURCE_REAL,
+    SOURCE_SIM,
+    TAX_BOOKINGS,
+    Buy,
+    Deposit,
+    DividendPaid,
+    Fee,
+    LedgerEvent,
+    Reversal,
+    Sell,
+    TaxPaid,
+    TaxRefund,
+    Withdrawal,
+)
+from foliosimlab.core.instruments import InstrumentType
+from foliosimlab.core.ledger import LedgerError, LedgerState
+from foliosimlab.core.money import Money, round_cents
+from foliosimlab.data.store import MarketStore
+from foliosimlab.decisions.records import list_decisions
+from foliosimlab.perf.depot_summary import _value
+from foliosimlab.sim.engine import Simulator, booked_fund_prices
+from foliosimlab.sim.received import instrument_map
+from foliosimlab.sim.versions import list_plan_versions, plan_instruments
+from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
+
+Kind = Literal["buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal"]
+KINDS: tuple[str, ...] = ("buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal")
+TAX_KINDS = ("kapest", "soli", "kist")  # kinds of the tax events of the engine
+SAVINGS_PLAN_CAUSE = "real:savings_plan"
+OWN = "@own"  # causation of a booking's fee and taxes until its sequence is known
+# An estimated dividend stands for a real one paid up to this long after its ex-date.
+DIVIDEND_WINDOW = timedelta(days=120)
+
+
+class RealBookingError(ValueError):
+    """A booking that cannot be recorded; the message is a key for the user (``real.*``)."""
+
+
+@dataclass(frozen=True, slots=True)
+class RealBooking:
+    """One entry of the form. Tax fields: ``None`` = not entered (the estimate stays)."""
+
+    kind: Kind
+    day: date
+    instrument_id: str | None = None
+    quantity: Decimal | None = None
+    price: Decimal | None = None
+    fee: Decimal = Decimal(0)  # order fee of a purchase or sale
+    amount: Decimal | None = None  # deposit, withdrawal, fee
+    gross: Decimal | None = None  # dividend before any tax
+    withholding: Decimal = Decimal(0)  # foreign withholding tax on the dividend
+    kapest: Decimal | None = None  # tax the broker withheld on a sale or dividend
+    soli: Decimal | None = None
+    kist: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Booked:
+    sequences: list[int]  # the real events
+    reversed: list[int]  # estimates and earlier entries cancelled by this booking
+    estimated_taxes: int  # tax events the engine booked for it or corrected after it
+
+
+def _at(day: date) -> datetime:
+    return datetime.combine(day, time(0), tzinfo=UTC)
+
+
+def _cents(v: Decimal, key: str) -> Decimal:
+    if v != round_cents(v):
+        raise RealBookingError(f"real.amount_not_cents:{key}")
+    return v
+
+
+def _need(v: object, key: str) -> None:
+    if v is None:
+        raise RealBookingError(f"real.field_missing:{key}")
+
+
+def _positive(v: Decimal | None, key: str) -> Decimal:
+    _need(v, key)
+    assert v is not None
+    if v <= 0:
+        raise RealBookingError(f"real.must_be_positive:{key}")
+    return v
+
+
+def _money(v: Decimal, currency: str, key: str) -> Money:
+    return Money(_cents(v, key), currency)
+
+
+class RealBookings:
+    def __init__(self, sim: Simulator, store: MarketStore) -> None:
+        self.sim, self.store = sim, store
+        self.engine = sim.db
+        self.ledger: LedgerService = sim.ledger
+
+    # -- entry points ----------------------------------------------------------------
+    def record(self, pid: str, b: RealBooking) -> Booked:
+        """Record ``b``; also cancels the estimates it replaces. All or nothing."""
+        base_currency, last = self._check_depot(pid, b.day)
+        current = self.ledger.events(pid)
+        after_last = self.ledger.state(pid).last_sequence
+        events, gone = self._events(pid, b, base_currency, current, last)
+        return self._commit(pid, events, gone, current, b.day, after_last)
+
+    def reverse(self, pid: str, sequence: int, reason: str | None = None) -> Booked:
+        """Cancel a real booking (and what belongs to it); enter it again to correct it."""
+        self._check_depot(pid, None)
+        raw = self.ledger.events(pid, raw=True)
+        target = next((e for e in raw if e.sequence == sequence), None)
+        if target is None:
+            raise RealBookingError("real.event_unknown")
+        if target.source != SOURCE_REAL or isinstance(target, Reversal):
+            raise RealBookingError("real.not_a_real_booking")
+        if any(isinstance(e, Reversal) and e.reverses == sequence for e in raw):
+            raise RealBookingError("real.already_reversed")
+        current = self.ledger.events(pid)
+        cause = f"{pid}:{sequence}"
+        gone = [
+            target,
+            *(e for e in current if e.source == SOURCE_REAL and e.causation_id == cause),
+        ]
+        return self._commit(
+            pid, [], gone, current, target.event_time.date(),
+            self.ledger.state(pid).last_sequence, reason,
+        )  # fmt: skip
+
+    # -- checks ----------------------------------------------------------------------
+    def _check_depot(self, pid: str, day: date | None) -> tuple[str, date]:
+        if not admin.exists(self.engine, pid):
+            raise RealBookingError("sim.portfolio_unknown")
+        if admin.kind_of(self.engine, pid) != "real":
+            raise RealBookingError("real.not_a_real_depot")
+        last = self.sim.last_day(pid)
+        if last is None:
+            raise RealBookingError("real.not_simulated_yet")
+        portfolio = self.ledger.get_portfolio(pid)
+        if day is not None:
+            if day < portfolio.start_date:
+                raise RealBookingError(f"real.before_start:{portfolio.start_date.isoformat()}")
+            if day > last:
+                raise RealBookingError(f"real.after_last_day:{last.isoformat()}")
+        return portfolio.base_currency, last
+
+    # -- events of a booking -----------------------------------------------------------
+    @staticmethod
+    def _conforms(b: RealBooking) -> None:
+        """Only the fields of the booking's kind may be given: a tax entered on a deposit would
+        otherwise be dropped silently."""
+        trade = {"instrument_id", "quantity", "price", "fee"}
+        allowed = {
+            "buy": trade,
+            "savings_plan": trade,
+            "sell": {*trade, "kapest", "soli", "kist"},
+            "dividend": {"instrument_id", "gross", "withholding", "kapest", "soli", "kist"},
+            "fee": {"amount"},
+            "deposit": {"amount"},
+            "withdrawal": {"amount"},
+        }[b.kind]
+        for name in (
+            "instrument_id",
+            "quantity",
+            "price",
+            "amount",
+            "gross",
+            "kapest",
+            "soli",
+            "kist",
+        ):
+            if getattr(b, name) is not None and name not in allowed:
+                raise RealBookingError(f"real.field_not_for_kind:{name}")
+        for name in ("fee", "withholding"):
+            if getattr(b, name) and name not in allowed:
+                raise RealBookingError(f"real.field_not_for_kind:{name}")
+
+    def _held_instruments(self, pid: str) -> set[str]:
+        """Instruments the simulation prices and values: the configured ones and those of
+        savings plans, as received ones follow from the ledger."""
+        return {
+            *self.sim.config(pid).instruments,
+            *plan_instruments(list_plan_versions(self.engine, pid)),
+            *instrument_map(self.ledger, [], self.ledger.events(pid)),
+        }
+
+    def _events(
+        self, pid: str, b: RealBooking, base: str, current: list[LedgerEvent], last: date,
+    ) -> tuple[list[LedgerEvent], list[LedgerEvent]]:  # fmt: skip
+        """The new real events (the first is the booking itself) and the estimates they replace."""
+        self._conforms(b)
+        at = _at(b.day)
+        common: dict[str, Any] = {"portfolio_id": pid, "event_time": at, "source": SOURCE_REAL}
+        gone: list[LedgerEvent] = []
+        out: list[LedgerEvent] = []
+
+        if b.kind in ("deposit", "withdrawal", "fee"):
+            amount = _money(_positive(b.amount, "amount"), base, "amount")
+            cls = {"deposit": Deposit, "withdrawal": Withdrawal, "fee": Fee}[b.kind]
+            out.append(cls(amount=amount, **common))
+            return out, gone
+        iid = b.instrument_id
+        _need(iid, "instrument_id")
+        assert iid is not None
+        if iid not in self._held_instruments(pid):
+            raise RealBookingError(f"real.instrument_not_in_depot:{iid}")
+        try:
+            inst = self.ledger.get_instrument(iid)
+        except LedgerError:
+            raise RealBookingError(f"real.instrument_unknown:{iid}") from None
+        if inst.currency != base:
+            raise RealBookingError(f"real.currency_not_modelled:{iid}")
+        fund = inst.type is InstrumentType.ETF
+        if fund and b.kind != "sell" and b.day.year < last.year:
+            # The Vorabpauschale of that year is booked without these units or distributions.
+            raise RealBookingError(f"real.backdated_fund_closed_year:{iid}")
+        if b.kind == "dividend":
+            gross = _money(_positive(b.gross, "gross"), base, "gross")
+            held = _money(b.withholding, base, "withholding")
+            if held.amount < 0 or held.amount > gross.amount:
+                raise RealBookingError("real.withholding_range")
+            estimate = self._estimated_dividend(current, iid, b.day)
+            out.append(
+                DividendPaid(
+                    instrument_id=iid,
+                    gross=gross,
+                    withholding=held,
+                    net=gross - held,
+                    data_ref=estimate.data_ref if estimate else None,
+                    **common,
+                )  # fmt: skip
+            )
+            if estimate is not None:
+                gone += [estimate, *self._consequences(pid, current, estimate)]
+        else:
+            qty = _positive(b.quantity, "quantity")
+            price = _positive(b.price, "price")
+            order = (Sell if b.kind == "sell" else Buy)(
+                instrument_id=iid, quantity=qty, price=price, currency=inst.currency,
+                causation_id=SAVINGS_PLAN_CAUSE if b.kind == "savings_plan" else None, **common,
+            )  # fmt: skip
+            out.append(order)
+            estimate_order = self._estimated_order(current, type(order), iid, b.day)
+            if estimate_order is not None:
+                gone += estimate_order
+            if b.fee:
+                fee = _money(_positive(b.fee, "fee"), base, "fee")
+                out.append(Fee(amount=fee, instrument_id=iid, causation_id=OWN, **common))
+        for kind, value in zip(TAX_KINDS, (b.kapest, b.soli, b.kist), strict=True):
+            if value is None:
+                continue
+            amount = Money(round_cents(abs(_cents(value, kind))), base)
+            cls = TaxRefund if value < 0 else TaxPaid
+            if value == 0:
+                cls = TaxPaid  # entered as 0: the broker withheld nothing, no estimate either
+            out.append(cls(amount=amount, kind=kind, causation_id=OWN, **common))
+        return out, gone
+
+    @staticmethod
+    def _estimated_dividend(events: list[LedgerEvent], iid: str, day: date) -> DividendPaid | None:
+        """The simulated dividend of ``iid`` the real one pays out: the latest up to ``day``
+        (and ``DIVIDEND_WINDOW`` before it) that no real booking stands for yet."""
+        found = [
+            e for e in events
+            if isinstance(e, DividendPaid) and e.source == SOURCE_SIM and e.instrument_id == iid
+            and day - DIVIDEND_WINDOW <= e.event_time.date() <= day
+        ]  # fmt: skip
+        return max(found, key=lambda e: (e.event_time, e.sequence), default=None)
+
+    def _consequences(
+        self, pid: str, events: list[LedgerEvent], dividend: DividendPaid
+    ) -> list[LedgerEvent]:
+        """What the dividend mode of the simulation did with the estimated dividend: the payout
+        and the reinvestment (a purchase and its fee). The real dividend arrives as cash; what
+        the investor does with it is booked as it happens."""
+        day = dividend.event_time.date()
+        ids = {dividend.decision_id} - {None}
+        ids |= {
+            d.id
+            for d in list_decisions(self.engine, pid, day)
+            if d.kind == "dividend_reinvest"
+            and d.payload.get("instrument_id") == dividend.instrument_id
+        }
+        return [
+            e
+            for e in events
+            if e.source == SOURCE_SIM
+            and e.decision_id in ids
+            and e is not dividend
+            and not isinstance(e, DividendPaid | TaxPaid | TaxRefund)
+        ]
+
+    @staticmethod
+    def _estimated_order(
+        events: list[LedgerEvent], cls: type[LedgerEvent], iid: str, day: date
+    ) -> list[LedgerEvent] | None:
+        """A simulated purchase / sale of the same day and instrument with its order fee."""
+        for i, e in enumerate(events):
+            if (type(e) is cls and e.source == SOURCE_SIM and e.event_time.date() == day
+                    and getattr(e, "instrument_id", None) == iid):  # fmt: skip
+                nxt = events[i + 1] if i + 1 < len(events) else None
+                same = (
+                    isinstance(nxt, Fee)
+                    and nxt.source == SOURCE_SIM
+                    and nxt.instrument_id == iid
+                    and nxt.event_time == e.event_time
+                )
+                fee = [nxt] if same and nxt is not None else []
+                return [e, *fee]
+        return None
+
+    # -- commit ----------------------------------------------------------------------
+    def _commit(
+        self, pid: str, new: list[LedgerEvent], gone: list[LedgerEvent],
+        current: list[LedgerEvent], day: date, last_sequence: int, reason: str | None = None,
+    ) -> Booked:  # fmt: skip
+        """Reverse ``gone``, book ``new``, settle the taxes again, restate the valuations."""
+        n = last_sequence
+        reversals = [
+            Reversal(
+                portfolio_id=pid,
+                event_time=e.event_time,
+                reverses=e.sequence,
+                reason=reason,
+                source=SOURCE_REAL,
+            )  # fmt: skip
+            for e in gone
+        ]
+        own = f"{pid}:{n + len(reversals) + 1}"  # the booking's own event: fee and taxes follow it
+        sequenced = [
+            replace(e, sequence=n + len(reversals) + i + 1,
+                    causation_id=own if e.causation_id == OWN else e.causation_id)
+            for i, e in enumerate(new)
+        ]  # fmt: skip
+        gone_seq = {e.sequence for e in gone}
+        after = [e for e in current if e.sequence not in gone_seq]
+        after = sorted([*after, *sequenced], key=lambda e: (e.event_time, e.sequence))
+        # The ledger's own checks first (units held, cash), without the estimated taxes: they
+        # are settled again below.
+        untaxed = [
+            e for e in after if not (isinstance(e, TaxPaid | TaxRefund) and e.source == SOURCE_SIM)
+        ]
+        try:
+            LedgerState.replay(pid, untaxed, self.ledger.get_portfolio(pid).allow_negative_cash)
+        except LedgerError as exc:
+            raise RealBookingError(self._reason(str(exc))) from exc
+        # Taxes of a reversed event go with it: they are settled again below.
+        tax_gone, tax_new = self._resettle(
+            pid, after, min([day, *(e.event_time.date() for e in gone)])
+        )
+        top = n + len(reversals) + len(sequenced)
+        tax_reversals = [
+            Reversal(portfolio_id=pid, event_time=e.event_time, reverses=e.sequence,
+                     source=SOURCE_REAL)
+            for e in tax_gone
+        ]  # fmt: skip
+        events = [
+            *reversals,
+            *sequenced,
+            *tax_reversals,
+            *(replace(e, sequence=top + len(tax_reversals) + i + 1) for i, e in enumerate(tax_new)),
+        ]
+
+        def unchanged(c: Connection) -> None:
+            seen = c.execute(
+                text("SELECT max(sequence) FROM ledger_event WHERE portfolio_id=:p"), {"p": pid}
+            ).scalar()
+            if seen != top + len(tax_reversals) + len(tax_new):
+                raise LedgerError("the ledger changed while booking; try again")
+
+        try:
+            self.ledger.record([replace(e, sequence=0) for e in events], within=unchanged)
+        except LedgerError as exc:
+            raise RealBookingError(self._reason(str(exc))) from exc
+        first = min([day, *(e.event_time.date() for e in events)])
+        self.restate(pid, first)
+        return Booked(
+            [e.sequence for e in sequenced],
+            [e.reverses for e in (*reversals, *tax_reversals)],
+            len(tax_new),
+        )
+
+    @staticmethod
+    def _reason(message: str) -> str:
+        if message.startswith("cash would become negative"):
+            return "real.cash_negative"
+        if message.startswith("cannot sell"):
+            return "real.position_too_small"
+        return f"real.invalid:{message}"
+
+    # -- taxes -----------------------------------------------------------------------
+    def _resettle(
+        self, pid: str, after: list[LedgerEvent], since: date
+    ) -> tuple[list[LedgerEvent], list[LedgerEvent]]:
+        """Estimated tax events to cancel and book so that the estimates match a replay of
+        ``after`` (the engine's cumulative liability), from ``since``. Real taxes stay and
+        replace the estimate of their cause and kind."""
+        cfg = self.sim.config(pid)
+        instruments = instrument_map(self.ledger, cfg.instruments, after)
+        rules_from = self.sim.split_rules_from(pid)
+        tax = TaxEngine(
+            pid, instruments, cfg.tax_profile(),
+            booked_fund_prices(self.engine, self.store, pid, rules_from, self.sim.last_day(pid)),
+            rules_from, self.sim.credit_rules_from(pid), after,
+        )  # fmt: skip
+        emitted: list[LedgerEvent] = []
+        try:
+            for e in after:
+                if not isinstance(e, TAX_BOOKINGS):
+                    emitted += tax.process(e)
+        except (TaxNotModelled, ValueError) as exc:
+            raise RealBookingError(f"real.not_modelled:{exc}") from exc
+        entered = {
+            (e.causation_id, e.kind)
+            for e in after if isinstance(e, TaxPaid | TaxRefund) and e.source == SOURCE_REAL
+        }  # fmt: skip
+
+        def signed(e: LedgerEvent) -> Decimal:
+            assert isinstance(e, TaxPaid | TaxRefund)
+            return e.amount.amount if isinstance(e, TaxPaid) else -e.amount.amount
+
+        # The tax a real order fee changes is the order's: both are one booking.
+        own = {
+            f"{pid}:{e.sequence}": e.causation_id
+            for e in after
+            if isinstance(e, Fee) and e.source == SOURCE_REAL and e.causation_id
+        }
+
+        def cause(e: TaxPaid | TaxRefund) -> tuple[str | None, str]:
+            return (own.get(e.causation_id or "", e.causation_id), e.kind)
+
+        want: dict[tuple[str | None, str], Decimal] = {}
+        when: dict[tuple[str | None, str], datetime] = {}
+        for e in emitted:
+            if isinstance(e, TaxPaid | TaxRefund) and cause(e) not in entered:
+                key = cause(e)
+                want[key] = want.get(key, Decimal(0)) + signed(e)
+                when.setdefault(key, e.event_time)
+        have: dict[tuple[str | None, str], list[LedgerEvent]] = {}
+        for e in after:
+            if isinstance(e, TaxPaid | TaxRefund) and e.source == SOURCE_SIM:
+                have.setdefault((e.causation_id, e.kind), []).append(e)
+        gone: list[LedgerEvent] = []
+        new: list[TaxPaid | TaxRefund] = []
+        for key in sorted(want.keys() | have.keys(), key=lambda k: (str(k[0]), k[1])):
+            booked = have.get(key, [])
+            time_of = when.get(key) or booked[0].event_time
+            if time_of.date() < since:
+                continue
+            if sum((signed(e) for e in booked), Decimal(0)) == want.get(key, Decimal(0)):
+                continue
+            gone += booked
+            amount = want.get(key, Decimal(0))
+            if amount:
+                cls = TaxPaid if amount > 0 else TaxRefund
+                new.append(
+                    cls(portfolio_id=pid, event_time=time_of, amount=Money(abs(amount), "EUR"),
+                        kind=key[1], causation_id=key[0])
+                )  # fmt: skip
+        new.sort(key=lambda e: (e.event_time, str(e.causation_id), e.kind))
+        return gone, [*new]
+
+    # -- valuations ------------------------------------------------------------------
+    def restate(self, pid: str, from_day: date) -> None:
+        """Value every stored day from ``from_day`` on again: the ledger of those days changed."""
+        cfg = self.sim.config(pid)
+        events = self.ledger.events(pid)
+        portfolio = self.ledger.get_portfolio(pid)
+        with self.engine.connect() as c:
+            days = [
+                date.fromisoformat(r[0])
+                for r in c.execute(
+                    text("SELECT day FROM valuation_snapshot WHERE portfolio_id=:p AND day>=:d "
+                         "ORDER BY day"),
+                    {"p": pid, "d": from_day.isoformat()},
+                )
+            ]  # fmt: skip
+        store = self.store.cached()
+        state = LedgerState(pid, portfolio.allow_negative_cash)
+        applied = 0
+        rows = []
+        for day in days:
+            while applied < len(events) and events[applied].event_time.date() <= day:
+                state.apply(events[applied])
+                applied += 1
+            val = _value(
+                self.engine, store, cfg, events, state, portfolio.base_currency, day
+            )  # fmt: skip
+            positions = sum(val.values.values(), Decimal(0))
+            rows.append(
+                {"p": pid, "d": day.isoformat(), "c": int(val.cash.scaleb(2)),
+                 "v": int(positions.scaleb(2)), "t": int((val.cash + positions).scaleb(2)),
+                 "u": len(val.unpriced)}
+            )  # fmt: skip
+        with self.engine.begin() as c:
+            for r in rows:
+                c.execute(
+                    text("UPDATE valuation_snapshot SET cash_cents=:c, positions_cents=:v, "
+                         "total_cents=:t, unpriced=:u WHERE portfolio_id=:p AND day=:d"),
+                    r,
+                )  # fmt: skip
+
+
+__all__ = ["KINDS", "Booked", "RealBooking", "RealBookingError", "RealBookings"]

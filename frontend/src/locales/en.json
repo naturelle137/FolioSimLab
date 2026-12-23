@@ -704,7 +704,9 @@
       "end_price": "Price at the end of the year",
       "lots": "Amounts per purchase",
       "start_price_day": "Date of the start price",
-      "price_derived": "Price derived (home listing ÷ ECB rate)"
+      "price_derived": "Price derived (home listing ÷ ECB rate)",
+      "reverses": "Reverses booking no.",
+      "reason": "Reason"
     },
     "events": {
       "Deposit": "Deposit",
@@ -722,7 +724,8 @@
       "CashMerger": "Cash merger",
       "Delisting": "Delisting",
       "TransferIn": "Transfer in",
-      "Vorabpauschale": "Vorabpauschale"
+      "Vorabpauschale": "Vorabpauschale",
+      "Reversal": "Reversal"
     },
     "kinds": {
       "split": "Stock split",
@@ -877,6 +880,78 @@
       "title": "Archive ({n})",
       "note": "Archived depots are not shown in the overview and are not advanced daily.",
       "detail": "This depot is archived: not in the overview and not advanced daily. Restore it with \"Actions\"."
+    },
+    "origin": {
+      "real": "real",
+      "estimate": "estimated",
+      "savingsPlan": "Savings plan execution",
+      "reversedBy": "Reversed by booking no. {n}"
+    },
+    "real": {
+      "open": "Record a real booking",
+      "title": "Record a real booking",
+      "hint": "Record what your broker actually booked, from the statement and tax certificate. Nothing is sent to the broker and no order is placed. A date in the past changes that day and every later one.",
+      "kind": "Kind of booking",
+      "day": "Date",
+      "instrument": "Security",
+      "kinds": {
+        "buy": "Buy",
+        "sell": "Sell",
+        "savings_plan": "Savings plan execution",
+        "dividend": "Dividend",
+        "fee": "Fee (e.g. custody)",
+        "deposit": "Deposit",
+        "withdrawal": "Withdrawal"
+      },
+      "field": {
+        "quantity": "Quantity",
+        "price": "Price",
+        "fee": "Order fee",
+        "amount": "Amount",
+        "feeAmount": "Fee",
+        "gross": "Gross dividend",
+        "withholding": "Foreign withholding tax",
+        "kapest": "Capital gains tax (KapESt)",
+        "soli": "Solidarity surcharge",
+        "kist": "Church tax"
+      },
+      "perUnit": "EUR per unit",
+      "eur": "EUR",
+      "taxLegend": "Tax the broker withheld",
+      "taxHint": "Fill in only what the statement shows. A tax you enter (also 0) replaces the estimate for this booking; a blank field stays an estimate (\"estimated\").",
+      "invalidNumber": "Enter a valid number (at most two decimals for amounts, six for quantity and price).",
+      "dayMissing": "Choose a date.",
+      "dayRange": "The date must lie between the depot's start and the last calculated day.",
+      "instrumentMissing": "Choose a security.",
+      "save": "Save booking",
+      "close": "Close",
+      "done": "Booked. Estimates and entries replaced: {n}.",
+      "reverse": "Reverse",
+      "errors": {
+        "generic": "The booking could not be saved.",
+        "not_a_real_depot": "Real bookings exist only on a real depot. Mark the depot as a real depot first.",
+        "not_simulated_yet": "The depot has not been calculated yet. Update it first.",
+        "after_last_day": "The date is after the last calculated day ({value}). Update the depot first.",
+        "before_start": "The date is before the depot's start ({value}).",
+        "cash_negative": "Cash would become negative. Record the deposit first.",
+        "position_too_small": "The depot did not hold that many units on that day.",
+        "amount_not_cents": "Amounts have at most two decimals.",
+        "must_be_positive": "The value must be greater than 0.",
+        "field_missing": "A value is missing: {value}.",
+        "field_not_for_kind": "The field \"{value}\" does not belong to this kind of booking.",
+        "instrument_unknown": "Unknown security: {value}.",
+        "instrument_not_in_depot": "{value} is not part of this depot. Only the depot's securities can be booked.",
+        "currency_not_modelled": "{value} is not quoted in euro; foreign currency is not modelled.",
+        "backdated_fund_closed_year": "A fund purchase or distribution in a closed year is not modelled: that year's advance lump sum is already booked ({value}).",
+        "withholding_range": "The withholding tax must not exceed the dividend.",
+        "not_modelled": "Not modelled: {value}",
+        "already_reversed": "This booking is already reversed.",
+        "not_a_real_booking": "Only real bookings can be reversed.",
+        "event_unknown": "No such booking.",
+        "invalid": "The booking is not valid: {value}",
+        "sim_job_running": "A calculation is running. Try again afterwards.",
+        "sim_portfolio_unknown": "Unknown depot."
+      }
     }
   },
   "strategy": {

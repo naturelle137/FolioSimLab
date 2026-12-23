@@ -704,7 +704,9 @@
       "end_price": "Kurs am Jahresende",
       "lots": "Beträge je Kauf",
       "start_price_day": "Datum des Anfangskurses",
-      "price_derived": "Kurs abgeleitet (Heimatbörse ÷ EZB-Kurs)"
+      "price_derived": "Kurs abgeleitet (Heimatbörse ÷ EZB-Kurs)",
+      "reverses": "Storniert Buchung Nr.",
+      "reason": "Grund"
     },
     "events": {
       "Deposit": "Einzahlung",
@@ -722,7 +724,8 @@
       "CashMerger": "Barabfindung",
       "Delisting": "Delisting",
       "TransferIn": "Depotübernahme",
-      "Vorabpauschale": "Vorabpauschale"
+      "Vorabpauschale": "Vorabpauschale",
+      "Reversal": "Stornierung"
     },
     "kinds": {
       "split": "Aktiensplit",
@@ -877,6 +880,78 @@
       "title": "Archiv ({n})",
       "note": "Archivierte Depots erscheinen nicht in der Übersicht und werden nicht täglich fortgeschrieben.",
       "detail": "Dieses Depot ist archiviert: nicht in der Übersicht und ohne tägliche Fortschreibung. Über „Aktionen“ lässt es sich zurückholen."
+    },
+    "origin": {
+      "real": "echt",
+      "estimate": "geschätzt",
+      "savingsPlan": "Sparplan-Ausführung",
+      "reversedBy": "Storniert durch Buchung Nr. {n}"
+    },
+    "real": {
+      "open": "Echte Buchung erfassen",
+      "title": "Echte Buchung erfassen",
+      "hint": "Erfasse, was dein Broker tatsächlich gebucht hat – Zahlen aus Abrechnung und Steuerbescheinigung. Es wird nichts an den Broker gesendet und keine Order ausgelöst. Ein Datum in der Vergangenheit ändert diesen Tag und alle späteren.",
+      "kind": "Art der Buchung",
+      "day": "Datum",
+      "instrument": "Wertpapier",
+      "kinds": {
+        "buy": "Kauf",
+        "sell": "Verkauf",
+        "savings_plan": "Sparplan-Ausführung",
+        "dividend": "Dividende",
+        "fee": "Gebühr (z. B. Depotgebühr)",
+        "deposit": "Einzahlung",
+        "withdrawal": "Auszahlung"
+      },
+      "field": {
+        "quantity": "Menge",
+        "price": "Kurs",
+        "fee": "Orderentgelt",
+        "amount": "Betrag",
+        "feeAmount": "Gebühr",
+        "gross": "Dividende brutto",
+        "withholding": "Einbehaltene ausländische Quellensteuer",
+        "kapest": "Kapitalertragsteuer",
+        "soli": "Solidaritätszuschlag",
+        "kist": "Kirchensteuer"
+      },
+      "perUnit": "EUR je Stück",
+      "eur": "EUR",
+      "taxLegend": "Vom Broker einbehaltene Steuer",
+      "taxHint": "Nur ausfüllen, was die Abrechnung nennt. Eine eingetragene Steuer (auch 0) ersetzt die Schätzung für diese Buchung; ein leeres Feld bleibt eine Schätzung („geschätzt“).",
+      "invalidNumber": "Bitte eine gültige Zahl eingeben (höchstens zwei Nachkommastellen bei Geldbeträgen, sechs bei Menge und Kurs).",
+      "dayMissing": "Bitte ein Datum wählen.",
+      "dayRange": "Das Datum muss zwischen Depotstart und letztem berechneten Tag liegen.",
+      "instrumentMissing": "Bitte ein Wertpapier wählen.",
+      "save": "Buchung speichern",
+      "close": "Schließen",
+      "done": "Gebucht. Ersetzte Schätzungen und Korrekturen: {n}.",
+      "reverse": "Stornieren",
+      "errors": {
+        "generic": "Die Buchung konnte nicht gespeichert werden.",
+        "not_a_real_depot": "Echte Buchungen gibt es nur auf einem Echtdepot. Markiere das Depot zuerst als Echtdepot.",
+        "not_simulated_yet": "Das Depot wurde noch nicht berechnet. Bitte zuerst aktualisieren.",
+        "after_last_day": "Das Datum liegt nach dem letzten berechneten Tag ({value}). Bitte zuerst aktualisieren.",
+        "before_start": "Das Datum liegt vor dem Start des Depots ({value}).",
+        "cash_negative": "Der Cash würde negativ. Bitte zuerst die Einzahlung erfassen.",
+        "position_too_small": "So viele Stücke hielt das Depot an diesem Tag nicht.",
+        "amount_not_cents": "Geldbeträge haben höchstens zwei Nachkommastellen.",
+        "must_be_positive": "Der Wert muss größer als 0 sein.",
+        "field_missing": "Es fehlt eine Angabe: {value}.",
+        "field_not_for_kind": "Das Feld „{value}“ gehört nicht zu dieser Buchungsart.",
+        "instrument_unknown": "Wertpapier unbekannt: {value}.",
+        "instrument_not_in_depot": "{value} gehört nicht zu diesem Depot. Nur Wertpapiere des Depots können gebucht werden.",
+        "currency_not_modelled": "{value} ist nicht in Euro notiert; Fremdwährung ist nicht modelliert.",
+        "backdated_fund_closed_year": "Kauf oder Ausschüttung eines Fonds in einem abgeschlossenen Jahr ist nicht modelliert: Die Vorabpauschale dieses Jahres ist schon gebucht ({value}).",
+        "withholding_range": "Die Quellensteuer darf nicht größer als die Dividende sein.",
+        "not_modelled": "Nicht modelliert: {value}",
+        "already_reversed": "Diese Buchung ist schon storniert.",
+        "not_a_real_booking": "Nur echte Buchungen lassen sich stornieren.",
+        "event_unknown": "Diese Buchung gibt es nicht.",
+        "invalid": "Die Buchung ist nicht zulässig: {value}",
+        "sim_job_running": "Es läuft gerade eine Berechnung. Bitte danach erneut versuchen.",
+        "sim_portfolio_unknown": "Depot unbekannt."
+      }
     }
   },
   "strategy": {
