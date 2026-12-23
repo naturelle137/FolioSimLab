@@ -16,6 +16,7 @@ import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
 import SavingsPlansCard from '@/components/SavingsPlansCard.vue'
 import DepotSummaryCard, { type DepotSummary } from '@/components/DepotSummaryCard.vue'
+import YearEndProposal from '@/components/YearEndProposal.vue'
 import { monthText, planOfCause } from '@/savingsPlans'
 import { useFormat } from '@/i18n/format'
 
@@ -349,6 +350,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </section>
       </template>
       <div v-if="id && selected">
+        <YearEndProposal :portfolio-id="id" />
         <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ selected.unpriced_positions ? punctuation.dash : money(selected.total_value) }} {{ punctuation.dot }} {{ $t('portfolio.twr') }} {{ percent(metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(metrics.xirr) }} {{ punctuation.dot }} {{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(metrics.max_drawdown) }}</p>
         <button
           type="button"
