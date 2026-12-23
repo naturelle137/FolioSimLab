@@ -116,6 +116,7 @@ EVENTS = {
     "CashMerger": "Barabfindung", "Delisting": "Delisting", "InterestPaid": "Zinsen",
     "Vorabpauschale": "Vorabpauschale",
     "Reversal": "Stornierung",
+    "PositionCorrection": "Bestandskorrektur",
 }  # fmt: skip
 SIDES = {"buy": "Kauf", "sell": "Verkauf", "hold": "Halten"}
 RATIONALES = {
@@ -342,6 +343,7 @@ _EN = {
         "CashMerger": "Cash merger", "Delisting": "Delisting", "InterestPaid": "Interest",
         "Vorabpauschale": "Advance lump sum",
         "Reversal": "Reversal",
+        "PositionCorrection": "Position correction",
     },
     "SIDES": {"buy": "Buy", "sell": "Sell", "hold": "Hold"},
     "RATIONALES": {

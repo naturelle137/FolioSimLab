@@ -226,6 +226,22 @@ class Reversal(LedgerEvent):
     reason: str | None = None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PositionCorrection(LedgerEvent):
+    """The depot statement of the broker differs from the ledger: set the position right (#380).
+
+    ``quantity`` and ``cost`` are signed changes of the units held and of the total cost basis
+    (fees included). No cash moves and no sale is recorded: what the broker did to cause the
+    difference (a sale, a transfer) is booked as that trade if it matters for the tax. Added
+    units form one lot acquired on the booking day; removed units leave the oldest lots first with
+    their cost; what remains of ``cost`` is spread over the remaining lots by their units.
+    """
+
+    instrument_id: str
+    quantity: Decimal
+    cost: Money
+
+
 EVENT_TYPES: dict[str, type[LedgerEvent]] = {
     t.__name__: t
     for t in (
@@ -246,6 +262,7 @@ EVENT_TYPES: dict[str, type[LedgerEvent]] = {
         InterestPaid,
         Vorabpauschale,
         Reversal,
+        PositionCorrection,
     )
 }
 

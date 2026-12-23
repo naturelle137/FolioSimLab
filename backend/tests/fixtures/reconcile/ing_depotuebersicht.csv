@@ -1,0 +1,11 @@
+ING
+Depotübersicht
+
+Depotnummer;1234567890
+Stand;01.04.2021
+
+ISIN;WKN;Name;Stück/Nominal;Einstandskurs;Aktueller Kurs;Kurswert in EUR;Währung
+DE000SYNTH01;SYN001;Synthetic AAA;12,5;19,20;40,00;500,00;EUR
+DE000SYNTH02;SYN002;Synthetic BBB;1.000;10,50;10,00;10.000,00;EUR
+
+Gesamtwert;;;;;;10.500,00;EUR

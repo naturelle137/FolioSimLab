@@ -200,6 +200,36 @@ def make_mcp(app: FastAPI) -> FastMCP:
         )
 
     @server.tool()
+    def reconcile_depot(
+        portfolio_id: str,
+        statement: str,
+        as_of: date | None = None,
+        book: list[str] | Literal["all"] | None = None,
+    ) -> dict[str, Any]:
+        """Compare the broker's depot statement with a real depot, per position: units and cost
+        basis as of the statement date. ``statement`` is the text of the CSV: generic
+        ``isin,quantity,avg_cost[,acquired]`` or the ING "Depotübersicht". ``as_of``: the
+        statement date (else the file's, else the last simulated day). Without ``book`` nothing
+        changes. ``book`` = a list of ISINs or ``"all"`` books those differences as real
+        position corrections (units and cost basis, no cash, no sale), all or nothing, and
+        returns the comparison afterwards. A file in an unknown format or with an unreadable
+        row is refused with line and reason. No broker connection."""
+        if book is None:
+            return result(
+                portfolios.reconcile_depot_diff(
+                    request, portfolio_id, portfolios.ReconcileIn(csv=statement, as_of=as_of)
+                )
+            )
+        return result(
+            portfolios.reconcile_depot_book(
+                request, portfolio_id,
+                portfolios.ReconcileBookIn(
+                    csv=statement, as_of=as_of, isins=None if book == "all" else book
+                ),
+            )
+        )  # fmt: skip
+
+    @server.tool()
     def delete_portfolio(portfolio_id: str, confirm_name: str) -> dict[str, Any]:
         """Delete a portfolio and all its events for good (a backup is taken first). The caller
         must pass the portfolio's exact name as ``confirm_name``."""

@@ -16,6 +16,7 @@ import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import WithdrawalReport from '@/components/WithdrawalReport.vue'
 import RealBookingDialog from '@/components/RealBookingDialog.vue'
+import ReconcileDialog from '@/components/ReconcileDialog.vue'
 import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import EventNotices, { type EventNotice } from '@/components/EventNotices.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
@@ -119,6 +120,7 @@ const holdings = ref<Holding[]>([])
 const journal = ref<Event[]>([])
 const statusInstruments = ref<Instrument[]>([])
 const booking = ref(false)
+const reconciling = ref(false)
 /** The instruments a real booking can name: those of the depot. */
 const depotInstruments = computed(() => {
   const ids = new Set([...(selected.value?.config.instruments ?? []), ...holdings.value.map(h => h.instrument_id)])
@@ -762,8 +764,22 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             @click="booking = !booking"
           >
             {{ $t('portfolio.real.open') }}
+          </button> <button
+            type="button"
+            data-testid="reconcile-open"
+            :aria-expanded="reconciling"
+            @click="reconciling = !reconciling"
+          >
+            {{ $t('portfolio.reconcile.open') }}
           </button>
-        </p><RealBookingDialog
+        </p><ReconcileDialog
+          v-if="reconciling && selected.kind === 'real'"
+          :portfolio-id="id"
+          :start-date="selected.config.start_date ?? ''"
+          :last-day="selected.last_day"
+          @booked="load"
+          @close="reconciling = false"
+        /><RealBookingDialog
           v-if="booking && selected.kind === 'real'"
           :portfolio-id="id"
           :instruments="depotInstruments"
