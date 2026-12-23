@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal, get_args
 
@@ -10,10 +11,14 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from foliosimlab.app import notifications as n
+from foliosimlab.app.event_notices import collect
+from foliosimlab.app.portfolio_admin import active_ids, kind_of
 
 router = APIRouter()
 PreviewKind = Literal["daily", "weekly"]
-Event = Literal["daily_summary", "weekly_digest", "new_decision", "data_problem"]
+Event = Literal[
+    "daily_summary", "weekly_digest", "new_decision", "data_problem", "dividend_corporate_action"
+]
 
 
 class NotificationsOut(BaseModel):
@@ -32,7 +37,7 @@ class NotificationsOut(BaseModel):
 class NotificationsIn(BaseModel):
     enabled: bool = False
     chat_id: str = Field(default="", max_length=64)
-    events: list[Event] = ["daily_summary", "weekly_digest", "new_decision", "data_problem"]
+    events: list[Event] = list(get_args(Event))
     depots: list[str] | None = None
     weekly_weekday: int = Field(default=4, ge=0, le=6)
     quiet_pct: Decimal = Field(
@@ -125,3 +130,17 @@ def send_test(request: Request, kind: PreviewKind = "daily") -> dict[str, str]:
     except n.NotificationError as exc:
         raise HTTPException(502, exc.key) from None
     return {"status": "sent"}
+
+
+@router.get("/api/portfolios/{portfolio_id}/event-notices")
+def get_event_notices(request: Request, portfolio_id: str, days: int = 30) -> list[dict[str, Any]]:
+    """Booked dividends and corporate actions of a real depot in the last ``days`` days (the
+    notice above its positions); empty for a simulation. Amounts are strings (``Decimal``)."""
+    engine = request.app.state.engine
+    if portfolio_id not in active_ids(engine):
+        raise HTTPException(404, "portfolio.not_found")
+    if kind_of(engine, portfolio_id) != "real":
+        return []
+    since = date.today() - timedelta(days=min(max(days, 1), 366))
+    found = collect(engine, request.app.state.data_dir, portfolio_id, since_day=since)
+    return [x.to_dict() for x in reversed(found)]

@@ -164,8 +164,18 @@ def make_mcp(app: FastAPI) -> FastMCP:
         """The daily Telegram message as built from the current data (text and structured
         per-depot summary: value, change, unrealised gain, movers, next savings plan);
         ``kind="weekly"``: the weekly digest (week and year change, dividends, realised gains,
-        taxes, allowance left)."""
+        taxes, allowance left). The daily preview includes ``notices``: booked dividends and
+        corporate actions of the real depots of the last 30 days."""
         return result(notifications.get_preview(request, kind))
+
+    @server.tool()
+    def event_notices(portfolio_id: str, days: int = 30) -> dict[str, Any]:
+        """Booked dividends and corporate actions of a real depot in the last ``days`` days, newest
+        first: dividend (gross, foreign withholding tax, creditable part, KapESt/Soli/KiSt, net,
+        allowance used and left, paid out or reinvested), split, reverse split, spin-off, merger
+        (lots before and after) or a refused action flagged ``not_modelled``. Empty for a
+        simulation. Booked events only, never announced amounts."""
+        return result({"notices": notifications.get_event_notices(request, portfolio_id, days)})
 
     @server.tool()
     def depot_summary(portfolio_id: str) -> dict[str, Any]:
