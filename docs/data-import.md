@@ -95,7 +95,7 @@ An unreadable or ambiguous number is reported as `opening.csv_invalid:<line>:qua
 
 ## Depot statement of a broker (reconciliation of a real depot)
 
-**Depotauszug abgleichen** (journal of a real depot, API `POST /api/portfolios/{id}/reconcile`, MCP
+**Reconcile depot statement** (journal of a real depot, API `POST /api/portfolios/{id}/reconcile`, MCP
 `reconcile_depot`) reads the statement you export from your broker. Two formats are detected:
 
 - **generic**: `isin,quantity,avg_cost[,acquired]` exactly as for opening positions (above).
