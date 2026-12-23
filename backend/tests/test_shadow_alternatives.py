@@ -288,6 +288,8 @@ def test_hybrid_shadow_has_the_same_cashflows_and_is_labelled(tmp_path: Path) ->
     plan = {"id": "1", "instrument_id": "STK", "amount": "100", "day": 2, "start": "2021-03"}
     pos = [position(STOCK_ISIN, "10", "5", acquired="2019-01-01")]
     pid = a.create(opening_positions=pos, savings_plans=[plan], broker_profile="neobroker")
+    # Instalments booked at the close (#381): an expected one is no cashflow the shadow could copy.
+    a.client.patch(f"/api/portfolios/{pid}", json={"auto_confirm_savings": True})
     a.run(pid)
     created = alternatives(a, pid, {"alternatives": [{"kind": "hybrid"}, {"kind": "keep"}]})
     sid = shadow(a, created, "hybrid")

@@ -47,10 +47,13 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
+from foliosimlab.app import portfolio_admin as admin
+from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app.db import relaxed_durability
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import default_kind
+from foliosimlab.app.savings_expectations import Expectation
 from foliosimlab.core.events import (
     SOURCE_REAL,
     TAX_BOOKINGS,
@@ -602,11 +605,13 @@ class Simulator:
             return tax
 
         tax = tax_state(history, last)
+        expect = admin.expects_savings(self.db, portfolio_id)
         done = {
             e.causation_id
             for e in history
             if isinstance(e, Deposit | Withdrawal | TransferIn) and e.causation_id is not None
         }
+        done |= expectations.keys(self.db, portfolio_id)
         if self.withdrawal_shortfall(portfolio_id):
             done.add(WITHDRAWAL_STOPPED)
         recorded_before = list_decisions(self.db, portfolio_id)
@@ -650,7 +655,7 @@ class Simulator:
             vcfg = with_plans(vcfg, plan_versions, plans)
             return _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
                         v.version, crisis, rules, bases, day >= split_orders_from,
-                        book, plans, day >= sales_from, mirrored)  # fmt: skip
+                        book, plans, day >= sales_from, expect, mirrored)  # fmt: skip
 
         day = clock.next_day(prev, working.positions())
         # What this run can read, stored before its first day is (crash-safe).
@@ -894,10 +899,14 @@ class _Day:
         book: ActionBook | None = None,
         plans: PlanVersion | None = None,
         spare_small: bool = True,
+        expect_plans: bool = False,
         mirrored: list[MirroredFlow] | None = None,
     ) -> None:
         self.plans = plans
         self.mirrored = mirrored or []  # a shadow's copy of the depot's real cashflows (#392)
+        # A real depot without auto-confirm: instalments wait for the broker (#381).
+        self.expect_plans = expect_plans
+        self.expectations: list[Expectation] = []
         self.spare_small = spare_small  # :meth:`Simulator.sale_rules_from`
         # Instalments of per-instrument plans booked today, not yet ordered.
         self.instalments: list[tuple[SavingsPlan, str, date]] = []
@@ -1101,6 +1110,7 @@ class _Day:
 
         def store(c: Connection) -> None:
             insert_decisions(c, self.decisions)
+            expectations.insert(c, self.pid, self.expectations)
             c.execute(
                 text("INSERT INTO valuation_snapshot VALUES (:p,:d,:c,:v,:t,:u)"),
                 {"p": self.pid, "d": self.day.isoformat(), "c": int(cash.scaleb(2)),
@@ -1350,6 +1360,14 @@ class _Day:
                 key = f"savings:{plan.id}:{y:04d}-{m:02d}"
                 open_month = key not in self.done and savings_key(due) not in self.done
                 if since <= due <= self.day and open_month and plan.pays_in(y, m):
+                    if self.expect_plans:
+                        self.expectations.append(
+                            Expectation(key, plan.id, plan.instrument_id, due, plan.amount,
+                                        expectations.EXPECTED)
+                        )  # fmt: skip
+                        self.done.add(key)
+                        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+                        continue
                     self.emit(Deposit(portfolio_id=self.pid, event_time=self.at,
                                       amount=Money(plan.amount, self.base),
                                       causation_id=key))  # fmt: skip

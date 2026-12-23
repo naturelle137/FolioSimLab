@@ -16,6 +16,7 @@ import ExplanationPanel from '@/components/ExplanationPanel.vue'
 import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import WithdrawalReport from '@/components/WithdrawalReport.vue'
 import RealBookingDialog from '@/components/RealBookingDialog.vue'
+import SavingsExpectations from '@/components/SavingsExpectations.vue'
 import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import EventNotices, { type EventNotice } from '@/components/EventNotices.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
@@ -31,7 +32,7 @@ import { useFormat } from '@/i18n/format'
 
 interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
 interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean; venue_fee?: string; stock_savings_plan_flat?: string; stock_savings_plan_percent?: string; stock_reinvest_flat?: string; stock_reinvest_percent?: string }
-interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; config: { start_date?: string; instruments?: string[]; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; auto_confirm_savings?: boolean; expected_savings?: { key: string; instrument_id: string; name: string; due: string; amount: string }[]; config: { start_date?: string; instruments?: string[]; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 /** A tax flag that names its instrument and year. */
 interface TaxNotice { code: string; instrument_id: string; name: string; year: number }
@@ -577,6 +578,15 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       </details>
     </section>
     <template v-if="id && selected && tab === 'overview'">
+      <SavingsExpectations
+        v-if="selected.kind === 'real'"
+        :portfolio-id="id"
+        :items="selected.expected_savings ?? []"
+        :auto="selected.auto_confirm_savings ?? false"
+        :start-date="selected.config.start_date ?? ''"
+        :last-day="selected.last_day"
+        @changed="load"
+      />
       <SavingsPlansCard
         :portfolio-id="id"
         :last-day="selected.last_day"
@@ -752,6 +762,15 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       />
     </template>
     <template v-if="id && selected && tab === 'journal'">
+      <SavingsExpectations
+        v-if="selected.kind === 'real' && (selected.expected_savings ?? []).length"
+        :portfolio-id="id"
+        :items="selected.expected_savings ?? []"
+        :auto="selected.auto_confirm_savings ?? false"
+        :start-date="selected.config.start_date ?? ''"
+        :last-day="selected.last_day"
+        @changed="load"
+      />
       <section class="card">
         <h2>{{ $t('portfolio.journal') }}</h2><p v-if="selected.kind === 'real'">
           <button
