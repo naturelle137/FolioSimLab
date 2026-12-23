@@ -140,6 +140,7 @@
       "preview_weekly": "Weekly digest",
       "event_new_decision": "New decision",
       "event_data_problem": "Data stale or faulty",
+      "event_dividend_corporate_action": "Dividend and corporate action (real depot)",
       "depots": "Depots in the message",
       "quietPct": "Quiet days: threshold of the day change (%)",
       "quietPctHint": "If a depot's day change is below this and there is neither a warning nor a new decision, its daily summary is left out. Warnings are always sent.",
@@ -326,6 +327,55 @@
     }
   },
   "portfolio": {
+    "eventNotices": {
+      "title": "Dividends and corporate actions of the last 30 days",
+      "dot": "–",
+      "dismiss": "Dismiss",
+      "dismissLabel": "Dismiss the notice about {name}",
+      "disclaimer": "Booked events only, no announced amounts. Simulation, not investment advice.",
+      "estimate": "estimated",
+      "kind": {
+        "dividend": "Dividend {name}",
+        "split": "Split {name}, ratio {ratio}",
+        "reverse_split": "Reverse split {name}, ratio {ratio}",
+        "spin_off": "Spin-off from {name}: {ratio} new share(s) per share, {share} of the cost basis moves to the new shares",
+        "stock_merger": "Merger {name}: {ratio} new share(s) per share",
+        "cash_merger": "Cash buy-out {name}",
+        "delisting": "Delisting {name}"
+      },
+      "gross": "Gross: {amount}",
+      "withholding": "Foreign withholding tax: {amount} (creditable: {credit})",
+      "withholdingNa": "Foreign withholding tax: {amount} (creditable part: not modelled)",
+      "taxes": "Income tax {kapest}, solidarity surcharge {soli}, church tax {kist}",
+      "net": "Net: {amount}",
+      "allowance": "Saver's allowance used by it: {used}; left in {year}: {left}",
+      "allowanceNa": "Saver's allowance: not available (case not modelled)",
+      "paidOut": "Paid out: {amount}",
+      "reinvested": "Reinvested: {amount}",
+      "rule": {
+        "below_minimum": "Rule: net below the minimum of {minimum}, paid out instead",
+        "minimum_reached": "Rule: net reaches the minimum of {minimum}, reinvested"
+      },
+      "before": "Before:",
+      "after": "After:",
+      "none": "no shares",
+      "lot": "{day}: {qty} units, cost basis {cost}",
+      "lotUnknown": "acquired: unknown: {qty} units, cost basis {cost}",
+      "received": "New: {name}, booked value (cost basis):",
+      "cash": "Cash received: {amount}",
+      "notModelled": "Corporate action {action} of {name}: not modelled ({reason}), nothing was booked.",
+      "action": { "split": "split", "spin_off": "spin-off", "stock_merger": "merger", "cash_merger": "cash buy-out", "delisting": "delisting" },
+      "reason": {
+        "spin_off_data_incomplete": "data incomplete",
+        "stock_merger_data_incomplete": "data incomplete",
+        "currency_not_modelled": "currency not modelled",
+        "instrument_type_not_modelled": "instrument type not modelled",
+        "child_instrument_unknown": "new instrument unknown",
+        "late_action_position_changed": "position changed since the ex-date",
+        "late_action_received_share_changed": "received shares changed since the ex-date",
+        "other": "reason in the decision log"
+      }
+    },
     "depot": {
       "realTitle": "Real depots",
       "real": "Real depot",

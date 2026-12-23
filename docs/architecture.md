@@ -982,6 +982,23 @@ selected language (German or English, since #135) and ends with the disclaimer
 "Simulation, keine Anlageberatung." / "Simulation, not investment advice." Opting in to put the
 token into backups is not implemented.
 
+### Dividend and corporate-action notices (#377, `app/event_notices.py`)
+Event `dividend_corporate_action` (on by default, also for settings saved before). For each
+real depot (`kind` real, chosen depots) the run's message carries what the run booked: the
+scheduler stores `seq_before` / `day_before` per depot in `detail.portfolios`; events with a higher
+ledger sequence count, one block per depot and day. Dividend: gross, foreign withholding,
+creditable part (`tax.engine.creditable_withholding`, § 32d Abs. 5 EStG), KapESt/Soli/KiSt from the
+`TaxPaid`/`TaxRefund` events caused by the dividend, net, allowance used by it and left (tax-engine
+replay), paid out or reinvested with the reinvest-minimum rule (from the decision record);
+"geschätzt" when the depot has taken-over lots. Split, reverse split, spin-off, merger, cash
+buy-out, delisting: lots (quantity, cost basis) before and after and the received shares as
+booked. A refused action (decision `rejected`) is a `not_modelled` notice. Only booked
+events, nothing derived from announcements. Nothing is stored: the notices are recomputed from the
+ledger. The same notices (last 30 days before the depot's last day) are in
+`GET /api/portfolios/{id}/performance` as `event_notices`, in `GET /api/portfolios/{id}/event-notices`,
+the MCP tool `event_notices` and the preview (`notices`); the depot page shows them above the tabs,
+each dismissable (browser `localStorage`).
+
 The portfolio views use `GET /api/portfolios` for simulated portfolios,
 `GET /api/portfolios/{id}/holdings` for ledger lots and as-of valuations,
 and `GET /api/portfolios/{id}/journal` for immutable events. Missing prices
