@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ApiError, apiGet, apiSend } from '@/api/client'
+import { waitForRestart, type UpdateStatus } from '@/updateStatus'
 import DecimalField from '@/components/DecimalField.vue'
 import { decimalInput, reshownDecimal, shownDecimal } from '@/decimal'
 import { THEME_SETTINGS, isThemeSetting, setThemeSetting, themeSetting, type ThemeSetting } from '@/theme'
@@ -38,6 +39,9 @@ const llm = ref<LlmSettings>({ provider: 'none', endpoint: '', model: '' })
 const llmStatus = ref<LlmStatus | null>(null)
 const llmMsg = ref<{ ok: boolean; text: string } | null>(null)
 const updateCheck = ref(false)
+const updateAuto = ref(false)
+const updateStatus = ref<UpdateStatus | null>(null)
+const rollingBack = ref(false)
 const updateMsg = ref<{ ok: boolean; text: string } | null>(null)
 const previewKind = ref<'daily' | 'weekly'>('daily')
 const previewText = ref('')
@@ -107,7 +111,10 @@ onMounted(async () => {
     llmStatus.value = null
   }
   try {
-    updateCheck.value = (await apiGet<{ enabled: boolean }>('/settings/update-check')).enabled
+    const u = await apiGet<{ enabled: boolean; auto_install: boolean }>('/settings/update-check')
+    updateCheck.value = u.enabled
+    updateAuto.value = u.auto_install
+    updateStatus.value = await apiGet<UpdateStatus>('/update/status')
   } catch {
     /* optional feature; stays off */
   }
@@ -137,10 +144,31 @@ async function changeLanguage(e: Event) {
   }
 }
 
+async function rollBack() {
+  const prev = updateStatus.value?.previous
+  if (!prev || !window.confirm(t('update.rollback.confirm', { version: prev.version }))) return
+  updateMsg.value = null
+  rollingBack.value = true
+  try {
+    const st = await apiSend<UpdateStatus>('POST', '/update/rollback')
+    if ((await waitForRestart(st.running)) === 'timeout') throw new Error('timeout')
+    window.location.reload()
+  } catch (e) {
+    rollingBack.value = false
+    const key = e instanceof ApiError ? e.message : 'update.reconnectFailed'
+    updateMsg.value = { ok: false, text: te(key) ? t(key) : t('update.error.unexpected') }
+  }
+}
+
 async function saveUpdateCheck() {
   updateMsg.value = null
   try {
-    updateCheck.value = (await apiSend<{ enabled: boolean }>('PUT', '/settings/update-check', { enabled: updateCheck.value })).enabled
+    const u = await apiSend<{ enabled: boolean; auto_install: boolean }>('PUT', '/settings/update-check', {
+      enabled: updateCheck.value,
+      auto_install: updateAuto.value,
+    })
+    updateCheck.value = u.enabled
+    updateAuto.value = u.auto_install
     updateMsg.value = { ok: true, text: t('settings.saved') }
   } catch {
     updateMsg.value = { ok: false, text: t('settings.saveFailed') }
@@ -835,6 +863,14 @@ async function saveFee() {
             >
             {{ $t('update.enabled') }}
           </label>
+          <label class="field check">
+            <input
+              v-model="updateAuto"
+              type="checkbox"
+              :disabled="!updateCheck"
+            >
+            {{ $t('update.auto') }}
+          </label>
           <button
             type="submit"
             class="primary"
@@ -850,6 +886,29 @@ async function saveFee() {
           </p>
         </fieldset>
       </form>
+      <p
+        v-if="updateStatus"
+        class="muted"
+        data-testid="update-running"
+      >
+        {{ $t('update.running', { version: updateStatus.running }) }}
+      </p>
+      <div
+        v-if="updateStatus?.previous"
+        data-testid="update-rollback"
+      >
+        <h3>{{ $t('update.rollback.title') }}</h3>
+        <p class="muted">
+          {{ $t('update.rollback.text', { version: updateStatus.previous.version }) }}
+        </p>
+        <button
+          type="button"
+          :disabled="rollingBack"
+          @click="rollBack"
+        >
+          {{ $t('update.rollback.button') }}
+        </button>
+      </div>
     </section>
 
     <section

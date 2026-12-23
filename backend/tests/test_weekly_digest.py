@@ -192,6 +192,14 @@ def test_week_without_a_valued_day_sends_nothing_and_is_not_retried(tmp_path: Pa
     assert n.load_settings(engine).weekly_last == "2024-W11"
 
 
+def test_archived_depot_gets_no_weekly_digest(tmp_path: Path) -> None:
+    engine, fake = _setup(tmp_path)
+    with engine.begin() as c:
+        c.execute(text("UPDATE portfolio SET archived=1 WHERE id='g'"))
+    assert _run(engine, tmp_path, fake, "2024-03-08") == {"status": "skipped"}
+    assert fake.calls == []
+
+
 def test_unselected_weekly_digest_and_weekday_setting(tmp_path: Path) -> None:
     engine, fake = _setup(tmp_path, events=["daily_summary"])
     assert _run(engine, tmp_path, fake, "2024-03-08") == {"status": "skipped"}

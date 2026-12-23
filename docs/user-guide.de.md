@@ -284,6 +284,15 @@ werden: Die Vorabpauschale fehlt, Verluste werden nicht vorgetragen, für Jahre 
 letzten Regeltabelle (2027) gelten die Regeln des letzten Jahres, der Pauschbetrag steht zu
 Jahresbeginn vollständig zur Verfügung. Ohne das Häkchen ist das Ergebnis unverändert.
 
+### Typ, Umbenennen, Archiv und Löschen
+Jedes Depot ist ein **Echtdepot** oder eine **Simulation** (Auswahl „Typ“ beim Anlegen; „Bestehendes Depot übernehmen“ setzt standardmäßig Echtdepot). Der Typ ist später über **Aktionen** änderbar und steht als Badge in Übersicht, Depotliste, Depotseite und Telegram-Nachricht. Die Ersteinrichtung bietet „Bestehendes Depot übernehmen“ neben „Erstes simuliertes Depot“. Das Menü **Aktionen** (Depots-Liste und Depotseite) bietet:
+
+- **Umbenennen** und **Typ ändern**.
+- **Archivieren**: das Depot verschwindet aus der Übersicht, wird vom Tageslauf nicht mehr fortgeschrieben und kommt in keiner Nachricht vor. Unter Depots → **Archiv** lässt es sich zurückholen.
+- **Löschen**: nach Eingabe des Depotnamens. Vorher wird automatisch eine Sicherung (`…-before-delete.zip`) angelegt; danach werden Depot, Buchungen, Entscheidungen und Versionen entfernt. Rückgängig nur über die Wiederherstellung dieser Sicherung. Während einer laufenden Berechnung ist Löschen gesperrt.
+
+API: `PATCH /api/portfolios/{id}` (`name`, `kind`, `archived`), `DELETE /api/portfolios/{id}`; MCP: `update_portfolio`, `delete_portfolio`.
+
 ## 6. Entscheidungen lesen
 Unter **Entscheidungen** erscheint jeder Strategie-Vorschlag mit Datum, Ergebnis
 (*Halten*, *Entschieden*, *Ausgeführt*, *Abgelehnt*), Begründung und den **geprüften
@@ -321,9 +330,21 @@ Simulation, keine Anlageberatung.
   und in jedem Dialog automatisch geprüft. Alles ist per Tastatur bedienbar (Sprunglink,
   Tab, Pfeiltasten in Reitern, Escape schließt Dialoge); Diagramme bieten ihre Daten als
   Tabelle. Details: [accessibility.md](accessibility.md).
-- **Update-Prüfung:** standardmäßig aus. Wenn aktiv, fragt FolioSimLab höchstens einmal
-  täglich die GitHub-Releases-API (`api.github.com`) ab und zeigt einen schließbaren
-  Hinweis; es wird nichts automatisch geladen oder installiert.
+- **Update:** die Prüfung ist standardmäßig aus. Wenn aktiv, fragt FolioSimLab höchstens
+  einmal täglich die GitHub-Releases-API (`api.github.com`) ab und zeigt „Version X
+  verfügbar“ mit den Änderungen (Abschnitt des Änderungsprotokolls). **Jetzt aktualisieren**
+  lädt das Paket für deine Installation von github.com, vergleicht es mit der `SHA256SUMS`
+  des Releases, sichert deine Daten, tauscht das Programmverzeichnis aus, startet neu und
+  zeigt die neue Version. Bei jedem Fehler (falsche Prüfsumme, abgebrochener Download,
+  fehlender Platz …) läuft die alte Version weiter und die Meldung nennt den Grund. Vor dem
+  Prüfen wird nichts aus dem Download ausgeführt. **Zurück zur vorherigen Version** in den
+  Einstellungen stellt für ein Release die vorherige Version samt der Datensicherung von vor
+  dem Update wieder her (Änderungen seit dem Update gehen dabei verloren). Die automatische
+  Installation ist eine eigene Option, standardmäßig aus. Selbst aktualisieren sich Linux
+  (AppImage, `.tar.gz`) und Windows (portable `.zip`); beim Windows-Installer und der
+  macOS-`.dmg` zeigt FolioSimLab den Link zum Herunterladen, die Installation bleibt
+  Handarbeit (Daten bleiben erhalten). Als systemd-Dienst startet sich FolioSimLab über den
+  Exit-Code 75 neu; dafür braucht die Unit `Restart=on-failure` (oder `always`).
 - **Einrichtung:** **Einrichtung neu starten** wiederholt die Einrichtung vom ersten Start.
 - **Telegram-Benachrichtigungen:** optional und standardmäßig aus. Nach automatischen
   Läufen sendet FolioSimLab eine Nachricht an deinen eigenen Telegram-Bot. Der Token
@@ -361,8 +382,8 @@ Der tägliche Lauf findet nur statt, solange FolioSimLab läuft. Als Hintergrund
 es bei der Anmeldung ohne Fenster; die Oberfläche erreichst du unter
 <http://127.0.0.1:8765/> (nur auf diesem Rechner). Ein normaler Start der App öffnet dann
 diese laufende Instanz im Browser. Ist Port 8765 belegt, wähle einen anderen. Die Pfade unten
-passen zur Standardinstallation; passe sie sonst an. Beende den Dienst vor einem Update und
-vor dem Wiederherstellen einer Sicherung.
+passen zur Standardinstallation; passe sie sonst an. Beende den Dienst vor dem Wiederherstellen
+einer Sicherung; ein Update kann der Dienst selbst einspielen (siehe Update).
 
 Verwende `desktop --headless`: `serve` liefert dieselbe Oberfläche, verhindert aber keine
 zweite Instanz auf demselben Datenordner.

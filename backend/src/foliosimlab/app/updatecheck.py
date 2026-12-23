@@ -2,9 +2,10 @@
 
 When the user enables it, at most once per day one ``GET`` goes to
 ``https://api.github.com/repos/naturelle137/FolioSimLab/releases``. The request carries no
-identifier: only the generic ``User-Agent: FolioSimLab/<version>`` GitHub requires. Nothing is
-downloaded or installed; the UI shows version, release notes excerpt and a link to the release
-page. Offline, HTTP and parse errors fail silently with one log line; the timeout is bounded.
+identifier: only the generic ``User-Agent: FolioSimLab/<version>`` GitHub requires. This module
+only checks and notifies (installing is ``app/updater.py``, on a click or the opt-in automatic
+update); the UI shows the version, the release notes and a link to the release page. Offline,
+HTTP and parse errors fail silently with one log line; the timeout is bounded.
 While disabled no request is ever made.
 
 Versions: Semantic Versioning 2.0.0 (https://semver.org/#spec-item-11 for pre-release
@@ -37,7 +38,7 @@ API_URL = f"https://api.github.com/repos/{REPO}/releases?per_page=20"
 RELEASE_URL_PREFIX = f"https://github.com/{REPO}/"
 TIMEOUT_SECONDS = 5.0
 INTERVAL = timedelta(days=1)
-EXCERPT_CHARS = 600
+EXCERPT_CHARS = 4000  # the CHANGELOG section of the release, shown in the UI
 
 # (url, timeout) -> (HTTP status, body); raises OSError when unreachable.
 Transport = Callable[[str, float], tuple[int, bytes]]
@@ -97,8 +98,9 @@ def is_newer(candidate: str, running: str) -> bool:
 class UpdateState:
     enabled: bool = False
     last_checked: str | None = None
-    latest: dict[str, str] | None = None  # version, url, notes
+    latest: dict[str, Any] | None = None  # version, url, notes, assets (name -> url)
     dismissed: str | None = None
+    auto: bool = False  # install a newer release without asking (needs ``enabled``)
 
 
 def load_state(engine: Engine) -> UpdateState:
@@ -110,7 +112,11 @@ def load_state(engine: Engine) -> UpdateState:
         return UpdateState()
     d = json.loads(row[0])
     return UpdateState(
-        bool(d.get("enabled", False)), d.get("last_checked"), d.get("latest"), d.get("dismissed")
+        bool(d.get("enabled", False)),
+        d.get("last_checked"),
+        d.get("latest"),
+        d.get("dismissed"),
+        bool(d.get("auto", False)),
     )
 
 
@@ -121,6 +127,7 @@ def save_state(engine: Engine, s: UpdateState) -> None:
             "last_checked": s.last_checked,
             "latest": s.latest,
             "dismissed": s.dismissed,
+            "auto": s.auto,
         }
     )
     with engine.begin() as c:
@@ -148,7 +155,7 @@ def urllib_transport(url: str, timeout: float) -> tuple[int, bytes]:
         return e.code, b""
 
 
-def newest_release(releases: Any, running: str) -> dict[str, str] | None:
+def newest_release(releases: Any, running: str) -> dict[str, Any] | None:
     """The newest eligible release newer than ``running``, or ``None``."""
     run = parse_version(running)
     if run is None or not isinstance(releases, list):
@@ -168,7 +175,21 @@ def newest_release(releases: Any, running: str) -> dict[str, str] | None:
     if best is None:
         return None
     v, rel = best
-    return {"version": str(v), "url": str(rel["html_url"]), "notes": excerpt(rel.get("body"))}
+    return {
+        "version": str(v),
+        "url": str(rel["html_url"]),
+        "notes": excerpt(rel.get("body")),
+        "assets": assets_of(rel.get("assets")),
+    }
+
+
+def assets_of(assets: Any) -> dict[str, str]:
+    """``name -> browser_download_url``; the updater decides which URLs it trusts."""
+    out: dict[str, str] = {}
+    for a in assets if isinstance(assets, list) else []:
+        if isinstance(a, dict) and isinstance(a.get("name"), str):
+            out[a["name"]] = str(a.get("browser_download_url", ""))
+    return out
 
 
 def excerpt(body: Any) -> str:
@@ -211,7 +232,7 @@ def check_if_due(
     return True
 
 
-def pending_notice(engine: Engine, running: str = __version__) -> dict[str, str] | None:
+def pending_notice(engine: Engine, running: str = __version__) -> dict[str, Any] | None:
     """The notice to show: enabled, newer than running, not dismissed."""
     s = load_state(engine)
     if not s.enabled or s.latest is None or s.dismissed == s.latest.get("version"):
