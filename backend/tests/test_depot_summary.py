@@ -149,7 +149,7 @@ def test_golden_message_german_and_english(tmp_path: Path) -> None:
     s = depot_summary(app.state.engine, MarketStore(tmp_path), sim, "p")
     assert n.render_depot(s, "de") == "\n".join(
         [
-            "Depot „Mein Depot“ – Stand 05.03.2024",
+            "Depot „Mein Depot“ (Simulation) – Stand 05.03.2024",
             "Wert: 1.140,00 €",
             "Veränderung zum 04.03.2024: +40,00 € (+4,00 %)",
             "Seit Start: +40,00 € (+3,64 %)",
@@ -162,7 +162,7 @@ def test_golden_message_german_and_english(tmp_path: Path) -> None:
     )
     assert n.render_depot(s, "en") == "\n".join(
         [
-            'Depot "Mein Depot" as of 2024-03-05',
+            'Depot "Mein Depot" (simulation) as of 2024-03-05',
             "Value: €1,140.00",
             "Change vs. 2024-03-04: +€40.00 (+4.00 %)",
             "Since start: +€40.00 (+3.64 %)",
@@ -278,6 +278,8 @@ def test_week_ytd_tax_if_sold_and_allowance(tmp_path: Path) -> None:
     sim = build_gain(tmp_path, app.state.engine, taken_over=True)
     s = depot_summary(app.state.engine, MarketStore(tmp_path), sim, "g")
     assert s.kind == "real" and s.value == D(15000)
+    assert n.render_depot(s, "de").startswith("Depot „Echtes Depot“ (Echtdepot) – Stand ")
+    assert n.render_depot(s, "en").startswith('Depot "Echtes Depot" (real depot) as of ')
     # week: base 2024-02-27 (11 000); ytd: base 2023-12-29 (10 000); no flows in between
     assert (s.week_change, s.week_change_pct) == (D(4000), D("0.3636"))
     assert (s.ytd_change, s.ytd_change_pct) == (D(5000), D("0.5"))

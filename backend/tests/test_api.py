@@ -23,7 +23,7 @@ def test_health(tmp_path: Path) -> None:
 def test_migration_runs_on_startup(tmp_path: Path) -> None:
     create_app(tmp_path)
     with sqlite3.connect(tmp_path / "foliosimlab.sqlite") as c:
-        assert c.execute("select version_num from alembic_version").fetchone() == ("0020",)
+        assert c.execute("select version_num from alembic_version").fetchone() == ("0021",)
 
 
 def test_static_served_and_api_wins(tmp_path: Path) -> None:
@@ -108,7 +108,7 @@ def test_serve_frontend_precedence(
         argv += ["--static-dir", str(tmp_path / "flag" / "web")]
     served: list[str] = []
     monkeypatch.setattr(
-        uvicorn, "run", lambda app, **_: served.append(TestClient(app).get("/").text)
+        uvicorn.Server, "run", lambda self: served.append(TestClient(self.config.app).get("/").text)
     )
     assert main(argv) == 0
     assert served == [source]
