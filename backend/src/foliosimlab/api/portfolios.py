@@ -785,6 +785,8 @@ def reconcile_depot_book(request: Request, pid: str, body: ReconcileBookIn) -> d
         raise HTTPException(422, str(exc)) from exc
     except RealBookingError as exc:
         raise _real_error(exc) from exc
+
+
 class ExpectationOut(BaseModel):
     key: str
     plan_id: str
