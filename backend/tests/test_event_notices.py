@@ -42,7 +42,7 @@ def real(w: World) -> None:
 
 def run_day(w: World, tmp_path: Path, fake: Fake, minimum: str | None = None) -> list[str]:
     """One scheduler step: advance every depot and send the message of that run."""
-    sched = Scheduler(w.engine, tmp_path, lambda: None, None)  # type: ignore[arg-type]
+    sched = Scheduler(w.engine, tmp_path, lambda: None, None)  # type: ignore[arg-type, return-value]
     detail: dict[str, Any] = {"data_errors": [], "portfolios": []}
     sched._advance_all(detail)
     res = n.notify_run(w.engine, tmp_path, detail, "ok", "2021-03-01", fake)

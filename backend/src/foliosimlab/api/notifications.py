@@ -141,9 +141,9 @@ def recent_notices(request: Request, portfolio_id: str, days: int = 30) -> list[
     return [x.to_dict() for x in reversed(found)]
 
 
-@router.get("/api/portfolios/{portfolio_id}/event-notices")
-def get_event_notices(request: Request, portfolio_id: str, days: int = 30) -> list[dict[str, Any]]:
+@router.get("/api/portfolios/{pid}/event-notices")
+def get_event_notices(request: Request, pid: str, days: int = 30) -> list[dict[str, Any]]:
     """The notices of ``recent_notices`` (also in the portfolio's ``/performance``)."""
-    if portfolio_id not in active_ids(request.app.state.engine):
+    if pid not in active_ids(request.app.state.engine):
         raise HTTPException(404, "portfolio.not_found")
-    return recent_notices(request, portfolio_id, days)
+    return recent_notices(request, pid, days)
