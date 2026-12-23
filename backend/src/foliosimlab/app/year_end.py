@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import watch_rules
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import TAX_BOOKINGS, TransferIn
 from foliosimlab.core.ledger import LedgerState
@@ -93,6 +94,8 @@ def status(engine: Engine, pid: str, today: date) -> dict[str, Any]:
 
 def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str, Any]:
     """Evaluate on the last completed day using only its known events and closes."""
+    if not watch_rules.enabled(engine, "year_end"):
+        return {"status": "disabled"}
     if not (date(today.year, 11, 15) <= today <= date(today.year, 12, 31)):
         return {"status": "out_of_season"}
     sim = Simulator(LedgerService(engine), MarketStore(data_dir), engine)
