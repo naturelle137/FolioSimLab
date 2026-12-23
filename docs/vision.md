@@ -36,6 +36,8 @@ Not a trading bot: long horizons, no leverage, no shorting, no day trading.
    simulations to AI assistants.
 8. **Accessible and international.** German first, English from v0.9.0;
    light, dark and high-contrast themes.
+9. **Real depot: mirror, watch, propose, never execute.** Show the user's
+   holdings and explain proposals; the user decides what to do outside the app.
 
 ## Not investment advice
 FolioSimLab is a simulation and learning tool. Outputs are not investment,

@@ -866,6 +866,81 @@ def get_decisions(request: Request, pid: str, day: date | None = None) -> list[D
     ]
 
 
+class YearEndAllowanceIn(BaseModel):
+    amount: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+
+class YearEndResponseIn(BaseModel):
+    action: str
+    reason: str
+
+
+def _today() -> date:
+    return date.today()
+
+
+@router.get("/api/portfolios/{pid}/year-end")
+def get_year_end(request: Request, pid: str) -> dict[str, Any]:
+    from foliosimlab.app import year_end
+
+    today = _today()
+    try:
+        cfg = _sim(request).config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
+    if not cfg.opening_positions:
+        return {"status": "not_real"}
+    if not date(today.year, 11, 15) <= today <= date(today.year, 12, 31):
+        return {"status": "out_of_season"}
+    return year_end.status(request.app.state.engine, pid, today)
+
+
+@router.post("/api/portfolios/{pid}/year-end/allowance")
+def set_year_end_allowance(request: Request, pid: str, body: YearEndAllowanceIn) -> dict[str, Any]:
+    from foliosimlab.app import year_end
+
+    today = _today()
+    current = get_year_end(request, pid)
+    if current["status"] in ("not_real", "out_of_season"):
+        raise HTTPException(409, "year_end.not_available")
+    year_end.save_allowance(request.app.state.engine, pid, today.year, body.amount)
+    return evaluate_year_end(request, pid)
+
+
+@router.post("/api/portfolios/{pid}/year-end/evaluate")
+def evaluate_year_end(request: Request, pid: str) -> dict[str, Any]:
+    from foliosimlab.app import year_end
+    from foliosimlab.app.notifications import notify_run
+
+    today = _today()
+    get_year_end(request, pid)  # validates the portfolio
+    result = year_end.generate(request.app.state.engine, request.app.state.data_dir, pid, today)
+    if result.get("created"):
+        notify_run(
+            request.app.state.engine,
+            request.app.state.data_dir,
+            {"decisions": 1, "portfolios": [], "advisory_proposals": [result["proposal"]]},
+            "ok",
+            today.isoformat(),
+            request.app.state.scheduler.notify_transport,
+        )
+    return result
+
+
+@router.post("/api/portfolios/{pid}/year-end/{proposal_id}/response")
+def respond_year_end(
+    request: Request, pid: str, proposal_id: str, body: YearEndResponseIn
+) -> dict[str, Any]:
+    from foliosimlab.app import year_end
+
+    try:
+        return year_end.resolve(
+            request.app.state.engine, pid, proposal_id, body.action, body.reason, _today()
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
 @router.get("/api/portfolios/{pid}/crisis")
 def get_crisis(request: Request, pid: str) -> dict[str, Any]:
     """Current crisis level and the history of its changes (newest first)."""

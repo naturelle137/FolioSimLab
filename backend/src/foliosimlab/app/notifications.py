@@ -553,6 +553,45 @@ def build_messages(
     n = int(detail.get("decisions", 0))
     if "new_decision" in events and n:
         blocks.append(m["decisions"].format(n=n))
+    if "new_decision" in events:
+        for proposal in detail.get("advisory_proposals", []):
+            payload = proposal["payload"]
+            name = (names or {}).get(proposal["portfolio_id"], proposal["portfolio_id"])
+            if lang == "en":
+                lines = [
+                    f'Open year-end proposal for "{name}"',
+                    "Trigger: unused annual saver's allowance.",
+                ]
+            else:
+                lines = [
+                    f"Offener Jahresendvorschlag für Depot „{name}“",
+                    "Anlass: noch nicht genutzter Sparer-Pauschbetrag.",
+                ]
+            for sale in payload["sales"]:
+                lots = ", ".join(f"{lot['id']}: {lot['quantity']}" for lot in sale["lots"])
+                if lang == "en":
+                    lines.append(
+                        f"Sell and rebuy {sale['quantity']} {sale['name']} (lots {lots}); "
+                        f"gain {_eur(Decimal(sale['gain']), lang)}, "
+                        f"order fees {_eur(Decimal(sale['sell_fee']), lang)} + "
+                        f"{_eur(Decimal(sale['buy_fee']), lang)}, estimated later tax saved "
+                        f"{_eur(Decimal(sale['later_tax_saved']), lang)}."
+                    )
+                else:
+                    lines.append(
+                        f"{sale['quantity']} {sale['name']} verkaufen und zurückkaufen "
+                        f"(Lose {lots}); Gewinn {_eur(Decimal(sale['gain']), lang)}, "
+                        f"Ordergebühren {_eur(Decimal(sale['sell_fee']), lang)} + "
+                        f"{_eur(Decimal(sale['buy_fee']), lang)}, später geschätzt "
+                        f"{_eur(Decimal(sale['later_tax_saved']), lang)} Steuern gespart."
+                    )
+            lines.append(
+                "Estimates; loss pots are offset first. Alternative: do nothing."
+                if lang == "en"
+                else "Steuerwerte geschätzt; Verlusttöpfe werden zuerst verrechnet "
+                "(§ 20 Abs. 6 EStG). Alternative: Nichts tun."
+            )
+            blocks.append("\n".join(lines))
     if "data_problem" in events:
         errors = detail.get("data_errors", [])
         failed = [p for p in portfolios if p["status"] == "failed"]
@@ -695,6 +734,11 @@ def notify_run(
                 **detail,
                 "portfolios": [
                     p for p in detail.get("portfolios", []) if p["portfolio_id"] in settings.depots
+                ],
+                "advisory_proposals": [
+                    p
+                    for p in detail.get("advisory_proposals", [])
+                    if p["portfolio_id"] in settings.depots
                 ],
             }
         messages = build_messages(

@@ -683,7 +683,9 @@
       "delisting": "Delisting",
       "tax_shortfall": "Nachschuss für die Steuer",
       "savings_plan": "Sparplan-Ausführung",
-      "opening": "Übernahme aus Bestandsdepot"
+      "opening": "Übernahme aus Bestandsdepot",
+      "year_end_proposal": "Jahresendvorschlag",
+      "year_end_response": "Antwort auf Jahresendvorschlag"
     },
     "outcomes": {
       "hold": "Halten",
@@ -694,7 +696,10 @@
       "review": "Prüfen",
       "act": "Handeln",
       "resolved": "Beendet",
-      "skipped": "Übersprungen"
+      "skipped": "Übersprungen",
+      "proposed": "Offen",
+      "accepted": "Angenommen",
+      "dismissed": "Abgelehnt"
     },
     "flags": {
       "late_distribution_year_not_modelled": "Nachgebuchte Fondsausschüttung zählt im Buchungsjahr; Vorabpauschale des Ex-Jahres nicht korrigiert",
@@ -1594,5 +1599,33 @@
     "feeMoneyOptional": "Bitte einen Betrag ab 0 mit höchstens vier Nachkommastellen eingeben (Komma als Dezimalzeichen, ohne Tausendertrennzeichen) oder leer lassen.",
     "feeRate": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen).",
     "feeRateOptional": "Bitte einen Anteil von 0 bis 1 mit höchstens sechs Nachkommastellen eingeben, z. B. 0,0025 (Komma als Dezimalzeichen), oder leer lassen."
+  },
+  "yearEnd": {
+    "title": "Jahresendvorschlag",
+    "error": "Der Vorschlag konnte nicht geladen oder gespeichert werden.",
+    "ask": "Wie viel Sparer-Pauschbetrag wurde in diesem Jahr bereits außerhalb dieses Depots genutzt? Die Angabe gilt für dieses Kalenderjahr.",
+    "usedElsewhere": "Anderswo bereits genutzter Pauschbetrag in Euro",
+    "calculate": "Vorschlag berechnen",
+    "missingData": "Für einen Vorschlag fehlen aktuelle Kurse oder ein aktueller Depotstand.",
+    "notModelled": "Dieser Steuerfall ist nicht modelliert; ein Vorschlag ist nicht möglich.",
+    "open": "Vorschlag · offen",
+    "accepted": "Angenommen",
+    "dismissed": "Abgelehnt",
+    "trigger": "Anlass: Noch {amount} Sparer-Pauschbetrag verfügbar.",
+    "asOf": "Depotstand: {day}",
+    "trade": "{quantity} Anteile verkaufen und zurückkaufen; Kurs {price} vom {day}.",
+    "lot": "FIFO-Los {id}: {quantity} Anteile",
+    "estimated": "(geschätzt)",
+    "figures": "Realisierter Gewinn {gain}; steuerpflichtig {taxable}; genutzter Pauschbetrag {allowance}.",
+    "costs": "Verkaufsgebühr {sell}, Kaufgebühr {buy}; später geschätzt {saved} Steuern gespart.",
+    "estimateNotice": "Steuerwerte für übernommene Lose sind geschätzt; frühere Steuerdaten fehlen.",
+    "lossNotice": "Verlusttöpfe werden vor dem Pauschbetrag verrechnet (§ 20 Abs. 6 EStG).",
+    "savingAssumption": "Die spätere Ersparnis setzt dieselben Steuersätze und keinen dann verfügbaren Pauschbetrag oder Verlusttopf voraus. Gebühren und Kurse können sich ändern.",
+    "alternative": "Alternative: Nichts tun.",
+    "disclaimer": "Simulation, keine Anlageberatung. Es wird nichts ausgeführt.",
+    "reason": "Begründung",
+    "accept": "Annehmen",
+    "dismiss": "Ablehnen",
+    "recordedReason": "Begründung: {reason}"
   }
 }

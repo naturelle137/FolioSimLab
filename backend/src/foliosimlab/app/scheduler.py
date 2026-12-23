@@ -14,7 +14,7 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -164,6 +164,7 @@ class Scheduler:
         try:
             self._update_data(detail)
             self._advance_all(detail)
+            self._year_end_proposals(detail, started.date())
             refresh = detail.get("refresh")
             if refresh and refresh["held"] and not refresh["refreshed"]:
                 # Nothing held got a price from the provider: never a successful run (#357).
@@ -191,6 +192,23 @@ class Scheduler:
     def _last_decision_rowid(self) -> int:
         with self.engine.connect() as c:
             return int(c.execute(text("SELECT COALESCE(MAX(rowid), 0) FROM decision")).scalar_one())
+
+    def _year_end_proposals(self, detail: dict[str, Any], today: date) -> None:
+        from foliosimlab.app.year_end import generate
+
+        detail["advisory_proposals"] = []
+        for item in detail["portfolios"]:
+            if item["status"] != "ok":
+                continue
+            pid = item["portfolio_id"]
+            try:
+                result = generate(self.engine, self.data_dir, pid, today)
+                item["year_end_status"] = result["status"]
+                if result.get("created"):
+                    detail["advisory_proposals"].append(result["proposal"])
+            except Exception:
+                log.exception("year-end proposal failed for portfolio %s", pid)
+                item["year_end_status"] = "not_modelled"
 
     def _portfolio_ids(self) -> list[str]:
         return active_ids(self.engine)  # archived portfolios are not advanced
