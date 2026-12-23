@@ -211,7 +211,7 @@ class Scheduler:
                 item["year_end_status"] = "not_modelled"
 
     def _portfolio_ids(self) -> list[str]:
-        return active_ids(self.engine)  # archived portfolios are not advanced
+        return active_ids(self.engine, shadows=True)  # archived ones are not advanced
 
     def _simulator(self) -> Simulator:
         return Simulator(LedgerService(self.engine), MarketStore(self.data_dir), self.engine)

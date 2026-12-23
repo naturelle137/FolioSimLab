@@ -35,6 +35,9 @@ class Proposal:
     quantity: Decimal | None = None
     rationale: str = ""
     savings_plan: bool = False  # order is funded by a savings instalment (fee profile)
+    # BUY only: this fraction of the cash left after the sales earlier in the same list
+    # (cents rounded down) instead of ``amount``; the engine resolves it (``switch``).
+    share: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,3 +189,54 @@ class TargetWeightsStrategy(StrategyBase):
                 )
         # No ``min_order`` / ``deploy_threshold`` keys in this spec: the defaults apply.
         return split_savings([p for p in out if p.instrument_id not in ctx.locked], ctx)
+
+
+class SwitchStrategy(TargetWeightsStrategy):
+    """Switch the whole depot into ``weights`` on the first day, then invest cash towards them.
+
+    On the portfolio's first step every tradable position outside ``weights`` is sold (the
+    engine books fee, FIFO tax and Teilfreistellung of each sale as for any sale); the cash
+    left after fees and taxes is bought into ``weights`` pro rata. Positions marked not
+    tradable stay (they cannot be sold). Later days behave like ``target_weights``: new money
+    is invested towards the weights, nothing is sold. The weights must sum to 1.
+    """
+
+    def __init__(self, weights: dict[str, Decimal]) -> None:
+        super().__init__(weights)
+        if sum(weights.values()) != 1:
+            raise ValueError("switch weights must sum to 1")
+        self.ref = "switch@1"
+        self._first = False
+
+    def observe(self, ctx: StepContext) -> None:
+        super().observe(ctx)
+        self._first = ctx.prev_day is None and any(
+            iid not in self.weights and iid not in ctx.locked and qty > 0
+            for iid, qty in ctx.positions.items()
+        )
+
+    def propose(self) -> list[Proposal]:
+        if not self._first:
+            return super().propose()
+        ctx = self.ctx
+        sells = [
+            Proposal(iid, Side.SELL, quantity=qty, rationale="switch to target")
+            for iid, qty in sorted(ctx.positions.items())
+            if iid not in self.weights and iid not in ctx.locked and qty > 0
+        ]
+        buys = [
+            Proposal(iid, Side.BUY, share=w, rationale="switch to target")
+            for iid, w in self.weights.items()
+            if iid not in ctx.locked
+        ]
+        return [*sells, *buys]
+
+    def explain(self) -> Explanation | None:
+        if not self._first:
+            return None
+        return Explanation(
+            "strategy.switch.day_one",
+            {"targets": ", ".join(self.weights)},
+            {"sold": sorted(i for i in self.ctx.positions if i not in self.weights)},
+            [],
+        )

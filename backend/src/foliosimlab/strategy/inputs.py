@@ -21,6 +21,7 @@ _LIMIT_KEYS = {"max_single_stock_weight", "max_direct_stock_allocation"}
 _KIND_KEYS: dict[str, set[str]] = {
     "hold": set(),
     "target_weights": {"weights"},
+    "switch": {"weights"},
     "passive": {"instrument"},
     "core_satellite": {"core", "core_weight", "satellites", "rebalancing", "band"} | _LIMIT_KEYS,
     "hybrid": {

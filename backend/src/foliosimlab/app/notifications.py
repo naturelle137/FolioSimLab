@@ -815,7 +815,8 @@ def depot_names(engine: Engine) -> dict[str, str]:
                 text(
                     "SELECT p.id, p.name FROM portfolio p "
                     "JOIN sim_portfolio s ON s.portfolio_id=p.id "
-                    "WHERE p.archived=0 ORDER BY p.created_at, p.id"
+                    "WHERE p.archived=0 AND p.id NOT IN (SELECT shadow_id FROM portfolio_shadow) "
+                    "ORDER BY p.created_at, p.id"
                 )
             )
         }
