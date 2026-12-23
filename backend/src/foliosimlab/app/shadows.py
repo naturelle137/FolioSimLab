@@ -6,7 +6,15 @@ copied into new simulated portfolios that start on the take-over day and run in 
 ``keep``    the depot as it is: the same strategy, nothing sold;
 ``switch``  on the first day every tradable position is sold (fee, FIFO tax and Teilfreistellung
             as for any sale), the cash left is invested in the benchmark of the registry (default:
-            the world ETF) and the savings plans are redirected to it.
+            the world ETF) and the savings plans are redirected to it;
+``rebalance`` threshold rebalancing (strategy ``rebalance``) towards target weights taken from
+            the opening state or entered; every sale pays fee, FIFO tax and Teilfreistellung;
+``hybrid``  the rule-based hybrid strategy (``strategy/agents.py``): the benchmark's single
+            instrument as core, the depot's stocks as universe.
+
+``rebalance`` and ``hybrid`` are strategy shadows: they were chosen with hindsight of the days
+between the take-over and their creation (*in-sample*, ``Shadow.in_sample_until``); only the days
+after that are *out-of-sample*.
 
 All alternatives share the depot's external cashflows, so their values are comparable. A shadow is
 an ordinary portfolio plus a row in ``portfolio_shadow``; at most ``LIMIT`` per depot, one per
@@ -18,7 +26,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -26,6 +34,7 @@ from sqlalchemy import Engine, text
 
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app.language import get_language
+from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.perf.compare import redirect_plans
 from foliosimlab.research.benchmarks import BenchmarkError, BenchmarkRef, BenchmarkRegistry
 from foliosimlab.sim.config import GUARDRAIL_FIELDS, SimConfig
@@ -35,6 +44,11 @@ from foliosimlab.sim.versions import add_plan_version, list_plan_versions, plan_
 LIMIT = 4
 KEEP = "keep"
 SWITCH = "switch"
+REBALANCE = "rebalance"
+HYBRID = "hybrid"
+STRATEGY_KINDS = (REBALANCE, HYBRID)
+KINDS = (KEEP, SWITCH, REBALANCE, HYBRID)
+BAND = Decimal("0.05")  # rebalancing threshold: 5 percentage points off a target weight
 DEFAULT_BENCHMARK = "msci-world"  # the world ETF of ``research/benchmarks.yaml``
 
 
@@ -50,7 +64,7 @@ class ShadowError(ValueError):
 class Shadow:
     shadow_id: str
     source_id: str
-    alternative: str  # ``keep`` | ``switch:<benchmark id>@<version>``
+    alternative: str  # ``keep`` | ``rebalance`` | ``switch|hybrid:<benchmark id>@<version>``
     created_at: str
 
     @property
@@ -61,9 +75,22 @@ class Shadow:
     def benchmark(self) -> str | None:
         return self.alternative.partition(":")[2] or None
 
+    def in_sample_until(self, takeover: date) -> str | None:
+        """Strategy shadows only: the day up to which the strategy was chosen with hindsight.
+
+        ``None``: not a strategy shadow, or created on the take-over day (all of it is
+        out-of-sample).
+        """
+        created = datetime.fromisoformat(self.created_at).date()
+        if self.kind not in STRATEGY_KINDS or created <= takeover:
+            return None
+        return created.isoformat()
+
 
 def alternative_key(kind: str, ref: BenchmarkRef | None) -> str:
-    return KEEP if kind == KEEP else f"{SWITCH}:{ref}"
+    if kind in (KEEP, REBALANCE):
+        return kind
+    return f"{kind}:{ref}"
 
 
 def list_shadows(engine: Engine, source_id: str) -> list[Shadow]:
@@ -89,14 +116,88 @@ def resolve_benchmark(registry: BenchmarkRegistry, name: str | None, now: dateti
 def _label(kind: str, benchmark: str | None, lang: str) -> str:
     if kind == KEEP:
         return "Alternative: Depot beibehalten" if lang == "de" else "Alternative: keep the depot"
+    if kind == REBALANCE:
+        return "Alternative: Rebalancing" if lang == "de" else "Alternative: rebalancing"
+    if kind == HYBRID:
+        return "Alternative: Hybrid-Strategie" if lang == "de" else "Alternative: hybrid strategy"
     word = "Umstieg in" if lang == "de" else "switch into"
     return f"Alternative: {word} {(benchmark or '').partition('@')[0]}"
 
 
-def build_config(base: SimConfig, kind: str, weights: dict[str, Decimal] | None) -> SimConfig:
-    """The shadow's creation config: the depot's, without guardrails, plus the alternative."""
+def opening_weights(sim: Simulator, base: SimConfig) -> dict[str, Decimal]:
+    """Target weights from the opening state: each tradable position's share of their total
+    value at the close of the take-over day, six decimals, summing to exactly 1.
+
+    A position without a price on that day stops the creation (no price is invented).
+    """
+    from foliosimlab.sim.engine import MAX_STALENESS_DAYS
+
+    values: dict[str, Decimal] = {}
+    for p in base.opening_positions:
+        if not p.tradable:
+            continue
+        close = sim.store.price_as_of(p.instrument_id, base.start_date, MAX_STALENESS_DAYS).close
+        if close is None:
+            raise ShadowError(f"alternatives.prices_missing:{p.instrument_id}")
+        values[p.instrument_id] = p.quantity * close
+    total = sum(values.values(), Decimal(0))
+    if total <= 0:
+        raise ShadowError("alternatives.no_positions")
+    step = Decimal("0.000001")
+    weights = {i: (v / total).quantize(step) for i, v in values.items()}
+    weights = {i: w for i, w in weights.items() if w > 0}
+    biggest = max(weights, key=lambda i: (weights[i], i))
+    weights[biggest] += 1 - sum(weights.values())  # rounding remainder
+    return dict(sorted(weights.items()))
+
+
+def check_entered_weights(weights: dict[str, Decimal], known: set[str]) -> dict[str, Decimal]:
+    for iid, w in weights.items():
+        if iid not in known:
+            raise ShadowError(f"alternatives.weights_unknown:{iid}")
+        if not Decimal(0) < w <= 1:
+            raise ShadowError("alternatives.weights_invalid")
+    if sum(weights.values()) != 1:
+        raise ShadowError("alternatives.weights_invalid")
+    return dict(sorted(weights.items()))
+
+
+def hybrid_spec(core: str, universe: list[str]) -> dict[str, Any]:
+    return {"version": 1, "kind": "hybrid", "core": core, "universe": sorted(universe),
+            "holdings": min(3, len(universe))}  # fmt: skip
+
+
+_SHORT = {
+    "de": {KEEP: "Depot unverändert", REBALANCE: "Rebalancing", HYBRID: "Hybrid-Strategie",
+           SWITCH: "Umstieg in {benchmark}"},
+    "en": {KEEP: "keep the depot", REBALANCE: "rebalancing", HYBRID: "hybrid strategy",
+           SWITCH: "switch into {benchmark}"},
+}  # fmt: skip
+_BENCHMARKS = {"de": {"msci-world": "Welt-ETF"}, "en": {"msci-world": "world ETF"}}
+
+
+def short_name(alternative: str, lang: str) -> str:
+    """A short name of an alternative key for messages."""
+    kind, _, ref = alternative.partition(":")
+    bench = ref.partition("@")[0]
+    lang = "en" if lang == "en" else "de"
+    return _SHORT[lang][kind].format(benchmark=_BENCHMARKS[lang].get(bench, bench))
+
+
+def build_config(
+    base: SimConfig,
+    kind: str,
+    weights: dict[str, Decimal] | None,
+    spec: dict[str, Any] | None = None,
+) -> SimConfig:
+    """The shadow's creation config: the depot's, without guardrails, plus the alternative.
+
+    ``spec``: the strategy of a strategy shadow (its instruments are added to the universe).
+    """
     d = base.to_dict()
     d.update(dict.fromkeys(GUARDRAIL_FIELDS))  # a shadow is not subject to the depot's limits
+    if spec is not None:
+        d["strategy"] = spec
     if kind == SWITCH:
         assert weights is not None
         d["strategy"] = {"kind": "switch", "weights": {k: str(v) for k, v in weights.items()}}
@@ -104,6 +205,50 @@ def build_config(base: SimConfig, kind: str, weights: dict[str, Decimal] | None)
         if base.savings_plans is not None:
             d["savings_plans"] = [p.to_dict() for p in redirect_plans(base.savings_plans, weights)]
     return SimConfig.from_dict(d)
+
+
+def prepare(
+    sim: Simulator,
+    registry: BenchmarkRegistry,
+    source_id: str,
+    kind: str,
+    ref: BenchmarkRef | None,
+    now: datetime,
+    weights_in: dict[str, Decimal] | None = None,
+) -> tuple[SimConfig, dict[str, Decimal] | None, Any]:
+    """The creation config of the alternative, its redirect weights and the depot's plan
+    versions; raises :class:`ShadowError` if it cannot be created. Writes nothing.
+
+    ``weights_in``: entered target weights of a ``rebalance`` (default: the opening state's).
+    """
+    base = sim.base_config(source_id)
+    plans = list_plan_versions(sim.db, source_id)
+    weights: dict[str, Decimal] | None = None
+    if kind == SWITCH:
+        assert ref is not None
+        try:
+            weights = dict(registry.verify(ref, now).definition.weights)
+        except BenchmarkError:
+            raise ShadowError("alternatives.benchmark_unknown") from None
+    spec: dict[str, Any] | None = None
+    extra: list[str] = []
+    if kind == REBALANCE:
+        known = set(base.instruments) | set(plan_instruments(plans))
+        target = check_entered_weights(weights_in, known) if weights_in else \
+            opening_weights(sim, base)  # fmt: skip
+        spec = {"version": 1, "kind": "rebalance", "band": str(BAND),
+                "weights": {k: str(v) for k, v in target.items()}}  # fmt: skip
+        extra = list(target)
+    elif kind == HYBRID:
+        assert ref is not None
+        spec, extra = _hybrid(sim, registry, ref, base, plans, now)
+    cfg = build_config(base, kind, weights, spec)
+    universe = cfg.instruments if kind == SWITCH else tuple(
+        dict.fromkeys([*cfg.instruments, *plan_instruments(plans), *extra])
+    )  # fmt: skip
+    if universe != cfg.instruments:  # plans may have added instruments
+        cfg = SimConfig.from_dict({**cfg.to_dict(), "instruments": list(universe)})
+    return cfg, weights, plans
 
 
 def create_shadow(
@@ -114,6 +259,7 @@ def create_shadow(
     ref: BenchmarkRef | None,
     now: datetime | None = None,
     sync_instruments: Any = None,
+    weights_in: dict[str, Decimal] | None = None,
 ) -> str:
     """Create one shadow of ``source_id``; the caller checked the limit and advances it.
 
@@ -122,19 +268,7 @@ def create_shadow(
     now = now or datetime.now(UTC)
     engine = sim.db
     base = sim.base_config(source_id)
-    plans = list_plan_versions(engine, source_id)
-    weights: dict[str, Decimal] | None = None
-    if kind == SWITCH:
-        assert ref is not None
-        try:
-            weights = dict(registry.verify(ref, now).definition.weights)
-        except BenchmarkError:
-            raise ShadowError("alternatives.benchmark_unknown") from None
-    cfg = build_config(base, kind, weights)
-    universe = tuple(dict.fromkeys([*cfg.instruments, *plan_instruments(plans)])) if kind == KEEP \
-        else cfg.instruments  # fmt: skip
-    if universe != cfg.instruments:  # keep: plans may have added instruments
-        cfg = SimConfig.from_dict({**cfg.to_dict(), "instruments": list(universe)})
+    cfg, weights, plans = prepare(sim, registry, source_id, kind, ref, now, weights_in)
     if sync_instruments is not None:
         sync_instruments(list(cfg.instruments))
     pid = uuid.uuid4().hex
@@ -151,6 +285,31 @@ def create_shadow(
             {"s": pid, "p": source_id, "a": alternative_key(kind, ref), "t": now.isoformat()},
         )
     return pid
+
+
+def _hybrid(
+    sim: Simulator,
+    registry: BenchmarkRegistry,
+    ref: BenchmarkRef,
+    base: SimConfig,
+    plans: Any,
+    now: datetime,
+) -> tuple[dict[str, Any], list[str]]:
+    """The hybrid strategy: the benchmark's one instrument as core, the depot's stocks as pool."""
+    try:
+        core_ids = list(registry.verify(ref, now).definition.instruments)
+    except BenchmarkError:
+        raise ShadowError("alternatives.benchmark_unknown") from None
+    if len(core_ids) != 1:
+        raise ShadowError("alternatives.hybrid_core")
+    core = core_ids[0]
+    stocks = [
+        i for i in dict.fromkeys([*base.instruments, *plan_instruments(plans)])
+        if i != core and sim.ledger.get_instrument(i).type is InstrumentType.STOCK
+    ]  # fmt: skip
+    if not stocks:
+        raise ShadowError("alternatives.hybrid_no_stocks")
+    return hybrid_spec(core, stocks), [core, *stocks]
 
 
 def admin_name(engine: Engine, portfolio_id: str) -> str:

@@ -240,3 +240,78 @@ class SwitchStrategy(TargetWeightsStrategy):
             {"sold": sorted(i for i in self.ctx.positions if i not in self.weights)},
             [],
         )
+
+
+class RebalanceStrategy(TargetWeightsStrategy):
+    """Threshold rebalancing towards fixed ``weights`` (sums to 1) of the tradable holdings.
+
+    On a day on which any weighted instrument is more than ``band`` (absolute share of the
+    weighted holdings plus cash) off its target, the excess of the overweight positions is sold
+    (the engine books fee, FIFO tax and Teilfreistellung of each sale) and the cash left after
+    fees and taxes is bought into the underweight ones in proportion to their deficits. Within
+    the band, new money is invested towards the weights and nothing is sold. A day on which a
+    weighted instrument has no price rebalances nothing (no price is invented). Positions
+    outside ``weights`` and positions marked not tradable stay untouched.
+    """
+
+    def __init__(self, weights: dict[str, Decimal], band: Decimal = Decimal("0.05")) -> None:
+        super().__init__(weights)
+        if sum(weights.values()) != 1:
+            raise ValueError("rebalance weights must sum to 1")
+        if not Decimal(0) < band < Decimal(1):
+            raise ValueError("band must be within (0, 1)")
+        self.band = band
+        self.ref = "rebalance@1"
+        self._why: Explanation | None = None
+
+    def observe(self, ctx: StepContext) -> None:
+        super().observe(ctx)
+        self._why = None
+
+    def propose(self) -> list[Proposal]:
+        ctx = self.ctx
+        self._why = None
+        ids = [i for i in self.weights if i not in ctx.locked]
+        if not ids or any(ctx.prices.get(i) is None for i in ids):
+            return super().propose()
+        base = ctx.cash + sum((ctx.values.get(i, Decimal(0)) for i in ids), Decimal(0))
+        if base <= 0:
+            return []
+        value = {i: ctx.values.get(i, Decimal(0)) for i in ids}
+        if all(abs(value[i] / base - self.weights[i]) <= self.band for i in ids):
+            return super().propose()
+        sells: list[Proposal] = []
+        after = dict(value)
+        for i in ids:
+            excess = value[i] - self.weights[i] * base
+            price = ctx.prices[i]
+            assert price is not None
+            if excess <= 0 or value[i] / base - self.weights[i] <= 0:
+                continue
+            qty = min((excess / price).quantize(QUANTITY, rounding=ROUND_DOWN),
+                      ctx.positions.get(i, Decimal(0)))  # fmt: skip
+            if qty > 0:
+                sells.append(Proposal(i, Side.SELL, quantity=qty, rationale="rebalance to target"))
+                after[i] = value[i] - qty * price
+        deficits = {i: self.weights[i] * base - after[i] for i in ids}
+        deficits = {i: d for i, d in deficits.items() if d > 0}
+        need = sum(deficits.values(), Decimal(0))
+        buys = [
+            Proposal(i, Side.BUY, share=d / need, rationale="rebalance to target")
+            for i, d in sorted(deficits.items())
+        ] if need > 0 else []  # fmt: skip
+        if not sells and not buys:
+            return []
+        self._why = Explanation(
+            "strategy.rebalance.threshold",
+            {"band": self.band},
+            {"weights": {i: value[i] / base for i in ids}, "targets": self.weights},
+            [],
+        )
+        return [*sells, *buys]
+
+    def explain(self) -> Explanation | None:
+        return self._why
+
+
+QUANTITY = Decimal("0.000001")

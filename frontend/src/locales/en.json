@@ -565,7 +565,8 @@
       "hybrid": "Hybrid",
       "hold": "Hold",
       "target_weights": "Target weights",
-      "switch": "Switch into a target holding"
+      "switch": "Switch into a target holding",
+      "rebalance": "Rebalancing to target weights"
     },
     "pricesChanged": "A price of the last simulated day was changed afterwards, and the price the simulation used is not stored. Weight and profit/loss are left out so that two prices are never mixed. They return once a new day is simulated.",
     "prices": {
@@ -612,7 +613,8 @@
       "dividend_reinvestment": "Reinvest the dividend.",
       "target_weight": "Buy towards the target weight of {weight}.",
       "savings_plan": "Execute the savings plan.",
-      "switch_to_target": "Switch into the target holding."
+      "switch_to_target": "Switch into the target holding.",
+      "rebalance_to_target": "Moved back to the target weights."
     },
     "reasons": {
       "late_split_position_changed": "Split known only after its ex-date: holding changed since by a sale, exchange, merger or spin-off, cannot be booked",
@@ -891,6 +893,9 @@
     },
     "switch": {
       "day_one": "Sell all positions and switch into the target holding."
+    },
+    "rebalance": {
+      "threshold": "Deviation above the threshold: move positions to the target weights."
     }
   },
   "instrument": {
@@ -1595,9 +1600,16 @@
       "net": "Value after tax if sold",
       "difference": "Difference to the depot"
     },
+    "choose": "Which alternatives should run along? ({n} left)",
+    "sample": {
+      "mixed": "Strategy: chosen with hindsight up to {date} (in-sample), out-of-sample afterwards",
+      "out": "Strategy: out-of-sample from the take-over"
+    },
     "names": {
       "keep": "Keep the depot unchanged",
-      "switch": "Switch everything into {benchmark}"
+      "switch": "Switch everything into {benchmark}",
+      "rebalance": "Rebalancing to target weights",
+      "hybrid": "Hybrid strategy"
     },
     "benchmarks": {
       "msci-world": "world ETF (MSCI World)",
@@ -1620,6 +1632,11 @@
       "alternatives_not_a_real_depot": "Alternatives exist only for a real depot.",
       "alternatives_benchmark_unknown": "The comparison holding is not registered.",
       "alternatives_prices_missing": "Prices of {id} are missing on the take-over day. Please update the prices first.",
+      "alternatives_hybrid_no_stocks": "The hybrid strategy needs at least one single stock in the depot.",
+      "alternatives_hybrid_core": "The benchmark must hold exactly one security to serve as the core.",
+      "alternatives_weights_invalid": "Target weights must be positive and add up to 100 %.",
+      "alternatives_weights_unknown": "The depot has no security {id}.",
+      "alternatives_no_positions": "The depot has no tradable position with a price to rebalance.",
       "unknown": "The alternatives could not be created."
     },
     "depotRow": "{name} (your depot)"

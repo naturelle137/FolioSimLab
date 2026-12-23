@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -20,14 +21,18 @@ from foliosimlab.api.portfolios import JobOut, _sim, _start, _sync_instruments
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import shadows
 from foliosimlab.data.store import MarketStore
+from foliosimlab.perf.depot_summary import AlternativeDiff, VsAlternatives
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 
 router = APIRouter()
 
 
 class AlternativeIn(BaseModel):
-    kind: Literal["keep", "switch"]
-    benchmark: str | None = None  # switch: id of a registered benchmark (default: the world ETF)
+    kind: Literal["keep", "switch", "rebalance", "hybrid"]
+    # switch: the target; hybrid: its single instrument is the core (default: the world ETF)
+    benchmark: str | None = None
+    # rebalance: target weights per instrument id, summing to 1 (default: the opening state's)
+    weights: dict[str, Decimal] | None = None
 
 
 class AlternativesIn(BaseModel):
@@ -54,9 +59,12 @@ def create_alternatives(request: Request, pid: str, body: AlternativesIn) -> Cre
         now = datetime.now(UTC)
         wanted: list[tuple[str, BenchmarkRef | None]] = []
         for a in body.alternatives:
-            ref = shadows.resolve_benchmark(registry, a.benchmark, now) if a.kind == "switch" \
-                else None  # fmt: skip
+            ref = shadows.resolve_benchmark(registry, a.benchmark, now) \
+                if a.kind in (shadows.SWITCH, shadows.HYBRID) else None  # fmt: skip
             wanted.append((a.kind, ref))
+        entered: dict[str, dict[str, Decimal]] = {
+            a.kind: a.weights for a in body.alternatives if a.weights
+        }
         keys = [shadows.alternative_key(k, r) for k, r in wanted]
         have = {s.alternative for s in shadows.list_shadows(engine, pid)}
         if len(set(keys)) != len(keys) or have & set(keys):
@@ -65,12 +73,14 @@ def create_alternatives(request: Request, pid: str, body: AlternativesIn) -> Cre
             raise shadows.ShadowError("alternatives.limit", 409)
         sim = _sim(request)
         _check_prices(request, pid, wanted, registry, now)
+        for kind, ref in wanted:  # nothing is created if one of them is refused
+            shadows.prepare(sim, registry, pid, kind, ref, now, entered.get(kind))
         out = []
         last = sim.last_day(pid)
         for kind, ref in wanted:
             sid = shadows.create_shadow(
                 sim, registry, pid, kind, ref, now,
-                lambda ids: _sync_instruments(request, ids),
+                lambda ids: _sync_instruments(request, ids), entered.get(kind),
             )  # fmt: skip
             out.append(ShadowOut(shadow_id=sid, alternative=shadows.alternative_key(kind, ref),
                                  job=_start(request, sim, sid, last)))  # fmt: skip
@@ -92,11 +102,36 @@ def _check_prices(
     start = _sim(request).base_config(pid).start_date
     store = MarketStore(request.app.state.data_dir)
     for kind, ref in wanted:
-        if kind != shadows.SWITCH or ref is None:
+        if kind not in (shadows.SWITCH, shadows.HYBRID) or ref is None:
             continue
         for iid in registry.verify(ref, now).definition.instruments:
             if store.price_as_of(iid, start, MAX_STALENESS_DAYS).close is None:
                 raise shadows.ShadowError(f"alternatives.prices_missing:{iid}")
+
+
+def _available(
+    request: Request, pid: str, registry: BenchmarkRegistry, have: set[str]
+) -> list[str]:
+    """The alternatives that can still be added; a rebalance needs a tradable position, a hybrid
+    a stock to rank."""
+    now = datetime.now(UTC)
+    ref = shadows.resolve_benchmark(registry, None, now)
+    sim = _sim(request)
+    out = []
+    for kind in shadows.KINDS:
+        key = shadows.alternative_key(
+            kind, ref if kind in (shadows.SWITCH, shadows.HYBRID) else None
+        )
+        if key in have:
+            continue
+        if kind in (shadows.REBALANCE, shadows.HYBRID):
+            try:
+                shadows.prepare(sim, registry, pid, kind, ref, now)
+            except shadows.ShadowError as exc:
+                if not str(exc).startswith("alternatives.prices_missing"):
+                    continue  # impossible for this depot (no position / no stock)
+        out.append(key)
+    return out
 
 
 def _money(v: Decimal) -> str:
@@ -143,16 +178,14 @@ def get_alternatives(request: Request, pid: str) -> dict[str, Any]:
     store = MarketStore(request.app.state.data_dir).cached()
     items = shadows.list_shadows(engine, pid)
     out: dict[str, Any] = {
-        "portfolio_id": pid, "takeover": cfg.start_date.isoformat(), "limit": shadows.LIMIT,
-        "as_of": None, "depot": None, "alternatives": [],
-        "available": [
-            a for a in (shadows.KEEP,
-                        shadows.alternative_key(shadows.SWITCH,
-                                                shadows.resolve_benchmark(registry, None,
-                                                                          datetime.now(UTC))))
-            if a not in {s.alternative for s in items}
-        ],
-    }  # fmt: skip
+        "portfolio_id": pid,
+        "takeover": cfg.start_date.isoformat(),
+        "limit": shadows.LIMIT,
+        "as_of": None,
+        "depot": None,
+        "alternatives": [],
+        "available": _available(request, pid, registry, {s.alternative for s in items}),
+    }
     perfs = {
         x: performance(request, x, Decimal(0), store) for x in [pid, *(s.shadow_id for s in items)]
     }
@@ -170,7 +203,7 @@ def get_alternatives(request: Request, pid: str) -> dict[str, Any]:
     ]
     common = set.intersection(*days) if days else set()
     if not common:
-        out["alternatives"] = [_pending(s, sim) for s in items]
+        out["alternatives"] = [_pending(s, sim, cfg.start_date) for s in items]
         return out
     as_of = max(common)
     out["as_of"] = as_of
@@ -183,6 +216,7 @@ def get_alternatives(request: Request, pid: str) -> dict[str, Any]:
             "kind": s.kind,
             "benchmark": s.benchmark,
             "last_day": _day(sim.last_day(s.shadow_id)),
+            "in_sample_until": s.in_sample_until(cfg.start_date),
         }
         if s.shadow_id in ready:
             alt = _entry(perfs[s.shadow_id], as_of)
@@ -197,8 +231,33 @@ def _day(d: date | None) -> str | None:
     return None if d is None else d.isoformat()
 
 
-def _pending(s: shadows.Shadow, sim: Any) -> dict[str, Any]:
+def _pending(s: shadows.Shadow, sim: Any, takeover: date) -> dict[str, Any]:
     return {"shadow_id": s.shadow_id, "alternative": s.alternative, "kind": s.kind,
             "benchmark": s.benchmark, "last_day": _day(sim.last_day(s.shadow_id)),
+            "in_sample_until": s.in_sample_until(takeover),
             "status": "pending", "verdict": "pending", "basis": None,
             "difference": None}  # fmt: skip
+
+
+def digest_line(engine: Any, data_dir: Any, pid: str) -> VsAlternatives | None:
+    """Best and worst alternative of a depot since the take-over, EUR after tax, for the weekly
+    digest; ``None`` if the depot has no shadows. Only comparisons on the net basis count."""
+    if not shadows.list_shadows(engine, pid):
+        return None
+    shim = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(engine=engine, data_dir=data_dir))
+    )
+    out = get_alternatives(shim, pid)  # type: ignore[arg-type]
+    takeover = date.fromisoformat(out["takeover"])
+    if out["as_of"] is None:
+        return VsAlternatives(takeover, takeover)
+    found = [
+        AlternativeDiff(a["alternative"], Decimal(a["difference"]))
+        for a in out["alternatives"]
+        if a["status"] == "ok" and a["basis"] == "net"
+    ]
+    result = VsAlternatives(takeover, date.fromisoformat(out["as_of"]))
+    if found:
+        result.best = max(found, key=lambda x: x.difference)
+        result.worst = min(found, key=lambda x: x.difference)
+    return result
