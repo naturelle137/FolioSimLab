@@ -88,6 +88,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('fee-profile')).toContainText('Mein Broker')
     await expect(page.getByTestId('fee-profile')).toContainText('mindestens')
     await expect(page.getByTestId('fee-profile')).toContainText('höchstens')
+    await page.getByRole('tab', { name: 'Journal' }).click()
     await page.getByLabel('Ereignistyp').selectOption('Fee')
     const journal = page.locator('.table-wrap').last().locator('tbody tr')
     await expect(journal).toHaveCount(1)

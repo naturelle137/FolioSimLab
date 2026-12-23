@@ -93,6 +93,7 @@ for (const width of [1440, 390]) {
     await expect(heading).toBeVisible()
     expect((await page.reload())!.status()).toBe(200)
     await expect(heading).toBeVisible()
+    await page.getByRole('tab', { name: 'Positionen' }).click()
     await expect(page.getByRole('heading', { name: 'Positionen' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: shotPath(`detail-reload-${width}.png`), fullPage: true })
@@ -131,6 +132,7 @@ for (const width of [1440, 390]) {
   test(`explanation shows a digits-only instrument id unchanged (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`${base}/depots/${digitsId}`)
+    await page.getByRole('tab', { name: 'Entscheidungen' }).click()
     const proposal = page.getByRole('article').filter({ hasText: '· Vorschlag ·' })
     await proposal.getByRole('button', { name: 'Erklärung anzeigen' }).click()
     const box = proposal.getByTestId('explanation')

@@ -450,6 +450,9 @@ def test_rest_manual_instrument_holding_is_flagged(tmp_path: Path) -> None:
     pid = _backtest(client, MANUAL_ISIN)
     [holding] = client.get(f"/api/portfolios/{pid}/holdings").json()
     assert holding["price_manual"] is True and holding["value"] is not None
+    assert holding["name"] == "Unlisted"
+    assert holding["price_date"] is not None
+    assert holding["day_change"] is not None
     assert client.delete(f"{url}/{_weekdays(START, TODAY)[0]}").status_code == 204
     assert client.get("/api/instruments").json()[0]["manual_prices"] is True
 

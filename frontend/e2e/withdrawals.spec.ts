@@ -14,6 +14,7 @@ async function open(page: import('@playwright/test').Page, withdrawals: unknown)
     await route.fulfill({ json: responses[path] ?? {}, status: path in responses ? 200 : 404 })
   })
   await page.goto('/depots/p')
+    await page.getByRole('tab', { name: 'Analyse' }).click()
 }
 test('synthetic withdrawal report adds up', () => {
   const cents = (v: string) => Math.round(Number(v) * 100)

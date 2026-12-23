@@ -34,6 +34,7 @@ for (const width of [1440, 390]) {
     const sent: unknown[] = []
     await mock(page, { status: 200, body: projection }, sent)
     await page.goto('/depots/p')
+    await page.getByRole('tab', { name: /^(Analyse|Analysis)$/ }).click()
     const panel = page.getByTestId('projection')
     await expect(panel.getByRole('heading', { name: 'Zielprojektion (Monte-Carlo)' })).toBeVisible()
     await expect(panel).toContainText('Projektion, keine Prognose')
@@ -62,6 +63,7 @@ for (const width of [1440, 390]) {
 test('projection shows insufficient history and errors without numbers', async ({ page }) => {
   await mock(page, { status: 200, body: { status: 'insufficient_history', returns: 10, required: 252 } })
   await page.goto('/depots/p')
+    await page.getByRole('tab', { name: /^(Analyse|Analysis)$/ }).click()
   const panel = page.getByTestId('projection')
   await panel.getByRole('button', { name: 'Projektion berechnen' }).click()
   await expect(panel).toContainText('10 Tagesrenditen, benötigt 252')
@@ -71,6 +73,7 @@ test('projection shows insufficient history and errors without numbers', async (
 test('projection failure is announced', async ({ page }) => {
   await mock(page, { status: 422, body: { detail: 'x' } })
   await page.goto('/depots/p')
+    await page.getByRole('tab', { name: /^(Analyse|Analysis)$/ }).click()
   await page.getByRole('button', { name: 'Projektion berechnen' }).click()
   await expect(page.getByRole('alert')).toContainText('konnte nicht berechnet werden')
 })
@@ -84,6 +87,7 @@ for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [390, 'light']] 
     const sent: unknown[] = []
     await mock(page, { status: 200, body: withdrawalResult }, sent)
     await page.goto('/depots/p')
+    await page.getByRole('tab', { name: /^(Analyse|Analysis)$/ }).click()
     const panel = page.getByTestId('projection')
     await panel.getByLabel('Monatliche Entnahme (€)').fill('1500')
     await panel.getByLabel('Entnahmebeginn (Monat)').fill('60')
@@ -111,6 +115,7 @@ for (const width of [1440, 390]) {
     const sent: unknown[] = []
     await mock(page, { status: 200, body: taxResult }, sent)
     await page.goto('/depots/p')
+    await page.getByRole('tab', { name: /^(Analyse|Analysis)$/ }).click()
     const panel = page.getByTestId('projection')
     await panel.getByLabel('Monatliche Entnahme (€)').fill('1500')
     await panel.getByLabel('Steuer auf Entnahmen berücksichtigen').check()
@@ -154,6 +159,7 @@ for (const language of ['de', 'en'] as const) {
         await mock(page, { status: 200, body: c.body })
         await page.route('**/api/settings/language', route => route.fulfill({ json: { language } }))
         await page.goto('/depots/p')
+    await page.getByRole('tab', { name: /^(Analyse|Analysis)$/ }).click()
         const panel = page.getByTestId('projection')
         await panel.locator('button').click()
         const notice = page.getByTestId('projection-prices-not-daily')

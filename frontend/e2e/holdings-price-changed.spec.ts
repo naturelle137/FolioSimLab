@@ -41,6 +41,7 @@ for (const language of ['de', 'en'] as const) {
       await page.setViewportSize({ width, height: 900 })
       await mockApi(page, language)
       await page.goto('/depots/p')
+      await page.getByRole('tab', { name: language === 'de' ? 'Positionen' : 'Positions' }).click()
       const notice = page.getByTestId('holdings-price-changed')
       await expect(notice).toContainText(texts[language].notice)
       const card = page.locator('section.card', { has: notice })

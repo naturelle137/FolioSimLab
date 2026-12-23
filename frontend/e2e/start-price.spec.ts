@@ -55,6 +55,7 @@ for (const language of ['de', 'en'] as const) {
       await page.setViewportSize({ width, height: 900 })
       await mockApi(page, language)
       await page.goto('/depots/p')
+      await page.getByTestId('data-notices').locator('summary').click()
       const lines = page.getByTestId('vorab-start-price')
       await expect(lines).toHaveCount(2)
       await expect(lines.nth(1)).toContainText(texts[language].notice)

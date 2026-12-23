@@ -789,6 +789,19 @@
     "openingNoTradingDay": "Nothing was booked: the price data of this portfolio has no trading day from {date} on. Load price data, or create the portfolio again with an earlier start date or with an additional instrument that has price data.",
     "openingValued": "{id}: taken over at {value}, price of {date}.",
     "openingValuedManual": "{id}: taken over at {value}, manual price.",
+    "tab": {
+      "overview": "Overview",
+      "positions": "Positions",
+      "journal": "Journal",
+      "decisions": "Decisions",
+      "analysis": "Analysis",
+      "strategy": "Strategy"
+    },
+    "notices": "Data notices ({count})",
+    "lastPrice": "Last price and date",
+    "dayChange": "Change from previous close",
+    "priceAge": "({count} days old on valuation date)",
+    "routineCount": "{kind}: {count} entries",
     "kind": {
       "label": "Type",
       "real": "Real depot",

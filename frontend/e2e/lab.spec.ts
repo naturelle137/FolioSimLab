@@ -64,6 +64,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     test('projection form is pre-filled from the depot', async ({ page }) => {
       await mock(page)
       await page.goto('/depots/p')
+      await page.getByRole('tab', { name: 'Analyse' }).click()
       const panel = page.getByTestId('projection')
       await expect(panel.getByTestId('projection-start')).toContainText('10.000,00')
       await expect(panel.getByLabel('Monatliche Sparrate (€)')).toHaveValue('175.5')

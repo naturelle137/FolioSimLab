@@ -624,19 +624,53 @@ def get_holdings(request: Request, pid: str) -> list[dict[str, Any]]:
     prices: dict[str, AsOfResult] = (stored.prices or {}) if stored else {}
     total = stored.total if stored else None
     changed = stored is not None and stored.prices is None
+    instruments = {i.id: i for i in InstrumentMaster(request.app.state.engine).list()}
+    booked = price_basis.BookedPrices(request.app.state.engine, store, cfg, pid, MAX_STALENESS_DAYS)
     result = []
     for iid, quantity in sorted(positions.items()):
         lots = [lot for lot in state.lots if lot.instrument_id == iid]
         cost = sum((lot.cost for lot in lots), Decimal(0))
         price = prices.get(iid)
         value = round_cents(quantity * price.close) if price and price.close is not None else None
+        inst = instruments.get(iid)
+        previous = None
+        if stored and price and price.bar_date and price.close is not None:
+            # Compare only the same provider and do not mix a revised stored close.
+            for view in booked._views(stored.day):
+                current = view.price_as_of(iid, price.bar_date, 0, price.provider)
+                if current.close != price.close:
+                    continue
+                previous = view.price_as_of(
+                    iid, price.bar_date - timedelta(days=1), MAX_STALENESS_DAYS, price.provider
+                )
+                if previous.bar_date and any(
+                    previous.bar_date < action.ex_date <= price.bar_date
+                    for action in view.corporate_actions(iid, price.bar_date)
+                ):
+                    previous = None
+                break
+        change = None
+        if price and price.close is not None and previous and previous.close:
+            change = price.close / previous.close - 1
+        price_date = price.bar_date if price else None
         result.append(
             {
                 "instrument_id": iid,
+                "name": inst.name if inst else iid,
+                "isin": inst.isin if inst else None,
+                "price": str(price.close) if price and price.close is not None else None,
+                "price_date": price_date.isoformat() if price_date else None,
+                "price_age": (stored.day - price_date).days if stored and price_date else None,
+                "day_change": str(change) if change is not None else None,
+                "gain_percent": str((value - cost) / cost) if value is not None and cost else None,
                 "quantity": str(quantity),
                 "cost": str(cost),
                 "value": str(value) if value is not None else None,
-                "price_status": price.status.value
+                "price_status": (
+                    "stale"
+                    if stored and price.bar_date and price.bar_date < stored.day
+                    else price.status.value
+                )
                 if price
                 else "changed"
                 if changed

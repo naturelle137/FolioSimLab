@@ -35,6 +35,7 @@ test('the overview computes each portfolio once, the portfolio page only its own
 
   sent.length = 0
   await page.getByRole('link', { name: 'Depot Eins' }).click()
+  await page.getByRole('tab', { name: 'Positionen' }).click()
   await expect(page.getByRole('heading', { name: 'Positionen' })).toBeVisible()
   await expect(page.getByText(/TWR:?\s*10\s*%/)).toBeVisible()
   expect(sent).toEqual(['/api/portfolios/p/performance?net_values=false'])
@@ -47,10 +48,12 @@ test('a late overview answer does not overwrite the portfolio page', async ({ pa
   await expect(page.getByRole('link', { name: 'Depot Eins' })).toBeVisible()
   await expect.poll(() => sent.length).toBe(1)
   await page.getByRole('link', { name: 'Depot Eins' }).click()
+  await page.getByRole('tab', { name: 'Positionen' }).click()
   await expect(page.getByRole('heading', { name: 'Positionen' })).toBeVisible()
   const late = page.waitForResponse('**/api/compare?*')
   release()
   await (await late).finished()
+  await page.getByRole('tab', { name: 'Überblick' }).click()
   await expect(page.getByTestId('chart-data').locator('tbody td')).toHaveText(/1\.600/)
   await expect(page.getByTestId('chart-data').locator('thead th')).toHaveCount(2)
 })

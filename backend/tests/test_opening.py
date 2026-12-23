@@ -223,6 +223,10 @@ def test_delisted_position_keeps_its_last_close_and_follows_splits(app: App) -> 
     app.run(pid)
     held = app.get(f"{pid}/holdings")[0]
     assert (D(held["quantity"]), D(held["value"])) == (D(200), D(800))  # 200 * 8 / 2
+    assert held["price_date"] == "2020-01-02"
+    assert held["price_status"] == "stale"
+    assert held["price_age"] == (DAYS[-1] - date(2020, 1, 2)).days
+    assert held["day_change"] is None  # a split makes the closes incomparable
 
 
 @pytest.mark.parametrize("tradable", [True, False])

@@ -789,6 +789,19 @@
     "openingNoTradingDay": "Es wurde nichts gebucht: Ab dem {date} enthalten die Kursdaten dieses Depots keinen Handelstag. Kursdaten laden oder das Depot neu anlegen – mit früherem Startdatum oder zusätzlich mit einem Instrument mit Kursdaten.",
     "openingValued": "{id}: übernommen mit {value}, Kurs vom {date}.",
     "openingValuedManual": "{id}: übernommen mit {value}, manueller Kurs.",
+    "tab": {
+      "overview": "Überblick",
+      "positions": "Positionen",
+      "journal": "Journal",
+      "decisions": "Entscheidungen",
+      "analysis": "Analyse",
+      "strategy": "Strategie"
+    },
+    "notices": "Datenhinweise ({count})",
+    "lastPrice": "Letzter Kurs und Datum",
+    "dayChange": "Änderung zum vorherigen Kurs",
+    "priceAge": "({count} Tage alt am Bewertungstag)",
+    "routineCount": "{kind}: {count} Einträge",
     "kind": {
       "label": "Typ",
       "real": "Echtdepot",

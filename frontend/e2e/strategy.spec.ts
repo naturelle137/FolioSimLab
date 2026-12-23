@@ -73,7 +73,7 @@ for (const width of [1440, 390]) {
     }
     await page.screenshot({ path: shotPath(`strategy-version-2-${width}.png`), fullPage: true })
 
-    await page.getByRole('tab', { name: 'Überblick' }).click()
+    await page.getByRole('tab', { name: 'Entscheidungen' }).click()
     await expect(page.getByText('Konfiguration v2')).toBeVisible()
   })
 }

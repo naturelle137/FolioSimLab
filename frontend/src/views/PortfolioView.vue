@@ -31,7 +31,7 @@ interface TaxNotice { code: string; instrument_id: string; name: string; year: n
 interface Performance { metrics: Record<string, string | null>; valuations: { day: string; value: string | null; flags: string[]; split_closed_day_instruments?: { instrument_id: string; name: string }[] }[]; series: Point[]; tax_notices?: TaxNotice[] }
 interface Compared { portfolio_id: string; series: Point[]; metrics: Performance['metrics']; split_closed_day_valuations: Performance['valuations'] }
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
-interface Holding { instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; price_derived?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
+interface Holding { name?: string; isin?: string | null; price?: string | null; price_date?: string | null; price_age?: number | null; day_change?: string | null; gain_percent?: string | null; instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; price_derived?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Risk { status: 'ok' | 'empty' | 'incomplete' | 'price_changed'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
 interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown>; causation_id?: string | null }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null; error_params?: Record<string, string> | null }
@@ -99,6 +99,10 @@ const router = useRouter()
 const portfolios = ref<Portfolio[]>([])
 const performance = ref<Record<string, Performance>>({})
 const decisions = ref<Decision[]>([])
+const indexedDecisions = computed(() => decisions.value.map((d, n) => ({ d, n })))
+const routineKind = (d: Decision) => d.outcome === 'executed' && (d.kind === 'opening' || d.kind === 'savings_plan' || d.kind === 'dividend_reinvest' || (d.kind === 'dividend' && Number(d.payload.reinvest) > 0))
+const importantDecisions = computed(() => indexedDecisions.value.filter(({ d }) => !routineKind(d)).sort((a, b) => Number(!['proposal', 'strategy'].includes(a.d.kind)) - Number(!['proposal', 'strategy'].includes(b.d.kind))))
+const routineGroups = computed(() => [...new Set(indexedDecisions.value.filter(({ d }) => routineKind(d)).map(({ d }) => d.kind))].map(kind => ({ kind, items: indexedDecisions.value.filter(({ d }) => routineKind(d) && d.kind === kind) })))
 const latestDecisions = ref<Record<string, Decision | undefined>>({})
 /** Start screen figures per depot; a depot whose summary failed counts as a simulation. */
 const summaries = ref<Record<string, DepotSummary | undefined>>({})
@@ -116,7 +120,7 @@ const freshness = ref(false)
 const failed = ref(false)
 const loading = ref(true)
 const filter = ref('')
-const TABS = ['overview', 'strategy'] as const
+const TABS = ['overview', 'positions', 'journal', 'decisions', 'analysis', 'strategy'] as const
 const tab = ref<(typeof TABS)[number]>('overview')
 const date = ref('')
 const job = ref<Job | null>(null)
@@ -432,21 +436,27 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           :lines="splitLines(id)"
           :effect="$t('portfolio.splitClosedDay.effect')"
         />
-        <p
-          v-for="flag in flags"
-          :key="flag"
-          class="error"
+        <details
+          v-if="flags.length || startPriceNotices.length"
+          data-testid="data-notices"
         >
-          {{ $t('portfolio.flag') }}{{ punctuation.colon }} {{ label(`portfolio.flags.${flag.replaceAll('.', '_')}`) }}
-        </p>
-        <p
-          v-for="n in startPriceNotices"
-          :key="`${n.instrument_id}-${n.year}`"
-          class="error"
-          data-testid="vorab-start-price"
-        >
-          {{ $t('portfolio.flag') }}{{ punctuation.colon }} {{ $t('portfolio.vorabStartPrice', { name: n.name, id: n.instrument_id, year: String(n.year) }) }}
-        </p>
+          <summary>{{ $t('portfolio.notices', { count: flags.length + startPriceNotices.length }) }}</summary>
+          <p
+            v-for="flag in flags"
+            :key="flag"
+            class="error"
+          >
+            {{ label(`portfolio.flags.${flag.replaceAll('.', '_')}`) }}
+          </p>
+          <p
+            v-for="n in startPriceNotices"
+            :key="`${n.instrument_id}-${n.year}`"
+            class="error"
+            data-testid="vorab-start-price"
+          >
+            {{ $t('portfolio.vorabStartPrice', { name: n.name, id: n.instrument_id, year: String(n.year) }) }}
+          </p>
+        </details>
       </div>
     </section>
     <div
@@ -467,7 +477,7 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         @click="tab = name"
         @keydown="tabKeydown($event, TABS, tab, (n) => (tab = n as typeof tab))"
       >
-        {{ name === 'overview' ? $t('portfolio.tabOverview') : $t('portfolio.tabStrategy') }}
+        {{ $t(`portfolio.tab.${name}`) }}
       </button>
     </div>
     <div
@@ -546,6 +556,8 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         :start-date="selected.config.start_date ?? ''"
         @changed="load"
       />
+    </template>
+    <template v-if="id && selected && tab === 'positions'">
       <section class="card">
         <h2>{{ $t('portfolio.positions') }}</h2>
         <p
@@ -558,14 +570,14 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           class="table-wrap"
           tabindex="0"
         >
-          <table>
-            <thead><tr><th>{{ $t('portfolio.instrument') }}</th><th>{{ $t('portfolio.quantity') }}</th><th>{{ $t('portfolio.weight') }}</th><th>{{ $t('portfolio.cost') }}</th><th>{{ $t('portfolio.pnl') }}</th><th>{{ $t('portfolio.lots') }}</th></tr></thead><tbody>
+          <table class="positions-table">
+            <thead><tr><th>{{ $t('portfolio.instrument') }}</th><th>{{ $t('portfolio.quantity') }}</th><th>{{ $t('portfolio.lastPrice') }}</th><th>{{ $t('portfolio.dayChange') }}</th><th>{{ $t('portfolio.value') }}</th><th>{{ $t('portfolio.weight') }}</th><th>{{ $t('portfolio.pnl') }}</th><th>{{ $t('portfolio.lots') }}</th></tr></thead><tbody>
               <tr
                 v-for="h in holdings"
                 :key="h.instrument_id"
               >
                 <td>
-                  {{ h.instrument_id }}
+                  <strong>{{ h.name || h.instrument_id }}</strong><br><small>{{ h.isin || h.instrument_id }}</small>
                   <strong
                     v-if="h.tradable === false"
                     class="badge"
@@ -576,10 +588,22 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
                     class="badge"
                     data-testid="cost-averaged"
                   >{{ $t('portfolio.costAveraged') }}</span>
-                </td><td>{{ number(h.quantity) }}</td><td>{{ percent(h.weight) }}</td><td>{{ money(h.cost) }}</td><td>{{ money(h.pnl) }} <span v-if="h.price_status !== 'ok'">{{ punctuation.open }}{{ label(`portfolio.prices.${h.price_status}`) }}{{ punctuation.close }}</span><span v-if="h.price_manual">{{ punctuation.open }}{{ $t('instruments.manualPrice') }}{{ punctuation.close }}</span><span
-                  v-if="h.price_derived"
-                  data-testid="price-derived"
-                >{{ punctuation.open }}{{ $t('instruments.derivedPrice') }}{{ punctuation.close }}</span></td><td>
+                </td><td :data-label="$t('portfolio.quantity')">
+                  {{ number(h.quantity) }}
+                </td><td :data-label="$t('portfolio.lastPrice')">
+                  {{ money(h.price) }}<br>{{ day(h.price_date ?? null) }} <span v-if="h.price_age != null">{{ $t('portfolio.priceAge', { count: h.price_age }) }}</span>
+                </td><td :data-label="$t('portfolio.dayChange')">
+                  {{ percent(h.day_change) }}
+                </td><td :data-label="$t('portfolio.value')">
+                  {{ money(h.value) }}
+                </td><td :data-label="$t('portfolio.weight')">
+                  {{ percent(h.weight) }}
+                </td><td :data-label="$t('portfolio.pnl')">
+                  {{ money(h.pnl) }} {{ punctuation.open }}{{ percent(h.gain_percent) }}{{ punctuation.close }} <span v-if="h.price_status !== 'ok'">{{ punctuation.open }}{{ label(`portfolio.prices.${h.price_status}`) }}{{ punctuation.close }}</span><span v-if="h.price_manual">{{ punctuation.open }}{{ $t('instruments.manualPrice') }}{{ punctuation.close }}</span><span
+                    v-if="h.price_derived"
+                    data-testid="price-derived"
+                  >{{ punctuation.open }}{{ $t('instruments.derivedPrice') }}{{ punctuation.close }}</span>
+                </td><td>
                   <details>
                     <summary>{{ $t('portfolio.lots') }}</summary><ul>
                       <li
@@ -596,6 +620,8 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           </table>
         </div>
       </section>
+    </template>
+    <template v-if="id && selected && tab === 'analysis'">
       <section
         class="card"
         data-testid="risk"
@@ -691,6 +717,8 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         v-if="id"
         :portfolio-id="id"
       />
+    </template>
+    <template v-if="id && selected && tab === 'journal'">
       <section class="card">
         <h2>{{ $t('portfolio.journal') }}</h2><label>{{ $t('portfolio.filter') }} <select v-model="filter"><option value="">{{ $t('portfolio.all') }}</option><option
           v-for="type in types"
@@ -728,9 +756,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           </table>
         </div>
       </section>
+    </template>
+    <template v-if="id && selected && tab === 'decisions'">
       <section class="card">
         <h2>{{ $t('portfolio.decisions') }}</h2><article
-          v-for="(d, n) in decisions"
+          v-for="{ d, n } in importantDecisions"
           :key="d.id"
         >
           <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p v-if="rationale(d)">
@@ -784,6 +814,67 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
             :seq="n + 1"
           />
         </article>
+        <details
+          v-for="group in routineGroups"
+          :key="group.kind"
+        >
+          <summary>{{ $t('portfolio.routineCount', { kind: label(`portfolio.kinds.${group.kind}`), count: group.items.length }) }}</summary>
+          <article
+            v-for="{ d, n } in group.items"
+            :key="d.id"
+          >
+            <h3>{{ day(d.day) }} {{ punctuation.dot }} {{ label(`portfolio.kinds.${d.kind}`) }} {{ punctuation.dot }} {{ label(`portfolio.outcomes.${d.outcome}`) }} {{ punctuation.dot }} {{ $t('portfolio.configVersion', { version: d.config_version }) }}</h3><p v-if="rationale(d)">
+              {{ rationale(d) }}
+            </p><p
+              v-if="openingPrice(d)"
+              data-testid="opening-price"
+            >
+              {{ openingPrice(d) }}
+            </p><p v-if="d.payload.booking === 'late'">
+              {{ $t(d.outcome === 'executed' ? 'portfolio.lateBooking' : 'portfolio.lateKnown', { date: day(String(d.payload.ex_date)) }) }}
+            </p><p
+              v-if="uncorrected(d)"
+              data-testid="uncorrected"
+            >
+              {{ $t('portfolio.lateUncorrected', { dates: uncorrected(d).split(', ').map(day).join(', ') }) }}
+            </p><p
+              v-if="leftOut(d)"
+              data-testid="left-out"
+            >
+              {{ $t('portfolio.leftOut', { instruments: leftOut(d) }) }}
+            </p><p
+              v-if="decisionPlan(d)"
+              data-testid="decision-plan"
+            >
+              {{ decisionPlan(d) }}
+            </p><p
+              v-if="execution(d)"
+              data-testid="execution"
+            >
+              {{ execution(d) }}
+            </p><h4>{{ $t('portfolio.alternatives') }}</h4><p v-if="!alternatives(d).length">
+              {{ $t('portfolio.noAlternatives') }}
+            </p><ul v-else>
+              <li
+                v-for="(a, i) in alternatives(d)"
+                :key="i"
+              >
+                <dl class="fields">
+                  <template
+                    v-for="f in fields(a)"
+                    :key="f.key"
+                  >
+                    <dt>{{ f.name }}</dt><dd>{{ f.text }}</dd>
+                  </template>
+                </dl>
+              </li>
+            </ul>
+            <ExplanationPanel
+              :portfolio-id="id"
+              :seq="n + 1"
+            />
+          </article>
+        </details>
       </section>
     </template>
   </div>
@@ -807,6 +898,11 @@ dl.fields dt { color: var(--color-text-muted, inherit); }
 dl.fields dd { margin: 0; }
 /* Narrow screens: the details get their own full-width line below date and type. */
 @media (max-width: 40rem) {
+  .positions-table, .positions-table tbody, .positions-table tr, .positions-table td { display: block; width: 100%; }
+  .positions-table thead { display: none; }
+  .positions-table tr { border-bottom: 1px solid var(--color-border); padding: var(--space-2) 0; }
+  .positions-table td { border: 0; padding: var(--space-2); overflow-wrap: anywhere; }
+  .positions-table td[data-label]::before { content: attr(data-label) ': '; font-weight: var(--font-weight-bold); }
   .journal tr { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--color-border); }
   .journal th, .journal td { border-bottom: 0; }
   .journal th:last-child, .journal td:last-child { flex-basis: 100%; min-width: 0; }

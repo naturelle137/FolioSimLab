@@ -59,3 +59,18 @@ def test_without_stored_closes_the_difference_is_named(tmp_path: Path) -> None:
     assert (row["value"], row["weight"], row["pnl"]) == (None, None, None)
     assert total(tmp_path) == value
     assert row["quantity"] and row["cost"]
+
+
+def test_position_figures_use_booked_close_and_previous_close(tmp_path: Path) -> None:
+    w, day = at_150(tmp_path)
+    row = holding(tmp_path)
+    assert row["name"] == "F"
+    assert D(row["price"]) == D("150")
+    assert row["price_date"] == day.isoformat()
+    assert row["price_age"] == 0
+    assert D(row["day_change"]) == 0
+    assert D(row["gain_percent"]) == D(row["pnl"]) / D(row["cost"])
+    bars(w, "F", {day: "141"})
+    after = holding(tmp_path)
+    assert after["price"] == row["price"]
+    assert after["day_change"] == row["day_change"]
