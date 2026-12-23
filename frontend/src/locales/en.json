@@ -364,7 +364,13 @@
       "received": "New: {name}, booked value (cost basis):",
       "cash": "Cash received: {amount}",
       "notModelled": "Corporate action {action} of {name}: not modelled ({reason}), nothing was booked.",
-      "action": { "split": "split", "spin_off": "spin-off", "stock_merger": "merger", "cash_merger": "cash buy-out", "delisting": "delisting" },
+      "action": {
+        "split": "split",
+        "spin_off": "spin-off",
+        "stock_merger": "merger",
+        "cash_merger": "cash buy-out",
+        "delisting": "delisting"
+      },
       "reason": {
         "spin_off_data_incomplete": "data incomplete",
         "stock_merger_data_incomplete": "data incomplete",
@@ -1706,6 +1712,49 @@
     "concentration": "Concentration: one position dominates the depot",
     "threshold": "Weight threshold in percent",
     "thresholdHint": "A proposal appears as soon as a position (with look-through where fund holdings are imported) is above this threshold. Allowed: 5 to 95.",
-    "invalidThreshold": "Enter a number between 5 and 95 with at most two decimal places."
+    "invalidThreshold": "Enter a number between 5 and 95 with at most two decimal places.",
+    "crisis": "Crisis review: price falls sharply from its peak",
+    "crisisThreshold": "Crisis level \"review\" in percent",
+    "crisisHint": "A proposal appears as soon as a position is this far below its highest close. \"Observe\" is half, \"act\" one and a half times this threshold. Allowed: 5 to 95.",
+    "opportunity": "Top-up opportunity: a savings-plan holding is cheap",
+    "opportunityThreshold": "Distance from the 52-week high or 200-day mean in percent",
+    "opportunityHint": "A proposal for a one-off top-up appears as soon as a holding with a savings plan is at least this far below its 52-week high or 200-day mean. Allowed: 5 to 95."
+  },
+  "marketWatch": {
+    "crisis_proposal": {
+      "title": "Crisis review: {name}",
+      "trigger": "Trigger: {name} is {drawdown} below its peak of {peak} ({peakDay}); now {price}. Level: {level}."
+    },
+    "opportunity_proposal": {
+      "title": "Top-up proposal: {name}",
+      "trigger": "Trigger: {name} is {high} below its 52-week high ({highDay}) and {mean} below its 200-day mean."
+    },
+    "level": {
+      "observe": "Observe",
+      "review": "Review",
+      "act": "Act"
+    },
+    "error": "The proposal could not be saved.",
+    "open": "Proposal · open",
+    "accepted": "Accepted",
+    "dismissed": "Dismissed",
+    "asOf": "Price date: {day}",
+    "historyTitle": "Comparable earlier falls of this holding",
+    "episode": "Fall of {depth} from {peakDay}, trough {troughDay}, then {months} months to recover.",
+    "noHistory": "The available price history has no earlier, fully recovered fall of 10 % or more.",
+    "saleTitle": "Cost of selling now",
+    "saleNotModelled": "The sale is not modelled (tax case or holding cannot be calculated).",
+    "sale": "Sell the whole holding: {quantity} shares of {name}; price {price} from {day}.",
+    "saleFigures": "Gain {gain}; fee {fee}; estimated tax {tax}; net {net}.",
+    "estimateNotice": "Tax figures for taken-over lots are estimated; earlier tax data is missing.",
+    "topUpTitle": "One-off top-up",
+    "topUp": "Proposal: {amount} once, on top of the regular savings-plan instalment.",
+    "fees": "Fee as a single order {single}; in the plan execution {plan}; extra cost {extra}.",
+    "alternative": "Alternative: do nothing – waiting first is a full option.",
+    "disclaimer": "Simulation, not investment advice. Nothing is executed.",
+    "reason": "Reason",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "recordedReason": "Reason: {reason}"
   }
 }

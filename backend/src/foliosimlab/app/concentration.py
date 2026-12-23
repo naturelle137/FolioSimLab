@@ -85,7 +85,7 @@ def _blocked(engine: Engine, pid: str, key: str, today: date) -> bool:
     return False
 
 
-def _sale(
+def sale_figures(
     tax: TaxEngine,
     day: date,
     iid: str,
@@ -118,6 +118,35 @@ def _sale(
         "estimated": any(lot.lot_id in opening for lot in realised),
         "allowance_left": str(max(after.allowance - after.allowance_used, Decimal(0))),
     }
+
+
+def build_tax(
+    sim: Simulator,
+    engine: Engine,
+    store: MarketStore,
+    pid: str,
+    cfg: Any,
+    events: list[Any],
+    day: date,
+) -> TaxEngine:
+    """The tax engine of a depot replayed to ``day`` (without booked tax events)."""
+    ledger = sim.ledger
+    instruments = instrument_map(ledger, cfg.instruments, events)
+    split_rules = sim.split_rules_from(pid)
+    tax = TaxEngine(
+        pid,
+        instruments,
+        cfg.tax_profile(),
+        booked_fund_prices(engine, store, pid, split_rules, day),
+        split_rules,
+        sim.credit_rules_from(pid),
+        events,
+    )
+    for event in events:
+        if not isinstance(event, TAX_BOOKINGS):
+            tax.process(event)
+    tax.start_day(day)
+    return tax
 
 
 def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str, Any]:
@@ -219,26 +248,12 @@ def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str,
             if qty * close < value:
                 raise TaxNotModelled("concentration.direct_part_too_small")
             if tax is None:
-                instruments = instrument_map(ledger, cfg.instruments, events)
-                split_rules = sim.split_rules_from(pid)
-                tax = TaxEngine(
-                    pid,
-                    instruments,
-                    cfg.tax_profile(),
-                    booked_fund_prices(engine, store, pid, split_rules, day),
-                    split_rules,
-                    sim.credit_rules_from(pid),
-                    events,
-                )
-                for event in events:
-                    if not isinstance(event, TAX_BOOKINGS):
-                        tax.process(event)
-                tax.start_day(day)
+                tax = build_tax(sim, engine, store, pid, cfg, events, day)
             sale = {
                 "instrument_id": iid,
                 "name": name,
                 "price_date": price_date,
-                **_sale(tax, day, iid, qty, close, cfg.fees(), opening),
+                **sale_figures(tax, day, iid, qty, close, cfg.fees(), opening),
             }
         except (TaxNotModelled, ValueError, KeyError) as exc:
             sale = {"status": "not_modelled", "reason": str(exc)}
