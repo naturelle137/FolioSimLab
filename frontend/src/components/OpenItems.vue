@@ -233,6 +233,14 @@ async function setAuto(event: Event) {
           {{ $t('portfolio.openItems.failSelected', { n: selected.length }) }}
         </button>
       </div>
+      <p
+        v-if="busy"
+        class="hint"
+        role="status"
+        data-testid="open-items-busy"
+      >
+        {{ $t('portfolio.openItems.busy') }}
+      </p>
       <ul class="plain">
         <li
           v-for="item in items"

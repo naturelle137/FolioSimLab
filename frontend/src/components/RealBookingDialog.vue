@@ -104,7 +104,9 @@ watch(() => props.dividend, d => {
   kind.value = 'dividend'
   day.value = d.due
   instrument.value = d.instrument_id
-  for (const k of ['gross', 'withholding', 'kapest', 'soli', 'kist'] as const) text.value[k] = shownDecimal(d[k], locale.value)
+  text.value.gross = shownDecimal(d.gross, locale.value)
+  // A tax of zero stays blank: entered, it would book the estimate as the broker's figure.
+  for (const k of ['withholding', 'kapest', 'soli', 'kist'] as const) text.value[k] = Number(d[k]) ? shownDecimal(d[k], locale.value) : ''
 }, { immediate: true })
 /** Gross less every tax as entered: what arrives on the account. */
 const netCredit = computed(() => {

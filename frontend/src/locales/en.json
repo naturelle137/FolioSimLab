@@ -1047,7 +1047,8 @@
       "confirmCredit": "Confirm credit",
       "creditTitle": "Confirm credit: {name}",
       "creditHint": "Pre-filled with the estimates and the ex-date. Enter day, gross amount and taxes from your broker’s statement.",
-      "netCredit": "Net credit: {amount}"
+      "netCredit": "Net credit: {amount}",
+      "busy": "Booking … With many items this can take a few minutes."
     }
   },
   "strategy": {

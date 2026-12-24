@@ -1047,7 +1047,8 @@
       "confirmCredit": "Gutschrift bestätigen",
       "creditTitle": "Gutschrift bestätigen: {name}",
       "creditHint": "Vorbelegt sind die Schätzungen und der Ex-Tag. Trage Datum, Brutto und Steuern aus der Abrechnung deines Brokers ein.",
-      "netCredit": "Netto-Gutschrift: {amount}"
+      "netCredit": "Netto-Gutschrift: {amount}",
+      "busy": "Wird gebucht … Bei vielen Posten kann das einige Minuten dauern."
     }
   },
   "strategy": {

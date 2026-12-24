@@ -175,12 +175,13 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(form.getByTestId('real-day')).toHaveValue('2024-03-10')
     await expect(form.getByTestId('real-gross')).toHaveValue('6,00')
     await expect(form.getByTestId('real-kapest')).toHaveValue('0,60')
+    await expect(form.getByTestId('real-kist')).toHaveValue('') // a zero estimate is not the broker's figure
     await expect(form.getByTestId('real-net')).toContainText('4,47')
     await form.getByTestId('real-kapest').fill('0,55')
     await expect(form.getByTestId('real-net')).toContainText('4,52')
     expect(await noOverflow(page)).toBe(true)
     await form.getByTestId('real-submit').click()
     await expect(page.getByTestId('savings-expected-none')).toBeVisible()
-    expect(calls.bookings).toEqual([{ kind: 'dividend', day: '2024-03-10', expectation_key: 'action:t:SYN1:2024-03-10:dividend', instrument_id: 'SYN1', gross: '6.00', withholding: '0.90', kapest: '0.55', soli: '0.03', kist: '0.00' }])
+    expect(calls.bookings).toEqual([{ kind: 'dividend', day: '2024-03-10', expectation_key: 'action:t:SYN1:2024-03-10:dividend', instrument_id: 'SYN1', gross: '6.00', withholding: '0.90', kapest: '0.55', soli: '0.03' }])
   })
 }

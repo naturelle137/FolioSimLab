@@ -139,6 +139,7 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
     with engine.begin() as c:  # pretend the DB is one revision behind
         c.execute(text("DROP TABLE portfolio_shadow"))
         c.execute(text("DROP TABLE savings_expectation"))
+        c.execute(text("DROP TABLE dividend_expectation"))
         c.execute(text("DROP TABLE savings_plan_version"))
         c.execute(text("DROP TABLE sim_price_basis"))
         c.execute(text("DROP TABLE decision_explanation"))
@@ -179,6 +180,7 @@ def test_older_schema_migrated_and_pre_migration_backup(tmp_path: Path) -> None:
     with engine.begin() as c:
         c.execute(text("DROP TABLE portfolio_shadow"))
         c.execute(text("DROP TABLE savings_expectation"))
+        c.execute(text("DROP TABLE dividend_expectation"))
         c.execute(text("DROP TABLE savings_plan_version"))
         c.execute(text("DROP TABLE sim_price_basis"))
         c.execute(text("DROP TABLE decision_explanation"))
