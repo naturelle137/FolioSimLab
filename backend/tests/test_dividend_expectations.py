@@ -340,7 +340,7 @@ def test_an_upgraded_depot_can_confirm_a_fund_distribution_of_a_closed_year(tmp_
 
 def test_confirmed_instalments_resize_the_expected_dividend(app: App) -> None:
     """6 AAA held, six instalments of 100.00 at 10.00 = 60 units, ex-date after them: 66 units
-    x 1.00 = 66.00; KapESt 25 % = 16.50, Soli 5.5 % of it = 0.9075 -> 0.91, net 48.59 (Soli 0.91: the ledger rounds half to even)."""
+    x 1.00 = 66.00; KapESt 25 % = 16.50, Soli 5.5 % of it = 0.9075 -> 0.91, net 48.59."""
     days = [date(2021, m, 1) for m in range(3, 9)]
     ex = date(2021, 9, 1)
     app.bars("AAA", {d: "10" for d in [*days, ex]})
