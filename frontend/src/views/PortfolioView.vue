@@ -81,7 +81,7 @@ const fieldValue = (key: string, v: unknown): string => {
   // Identifiers stay verbatim, also all-digit ones such as a WKN.
   if (key.endsWith('instrument_id')) return String(v)
   // A calendar year takes no thousands separator.
-  if (key === 'year') return String(v)
+  if (key === 'year' || key === 'vorab_year') return String(v)
   // Ratios and shares of cost must not be rounded to two places.
   if (key === 'ratio' && typeof v === 'string') return number(v, { maximumFractionDigits: 10 })
   if (key === 'cost_share' && typeof v === 'string') return number(v, { style: 'percent', maximumFractionDigits: 8 })
