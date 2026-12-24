@@ -116,6 +116,10 @@ class ReplayStore(CachedMarketStore):
         self._daily.clear()
         return True
 
+    def share_rows(self, other: CachedMarketStore) -> None:
+        """Use the bars ``other`` has read already (and keep what this one reads there)."""
+        self._rows = other._rows
+
     def batches(self, day: date) -> list[int]:
         """The runs of ``day`` that found new closes: 0 (its regular run) and late batches."""
         prefix = f"{day.isoformat()}#"
@@ -191,7 +195,10 @@ class BookedPrices:
 
     @cached_property
     def seen(self) -> ReplayStore:
-        return ReplayStore(self.store.data_dir, load(self.engine, self.pid))
+        replay = ReplayStore(self.store.data_dir, load(self.engine, self.pid))
+        if isinstance(self.store, CachedMarketStore):  # the same files: read them once
+            replay.share_rows(self.store)
+        return replay
 
     def __call__(
         self,

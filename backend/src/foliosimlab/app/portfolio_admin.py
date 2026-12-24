@@ -21,6 +21,7 @@ _BY_PORTFOLIO = (
     "variant_decision",
     "variant_evaluation",
     "savings_expectation",
+    "dividend_expectation",
     "savings_plan_version",
     "strategy_config_version",
     "sim_price_basis",

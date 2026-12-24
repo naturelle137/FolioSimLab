@@ -37,6 +37,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.pool import StaticPool
 
+from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app.db import run_migrations
 from foliosimlab.app.ledger_service import LedgerService, _ts
 from foliosimlab.data.instruments import InstrumentMaster
@@ -205,6 +206,7 @@ def fork(
         ledger, store, branch_engine, skip, InstrumentMaster(engine),
         book.booking_days(held, last), book.booked_after_close, prices,
     )  # fmt: skip
+    sim.cash_dividends = admin.kind_of(engine, portfolio_id) == "real"
     return Branch(branch_engine, ledger, sim, portfolio_id, fork_date, last)
 
 

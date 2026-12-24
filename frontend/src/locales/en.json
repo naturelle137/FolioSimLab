@@ -410,8 +410,7 @@
       "stale": "Last known close used: {name} of {date} ({age} d old)",
       "taxNotModelled": "Tax if sold not modelled: there is no calculation for this case yet.",
       "notSold": "Not tradable, not included in the sale: {names}",
-      "dividendsForeign": "Dividend estimate excludes foreign-currency holdings: {names}",
-      "savingsExpected": "Expected, not yet confirmed: {name}, {amount} of {date}"
+      "dividendsForeign": "Dividend estimate excludes foreign-currency holdings: {names}"
     },
     "lateBooking": "Booked late, ex-date {date}",
     "lateKnown": "Known late, ex-date {date}",
@@ -657,13 +656,15 @@
       "new_instrument_unknown": "New instrument unknown",
       "instrument_type_not_modelled": "Instrument type not modelled",
       "vorabpauschale_shortfall": "Cash did not cover the tax on the advance lump sum",
-      "not_tradable": "Position marked as not tradable"
+      "not_tradable": "Position marked as not tradable",
+      "reversal_blocked": "Estimated dividend stays booked: the reinvested units were sold since"
     },
     "fields": {
       "ex_date": "Ex-date",
       "booking": "Booking",
       "acquired_before": "Only shares bought before",
       "per_unit": "Distribution per unit",
+      "vorab_year": "Counted in the Vorabpauschale of",
       "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
       "received_share_dividends": "Dividends of the received share booked without these shares (ex-dates)",
       "amount": "Amount",
@@ -763,7 +764,8 @@
       "proposed": "Open",
       "accepted": "Accepted",
       "dismissed": "Dismissed",
-      "booked": "Booked"
+      "booked": "Booked",
+      "expected": "Expected"
     },
     "flags": {
       "late_distribution_year_not_modelled": "Late fund distribution counts in the booking year; the Vorabpauschale of the ex-date's year is not corrected",
@@ -889,7 +891,9 @@
       "real": "real",
       "estimate": "estimated",
       "savingsPlan": "Savings plan execution",
-      "reversedBy": "Reversed by booking no. {n}"
+      "reversedBy": "Reversed by booking no. {n}",
+      "unverified": "confirmed without statement",
+      "dividendNowExpected": "Estimated dividend cancelled: it is now listed as expected"
     },
     "real": {
       "open": "Record a real booking",
@@ -956,7 +960,8 @@
         "sim_job_running": "A calculation is running. Try again afterwards.",
         "sim_portfolio_unknown": "Unknown depot.",
         "proposal_unknown": "The proposal this booking comes from is unknown.",
-        "proposal_not_accepted": "The proposal was not accepted."
+        "proposal_not_accepted": "The proposal was not accepted.",
+        "price_missing": "No close for {value} on the plan day. Please confirm it on its own."
       },
       "fromProposal": "Pre-filled from the accepted proposal (order {n} of {total}): {kind} {quantity} × {name} at the last close {price} of {day}. Compare with the broker's statement and adjust; nothing is sent to the broker."
     },
@@ -1014,11 +1019,8 @@
       "matchLine": "{name} ({isin}): {qty} units, cost basis {cost}"
     },
     "savingsExpected": {
-      "title": "Savings plans: expected executions",
-      "hint": "On a real depot the simulation does not buy at a simulated close. On the plan day the execution shows as \"expected\"; holdings change only when you confirm your broker's execution.",
       "auto": "Confirm savings plans automatically at the close",
       "autoHint": "New plan days are booked at the close like in a simulation (an estimate). Executions already expected stay open.",
-      "none": "No open execution.",
       "badge": "expected",
       "row": "{date}: savings plan {name}, {amount}",
       "confirm": "Confirm",
@@ -1032,7 +1034,23 @@
         "expectation_unknown": "This expected execution does not exist."
       }
     },
-    "proposalBooked": "Booked as entry no. {sequences} – for proposal {proposal}."
+    "proposalBooked": "Booked as entry no. {sequences} – for proposal {proposal}.",
+    "openItems": {
+      "title": "Open executions and dividends",
+      "executions": "{n} execution open | {n} executions open",
+      "dividends": "{n} dividend open | {n} dividends open",
+      "none": "Nothing open.",
+      "hint": "On a real depot the simulation books neither savings-plan purchases nor dividends. Holdings and cash change only when you confirm. “Confirm selected” books the expected value (savings plan: close of the plan day; dividend: estimate) and marks the booking “confirmed without statement”.",
+      "all": "Select all",
+      "confirmSelected": "Confirm selected ({n})",
+      "failSelected": "Selected did not happen ({n})",
+      "dividendRow": "{date}: dividend {name}, gross {gross}, withholding {withholding}, net {net}",
+      "confirmCredit": "Confirm credit",
+      "creditTitle": "Confirm credit: {name}",
+      "creditHint": "Pre-filled with the estimates and the ex-date. Enter day, gross amount and taxes from your broker’s statement.",
+      "netCredit": "Net credit: {amount}",
+      "busy": "Booking … With many items this can take a few minutes."
+    }
   },
   "strategy": {
     "hold": {
@@ -1336,7 +1354,8 @@
       "skipped": "skipped",
       "observe": "observe",
       "review": "review",
-      "act": "act"
+      "act": "act",
+      "expected": "Expected"
     },
     "errors": {
       "comparison": {

@@ -410,8 +410,7 @@
       "stale": "Letzter bekannter Schlusskurs: {name} vom {date} ({age} Tage alt)",
       "taxNotModelled": "Steuer bei Verkauf nicht modelliert: Für diesen Fall gibt es noch keine Berechnung.",
       "notSold": "Nicht handelbar, im Verkauf nicht enthalten: {names}",
-      "dividendsForeign": "Dividendenschätzung ohne Fremdwährungswerte: {names}",
-      "savingsExpected": "Erwartet, noch nicht bestätigt: {name}, {amount} vom {date}"
+      "dividendsForeign": "Dividendenschätzung ohne Fremdwährungswerte: {names}"
     },
     "lateBooking": "Nachträglich gebucht, Ex-Tag {date}",
     "lateKnown": "Nachträglich bekannt, Ex-Tag {date}",
@@ -657,13 +656,15 @@
       "new_instrument_unknown": "Neues Instrument unbekannt",
       "instrument_type_not_modelled": "Instrumenttyp nicht modelliert",
       "vorabpauschale_shortfall": "Cash reichte nicht für die Steuer auf die Vorabpauschale",
-      "not_tradable": "Position als nicht handelbar markiert"
+      "not_tradable": "Position als nicht handelbar markiert",
+      "reversal_blocked": "Geschätzte Dividende bleibt gebucht: wieder angelegte Stücke sind bereits verkauft"
     },
     "fields": {
       "ex_date": "Ex-Tag",
       "booking": "Buchung",
       "acquired_before": "Nur Bestand mit Kauf vor dem",
       "per_unit": "Ausschüttung je Anteil",
+      "vorab_year": "In der Vorabpauschale berücksichtigt für",
       "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
       "received_share_dividends": "Ohne diese Anteile gebuchte Dividenden des erhaltenen Anteils (Ex-Tage)",
       "amount": "Betrag",
@@ -763,7 +764,8 @@
       "proposed": "Offen",
       "accepted": "Angenommen",
       "dismissed": "Abgelehnt",
-      "booked": "Gebucht"
+      "booked": "Gebucht",
+      "expected": "Erwartet"
     },
     "flags": {
       "late_distribution_year_not_modelled": "Nachgebuchte Fondsausschüttung zählt im Buchungsjahr; Vorabpauschale des Ex-Jahres nicht korrigiert",
@@ -889,7 +891,9 @@
       "real": "echt",
       "estimate": "geschätzt",
       "savingsPlan": "Sparplan-Ausführung",
-      "reversedBy": "Storniert durch Buchung Nr. {n}"
+      "reversedBy": "Storniert durch Buchung Nr. {n}",
+      "unverified": "bestätigt ohne Abrechnung",
+      "dividendNowExpected": "Geschätzte Dividende storniert: Sie wird jetzt als erwartet geführt"
     },
     "real": {
       "open": "Echte Buchung erfassen",
@@ -956,7 +960,8 @@
         "sim_job_running": "Es läuft gerade eine Berechnung. Bitte danach erneut versuchen.",
         "sim_portfolio_unknown": "Depot unbekannt.",
         "proposal_unknown": "Der Vorschlag, aus dem die Buchung stammt, ist unbekannt.",
-        "proposal_not_accepted": "Der Vorschlag wurde nicht angenommen."
+        "proposal_not_accepted": "Der Vorschlag wurde nicht angenommen.",
+        "price_missing": "Für {value} fehlt der Schlusskurs am Sparplantag. Bitte einzeln bestätigen."
       },
       "fromProposal": "Vorbelegt aus dem angenommenen Vorschlag (Order {n} von {total}): {kind} {quantity} × {name} zum letzten Schlusskurs {price} vom {day}. Bitte mit der Abrechnung des Brokers abgleichen und anpassen; es wird nichts an den Broker gesendet."
     },
@@ -1014,11 +1019,8 @@
       "matchLine": "{name} ({isin}): {qty} Stück, Einstandskosten {cost}"
     },
     "savingsExpected": {
-      "title": "Sparpläne: erwartete Ausführungen",
-      "hint": "Auf einem Echtdepot kauft die Simulation nicht zu einem simulierten Schlusskurs. Am Sparplantag steht die Ausführung als „erwartet“ da; der Bestand ändert sich erst, wenn du die Ausführung deines Brokers bestätigst.",
       "auto": "Sparpläne automatisch zum Schlusskurs bestätigen",
       "autoHint": "Neue Sparplantage werden wie in einer Simulation zum Schlusskurs gebucht (Schätzung). Schon erwartete Ausführungen bleiben offen.",
-      "none": "Keine offene Ausführung.",
       "badge": "erwartet",
       "row": "{date}: Sparplan {name}, {amount}",
       "confirm": "Bestätigen",
@@ -1032,7 +1034,23 @@
         "expectation_unknown": "Diese erwartete Ausführung gibt es nicht."
       }
     },
-    "proposalBooked": "Gebucht als Buchung Nr. {sequences} – zum Vorschlag {proposal}."
+    "proposalBooked": "Gebucht als Buchung Nr. {sequences} – zum Vorschlag {proposal}.",
+    "openItems": {
+      "title": "Offene Ausführungen und Dividenden",
+      "executions": "{n} Ausführung offen | {n} Ausführungen offen",
+      "dividends": "{n} Dividende offen | {n} Dividenden offen",
+      "none": "Nichts offen.",
+      "hint": "Auf einem Echtdepot bucht die Simulation weder Sparplan-Käufe noch Dividenden. Bestand und Guthaben ändern sich erst, wenn du bestätigst. „Ausgewählte bestätigen“ bucht zum erwarteten Wert (Sparplan: Schlusskurs am Sparplantag; Dividende: Schätzung) und kennzeichnet die Buchung als „bestätigt ohne Abrechnung“.",
+      "all": "Alle auswählen",
+      "confirmSelected": "Ausgewählte bestätigen ({n})",
+      "failSelected": "Ausgewählte ausgefallen ({n})",
+      "dividendRow": "{date}: Dividende {name}, brutto {gross}, Quellensteuer {withholding}, netto {net}",
+      "confirmCredit": "Gutschrift bestätigen",
+      "creditTitle": "Gutschrift bestätigen: {name}",
+      "creditHint": "Vorbelegt sind die Schätzungen und der Ex-Tag. Trage Datum, Brutto und Steuern aus der Abrechnung deines Brokers ein.",
+      "netCredit": "Netto-Gutschrift: {amount}",
+      "busy": "Wird gebucht … Bei vielen Posten kann das einige Minuten dauern."
+    }
   },
   "strategy": {
     "hold": {
@@ -1336,7 +1354,8 @@
       "skipped": "übersprungen",
       "observe": "beobachten",
       "review": "prüfen",
-      "act": "handeln"
+      "act": "handeln",
+      "expected": "Erwartet"
     },
     "errors": {
       "comparison": {

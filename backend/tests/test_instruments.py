@@ -594,9 +594,11 @@ def test_own_instruments_are_taken_over_as_opening_positions(tmp_path: Path) -> 
         time.sleep(0.05)
     assert job["state"] == "done", job
     held = {h["instrument_id"]: h for h in client.get(f"/api/portfolios/{pid}/holdings").json()}
-    # by hand: 10 x 1.60 EUR dividend - 15 % US tax = 13.60, less 1 EUR order fee = 12.60
-    # reinvested; so 800 (10 x 80 EUR) + 12.60. The manual one: 10 x 50 EUR.
-    assert D(held[ISIN]["value"]) == D("812.60") and held[ISIN]["price_manual"] is False
+    # by hand: 800 (10 x 80 EUR); a real depot's dividend is expected, not reinvested (#401):
+    # 10 x 1.60 EUR gross, 15 % US withholding = 2.40. The manual one: 10 x 50 EUR.
+    assert D(held[ISIN]["value"]) == D("800.00") and held[ISIN]["price_manual"] is False
+    (due,) = client.get(f"/api/portfolios/{pid}").json()["expected_dividends"]
+    assert (due["gross"], due["withholding"]) == ("16.00", "2.40")
     assert D(held[MANUAL_ISIN]["value"]) == D(500) and held[MANUAL_ISIN]["price_manual"] is True
 
 

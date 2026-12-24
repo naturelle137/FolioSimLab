@@ -106,3 +106,10 @@ directory is not supported; keep a backup and the corresponding older applicatio
 Documented export formats are stable interfaces: incompatible changes require a
 versioned format and the same deprecation window. Internal SQLite tables are not
 an export interface.
+
+## Unreleased
+
+Schema 0024 adds `dividend_expectation` and `savings_expectation.unverified` (additive); v1.3.0
+data migrates after a backup. Estimated dividends booked on a real depot are then cancelled by
+`Reversal` events at startup: the events stay in the journal (#401).
+

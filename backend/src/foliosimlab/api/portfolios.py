@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from foliosimlab.api.settings import fee_profiles
+from foliosimlab.app import dividend_expectations as dividend_expected
+from foliosimlab.app import open_items
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app.backup import BackupError, create_backup
@@ -29,7 +31,7 @@ from foliosimlab.app.real_booking import (
 )
 from foliosimlab.app.reconcile import Reconciler
 from foliosimlab.app.stop_reasons import stop_reason
-from foliosimlab.core.events import SOURCE_REAL, Reversal, TransferIn, Vorabpauschale
+from foliosimlab.core.events import SOURCE_REAL, Deposit, Reversal, TransferIn, Vorabpauschale
 from foliosimlab.core.instruments import InstrumentType, simulatable
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents
@@ -444,6 +446,21 @@ class ExpectedSavingsOut(BaseModel):
     amount: str
 
 
+class ExpectedDividendOut(BaseModel):
+    """A dividend of a real depot waiting for the broker's credit (#401); amounts estimated."""
+
+    key: str
+    instrument_id: str
+    name: str
+    due: date
+    gross: str
+    withholding: str
+    kapest: str
+    soli: str
+    kist: str
+    net: str
+
+
 class PortfolioOut(BaseModel):
     portfolio_id: str
     name: str
@@ -461,6 +478,7 @@ class PortfolioOut(BaseModel):
     auto_confirm_savings: bool = False  # book savings plans at the close (#381)
     # Open instalments of a real depot, "erwartet" until confirmed or failed (#381).
     expected_savings: list[ExpectedSavingsOut] = []
+    expected_dividends: list[ExpectedDividendOut] = []
 
 
 def _instrument_name(master: InstrumentMaster, iid: str) -> str:
@@ -545,6 +563,14 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
                 amount=str(e.amount),
             )
             for e in expectations.listing(request.app.state.engine, pid, expectations.EXPECTED)
+        ],
+        expected_dividends=[
+            ExpectedDividendOut(
+                **dividend_expected.as_dict(e), name=_instrument_name(master, e.instrument_id)
+            )
+            for e in dividend_expected.listing(
+                request.app.state.engine, pid, dividend_expected.EXPECTED
+            )
         ],
     )
 
@@ -641,6 +667,22 @@ def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
     real_depot = admin.kind_of(engine, pid) == "real"
     events = LedgerService(engine).events(pid, raw=True)
     cancelled = {e.reverses: e.sequence for e in events if isinstance(e, Reversal)}
+    # Confirmed without the broker's statement (#401): the booking and what belongs to it.
+    # True: a savings-plan purchase, which comes with its funding deposit.
+    estimated = {
+        x.booking_sequence: True
+        for x in expectations.listing(engine, pid)
+        if x.unverified and x.booking_sequence is not None
+    } | {
+        d.booking_sequence: False
+        for d in dividend_expected.listing(engine, pid)
+        if d.unverified and d.booking_sequence is not None
+    }
+
+    def unverified(e: Any) -> bool:
+        if e.sequence in estimated or any(e.causation_id == f"{pid}:{s}" for s in estimated):
+            return True
+        return isinstance(e, Deposit) and estimated.get(e.sequence + 1, False)  # its funding
 
     def origin(e: Any) -> str | None:
         if not real_depot or isinstance(e, TransferIn | Vorabpauschale):
@@ -665,6 +707,7 @@ def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
             and e.sequence not in cancelled
             and not (e.causation_id or "").startswith(f"{pid}:"),
             "savings_plan_execution": e.causation_id == SAVINGS_PLAN_CAUSE,
+            "unverified": unverified(e),
         }
         for e in events
     ]
@@ -686,9 +729,10 @@ class RealBookingIn(BaseModel):
     soli: Decimal | None = None
     kist: Decimal | None = None
     proposal_id: str | None = None  # the accepted proposal the form was opened from (#393)
+    expectation_key: str | None = None  # the expected dividend this one confirms (#401)
 
     def booking(self) -> RealBooking:
-        return RealBooking(**self.model_dump(exclude={"proposal_id"}))
+        return RealBooking(**self.model_dump(exclude={"proposal_id", "expectation_key"}))
 
 
 class RealBookingOut(BaseModel):
@@ -725,7 +769,10 @@ def record_real_booking(request: Request, pid: str, body: RealBookingIn) -> Real
     broker withheld. No broker connection, no order. Estimates it replaces are cancelled."""
     service = _real_bookings(request, pid)
     try:
-        done = service.record(pid, body.booking(), proposal_id=body.proposal_id, today=_today())
+        done = service.record(
+            pid, body.booking(), proposal_id=body.proposal_id, today=_today(),
+            expectation_key=body.expectation_key,
+        )  # fmt: skip
     except RealBookingError as exc:
         raise _real_error(exc) from exc
     return RealBookingOut(
@@ -861,6 +908,49 @@ def fail_savings_expectation(request: Request, pid: str, key: str) -> dict[str, 
     except RealBookingError as exc:
         raise _real_error(exc) from exc
     return {"key": key, "status": expectations.FAILED}
+
+
+@router.post("/api/portfolios/{pid}/dividend-expectations/fail", status_code=201)
+def fail_dividend_expectation(request: Request, pid: str, key: str) -> dict[str, str]:
+    """Close an expected dividend without a booking ("ausgefallen")."""
+    service = _real_bookings(request, pid)
+    try:
+        open_items.fail_dividend(service, pid, key)
+    except RealBookingError as exc:
+        raise _real_error(exc) from exc
+    return {"key": key, "status": dividend_expected.FAILED}
+
+
+class ResolveIn(BaseModel):
+    action: Literal["confirm", "fail"]
+    savings: list[str] = Field(default_factory=list, max_length=1000)
+    dividends: list[str] = Field(default_factory=list, max_length=1000)
+
+
+class ResolveFailure(BaseModel):
+    kind: Literal["savings", "dividend"]
+    key: str
+    error: str
+
+
+class ResolveOut(BaseModel):
+    done: int
+    failed: list[ResolveFailure]
+
+
+@router.post("/api/portfolios/{pid}/open-items", status_code=201)
+def resolve_open_items(request: Request, pid: str, body: ResolveIn) -> ResolveOut:
+    """Confirm selected open executions and dividends at their expected values, or mark them
+    failed. An item that cannot be booked stays open and is listed in ``failed``."""
+    service = _real_bookings(request, pid)
+    try:
+        done = open_items.resolve_all(service, pid, body.action, body.savings, body.dividends)
+    except RealBookingError as exc:
+        raise _real_error(exc) from exc
+    return ResolveOut(
+        done=done.done,
+        failed=[ResolveFailure(kind=f.kind, key=f.key, error=f.error) for f in done.failed],
+    )
 
 
 @router.get("/api/portfolios/{pid}/holdings")

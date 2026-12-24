@@ -22,7 +22,7 @@ from foliosimlab.core.money import Money
 _BASE = {
     "portfolio_id", "event_time", "sequence", "causation_id", "decision_id", "data_ref", "source"
 }  # fmt: skip
-_LATE_FIELDS = {"acquired_before", "per_unit"}  # set on late bookings only
+_LATE_FIELDS = {"acquired_before", "per_unit", "vorab_year"}  # set on late bookings only
 _DERIVED = ("ledger_cash", "ledger_lot", "ledger_realised")
 
 
