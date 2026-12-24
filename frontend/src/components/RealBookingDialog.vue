@@ -7,13 +7,14 @@ import { decimalInput, shownDecimal, type DecimalRule } from '@/decimal'
 import { useFormat } from '@/i18n/format'
 import type { BookRequest } from '@/proposalOrders'
 import { instrumentLabel, type Instrument } from '@/instruments'
+import type { ExpectedDividend } from '@/openItems'
 
 /**
  * "Echte Buchung erfassen" (#360): what the broker actually did on a real depot. The numbers are
  * taken from the broker's statements; nothing is sent anywhere and no order is placed. A tax left
  * blank stays the engine's estimate, an entered one (also 0) replaces it.
  */
-const props = defineProps<{ portfolioId: string; instruments: Instrument[]; startDate: string; lastDay: string | null; request?: BookRequest | null }>()
+const props = defineProps<{ portfolioId: string; instruments: Instrument[]; startDate: string; lastDay: string | null; request?: BookRequest | null; dividend?: ExpectedDividend | null }>()
 const emit = defineEmits<{ booked: []; close: [] }>()
 const { t, te, locale } = useI18n()
 const { number, day: dayText } = useFormat()
@@ -96,6 +97,21 @@ function fill() {
   showErrors.value = false; failure.value = ''; done.value = null
 }
 watch(() => props.request, () => { step.value = 0; fill() }, { immediate: true })
+// "Gutschrift bestätigen" (#401): the expected dividend pre-filled; the user puts in what the
+// broker's statement says. Day = the ex-date, gross and taxes = the estimate.
+watch(() => props.dividend, d => {
+  if (!d) return
+  kind.value = 'dividend'
+  day.value = d.due
+  instrument.value = d.instrument_id
+  for (const k of ['gross', 'withholding', 'kapest', 'soli', 'kist'] as const) text.value[k] = shownDecimal(d[k], locale.value)
+}, { immediate: true })
+/** Gross less every tax as entered: what arrives on the account. */
+const netCredit = computed(() => {
+  const value = (name: string) => (text.value[name]!.trim() === '' ? 0 : Number(parse(name) ?? NaN))
+  const net = value('gross') - value('withholding') - value('kapest') - value('soli') - value('kist')
+  return Number.isFinite(net) ? number(net.toFixed(2), { style: 'currency', currency: 'EUR' }) : '–'
+})
 const proposalNote = computed(() => {
   const o = order.value
   if (!o || !props.request) return ''
@@ -111,6 +127,7 @@ function body(): Record<string, unknown> | null {
   if (dayError.value || instrumentError.value) return null
   const out: Record<string, unknown> = { kind: kind.value, day: day.value }
   if (props.request) out.proposal_id = props.request.proposalId
+  if (props.dividend) out.expectation_key = props.dividend.key
   if (hasInstrument.value) out.instrument_id = instrument.value
   for (const name of shown.value) {
     const v = parse(name)
@@ -153,9 +170,9 @@ async function submit() {
     @submit.prevent="submit"
     @keydown.esc="emit('close')"
   >
-    <h3>{{ $t('portfolio.real.title') }}</h3>
+    <h3>{{ dividend ? $t('portfolio.openItems.creditTitle', { name: dividend.name }) : $t('portfolio.real.title') }}</h3>
     <p class="hint">
-      {{ $t('portfolio.real.hint') }}
+      {{ dividend ? $t('portfolio.openItems.creditHint') : $t('portfolio.real.hint') }}
     </p>
     <p
       v-if="proposalNote"
@@ -164,7 +181,10 @@ async function submit() {
     >
       {{ proposalNote }}
     </p>
-    <label class="field">{{ $t('portfolio.real.kind') }}<select
+    <label
+      v-if="!dividend"
+      class="field"
+    >{{ $t('portfolio.real.kind') }}<select
       v-model="kind"
       data-testid="real-kind"
     ><option
@@ -185,7 +205,7 @@ async function submit() {
       role="alert"
     >{{ $t(dayError) }}</span></label>
     <label
-      v-if="hasInstrument"
+      v-if="hasInstrument && !dividend"
       class="field"
     >{{ $t('portfolio.real.instrument') }}<select
       v-model="instrument"
@@ -231,6 +251,12 @@ async function submit() {
         :data-testid="`real-${name}`"
       />
     </fieldset>
+    <p
+      v-if="dividend"
+      data-testid="real-net"
+    >
+      {{ $t('portfolio.openItems.netCredit', { amount: netCredit }) }}
+    </p>
     <p
       v-if="failure"
       class="error"

@@ -47,6 +47,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
+from foliosimlab.app import dividend_expectations as dividend_expected
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app.db import relaxed_durability
@@ -181,6 +182,8 @@ class Simulator:
         self.action_days = action_days  # counterfactual: when the original booked each action
         self.after_close = after_close  # counterfactual: batch of those booked after the orders
         self.replay_prices = replay_prices  # counterfactual: the prices the original runs saw
+        # A replay or branch of a real depot: its dividends stay cash, as at the broker (#401).
+        self.cash_dividends = False
         self.ledger = ledger
         self.store = store
         self.reads = store  # during ``advance``: a cached view of ``store``
@@ -566,6 +569,8 @@ class Simulator:
         history = self.ledger.events(portfolio_id)
         plan_versions = list_plan_versions(self.db, portfolio_id)
         later = plan_instruments(plan_versions)
+        if self.replay_prices is None and dividend_expected.reverse_estimates(self, portfolio_id):
+            history = self.ledger.events(portfolio_id)
         instruments = self._instruments(portfolio_id, cfg, history, later)
         rules_from = self.split_rules_from(portfolio_id)
         self.store_split_rules_from(portfolio_id, rules_from)
@@ -606,6 +611,13 @@ class Simulator:
 
         tax = tax_state(history, last)
         expect = admin.expects_savings(self.db, portfolio_id)
+        # A real depot's dividends wait for the broker; its alternatives keep them as cash too.
+        shadow_of = admin.shadow_of(self.db, portfolio_id)
+        real = admin.kind_of(self.db, portfolio_id) == "real"
+        expect_dividends = real and shadow_of is None and not self.cash_dividends
+        keep_cash = self.cash_dividends or (
+            shadow_of is not None and admin.kind_of(self.db, shadow_of) == "real"
+        )
         done = {
             e.causation_id
             for e in history
@@ -655,7 +667,8 @@ class Simulator:
             vcfg = with_plans(vcfg, plan_versions, plans)
             return _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
                         v.version, crisis, rules, bases, day >= split_orders_from,
-                        book, plans, day >= sales_from, expect, mirrored)  # fmt: skip
+                        book, plans, day >= sales_from, expect, mirrored,
+                        expect_dividends, keep_cash)  # fmt: skip
 
         day = clock.next_day(prev, working.positions())
         # What this run can read, stored before its first day is (crash-safe).
@@ -901,12 +914,19 @@ class _Day:
         spare_small: bool = True,
         expect_plans: bool = False,
         mirrored: list[MirroredFlow] | None = None,
+        expect_dividends: bool = False,
+        keep_cash: bool = False,
     ) -> None:
         self.plans = plans
         self.mirrored = mirrored or []  # a shadow's copy of the depot's real cashflows (#392)
         # A real depot without auto-confirm: instalments wait for the broker (#381).
         self.expect_plans = expect_plans
         self.expectations: list[Expectation] = []
+        # A real depot: dividends are expected, not booked; a branch of one keeps them (#401).
+        self.expect_dividends, self.keep_cash = expect_dividends, keep_cash
+        self.expected_dividends: list[dividend_expected.DividendExpectation] = []
+        self.counted_in_vorab: list[str] = []
+        self._estimator: TaxEngine | None = None
         self.spare_small = spare_small  # :meth:`Simulator.sale_rules_from`
         # Instalments of per-instrument plans booked today, not yet ordered.
         self.instalments: list[tuple[SavingsPlan, str, date]] = []
@@ -1033,6 +1053,17 @@ class _Day:
             share_day=share_day,
         )
 
+    def _count_expected_distributions(self) -> None:
+        """Year turn of a real depot: the fund distributions still expected for the finished year
+        reduce its Vorabpauschale (§ 18 Abs. 1 Satz 2 InvStG), as booked ones do."""
+        if not self.expect_dividends or self.prev.year >= self.day.year:
+            return
+        for e in dividend_expected.listing(self.sim.db, self.pid, dividend_expected.EXPECTED):
+            inst = self.instruments.get(e.instrument_id)
+            if inst and inst.type is InstrumentType.ETF and e.due.year == self.day.year - 1:
+                self.tax.add_expected_distribution(e.instrument_id, e.gross, e.due)
+                self.counted_in_vorab.append(e.key)
+
     def cash(self) -> Decimal:
         return self.w.cash.get(self.base, Decimal(0))
 
@@ -1050,6 +1081,7 @@ class _Day:
 
     # -- the day -------------------------------------------------------------
     def run(self) -> list[LedgerEvent]:
+        self._count_expected_distributions()
         self._book_advance_tax(self.tax.start_day(self.day))  # Vorabpauschale of the previous year
         self._opening()
         savings_today = self._cashflows()
@@ -1111,6 +1143,7 @@ class _Day:
         def store(c: Connection) -> None:
             insert_decisions(c, self.decisions)
             expectations.insert(c, self.pid, self.expectations)
+            dividend_expected.insert(c, self.pid, self.expected_dividends)
             c.execute(
                 text("INSERT INTO valuation_snapshot VALUES (:p,:d,:c,:v,:t,:u)"),
                 {"p": self.pid, "d": self.day.isoformat(), "c": int(cash.scaleb(2)),
@@ -1123,6 +1156,8 @@ class _Day:
             )
 
         recorded = self.sim.ledger.record(self.events, within=store)
+        if self.counted_in_vorab:
+            dividend_expected.counted_in_vorab(self.sim.db, self.pid, self.counted_in_vorab)
         self.crisis.index.commit(cash + positions, flow)
         return recorded
 
@@ -1139,6 +1174,7 @@ class _Day:
 
         def store(c: Connection) -> None:
             insert_decisions(c, self.decisions)
+            dividend_expected.insert(c, self.pid, self.expected_dividends)
             if self.events:
                 c.execute(
                     text("UPDATE valuation_snapshot SET cash_cents=:c, positions_cents=:v, "
@@ -1822,6 +1858,9 @@ class _Day:
             else None
         )
         withheld = round_cents(gross * rule.withheld_rate) if rule else Decimal("0.00")
+        if self.expect_dividends:
+            self._expect_dividend(did, iid, gross, withheld, ref, info)
+            return
         taxes = self.emit(
             DividendPaid(
                 portfolio_id=self.pid,
@@ -1859,6 +1898,8 @@ class _Day:
                     "reinvest_min_amount": str(minimum)}  # fmt: skip
         reinvest = round_cents(net * share)
         payout = net - reinvest
+        if self.keep_cash:  # as at the broker: neither reinvested nor paid out
+            reinvest = payout = Decimal(0)
         self._record(did, "dividend", "executed", None,
                      {"instrument_id": iid, "gross": str(gross), "net_after_tax": str(net),
                       "mode": mode.value, "reinvest": str(reinvest), "payout": str(payout),
@@ -1878,6 +1919,33 @@ class _Day:
                 Proposal(iid, Side.BUY, amount=reinvest, rationale="dividend reinvestment"),
                 "dividend_reinvest",
             )
+
+    def _expect_dividend(
+        self, did: str, iid: str, gross: Decimal, withheld: Decimal, ref: str,
+        info: dict[str, object],
+    ) -> None:  # fmt: skip
+        """A real depot: nothing is booked until the broker's credit is confirmed (#401). The
+        German tax is estimated on a fork of the tax state, so the depot's is untouched."""
+        if self._estimator is None:  # dividends of one day share the allowance in the estimate
+            self._estimator = self.tax.fork()
+        event = DividendPaid(
+            portfolio_id=self.pid, event_time=self.at, instrument_id=iid,
+            gross=Money(gross, self.base), withholding=Money(withheld, self.base),
+            net=Money(gross - withheld, self.base), data_ref=ref,
+            sequence=self.w.last_sequence + 1 + len(self.expected_dividends),
+        )  # fmt: skip
+        tax = dict.fromkeys(("kapest", "soli", "kist"), Decimal("0.00"))
+        for t in self._estimator.process(event):
+            if isinstance(t, TaxPaid | TaxRefund) and t.kind in tax:
+                tax[t.kind] += t.amount.amount if isinstance(t, TaxPaid) else -t.amount.amount
+        e = dividend_expected.DividendExpectation(
+            ref, iid, self.day, gross, withheld, tax["kapest"], tax["soli"], tax["kist"]
+        )
+        self.expected_dividends.append(e)
+        self._record(did, "dividend", "expected", None,
+                     {"instrument_id": iid, "gross": str(gross), "withholding": str(withheld),
+                      "tax": str(sum(tax.values(), Decimal(0))), "net_after_tax": str(e.net),
+                      "data_ref": ref, **info})  # fmt: skip
 
     def _buy_guardrail(self, iid: str, value: Decimal, fee: Decimal, cash: Decimal) -> str | None:
         """Hard limits on a buy; the reason key of the first one violated, else ``None``."""

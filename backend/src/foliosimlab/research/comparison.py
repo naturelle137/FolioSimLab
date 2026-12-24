@@ -225,7 +225,7 @@ def _benchmark_entry(
                 with suppress(LedgerError):  # unknown: the run rejects the action visibly
                     ledger.add_instrument(source.get_instrument(iid))
             sim = Simulator(ledger, store, scratch, master=InstrumentMaster(engine))
-            sim.create("benchmark", str(ref), cfg, now)
+            sim.create("benchmark", str(ref), cfg, now, kind="simulation")
             for v in plans:  # later changes of the reference's plans: the same cashflows
                 add_plan_version(scratch, "benchmark", v.effective_from, v.reason,
                                  redirect_plans(v.plans, reg.definition.weights), now)  # fmt: skip

@@ -278,7 +278,7 @@ def _run_portfolio(
         for iid in (*config.instruments, *received):
             ledger.add_instrument(instruments[iid])
         sim = Simulator(ledger, store, engine)
-        sim.create("p", "walkforward", config, CREATED_AT)
+        sim.create("p", "walkforward", config, CREATED_AT, kind="simulation")
         sim.advance("p", end)
         with engine.connect() as c:
             rows = c.execute(

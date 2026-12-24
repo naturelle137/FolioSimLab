@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFormat } from '@/i18n/format'
+import { openItemsText } from '@/openItems'
 
 /** Start screen figures of one real depot (`GET /api/portfolios/{id}/summary`, #363). */
 export interface DepotSummary {
@@ -22,7 +23,8 @@ export interface DepotSummary {
   unpriced: string[]
   next_savings: { status: string; date: string | null; amount: string | null; paused_until: string | null }
   kind: 'real' | 'simulation'
-  expected_savings?: { key: string; instrument_id: string; name: string; due: string; amount: string }[]
+  expected_savings?: { key: string }[]
+  expected_dividends?: { key: string }[]
   tax_if_sold: { status: string; fees: string | null; tax: string | null; net_value: string | null; estimate: boolean; notices: string[]; not_sold: string[] } | null
   allowance: { year: number; total: string; used: string; left: string; estimate: boolean } | null
   dividends: { year: number; received_net: string; expected_12m: string | null; not_modelled: string[] } | null
@@ -40,6 +42,7 @@ const date = (v: string | null) => (v ? formatDay(v) : '–')
 /** Gain or loss as "+12,00 € (+1,20 %)"; the colour follows the sign. */
 const delta = (amount: string | null, pct: string | null) => (amount == null ? '–' : pct == null ? signed(amount) : `${signed(amount)} (${signedPct(pct)})`)
 const tone = (v: string | null) => (v == null || Number(v) === 0 ? '' : Number(v) > 0 ? 'ok' : 'error')
+const openItems = computed(() => openItemsText(t, s.value.expected_savings?.length ?? 0, s.value.expected_dividends?.length ?? 0))
 const tax = computed(() => s.value.tax_if_sold)
 const savings = computed(() => {
   const n = s.value.next_savings
@@ -147,15 +150,20 @@ const warnings = computed(() => {
         <dt>{{ $t('portfolio.depot.savings') }}</dt>
         <dd>
           {{ savings }}
-          <span
-            v-for="x in s.expected_savings ?? []"
-            :key="x.key"
-            class="muted"
-            data-testid="savings-expected-line"
-          ><br>{{ $t('portfolio.depot.savingsExpected', { name: x.name, amount: money(x.amount), date: date(x.due) }) }}</span>
         </dd>
       </div>
     </dl>
+    <p
+      v-if="openItems"
+      class="open-items"
+    >
+      <RouterLink
+        :to="{ path: `/depots/${s.portfolio_id}`, query: { open: 'items' } }"
+        data-testid="open-items-line"
+      >
+        {{ openItems }}
+      </RouterLink>
+    </p>
     <ul
       v-if="warnings.length"
       class="warnings"
@@ -181,5 +189,7 @@ const warnings = computed(() => {
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-2) var(--space-4); margin: 0; }
 .figures dt { color: var(--color-text-muted); font-size: var(--font-size-sm, 0.875rem); }
 .figures dd { margin: 0; font-variant-numeric: tabular-nums; }
+.open-items { margin: var(--space-3) 0 0; }
+.open-items a { display: inline-block; min-height: 1.5rem; }
 .warnings { margin: var(--space-3) 0 0; padding-left: var(--space-4); color: var(--color-text-muted); font-size: var(--font-size-sm, 0.875rem); }
 </style>

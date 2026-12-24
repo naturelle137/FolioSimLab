@@ -253,6 +253,23 @@ class TaxEngine:
             other._cur = replace(self._cur, paid=dict(self._cur.paid))
         return other
 
+    def add_expected_distribution(self, instrument_id: str, gross: Decimal, before: date) -> None:
+        """Count a distribution that is expected but not booked (a real depot before the broker's
+        credit is confirmed, #401) in the running year's Vorabpauschale: distributions reduce the
+        Basisertrag (§ 18 Abs. 1 Satz 2 InvStG). Call before :meth:`start_day` settles the year;
+        applies to the lots acquired before ``before``.
+        """
+        lots = [
+            x for x in self._state.lots
+            if x.instrument_id == instrument_id and x.acquired_at.date() < before
+        ]  # fmt: skip
+        units = sum((x.quantity for x in lots), ZERO)
+        if units <= 0:
+            return
+        self._dist = dict(self._dist)
+        for lot in lots:
+            self._dist[lot.lot_id] = self._dist.get(lot.lot_id, ZERO) + gross / units
+
     # -- queries ---------------------------------------------------------
     def flags_for(self, sequence: int) -> list[TaxFlag]:
         return [f for f in self.flags if f.sequence == sequence]

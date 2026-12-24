@@ -104,6 +104,7 @@ KINDS = {
 }  # fmt: skip
 OUTCOMES = {
     "hold": "Halten", "decided": "Entschieden", "executed": "Ausgeführt", "rejected": "Abgelehnt",
+    "expected": "Erwartet",
     "observe": "Beobachten", "review": "Prüfen", "act": "Handeln", "resolved": "Beendet",
     "skipped": "Übersprungen",
 }  # fmt: skip
@@ -153,6 +154,8 @@ REASONS = {
     "advantage_below_hurdle": "Vorteil unterhalb der Hürde",
     "crisis_pause": "Kauf pausiert (Krisenregel)",
     "not_tradable": "Position als nicht handelbar markiert",
+    "reversal_blocked": "Geschätzte Dividende bleibt gebucht: wieder angelegte Stücke sind "
+    "bereits verkauft",
     "crisis_data_missing": "Daten für die Krisenregeln fehlen",
     "crisis_disabled": "Krisenregeln deaktiviert",
     "price_stale": "Kurs veraltet", "price_missing": "Kurs fehlt",
@@ -331,6 +334,7 @@ _EN = {
     },
     "OUTCOMES": {
         "hold": "Hold", "decided": "Decided", "executed": "Executed", "rejected": "Rejected",
+        "expected": "Expected",
         "observe": "Observe", "review": "Review", "act": "Act", "resolved": "Resolved",
         "skipped": "Skipped",
     },
@@ -382,6 +386,8 @@ _EN = {
         "advantage_below_hurdle": "Advantage below the hurdle",
         "crisis_pause": "Buying paused (crisis rule)",
         "not_tradable": "Position marked as not tradable",
+        "reversal_blocked": "Estimated dividend stays booked: the reinvested units "
+        "were sold since",
         "crisis_data_missing": "Data for the crisis rules is missing",
         "crisis_disabled": "Crisis rules disabled",
         "price_stale": "Price stale", "price_missing": "Price missing",

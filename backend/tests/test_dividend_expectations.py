@@ -1,0 +1,280 @@
+"""Dividends of a real depot are expected, never reinvested (#401); expected values are
+hand-computed in the comments.
+
+Depot "Echt": 6 AAA taken over at 20.00, closes 30.00, dividend 1.00 per share on the ex-dates,
+freistellungsauftrag share 0, so every dividend is taxed: on 6.00 gross KapESt 25 % = 1.50,
+Soli 5.5 % of it = 0.0825 -> 0.08 (§ 43a, § 32d Abs. 1 EStG; SolZG § 4), net 4.42.
+"""
+
+import time
+from datetime import date
+from decimal import Decimal as D
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from foliosimlab.app import notifications as notif
+from foliosimlab.core.events import Buy, DividendPaid, Reversal, Vorabpauschale
+from foliosimlab.data.ports import CorporateAction, CorporateActionKind
+from test_real_booking import NOW, App
+
+START = date(2021, 3, 1)
+EX = [date(2021, 6, 1), date(2021, 9, 1), date(2021, 12, 1), date(2022, 3, 1)]
+OPENING = [{"isin": "DE000SYNTH01", "quantity": "6", "avg_cost": "20"}]
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> App:
+    return App(tmp_path)
+
+
+def dividends(app: App, iid: str, days: list[date], value: str = "1.00") -> None:
+    app.store.write_actions(
+        [CorporateAction(iid, d, CorporateActionKind.DIVIDEND, D(value), "t", f"t:{iid}{d}")
+         for d in days], NOW,
+    )  # fmt: skip
+
+
+def make(app: App, ex: list[date] = EX, kind: str | None = None, **config: Any) -> str:
+    app.bars("AAA", {d: "30" for d in [START, *ex]})
+    dividends(app, "AAA", ex)
+    body = {
+        "start_date": START.isoformat(), "start_capital": "0", "opening_positions": OPENING,
+        "freistellungsauftrag_share": "0", **config,
+    }  # fmt: skip
+    r = app.client.post("/api/portfolios", json={"name": "Echt", "config": body})
+    assert r.status_code == 201, r.text
+    pid = str(r.json()["portfolio_id"])
+    if kind:
+        assert app.client.patch(f"/api/portfolios/{pid}", json={"kind": kind}).status_code == 200
+    app.run(pid)
+    return pid
+
+
+def portfolio(app: App, pid: str) -> dict[str, Any]:
+    return dict(app.client.get(f"/api/portfolios/{pid}").json())
+
+
+def expected(app: App, pid: str) -> list[dict[str, Any]]:
+    return list(portfolio(app, pid)["expected_dividends"])
+
+
+def held(app: App, pid: str) -> dict[str, D]:
+    return dict(app.ledger.state(pid).positions())
+
+
+def booked(app: App, pid: str) -> list[DividendPaid]:
+    return [e for e in app.ledger.events(pid) if isinstance(e, DividendPaid)]
+
+
+def test_a_year_of_dividends_keeps_whole_quantities(app: App) -> None:
+    pid = make(app)
+    rows = expected(app, pid)
+    assert [(e["due"], e["gross"], e["withholding"], e["net"]) for e in rows] == [
+        (d.isoformat(), "6.00", "0.00", "4.42") for d in EX
+    ]
+    assert (rows[0]["kapest"], rows[0]["soli"], rows[0]["name"]) == (
+        "1.50", "0.08", "Synthetic AAA",
+    )  # fmt: skip
+    assert held(app, pid) == {"AAA": D("6")}
+    assert app.cash(pid) == D(0)
+    assert not {e["type"] for e in app.journal(pid)} & {"DividendPaid", "Buy", "TaxPaid"}
+    app.run(pid)  # a second run expects nothing twice
+    assert len(expected(app, pid)) == 4
+
+
+def test_confirmed_with_the_brokers_figures(app: App) -> None:
+    pid = make(app, EX[:1])
+    (row,) = expected(app, pid)
+    body = {
+        "kind": "dividend", "day": EX[0].isoformat(), "instrument_id": "AAA", "gross": "6.00",
+        "kapest": "1.45", "soli": "0.07", "expectation_key": row["key"],
+    }  # fmt: skip
+    r = app.client.post(f"/api/portfolios/{pid}/real-bookings", json=body)
+    assert r.status_code == 201, r.text
+    # 6.00 - 1.45 - 0.07 = 4.48 arrives; the quantity stays
+    assert app.cash(pid) == D("4.48")
+    assert held(app, pid) == {"AAA": D("6")}
+    assert expected(app, pid) == []
+    (paid,) = booked(app, pid)
+    assert paid.data_ref == row["key"]
+    assert not any(e["unverified"] for e in app.journal(pid))
+    app.run(pid)
+    assert len(booked(app, pid)) == 1 and expected(app, pid) == []
+    # closed: it cannot be confirmed twice
+    again = app.client.post(f"/api/portfolios/{pid}/real-bookings", json=body)
+    assert (again.status_code, again.json()["detail"]) == (422, "real.expectation_closed")
+    # cancelling the dividend expects it again
+    rev = app.client.post(f"/api/portfolios/{pid}/real-bookings/{paid.sequence}/reverse", json={})
+    assert rev.status_code == 201, rev.text
+    assert [e["key"] for e in expected(app, pid)] == [row["key"]]
+    assert app.cash(pid) == D(0)
+
+
+def test_a_dividend_entered_without_the_key_closes_the_expected_one(app: App) -> None:
+    pid = make(app, EX[:2])
+    app.book(pid, kind="dividend", day=EX[1].isoformat(), instrument_id="AAA", gross="6.00")
+    assert [e["due"] for e in expected(app, pid)] == [EX[0].isoformat()]
+
+
+def test_failed_dividend_books_nothing(app: App) -> None:
+    pid = make(app, EX[:1])
+    (row,) = expected(app, pid)
+    url = f"/api/portfolios/{pid}/dividend-expectations/fail"
+    assert app.client.post(url, params={"key": row["key"]}).status_code == 201
+    assert expected(app, pid) == [] and booked(app, pid) == []
+    again = app.client.post(url, params={"key": row["key"]})
+    assert again.json()["detail"] == "real.expectation_closed"
+
+
+def test_bulk_confirms_eighteen_executions_and_a_dividend_at_their_expected_values(
+    app: App,
+) -> None:
+    days = [date(2021 + (2 + i) // 12, (2 + i) % 12 + 1, 1) for i in range(18)]
+    app.bars("BBB", {d: "12.50" if d == days[5] else "10" for d in days})
+    app.bars("AAA", {d: "30" for d in days})
+    dividends(app, "AAA", [days[3]])
+    plan = {"instrument_id": "BBB", "amount": "100.00", "day": 1, "start": "2021-03"}
+    body = {
+        "start_date": START.isoformat(), "start_capital": "0", "opening_positions": OPENING,
+        "freistellungsauftrag_share": "0", "instruments": ["BBB"], "savings_plans": [plan],
+    }  # fmt: skip
+    r = app.client.post("/api/portfolios", json={"name": "Echt", "config": body})
+    pid = str(r.json()["portfolio_id"])
+    app.run(pid)
+    out = portfolio(app, pid)
+    assert (len(out["expected_savings"]), len(out["expected_dividends"])) == (18, 1)
+    r = app.client.post(
+        f"/api/portfolios/{pid}/open-items",
+        json={
+            "action": "confirm",
+            "savings": [e["key"] for e in out["expected_savings"]],
+            "dividends": [e["key"] for e in out["expected_dividends"]],
+        },
+    )
+    assert r.status_code == 201, r.text
+    assert r.json() == {"done": 19, "failed": []}
+    # 17 instalments at 10.00 = 10 units each, one at 12.50 = 8: 178 units, paid in exactly;
+    # the dividend leaves its net 4.42 in cash
+    assert held(app, pid) == {"AAA": D("6"), "BBB": D("178")}
+    assert app.cash(pid) == D("4.42")
+    assert portfolio(app, pid)["expected_savings"] == []
+    journal = app.journal(pid)
+    real = [e for e in journal if e["type"] in ("Deposit", "Buy", "DividendPaid")]
+    assert len(real) == 18 + 18 + 1 and all(e["unverified"] for e in real)
+
+
+def test_bulk_keeps_an_item_without_a_close_open_and_can_fail_the_rest(app: App) -> None:
+    pid = make(app, EX[:2])
+    keys = [e["key"] for e in expected(app, pid)]
+    url = f"/api/portfolios/{pid}/open-items"
+    r = app.client.post(url, json={"action": "fail", "dividends": [*keys, "nope"]})
+    assert r.json() == {
+        "done": 2,
+        "failed": [{"kind": "dividend", "key": "nope", "error": "real.expectation_unknown"}],
+    }
+    assert expected(app, pid) == [] and booked(app, pid) == []
+
+
+@pytest.mark.parametrize("mode", ["reinvest", "payout"])
+def test_estimates_a_real_depot_booked_before_are_reversed(app: App, mode: str) -> None:
+    # booked the old way (while a simulation), then marked as the real depot it is
+    pid = make(app, EX[:2], kind="simulation", dividend_mode=mode)
+    assert len(booked(app, pid)) == 2
+    if mode == "reinvest":
+        assert held(app, pid)["AAA"] > D("6")  # 4.42 bought a fraction of a share
+    assert app.client.patch(f"/api/portfolios/{pid}", json={"kind": "real"}).status_code == 200
+    app.run(pid)
+    assert held(app, pid) == {"AAA": D("6")}
+    assert app.cash(pid) == D(0)
+    assert booked(app, pid) == []
+    assert [(e["gross"], e["net"]) for e in expected(app, pid)] == [("6.00", "4.42")] * 2
+    journal = app.journal(pid)
+    paid = [e for e in journal if e["type"] == "DividendPaid"]
+    assert len(paid) == 2 and all(e["reversed_by"] for e in paid)
+    assert any(e["payload"].get("reason") == "dividend_now_expected" for e in journal)
+    # the stored values of every day follow, and a second run changes nothing
+    assert {v[0] for v in app.snapshots(pid).values()} == {0}
+    before = app.ledger.events(pid, raw=True)
+    app.run(pid)
+    assert app.ledger.events(pid, raw=True) == before and len(expected(app, pid)) == 2
+
+
+def test_server_start_reverses_them(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    pid = make(app, EX[:1], kind="simulation")
+    assert app.client.patch(f"/api/portfolios/{pid}", json={"kind": "real"}).status_code == 200
+    again = App(tmp_path)
+    assert held(again, pid) == {"AAA": D("6")}
+    assert len(expected(again, pid)) == 1
+    assert sum(isinstance(e, Reversal) for e in again.ledger.events(pid, raw=True)) >= 3
+
+
+def test_a_simulation_reinvests_as_before(app: App) -> None:
+    pid = make(app, EX[:1], kind="simulation")
+    # net 4.42 reinvested at 30.00 less the 1.00 order fee: 3.42 / 30 = 0.114 units
+    assert held(app, pid) == {"AAA": D("6.114000")}
+    assert any(isinstance(e, Buy) for e in app.ledger.events(pid))
+    assert expected(app, pid) == []
+
+
+def test_hold_shadow_keeps_the_dividend_as_cash_like_the_depot(app: App) -> None:
+    pid = make(app, EX[:2])
+    r = app.client.post(
+        f"/api/portfolios/{pid}/alternatives", json={"alternatives": [{"kind": "keep"}]}
+    )
+    assert r.status_code == 201, r.text
+    sid = r.json()["shadows"][0]["shadow_id"]
+    job = r.json()["shadows"][0]["job"]
+    while job["state"] == "running":
+        time.sleep(0.01)
+        job = app.client.get(f"/api/jobs/{job['job_id']}").json()
+    r = app.client.post(
+        f"/api/portfolios/{pid}/open-items",
+        json={"action": "confirm", "dividends": [e["key"] for e in expected(app, pid)]},
+    )
+    assert r.json()["done"] == 2
+    app.run(sid)
+    assert held(app, sid) == {"AAA": D("6")}
+    assert app.cash(sid) == app.cash(pid) == D("8.84")
+    assert app.snapshots(sid) == app.snapshots(pid)
+
+
+def test_daily_message_and_depot_summary_name_the_expected_dividend(app: App) -> None:
+    pid = make(app, EX[:1])
+    s = app.client.get(f"/api/portfolios/{pid}/summary").json()
+    assert [(e["gross"], e["withholding"], e["net"]) for e in s["expected_dividends"]] == [
+        ("6.00", "0.00", "4.42")
+    ]
+    text = notif.preview(app.engine, app.app.state.data_dir, today=EX[0])["text"]
+    assert (
+        "Erwartet, noch nicht bestätigt: Dividende Synthetic AAA vom 01.06.2021: brutto 6,00 €, "
+        "Quellensteuer 0,00 €, netto 4,42 €" in text
+    )
+
+
+def test_an_expected_distribution_reduces_the_vorabpauschale(tmp_path: Path) -> None:
+    """§ 18 Abs. 1 InvStG: 100 fund units, 100.00 at the start of 2023, 130.00 at its end,
+    Basiszins 2.55 %: Basisertrag 100 x 100 x 0.7 x 0.0255 = 178.50, below the rise of 3000;
+    the distribution of 100 x 0.50 = 50.00 comes off it: Vorabpauschale 128.50."""
+    app = App(tmp_path)
+    app.bars("FFF", {date(2023, 1, 2): "100", date(2023, 6, 1): "100",
+                     date(2023, 12, 29): "130", date(2024, 1, 2): "130"})  # fmt: skip
+    dividends(app, "FFF", [date(2023, 6, 1)], "0.50")
+    body = {
+        "start_date": "2023-01-02", "start_capital": "0", "freistellungsauftrag_share": "0",
+        "opening_positions": [{"isin": "IE000SYNTH03", "quantity": "100", "avg_cost": "90"}],
+    }  # fmt: skip
+    r = app.client.post("/api/portfolios", json={"name": "Echt", "config": body})
+    assert r.status_code == 201, r.text
+    pid = str(r.json()["portfolio_id"])
+    app.run(pid)
+    (vorab,) = [e for e in app.ledger.events(pid) if isinstance(e, Vorabpauschale)]
+    assert vorab.amount.amount == D("128.50")
+    # the broker's credit can still be booked into that year
+    (row,) = expected(app, pid)
+    r = app.client.post(
+        f"/api/portfolios/{pid}/open-items", json={"action": "confirm", "dividends": [row["key"]]}
+    )
+    assert r.json() == {"done": 1, "failed": []}

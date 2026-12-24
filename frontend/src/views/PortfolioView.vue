@@ -17,7 +17,8 @@ import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import WithdrawalReport from '@/components/WithdrawalReport.vue'
 import RealBookingDialog from '@/components/RealBookingDialog.vue'
 import ReconcileDialog from '@/components/ReconcileDialog.vue'
-import SavingsExpectations from '@/components/SavingsExpectations.vue'
+import OpenItems from '@/components/OpenItems.vue'
+import type { Expected, ExpectedDividend } from '@/openItems'
 import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
 import EventNotices, { type EventNotice } from '@/components/EventNotices.vue'
 import StrategyTab from '@/components/StrategyTab.vue'
@@ -34,7 +35,7 @@ import { useFormat } from '@/i18n/format'
 
 interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
 interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean; venue_fee?: string; stock_savings_plan_flat?: string; stock_savings_plan_percent?: string; stock_reinvest_flat?: string; stock_reinvest_percent?: string }
-interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; auto_confirm_savings?: boolean; expected_savings?: { key: string; instrument_id: string; name: string; due: string; amount: string }[]; config: { start_date?: string; instruments?: string[]; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; auto_confirm_savings?: boolean; expected_savings?: Expected[]; expected_dividends?: ExpectedDividend[]; config: { start_date?: string; instruments?: string[]; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 /** A tax flag that names its instrument and year. */
 interface TaxNotice { code: string; instrument_id: string; name: string; year: number }
@@ -43,7 +44,7 @@ interface Compared { portfolio_id: string; series: Point[]; metrics: Performance
 interface Decision { id: string; config_version: number; day: string; kind: string; outcome: string; reason_key: string | null; payload: Record<string, unknown> }
 interface Holding { name?: string; isin?: string | null; price?: string | null; price_date?: string | null; price_age?: number | null; day_change?: string | null; gain_percent?: string | null; instrument_id: string; quantity: string; cost: string; value: string | null; pnl: string | null; weight: string | null; price_status: string; price_manual?: boolean; price_derived?: boolean; tradable?: boolean; cost_basis_averaged?: boolean; lots: { id: number; acquired_unknown?: boolean; acquired_at: string; quantity: string; cost: string; currency: string }[] }
 interface Risk { status: 'ok' | 'empty' | 'incomplete' | 'price_changed'; as_of: string | null; unpriced: string[]; top_n?: Record<string, string>; herfindahl?: string; currency?: Record<string, string>; asset_type?: Record<string, string>; sector?: Record<string, string>; not_looked_through?: string[]; look_through?: boolean; country?: Record<string, string>; holdings?: { instrument_id: string; as_of: string; source: string; unknown: string }[]; inconsistent_holdings?: string[] }
-interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown>; causation_id?: string | null; origin?: 'real' | 'estimate' | null; reversed_by?: number | null; reversible?: boolean; savings_plan_execution?: boolean }
+interface Event { sequence: number; event_time: string; type: string; payload: Record<string, unknown>; causation_id?: string | null; origin?: 'real' | 'estimate' | null; reversed_by?: number | null; reversible?: boolean; savings_plan_execution?: boolean; unverified?: boolean }
 interface Job { job_id: string; state: string; done_days: number; total_days: number; error: string | null; error_params?: Record<string, string> | null }
 defineProps<{ section?: string }>()
 const { t, te } = useI18n()
@@ -74,6 +75,7 @@ const fieldLabel = (key: string) => te(`portfolio.fields.${key}`) ? t(`portfolio
 const fieldValue = (key: string, v: unknown): string => {
   if (v == null) return '–'
   if (key === 'reason_key' && typeof v === 'string') return label(`portfolio.reasons.${v}`)
+  if (key === 'reason' && v === 'dividend_now_expected') return t('portfolio.origin.dividendNowExpected')
   if (key === 'action' && typeof v === 'string') return label(`portfolio.actions.${v}`)
   if (key === 'kind' && typeof v === 'string') return label(`portfolio.taxKinds.${v}`)
   // Identifiers stay verbatim, also all-digit ones such as a WKN.
@@ -117,7 +119,7 @@ const portfolios = ref<Portfolio[]>([])
 const performance = ref<Record<string, Performance>>({})
 const decisions = ref<Decision[]>([])
 const indexedDecisions = computed(() => decisions.value.map((d, n) => ({ d, n })))
-const routineKind = (d: Decision) => d.outcome === 'executed' && (d.kind === 'opening' || d.kind === 'savings_plan' || d.kind === 'dividend_reinvest' || (d.kind === 'dividend' && Number(d.payload.reinvest) > 0))
+const routineKind = (d: Decision) => (d.outcome === 'expected' && d.kind === 'dividend') || d.outcome === 'executed' && (d.kind === 'opening' || d.kind === 'savings_plan' || d.kind === 'dividend_reinvest' || (d.kind === 'dividend' && Number(d.payload.reinvest) > 0))
 const importantDecisions = computed(() => indexedDecisions.value.filter(({ d }) => !routineKind(d)).sort((a, b) => Number(!['proposal', 'strategy'].includes(a.d.kind)) - Number(!['proposal', 'strategy'].includes(b.d.kind))))
 const routineGroups = computed(() => [...new Set(indexedDecisions.value.filter(({ d }) => routineKind(d)).map(({ d }) => d.kind))].map(kind => ({ kind, items: indexedDecisions.value.filter(({ d }) => routineKind(d) && d.kind === kind) })))
 const latestDecisions = ref<Record<string, Decision | undefined>>({})
@@ -604,10 +606,14 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       </details>
     </section>
     <template v-if="id && selected && tab === 'overview'">
-      <SavingsExpectations
+      <OpenItems
         v-if="selected.kind === 'real'"
+        :key="id"
         :portfolio-id="id"
         :items="selected.expected_savings ?? []"
+        :dividends="selected.expected_dividends ?? []"
+        :instruments="depotInstruments"
+        :start-open="route.query.open === 'items'"
         :auto="selected.auto_confirm_savings ?? false"
         :start-date="selected.config.start_date ?? ''"
         :last-day="selected.last_day"
@@ -788,10 +794,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
       />
     </template>
     <template v-if="id && selected && tab === 'journal'">
-      <SavingsExpectations
-        v-if="selected.kind === 'real' && (selected.expected_savings ?? []).length"
+      <OpenItems
+        v-if="selected.kind === 'real' && (selected.expected_savings?.length || selected.expected_dividends?.length)"
+        :key="id"
         :portfolio-id="id"
         :items="selected.expected_savings ?? []"
+        :dividends="selected.expected_dividends ?? []"
+        :instruments="depotInstruments"
         :auto="selected.auto_confirm_savings ?? false"
         :start-date="selected.config.start_date ?? ''"
         :last-day="selected.last_day"
@@ -856,7 +865,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
                   >{{ $t(`portfolio.origin.${e.origin}`) }}</span><span
                     v-if="e.savings_plan_execution"
                     class="origin"
-                  >{{ $t('portfolio.origin.savingsPlan') }}</span>
+                  >{{ $t('portfolio.origin.savingsPlan') }}</span><span
+                    v-if="e.unverified"
+                    class="origin"
+                    data-testid="journal-unverified"
+                  >{{ $t('portfolio.origin.unverified') }}</span>
                 </td><td>
                   <p
                     v-if="e.reversed_by"

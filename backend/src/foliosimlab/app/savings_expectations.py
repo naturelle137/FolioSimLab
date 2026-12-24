@@ -41,6 +41,7 @@ class Expectation:
     status: str
     booking_sequence: int | None = None
     resolved_at: str | None = None
+    unverified: bool = False  # confirmed at the expected value, without the broker's statement
 
 
 def insert(c: Connection, portfolio_id: str, rows: list[Expectation]) -> None:
@@ -66,15 +67,17 @@ def keys(engine: Engine, portfolio_id: str) -> set[str]:
 
 
 def _row(r: Any) -> Expectation:
-    k, plan, iid, due, amount, status, seq, at = r
-    return Expectation(k, plan, iid, date.fromisoformat(due), Decimal(amount), status, seq, at)
+    k, plan, iid, due, amount, status, seq, at, unverified = r
+    return Expectation(
+        k, plan, iid, date.fromisoformat(due), Decimal(amount), status, seq, at, bool(unverified)
+    )
 
 
 def listing(engine: Engine, portfolio_id: str, status: str | None = None) -> list[Expectation]:
     with engine.connect() as c:
         rows = c.execute(
             text("SELECT key, plan_id, instrument_id, due, amount, status, booking_sequence, "
-                 "resolved_at FROM savings_expectation WHERE portfolio_id=:p "
+                 "resolved_at, unverified FROM savings_expectation WHERE portfolio_id=:p "
                  "AND (:s IS NULL OR status=:s) ORDER BY due, key"),
             {"p": portfolio_id, "s": status},
         )  # fmt: skip
@@ -91,20 +94,21 @@ def get(engine: Engine, portfolio_id: str, key: str) -> Expectation:
 
 
 def _resolve(
-    engine: Engine, portfolio_id: str, key: str, status: str, sequence: int | None
-) -> None:
+    engine: Engine, portfolio_id: str, key: str, status: str, sequence: int | None,
+    unverified: bool = False,
+) -> None:  # fmt: skip
     with engine.begin() as c:
         c.execute(
-            text("UPDATE savings_expectation SET status=:s, booking_sequence=:q, resolved_at=:t "
-                 "WHERE portfolio_id=:p AND key=:k"),
+            text("UPDATE savings_expectation SET status=:s, booking_sequence=:q, resolved_at=:t, "
+                 "unverified=:u WHERE portfolio_id=:p AND key=:k"),
             {"s": status, "q": sequence, "t": datetime.now(UTC).isoformat(),
-             "p": portfolio_id, "k": key},
+             "u": int(unverified), "p": portfolio_id, "k": key},
         )  # fmt: skip
 
 
 def confirm(
     service: RealBookings, pid: str, key: str, price: Decimal, quantity: Decimal,
-    fee: Decimal = Decimal(0), day: date | None = None,
+    fee: Decimal = Decimal(0), day: date | None = None, unverified: bool = False,
 ) -> list[int]:  # fmt: skip
     """Book the broker's execution of an open expectation; returns the real events' sequences.
 
@@ -122,7 +126,7 @@ def confirm(
     )  # fmt: skip
     done = service.record(pid, booking, fund=True)
     # The purchase is the first event after the funding deposit.
-    _resolve(service.engine, pid, key, CONFIRMED, done.sequences[1])
+    _resolve(service.engine, pid, key, CONFIRMED, done.sequences[1], unverified)
     return done.sequences
 
 
@@ -139,7 +143,7 @@ def reopen_for(engine: Engine, pid: str, sequence: int) -> None:
     with engine.begin() as c:
         c.execute(
             text("UPDATE savings_expectation SET status='expected', booking_sequence=NULL, "
-                 "resolved_at=NULL WHERE portfolio_id=:p AND booking_sequence=:q"),
+                 "resolved_at=NULL, unverified=0 WHERE portfolio_id=:p AND booking_sequence=:q"),
             {"p": pid, "q": sequence},
         )  # fmt: skip
 
