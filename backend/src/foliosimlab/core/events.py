@@ -108,6 +108,9 @@ class DividendPaid(LedgerEvent):
     # distribution per unit of the lots acquired before it, in today's share units.
     acquired_before: date | None = None
     per_unit: Decimal | None = None
+    # A real distribution confirmed after its ex-date's year (#401): the year whose
+    # Vorabpauschale already deducted it, so no other year deducts it again.
+    vorab_year: int | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

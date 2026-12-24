@@ -277,15 +277,7 @@ class RealBookings:
             if held <= 0 or held == real:
                 out.append(row)
                 continue
-            key = parse_ref(e.data_ref)
-            per_share = next(
-                (
-                    a.value
-                    for a in self.store.corporate_actions(e.instrument_id, e.event_time.date())
-                    if key is not None and a.ex_date == key[1] and a.kind.value == key[2]
-                ),
-                None,
-            )
+            per_share = self._per_share(e.instrument_id, e.event_time.date(), e.data_ref)
             gross = round_cents(real * per_share if per_share else row.gross * real / held)
             withheld = round_cents(row.withholding * gross / row.gross)
             tax = self._tax_of(pid, current, skip, e, gross, withheld)
@@ -300,6 +292,55 @@ class RealBookings:
                 )
             )
         return out
+
+    def _per_share(self, iid: str, day: date, ref: str | None) -> Decimal | None:
+        key = parse_ref(ref)
+        return next(
+            (
+                a.value
+                for a in self.store.corporate_actions(iid, day)
+                if key is not None and a.ex_date == key[1] and a.kind.value == key[2]
+            ),
+            None,
+        )
+
+    def _resize_expected(
+        self, pid: str, before: list[LedgerEvent], after: list[LedgerEvent]
+    ) -> None:
+        """A booking changed the units held before an open ex-date (a confirmed instalment, a
+        backdated trade): the expected dividend follows, at the dividend per share."""
+
+        def units(events: list[LedgerEvent], iid: str, due: date) -> Decimal:
+            state = LedgerState(pid, allow_negative_cash=True)
+            for x in events:
+                if x.event_time.date() < due and not isinstance(x, TaxPaid | TaxRefund):
+                    state.apply(x)
+            return state.position(iid)
+
+        for row in dividends.listing(self.engine, pid, dividends.EXPECTED):
+            old = units(before, row.instrument_id, row.due)
+            new = units(after, row.instrument_id, row.due)
+            if old == new:
+                continue
+            per_share = self._per_share(row.instrument_id, row.due, row.key)
+            if per_share is not None:
+                gross = round_cents(row.gross + (new - old) * per_share)
+            elif old > 0:
+                gross = round_cents(row.gross * new / old)
+            else:
+                continue
+            if gross <= 0:
+                continue  # nothing held any more: the user marks it failed
+            withheld = round_cents(row.withholding * gross / row.gross)
+            currency = self.ledger.get_portfolio(pid).base_currency
+            estimate = DividendPaid(
+                portfolio_id=pid, event_time=_at(row.due), instrument_id=row.instrument_id,
+                gross=Money(gross, currency), withholding=Money(withheld, currency),
+                net=Money(gross - withheld, currency), data_ref=row.key,
+            )  # fmt: skip
+            events = self.ledger.events(pid)
+            tax = self._tax_of(pid, events, set(), estimate, gross, withheld)
+            dividends.resize(self.engine, pid, row.key, gross, withheld, tax)
 
     def _tax_of(
         self,
@@ -319,7 +360,7 @@ class RealBookings:
             rules_from, self.sim.credit_rules_from(pid), current,
         )  # fmt: skip
         for x in current:
-            if x.sequence == estimate.sequence:
+            if x.sequence == estimate.sequence or x.event_time > estimate.event_time:
                 break
             if x.sequence not in skip and not isinstance(x, TAX_BOOKINGS):
                 engine.process(x)
@@ -521,8 +562,9 @@ class RealBookings:
         if inst.currency != base:
             raise RealBookingError(f"real.currency_not_modelled:{iid}")
         fund = inst.type is InstrumentType.ETF
-        # A distribution already counted in that year's Vorabpauschale may be booked into it.
-        counted = expected is not None and expected.in_vorab and b.day.year == expected.due.year
+        # A distribution already counted in the Vorabpauschale of its ex-date's year may be booked
+        # into that year or a later one; no year deducts it a second time.
+        counted = expected is not None and expected.in_vorab and b.day.year >= expected.due.year
         if fund and b.kind != "sell" and b.day.year < last.year and not counted:
             # The Vorabpauschale of that year is booked without these units or distributions.
             raise RealBookingError(f"real.backdated_fund_closed_year:{iid}")
@@ -532,12 +574,14 @@ class RealBookings:
             if held.amount < 0 or held.amount > gross.amount:
                 raise RealBookingError("real.withholding_range")
             estimate = self._estimated_dividend(current, iid, b.day)
+            late = fund and counted and expected is not None and b.day.year > expected.due.year
             out.append(
                 DividendPaid(
                     instrument_id=iid,
                     gross=gross,
                     withholding=held,
                     net=gross - held,
+                    vorab_year=expected.due.year if late and expected else None,
                     data_ref=estimate.data_ref
                     if estimate
                     else (expected.key if expected else None),
@@ -690,6 +734,8 @@ class RealBookings:
             self.ledger.record([replace(e, sequence=0) for e in events], within=unchanged)
         except LedgerError as exc:
             raise RealBookingError(self._reason(str(exc))) from exc
+        if within is None:  # reversed estimates are sized by ``_for_held_units``
+            self._resize_expected(pid, current, after)
         first = min([day, *(e.event_time.date() for e in events)])
         cashflow = any(isinstance(e, Deposit | Withdrawal) for e in (*new, *gone))
         if self._deferred is None:

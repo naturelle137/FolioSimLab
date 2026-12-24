@@ -498,6 +498,8 @@ class TaxEngine:
     def _record_distribution(self, e: DividendPaid) -> None:
         if not self._is_fund(e.instrument_id):
             return
+        if e.vorab_year is not None and e.vorab_year != e.event_time.year:
+            return  # deducted in that year already (:meth:`add_expected_distribution`)
         if e.per_unit is not None:  # booked late: the lots held before the ex-date
             assert e.acquired_before is not None
             if e.acquired_before.year < e.event_time.year:

@@ -180,8 +180,11 @@ expectation (`savings_expectation`, `dividend_expectation`), and only the user's
 writes real ledger events. Estimated dividends booked before are cancelled by `Reversal` events
 (`app/dividend_expectations.reverse_estimates`, at server start and before an advance). An open
 fund distribution is added to the Vorabpauschale of its year when that year is settled (§ 18
-Abs. 1 InvStG), and may then be booked into that closed year. Limitation: a distribution whose
-ex-date and payment date fall in different years is counted by ex-date there.
+Abs. 1 InvStG), and may then be booked into that closed year or, dated as the broker paid it, a
+later one: the event carries `vorab_year`, so no other year deducts it again. A distribution thus
+counts for the Vorabpauschale by its ex-date, its income tax by the booking day. A booking that
+changes the units held before an open ex-date (a confirmed instalment) resizes the expected
+dividend.
 
 ## Rules
 - Ledger events are the economic truth; positions, lots, cash and snapshots

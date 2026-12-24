@@ -817,7 +817,8 @@ dem nächsten Handelstag) steht die Dividende als **erwartet** da, mit geschätz
 Quellensteuer und Netto: auf der Depotseite, im Journal und in der täglichen Nachricht. Bestand
 und Guthaben ändern sich erst, wenn du **Gutschrift bestätigst** (Formular vorbelegt; Datum,
 Brutto und Steuern aus der Abrechnung eintragen). **Ausgefallen** schließt den Eintrag ohne
-Buchung.
+Buchung. Bestätigst du Sparplan-Ausführungen oder erfasst du Trades mit Datum vor dem Ex-Tag,
+passt sich die erwartete Dividende an den dann gehaltenen Bestand an.
 
 Startseite und Depotseite zeigen nur eine Zeile („N Ausführungen offen · M Dividenden offen“).
 Darin bestätigst du alle oder ausgewählte Posten auf einmal zum erwarteten Wert (Sparplan:

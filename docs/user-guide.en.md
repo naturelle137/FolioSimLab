@@ -464,7 +464,8 @@ A real depot never reinvests a dividend and books no estimate. On the ex-date (o
 trading day) the dividend shows as **expected** with estimated gross, withholding tax and net: on
 the depot page, in the journal and in the daily message. Holdings and cash change only when you
 **confirm the credit** (form pre-filled; enter day, gross and taxes from the statement).
-**Failed** closes it without a booking.
+**Failed** closes it without a booking. Confirming savings-plan instalments or entering trades
+dated before the ex-date resizes the expected dividend to the units then held.
 
 Start screen and depot page show one line ("N executions open · M dividends open"). There you
 confirm all or selected items at once at their expected values (savings plan: close of the plan

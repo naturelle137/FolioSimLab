@@ -17,6 +17,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Connection, Engine, text
@@ -28,7 +29,6 @@ from foliosimlab.core.events import (
     LedgerEvent,
     TaxPaid,
     TaxRefund,
-    Vorabpauschale,
 )
 
 if TYPE_CHECKING:  # real_booking imports the simulator, which imports this module
@@ -133,6 +133,20 @@ def reopen_for(engine: Engine, portfolio_id: str, sequence: int) -> None:
         )  # fmt: skip
 
 
+def resize(
+    engine: Engine, portfolio_id: str, key: str, gross: Decimal, withholding: Decimal,
+    tax: dict[str, Decimal],
+) -> None:  # fmt: skip
+    """New estimate of an open expectation after the units held before its ex-date changed."""
+    with engine.begin() as c:
+        c.execute(
+            text("UPDATE dividend_expectation SET gross=:g, withholding=:w, kapest=:ka, "
+                 "soli=:so, kist=:ki WHERE portfolio_id=:p AND key=:k AND status='expected'"),
+            {"g": str(gross), "w": str(withholding), "ka": str(tax["kapest"]),
+             "so": str(tax["soli"]), "ki": str(tax["kist"]), "p": portfolio_id, "k": key},
+        )  # fmt: skip
+
+
 def counted_in_vorab(engine: Engine, portfolio_id: str, keys: list[str]) -> None:
     with engine.begin() as c:
         for k in keys:
@@ -154,22 +168,20 @@ def overdue(
     ]  # fmt: skip
 
 
-def _from_event(pid: str, e: DividendPaid, events: list[LedgerEvent]) -> DividendExpectation:
+def _from_event(
+    pid: str, e: DividendPaid, events: list[LedgerEvent], last: date
+) -> DividendExpectation:
     tax = dict.fromkeys(("kapest", "soli", "kist"), Decimal("0.00"))
     cause = f"{pid}:{e.sequence}"
     for x in events:
         if isinstance(x, TaxPaid | TaxRefund) and x.causation_id == cause and x.kind in tax:
             tax[x.kind] += x.amount.amount if isinstance(x, TaxPaid) else -x.amount.amount
-    fund_year_booked = any(
-        isinstance(x, Vorabpauschale)
-        and x.year == e.event_time.year
-        and x.instrument_id == e.instrument_id
-        for x in events
-    )
     return DividendExpectation(
         e.data_ref or f"event:{e.sequence}", e.instrument_id, e.event_time.date(),
         e.gross.amount, e.withholding.amount, tax["kapest"], tax["soli"], tax["kist"],
-        in_vorab=fund_year_booked,
+        # The simulation settled that year's Vorabpauschale with this distribution (without one,
+        # e.g. Basiszins <= 0, there is nothing left to deduct it from).
+        in_vorab=e.event_time.year < last.year,
     )  # fmt: skip
 
 
@@ -196,8 +208,11 @@ def reverse_estimates(sim: Simulator, portfolio_id: str) -> int:
     if not found:
         return 0
     service = RealBookings(sim, sim.store)
+    last = sim.last_day(portfolio_id)
+    assert last is not None  # there are booked dividends
+    expectation = partial(_from_event, last=last)
     try:
-        service.expect_dividends(portfolio_id, found, _from_event)
+        service.expect_dividends(portfolio_id, found, expectation)
         done = len(found)
     except RealBookingError:
         done = 0
@@ -206,7 +221,7 @@ def reverse_estimates(sim: Simulator, portfolio_id: str) -> int:
             if e.sequence not in current:
                 continue
             try:
-                service.expect_dividends(portfolio_id, [current[e.sequence]], _from_event)
+                service.expect_dividends(portfolio_id, [current[e.sequence]], expectation)
                 done += 1
             except RealBookingError:
                 log.warning("estimated dividend %s of %s cannot be reversed", e.sequence,
