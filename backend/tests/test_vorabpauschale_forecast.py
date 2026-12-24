@@ -30,6 +30,7 @@ from foliosimlab.data import update
 from foliosimlab.data.instruments import Instrument, InstrumentMaster
 from foliosimlab.data.ports import Bar, FundTaxType
 from foliosimlab.data.ports import InstrumentType as DataType
+from foliosimlab.data.store import MANUAL
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.tax import rules
@@ -347,10 +348,13 @@ def test_silent_without_a_vorabpauschale(app: App) -> None:
     assert notify(app, date(2026, 12, 24), Telegram()) == []
 
 
-def test_the_update_fetches_the_year_start_for_a_history_that_begins_later(app: App) -> None:
+def test_the_update_fills_the_year_of_a_history_that_began_with_a_typed_price(app: App) -> None:
     asked: list[date] = []
-    app.store.write_bars([Bar("ZZ", date(2026, 11, 2), D(1), D(1), None, "t", "t:n")], NOW)
-    InstrumentMaster(app.engine).upsert(
+    typed = date(2026, 11, 2)
+    app.store.write_bars([Bar("ZZ", typed, D(1), D(1), None, MANUAL, "t:n")], NOW)
+    app.bars("BBB", {date(2026, 11, 2): "1"})  # the provider's own history, simply short
+    master = InstrumentMaster(app.engine)
+    master.upsert(
         Instrument("ZZ", "Synthetic ZZ", "EUR", DataType.ETF, "IE000SYNTH19",
                    FundTaxType.EQUITY_FUND)
     )  # fmt: skip
