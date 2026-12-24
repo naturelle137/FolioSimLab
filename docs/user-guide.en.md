@@ -421,8 +421,7 @@ If the broker withheld tax (capital gains tax, solidarity surcharge, church tax)
 or dividend; it replaces the tax engine's estimate for that booking (also an entered 0). Blank
 fields stay estimates. The journal marks bookings **real** and the simulation's figures
 **estimated**. A correction is a reversal: original and reversal stay visible, then you
-book again. A real dividend replaces the simulated one of the same security including its payout or
-reinvestment. Not modelled and refused: a fund purchase or distribution in a closed year (advance lump
+book again. A real dividend closes the expected one of the same security (see below). Not modelled and refused: a fund purchase or distribution in a closed year (advance lump
 sum already booked), securities outside the depot, foreign currency, negative cash. Not investment advice.
 
 ## Reconcile the depot statement
@@ -458,3 +457,23 @@ quantity and order fee from the statement. **Failed** closes it without a bookin
 **Confirm savings plans automatically at the close** books them as an estimate like a
 simulation. Open expectations older than 5 trading days appear as a data warning in the daily
 message.
+
+## Dividends and open items on a real depot
+
+A real depot never reinvests a dividend and books no estimate. On the ex-date (or the next
+trading day) the dividend shows as **expected** with estimated gross, withholding tax and net: on
+the depot page, in the journal and in the daily message. Holdings and cash change only when you
+**confirm the credit** (form pre-filled; enter day, gross and taxes from the statement).
+**Failed** closes it without a booking.
+
+Start screen and depot page show one line ("N executions open · M dividends open"). There you
+confirm all or selected items at once at their expected values (savings plan: close of the plan
+day with the savings-plan fee; dividend: the estimate) or mark them failed. The journal marks
+such bookings **confirmed without statement**; to correct one, reverse it and book again. An item
+without a close stays open.
+
+Estimated dividends a real depot booked earlier are cancelled at the first start (with their
+reinvestment or payout) and listed as expected. If the reinvested units were sold since, the
+dividend stays booked and the decision log says why. Open dividends older than 30 trading days
+are a data warning. Simulations keep their dividend handling; the alternatives of a real depot
+keep dividends as cash like the depot. Not investment advice.

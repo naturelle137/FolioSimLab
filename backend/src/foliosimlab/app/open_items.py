@@ -95,6 +95,14 @@ def resolve_all(
     items += [("dividend", k) for k in dict.fromkeys(dividend_keys)]
     items.sort(key=lambda i: (due.get(i, date.max), i))
     out = Outcome()
+    with service.batch(pid):
+        _resolve_each(service, pid, action, items, out)
+    return out
+
+
+def _resolve_each(
+    service: RealBookings, pid: str, action: Action, items: list[tuple[str, str]], out: Outcome
+) -> None:
     for kind, key in items:
         try:
             if kind == "savings":
@@ -110,4 +118,3 @@ def resolve_all(
             out.failed.append(Failure(kind, key, str(exc)))  # type: ignore[arg-type]
         else:
             out.done += 1
-    return out

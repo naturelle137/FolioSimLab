@@ -26,7 +26,8 @@ else on the depot stays what the simulation estimated and is shown as such.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -143,6 +144,25 @@ class RealBookings:
         self.sim, self.store = sim, store
         self.engine = sim.db
         self.ledger: LedgerService = sim.ledger
+        self._deferred: list[tuple[date, bool]] | None = None  # see :meth:`batch`
+
+    @contextmanager
+    def batch(self, pid: str) -> Iterator[None]:
+        """Several bookings of one depot: every day is valued again (and the alternatives get
+        their cashflows) once at the end, not after each booking."""
+        self._deferred = []
+        try:
+            yield
+        finally:
+            changed, self._deferred = self._deferred, None
+            if changed:
+                self._follow(pid, min(d for d, _ in changed), any(c for _, c in changed))
+
+    def _follow(self, pid: str, first: date, cashflow: bool) -> None:
+        """What follows a change of the ledger from ``first`` on."""
+        self.restate(pid, first)
+        if cashflow:  # external money in or out reaches the depot's alternatives, only that (#392)
+            shadows.sync_cashflows(self.sim, pid, advance=True)
 
     # -- entry points ----------------------------------------------------------------
     def record(
@@ -671,10 +691,11 @@ class RealBookings:
         except LedgerError as exc:
             raise RealBookingError(self._reason(str(exc))) from exc
         first = min([day, *(e.event_time.date() for e in events)])
-        self.restate(pid, first)
-        if any(isinstance(e, Deposit | Withdrawal) for e in (*new, *gone)):
-            # External money in or out reaches the depot's alternatives, nothing else does (#392).
-            shadows.sync_cashflows(self.sim, pid, advance=True)
+        cashflow = any(isinstance(e, Deposit | Withdrawal) for e in (*new, *gone))
+        if self._deferred is None:
+            self._follow(pid, first, cashflow)
+        else:
+            self._deferred.append((first, cashflow))
         return Booked(
             [e.sequence for e in sequenced],
             [e.reverses for e in (*reversals, *tax_reversals)],

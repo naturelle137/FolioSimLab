@@ -174,6 +174,15 @@ revisit if pywebview limits us); vectorbt (Commons Clause).
 - `api/` — FastAPI routers; `mcp/` — MCP server over the same application
   services; `app/` — launcher, paths, portable mode, desktop window.
 
+## Expected bookings of a real depot (#381, #401)
+The simulation books no savings-plan purchase and no dividend on a real depot: it stores an
+expectation (`savings_expectation`, `dividend_expectation`), and only the user's confirmation
+writes real ledger events. Estimated dividends booked before are cancelled by `Reversal` events
+(`app/dividend_expectations.reverse_estimates`, at server start and before an advance). An open
+fund distribution is added to the Vorabpauschale of its year when that year is settled (§ 18
+Abs. 1 InvStG), and may then be booked into that closed year. Limitation: a distribution whose
+ex-date and payment date fall in different years is counted by ex-date there.
+
 ## Rules
 - Ledger events are the economic truth; positions, lots, cash and snapshots
   are materialised and rebuildable by replay (bit-exact).

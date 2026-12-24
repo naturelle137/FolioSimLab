@@ -211,7 +211,7 @@ Daily and weekly messages with data warnings, the real-depot overview, real book
 
 Open milestone: broker re-import and reconciliation (#380), savings-plan
 confirmation (#381), real bookings as shadow cashflows, proposals that open the
-real-booking form.
+real-booking form, expected dividends and bulk confirmation (#401).
 
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks

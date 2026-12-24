@@ -160,6 +160,9 @@ def test_bulk_confirms_eighteen_executions_and_a_dividend_at_their_expected_valu
     assert held(app, pid) == {"AAA": D("6"), "BBB": D("178")}
     assert app.cash(pid) == D("4.42")
     assert portfolio(app, pid)["expected_savings"] == []
+    # valued once for the whole batch: the latest stored day is what the ledger holds
+    cash, positions, total = app.snapshots(pid)[max(app.snapshots(pid))]
+    assert (cash, total) == (442, cash + positions)
     journal = app.journal(pid)
     real = [e for e in journal if e["type"] in ("Deposit", "Buy", "DividendPaid")]
     assert len(real) == 18 + 18 + 1 and all(e["unverified"] for e in real)
