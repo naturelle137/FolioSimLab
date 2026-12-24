@@ -664,6 +664,7 @@
       "booking": "Booking",
       "acquired_before": "Only shares bought before",
       "per_unit": "Distribution per unit",
+      "vorab_year": "Counted in the Vorabpauschale of",
       "unadjusted_dividends": "Dividends booked without this split (ex-dates)",
       "received_share_dividends": "Dividends of the received share booked without these shares (ex-dates)",
       "amount": "Amount",

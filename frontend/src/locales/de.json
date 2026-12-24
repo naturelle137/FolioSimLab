@@ -664,6 +664,7 @@
       "booking": "Buchung",
       "acquired_before": "Nur Bestand mit Kauf vor dem",
       "per_unit": "Ausschüttung je Anteil",
+      "vorab_year": "In der Vorabpauschale berücksichtigt für",
       "unadjusted_dividends": "Ohne diesen Split gebuchte Dividenden (Ex-Tage)",
       "received_share_dividends": "Ohne diese Anteile gebuchte Dividenden des erhaltenen Anteils (Ex-Tage)",
       "amount": "Betrag",
