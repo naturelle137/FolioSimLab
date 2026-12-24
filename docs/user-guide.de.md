@@ -546,7 +546,9 @@ zählt steuerlich im Folgejahr, deshalb rechnet die Karte mit dessen Sparer-Paus
 einmal voll und einmal mit 0 € Freistellungsauftrag bei diesem Broker. Die Prüfung
 „reicht / reicht nicht“ nutzt den zweiten, vorsichtigen Wert gegen das Guthaben im Depot.
 Zum Jahreswechsel wird **nichts** gebucht (keine geschätzte Steuer, keine Einzahlung): Die
-Abbuchung ist „erwartet“, bis du den Betrag des Brokers erfasst oder **Ausgefallen** wählst.
+Abbuchung ist „erwartet“, bis du den Betrag des Brokers erfasst oder **Ausgefallen** wählst;
+sie steht auch in der Liste der offenen Posten (ohne Sammelbestätigung, der Betrag kommt vom
+Broker).
 Reicht das Guthaben nicht, bucht die App die Differenz als Einzahlung. Ein stornierter
 Eintrag macht die Abbuchung wieder offen. Ist Telegram eingerichtet (Ereignis „neue
 Entscheidung“), kommt eine Nachricht in der letzten Dezemberwoche (oder beim ersten Lauf

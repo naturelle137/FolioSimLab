@@ -488,7 +488,9 @@ notices nor for the drawdown rule.
   `TaxEngine._assess` with the last close (at most 14 days old) as year-end
   price; tax with the full Sparer-Pauschbetrag of the following year and with a
   Freistellungsauftrag of 0 here; the cash check uses the latter. Dedup of the
-  messages: setting `vorabpauschale_notified`. No schema change.
+  messages: setting `vorabpauschale_notified`. An expected debit is also an open
+  item (#401 list and `expected_vorab` of the summary). The forecast counts
+  unconfirmed distributions as the booking does. No schema change.
 - Splits and duplicate providers: `data.ports.effective_actions` collapses
   stored corporate actions to one per (ex-date, kind), smallest provider id
   first; the clock, `fund_prices`, the strategy price history and the

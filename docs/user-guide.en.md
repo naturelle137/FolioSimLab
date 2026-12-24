@@ -172,7 +172,8 @@ in the following year, so the card uses that year's saver's allowance: once in f
 an exemption order of 0 € at this broker. The "enough / not enough" check uses the second, cautious
 figure against the cash in the depot. **Nothing** is booked at the turn of the year (no estimated
 tax, no deposit): the debit is "expected" until you record what the broker took or choose **Not
-debited**. If cash falls short, the difference is booked as a deposit. Cancelling the entry opens
+debited**; it is also listed with the open items (not part of the bulk confirmation, the amount
+is the broker's). If cash falls short, the difference is booked as a deposit. Cancelling the entry opens
 the debit again. With Telegram set up (event "new decision") you get one message in the last week
 of December (or at the first run after that while nothing is recorded) and one after recording.
 Without price history from January, base rate or fund type the card says "not modelled" with the
