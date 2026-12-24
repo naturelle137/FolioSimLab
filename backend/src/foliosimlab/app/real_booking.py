@@ -18,6 +18,8 @@ else on the depot stays what the simulation estimated and is shown as such.
 * A real deposit or withdrawal (also its reversal) reaches the depot's shadow alternatives as the
   same cashflow on the same day (``shadows.sync_cashflows``, #392); trades, dividends, fees and
   taxes never do.
+* A cancellation can leave too little cash for an estimated tax that stays booked: the missing
+  amount is booked as paid in (``_cover_taxes``).
 * Cases the replay cannot reproduce raise :class:`RealBookingError` (a message key), never an
   approximation: a fund purchase or distribution in a year whose Vorabpauschale is booked
   (§ 18 InvStG), amounts in a currency other than the depot's, a sale of units not held, cash that
@@ -31,6 +33,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from itertools import groupby
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -54,6 +57,7 @@ from foliosimlab.core.events import (
     Sell,
     TaxPaid,
     TaxRefund,
+    Vorabpauschale,
     Withdrawal,
     parse_ref,
 )
@@ -83,6 +87,10 @@ OWN = "@own"  # causation of a booking's fee and taxes until its sequence is kno
 DIVIDEND_WINDOW = timedelta(days=120)
 
 
+# Cause of a payment booked by :meth:`RealBookings._cover_taxes`.
+TAX_PAID_IN = "tax_shortfall:rebooked:"
+
+
 class RealBookingError(ValueError):
     """A booking that cannot be recorded; the message is a key for the user (``real.*``)."""
 
@@ -110,6 +118,10 @@ class Booked:
     sequences: list[int]  # the real events
     reversed: list[int]  # estimates and earlier entries cancelled by this booking
     estimated_taxes: int  # tax events the engine booked for it or corrected after it
+
+
+def _paid_in_for_tax(e: LedgerEvent) -> bool:
+    return isinstance(e, Deposit) and (e.causation_id or "").startswith(TAX_PAID_IN)
 
 
 def _at(day: date) -> datetime:
@@ -731,6 +743,7 @@ class RealBookings:
         tax_gone, tax_new = self._resettle(
             pid, after, min([day, *(e.event_time.date() for e in gone)])
         )
+        tax_gone, tax_new = self._cover_taxes(pid, after, tax_gone, tax_new, bool(gone))
         top = n + len(reversals) + len(sequenced)
         tax_reversals = [
             Reversal(portfolio_id=pid, event_time=e.event_time, reverses=e.sequence,
@@ -768,7 +781,7 @@ class RealBookings:
         return Booked(
             [e.sequence for e in sequenced],
             [e.reverses for e in (*reversals, *tax_reversals)],
-            len(tax_new),
+            sum(isinstance(e, TaxPaid | TaxRefund) for e in tax_new),
         )
 
     @staticmethod
@@ -799,6 +812,11 @@ class RealBookings:
             for e in after:
                 if not isinstance(e, TAX_BOOKINGS):
                     emitted += tax.process(e)
+            # Also without an event in a later year, its turn has booked the Vorabpauschale
+            # tax of the year before (§ 18 Abs. 3 InvStG).
+            last = self.sim.last_day(pid)
+            assert last is not None  # checked by the booking
+            emitted += tax.start_day(last)
         except (TaxNotModelled, ValueError) as exc:
             raise RealBookingError(f"real.not_modelled:{exc}") from exc
         entered = {
@@ -821,7 +839,11 @@ class RealBookings:
             return (own.get(e.causation_id or "", e.causation_id), e.kind)
 
         want: dict[tuple[str | None, str], Decimal] = {}
-        when: dict[tuple[str | None, str], datetime] = {}
+        # A Vorabpauschale's tax keeps the time the year turn booked it at.
+        when: dict[tuple[str | None, str], datetime] = {
+            (e.causation_id, kind): e.event_time
+            for e in after if isinstance(e, Vorabpauschale) for kind in ("kapest", "soli", "kist")
+        }  # fmt: skip
         for e in emitted:
             if isinstance(e, TaxPaid | TaxRefund) and cause(e) not in entered:
                 key = cause(e)
@@ -850,6 +872,59 @@ class RealBookings:
                 )  # fmt: skip
         new.sort(key=lambda e: (e.event_time, str(e.causation_id), e.kind))
         return gone, [*new]
+
+    def _cover_taxes(
+        self, pid: str, after: list[LedgerEvent], tax_gone: list[LedgerEvent],
+        tax_new: list[LedgerEvent], cancels: bool,
+    ) -> tuple[list[LedgerEvent], list[LedgerEvent]]:  # fmt: skip
+        """Pay in what cash no longer covers of an estimated tax once a booking is cancelled.
+
+        § 44 Abs. 1 Satz 7 EStG (for the Vorabpauschale via Abs. 1b): the investor provides the
+        missing amount to the paying agent, as the year turn assumes too
+        (``sim.engine._book_advance_tax``). Such a payment is an estimate: it is reversed again
+        when a later booking makes it unnecessary. A new booking alone never creates one, it is
+        refused for lack of cash.
+        """
+        dropped = {e.sequence for e in tax_gone}
+        kept = [e for e in after if e.sequence not in dropped]
+        held = [e for e in kept if _paid_in_for_tax(e)]
+        rows = sorted(
+            [*(e for e in kept if not _paid_in_for_tax(e)), *tax_new], key=lambda e: e.event_time
+        )
+        state = LedgerState(pid, allow_negative_cash=True)
+        need: dict[datetime, Decimal] = {}
+        tax_cash = Decimal(0)  # tax events count for cash only; the new ones have no sequence yet
+        for at, group in groupby(rows, key=lambda e: e.event_time):
+            taxed = False
+            for e in group:
+                if isinstance(e, TaxPaid | TaxRefund):
+                    tax_cash += e.amount.amount * (-1 if isinstance(e, TaxPaid) else 1)
+                    taxed = taxed or (isinstance(e, TaxPaid) and e.source == SOURCE_SIM)
+                else:
+                    state.apply(e)
+            cash = state.cash.get("EUR", Decimal(0)) + tax_cash
+            missing = -cash - sum(need.values(), Decimal(0))
+            if taxed and missing > 0:
+                need[at] = missing
+        have = {e.event_time: e.amount.amount for e in held if isinstance(e, Deposit)}
+        if need == have or not (cancels or held):
+            return tax_gone, tax_new
+        # The payment must precede its taxes in the ledger: they are booked again after it.
+        moved = [
+            e for e in kept
+            if isinstance(e, TaxPaid | TaxRefund) and e.source == SOURCE_SIM
+            and e.event_time in need
+        ]  # fmt: skip
+        paid: list[LedgerEvent] = [
+            Deposit(portfolio_id=pid, event_time=at, amount=Money(amount, "EUR"),
+                    causation_id=f"{TAX_PAID_IN}{at.date().isoformat()}")
+            for at, amount in need.items()
+        ]  # fmt: skip
+        new = sorted(
+            [*paid, *moved, *tax_new],
+            key=lambda e: (e.event_time, not isinstance(e, Deposit)),
+        )
+        return [*tax_gone, *held, *moved], new
 
     # -- valuations ------------------------------------------------------------------
     def restate(self, pid: str, from_day: date) -> None:

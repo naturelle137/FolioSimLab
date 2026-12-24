@@ -826,6 +826,9 @@ Vorabpauschale dieses Jahres; eine spätere Korrektur zieht sie nicht ein zweite
 Abgeschlossene Jahre werden nicht neu berechnet: Setzt du eine solche Ausschüttung erst nach dem
 Jahreswechsel auf **Ausgefallen** oder trägst andere Beträge ein, bleibt die gebuchte
 Vorabpauschale unverändert.
+Auch die darauf gebuchte Steuer bleibt stehen. Reicht das Guthaben nach einem Storno nicht mehr
+dafür, bucht die Anwendung den Fehlbetrag als Einzahlung (Schätzung, § 44 Abs. 1 Satz 7 EStG) und
+storniert sie wieder, sobald eine spätere Buchung sie überflüssig macht.
 
 Startseite und Depotseite zeigen nur eine Zeile („N Ausführungen offen · M Dividenden offen“).
 Darin bestätigst du alle oder ausgewählte Posten auf einmal zum erwarteten Wert (Sparplan:

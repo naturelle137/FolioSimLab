@@ -472,6 +472,9 @@ A fund distribution still expected or already booked at the turn of the year red
 Vorabpauschale; correcting it later does not deduct it a second time. Closed years are not
 assessed again: if you mark such a distribution **Failed** after the turn of the year, or enter
 other figures, the booked Vorabpauschale stays as it is.
+The tax booked on it stays too. If cash no longer covers it after a cancellation, the missing
+amount is booked as paid in (an estimate, § 44 (1) sentence 7 EStG) and cancelled again once a
+later booking makes it unnecessary.
 
 Start screen and depot page show one line ("N executions open · M dividends open"). There you
 confirm all or selected items at once at their expected values (savings plan: close of the plan

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from foliosimlab.app import notifications as notif
-from foliosimlab.core.events import Buy, DividendPaid, Reversal, Vorabpauschale
+from foliosimlab.core.events import Buy, Deposit, DividendPaid, Reversal, TaxPaid, Vorabpauschale
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind
 from test_real_booking import NOW, App
 
@@ -287,7 +287,7 @@ FUND_EX, FUND_JAN = date(2024, 12, 16), date(2025, 1, 8)
 BEFORE_TURN, AFTER_TURN = date(2024, 12, 30), FUND_JAN
 
 
-def make_fund(app: App) -> str:
+def make_fund(app: App, start_capital: str = "0") -> str:
     """100 fund units, 100.00 at the start of 2024, 130.00 at its end and the start of 2025,
     160.00 at its end; distribution 100 x 1.00 with ex-date 2024-12-16."""
     app.bars("FFF", {date(2024, 1, 2): "100", FUND_EX: "130", BEFORE_TURN: "130",
@@ -295,7 +295,8 @@ def make_fund(app: App) -> str:
                      date(2026, 1, 2): "160"})  # fmt: skip
     dividends(app, "FFF", [FUND_EX])
     body = {
-        "start_date": "2024-01-02", "start_capital": "0", "freistellungsauftrag_share": "0",
+        "start_date": "2024-01-02", "start_capital": start_capital,
+        "freistellungsauftrag_share": "0",
         "opening_positions": [{"isin": "IE000SYNTH03", "quantity": "100", "avg_cost": "90"}],
     }  # fmt: skip
     r = app.client.post("/api/portfolios", json={"name": "Echt", "config": body})
@@ -381,6 +382,111 @@ def test_a_distribution_is_deducted_once_however_it_is_corrected(
     assert expected(app, pid) == [] and app.cash(pid) > D(0)
     if paid.vorab_year:
         assert any(e["payload"].get("vorab_year") == 2024 for e in app.journal(pid))
+
+
+def taxes(app: App, pid: str) -> list[tuple[date, str, D]]:
+    return sorted(
+        (e.event_time.date(), e.kind, e.amount.amount)
+        for e in app.ledger.events(pid) if isinstance(e, TaxPaid)
+    )  # fmt: skip
+
+
+def paid_in(app: App, pid: str) -> list[tuple[date, D]]:
+    """Deposits other than the start capital."""
+    return [
+        (e.event_time.date(), e.amount.amount)
+        for e in app.ledger.events(pid)
+        if isinstance(e, Deposit) and e.event_time.date() > date(2024, 1, 2)
+    ]
+
+
+# KapESt 25 % and Soli 5.5 % of it (§ 32d Abs. 1 EStG, SolZG § 4) on the 70 % of an equity fund's
+# income that § 20 Abs. 1 InvStG leaves taxable:
+# Vorabpauschale 2024, 60.30 -> 42.21: 10.55 + 0.58 = 11.13, booked 2025-01-02 (§ 18 Abs. 3);
+# distribution, 100.00 -> 70.00: 17.50 + 0.96 = 18.46;
+# Vorabpauschale 2025, 230.23 -> 161.16: 40.29 + 2.22 = 42.51, booked 2026-01-02.
+def tax_rows(day: date, *, both_years: bool) -> list[tuple[date, str, D]]:
+    rows = [
+        (date(2025, 1, 2), "kapest", D("10.55")), (date(2025, 1, 2), "soli", D("0.58")),
+        (day, "kapest", D("17.50")), (day, "soli", D("0.96")),
+    ]  # fmt: skip
+    if both_years:
+        rows += [(date(2026, 1, 2), "kapest", D("40.29")), (date(2026, 1, 2), "soli", D("2.22"))]
+    return sorted(rows)
+
+
+@pytest.mark.parametrize("method", ["bulk", "key", "no_key"])
+def test_confirming_after_the_year_turn_keeps_the_booked_tax(tmp_path: Path, method: str) -> None:
+    """1000.00 + 100.00 - 11.13 - 18.46 = 1070.41 (#412)."""
+    app = App(tmp_path)
+    pid = make_fund(app, "1000")
+    app.run(pid, AFTER_TURN)
+    confirm(app, pid, method, FUND_EX)
+    assert taxes(app, pid) == tax_rows(FUND_EX, both_years=False)
+    assert app.cash(pid) == D("1070.41") and paid_in(app, pid) == []
+
+
+@pytest.mark.parametrize("again", [FUND_EX, FUND_JAN])
+def test_correcting_after_both_year_turns_keeps_the_booked_tax(tmp_path: Path, again: date) -> None:
+    """1070.41 - 42.51 = 1027.90, whichever date it is entered again on (#412)."""
+    app = App(tmp_path)
+    pid = make_fund(app, "1000")
+    app.run(pid, BEFORE_TURN)
+    confirm(app, pid, "key", FUND_EX)
+    app.run(pid)
+    assert app.cash(pid) == D("1027.90")
+    cancel(app, pid)
+    # Without the distribution: 1000.00 - 11.13 - 42.51.
+    assert app.cash(pid) == D("946.36") and paid_in(app, pid) == []
+    confirm(app, pid, "key", again)
+    assert taxes(app, pid) == tax_rows(again, both_years=True)
+    assert app.cash(pid) == D("1027.90") and paid_in(app, pid) == []
+
+
+def test_a_fee_dated_before_the_year_turn_keeps_the_booked_tax(tmp_path: Path) -> None:
+    """#412: 1000.00 - 1.00 - 11.13 = 987.87."""
+    app = App(tmp_path)
+    pid = make_fund(app, "1000")
+    app.run(pid, AFTER_TURN)
+    app.book(pid, kind="fee", day="2024-12-30", amount="1.00")
+    assert app.cash(pid) == D("987.87")
+    assert [t[2] for t in taxes(app, pid)] == [D("10.55"), D("0.58")]
+
+
+def test_a_cancellation_without_spare_cash_pays_the_tax_in(tmp_path: Path) -> None:
+    """§ 44 Abs. 1 Satz 7, Abs. 1b EStG: the booked tax stays and the missing cash is paid in,
+    until a booking provides it again. 100.00 - 18.46 - 11.13 - 42.51 = 27.90."""
+    app = App(tmp_path)
+    pid = make_fund(app)
+    app.run(pid, BEFORE_TURN)
+    confirm(app, pid, "key", FUND_EX)
+    app.run(pid)
+    assert app.cash(pid) == D("27.90") and paid_in(app, pid) == []
+    for _ in range(2):
+        cancel(app, pid)
+        assert paid_in(app, pid) == [(date(2025, 1, 2), D("11.13")), (date(2026, 1, 2), D("42.51"))]
+        assert app.cash(pid) == D(0)
+        assert [t[2] for t in taxes(app, pid)] == [D("10.55"), D("0.58"), D("40.29"), D("2.22")]
+        confirm(app, pid, "key", FUND_EX)
+        assert taxes(app, pid) == tax_rows(FUND_EX, both_years=True)
+        assert app.cash(pid) == D("27.90") and paid_in(app, pid) == []
+
+
+def test_entered_again_in_the_new_year_the_payment_for_the_old_tax_stays(tmp_path: Path) -> None:
+    """Nothing but the payment covers the tax of 2025-01-02 when the money arrives on 01-08:
+    100.00 - 18.46 = 81.54, less 42.51 a year later = 39.03."""
+    app = App(tmp_path)
+    pid = make_fund(app)
+    app.run(pid, BEFORE_TURN)
+    confirm(app, pid, "key", FUND_EX)
+    app.run(pid, AFTER_TURN)
+    cancel(app, pid)
+    assert paid_in(app, pid) == [(date(2025, 1, 2), D("11.13"))]
+    confirm(app, pid, "key", FUND_JAN)
+    assert paid_in(app, pid) == [(date(2025, 1, 2), D("11.13"))]
+    assert app.cash(pid) == D("81.54")
+    app.run(pid)
+    assert app.cash(pid) == D("39.03")
 
 
 @pytest.mark.parametrize(("after_turn", "vorab_2024"), [(False, "160.30"), (True, "60.30")])
