@@ -15,7 +15,7 @@ async function setup(page: Page, kind: 'real' | 'simulation', sent: Record<strin
     row(1, 'TransferIn', { instrument_id: 'SYN1', quantity: '10' }),
     row(2, 'DividendPaid', { instrument_id: 'SYN1', gross: { amount: '5.00', currency: 'EUR' }, withholding: { amount: '0.00', currency: 'EUR' }, net: { amount: '5.00', currency: 'EUR' } }, { origin: 'estimate', reversed_by: 5 }),
     row(3, 'TaxPaid', { amount: { amount: '1.32', currency: 'EUR' }, kind: 'kapest' }, { origin: 'estimate' }),
-    row(4, 'DividendPaid', { instrument_id: 'SYN1', gross: { amount: '6.00', currency: 'EUR' }, withholding: { amount: '0.90', currency: 'EUR' }, net: { amount: '5.10', currency: 'EUR' } }, { origin: 'real', reversible: true }),
+    row(4, 'DividendPaid', { instrument_id: 'SYN1', gross: { amount: '6.00', currency: 'EUR' }, withholding: { amount: '0.90', currency: 'EUR' }, net: { amount: '5.10', currency: 'EUR' }, vorab_year: 2023 }, { origin: 'real', reversible: true }),
     row(5, 'Reversal', { reverses: 2 }, { origin: 'real' }),
     row(6, 'Buy', { instrument_id: 'SYN1', quantity: '2', price: '31.00', currency: 'EUR' }, { origin: 'real', savings_plan_execution: true, reversible: true, causation_id: 'real:savings_plan' }),
   ]
@@ -61,6 +61,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(rows.nth(1).getByTestId('origin-estimate')).toHaveText('geschätzt')
     await expect(rows.nth(1).getByTestId('journal-reversed')).toHaveText('Storniert durch Buchung Nr. 5')
     await expect(rows.nth(3).getByTestId('origin-real')).toHaveText('echt')
+    await expect(rows.nth(3)).toContainText('In der Vorabpauschale berücksichtigt für')
+    await expect(rows.nth(3).getByText('2023', { exact: true })).toBeVisible() // a year, not "2.023"
     await expect(rows.nth(4)).toContainText('Stornierung')
     await expect(rows.nth(5)).toContainText('Sparplan-Ausführung')
     await expect(rows.nth(0).getByTestId('origin-real')).toHaveCount(0) // the take-over is the user's own figure

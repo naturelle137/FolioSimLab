@@ -23,6 +23,7 @@ from typing import Any
 
 from sqlalchemy import Engine
 
+from foliosimlab.app import dividend_expectations as dividend_expected
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
@@ -35,6 +36,7 @@ from foliosimlab.core.events import (
     TransferIn,
     Vorabpauschale,
 )
+from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.core.money import round_cents
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MarketStore
@@ -205,6 +207,10 @@ def _item(
         for e in history:
             if not isinstance(e, TAX_BOOKINGS):
                 tax.process(e)
+        tax.start_day(date(year, 1, 1))  # without an event this year: distributions are its
+        for d in _unbooked_distributions(engine, pid, history, year):
+            if instruments[d.instrument_id].type is InstrumentType.ETF:
+                tax.add_expected_distribution(d.instrument_id, d.gross, d.due)
         assessed = tax.assess_year(year, prices, frozenset(booked or ()))
         master = InstrumentMaster(engine)
         for iid, found in assessed.items():
@@ -252,6 +258,27 @@ def _item(
     return item
 
 
+def _unbooked_distributions(
+    engine: Engine, pid: str, history: list[LedgerEvent], year: int
+) -> list[dividend_expected.DividendExpectation]:
+    """Distributions of ``year`` the Vorabpauschale deducts although ``history`` holds no booking
+    (#401): still expected, or confirmed after the year turn that had counted them."""
+    booked = {e.sequence for e in history}
+    return [
+        d
+        for d in dividend_expected.listing(engine, pid)
+        if d.due.year == year
+        and (
+            d.status == dividend_expected.EXPECTED
+            or (
+                d.status == dividend_expected.CONFIRMED
+                and d.in_vorab
+                and d.booking_sequence not in booked
+            )
+        )
+    ]
+
+
 def _fill(
     line: FundLine, tax: TaxEngine, year: int, lots: list[LotAssessment], instrument: Any,
     record: Vorabpauschale | None,
@@ -276,6 +303,17 @@ def _fill(
     line.taxable = sum((round_cents(v * (1 - rate)) for v in per_lot), ZERO)  # § 20 InvStG
     line.tax = tax.tax_on_income(year + 1, line.taxable, ZERO)
     return not (line.distributions > 0 and line.distributions >= line.basisertrag > 0)
+
+
+def open_debits(events: list[LedgerEvent], pid: str) -> list[int]:
+    """Years whose booked Vorabpauschale still waits for the broker's debit (open items)."""
+    years = {
+        e.year
+        for e in events
+        if isinstance(e, Vorabpauschale) and e.year >= BROKER_DEBIT_FROM and e.amount.amount > 0
+    }
+    taxed = {e.causation_id for e in events if isinstance(e, TaxPaid | TaxRefund)}
+    return sorted(y for y in years if vorab_cause(pid, y) not in taxed)
 
 
 def recorded(engine: Engine, pid: str, since_year: int) -> dict[int, tuple[Decimal, date]]:

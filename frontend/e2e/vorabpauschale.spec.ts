@@ -104,3 +104,22 @@ test('"Ausgefallen" records zero and a refusal is explained', async ({ page }) =
   await expect(page.getByTestId('vorab-error')).toContainText('schon erfasst')
   expect(calls).toEqual([{ amount: '0', day: '2027-01-08' }])
 })
+
+test('the expected debit is in the open-items list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const calls: unknown[] = []
+  await setup(page, item('expected'), calls)
+  await page.goto('/depots/r')
+  const summary = page.getByTestId('open-items-summary')
+  await expect(summary).toContainText('1 Vorabpauschale offen')
+  await summary.click()
+  const row = page.getByTestId('vorab-expected-row')
+  await expect(row).toContainText('66,47')
+  expect(await noOverflow(page)).toBe(true)
+  await page.getByTestId('savings-expected').screenshot({ path: shotPath('390-4-vorab-open-items.png') })
+  await row.getByTestId('vorab-record').click()
+  await expect(page.getByTestId('vorab-amount')).toBeFocused()
+  await row.getByTestId('vorab-fail').click()
+  await expect(page.getByTestId('vorab-expected-row')).toHaveCount(0)
+  expect(calls).toEqual([{ amount: '0', day: '2027-01-08' }])
+})

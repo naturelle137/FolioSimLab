@@ -32,8 +32,10 @@ from typing import Any, Protocol
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import dividend_expectations as dividend_expected
 from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app import vorabpauschale_forecast as vorab
+from foliosimlab.app.dividend_expectations import DividendExpectation
 from foliosimlab.app.event_notices import LotView, Notice, collect, recent
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
@@ -279,6 +281,13 @@ _EN_MESSAGE = {
     "estimate": " (estimated)",
     "n_head": 'Depot "{name}": dividends and corporate actions of {day}',
     "n_dividend": "Dividend {name}",
+    "n_dividend_expected": "Dividend {name}: expected, not yet confirmed",
+    "n_withholding_expected": "Foreign withholding tax: {amount}",
+    "n_expected_hint": "Nothing is booked until you confirm the broker's credit.",
+    "expected_dividend": "Expected, not yet confirmed: dividend {name} of {day}: gross {gross}, "
+    "withholding {withholding}, net {net}",
+    "warn_dividend": "- Dividend {name} of {day} (net about {amount}) is still unconfirmed "
+    "after {age} trading days",
     "n_gross": "Gross: {amount}",
     "n_withholding": "Foreign withholding tax: {amount} (creditable: {credit})",
     "n_withholding_na": "Foreign withholding tax: {amount} (creditable part: not modelled)",
@@ -394,6 +403,13 @@ _DE_MESSAGE = {
     "estimate": " (geschätzt)",
     "n_head": "Depot „{name}“: Dividenden und Kapitalmaßnahmen vom {day}",
     "n_dividend": "Dividende {name}",
+    "n_dividend_expected": "Dividende {name}: erwartet, noch nicht bestätigt",
+    "n_withholding_expected": "Ausländische Quellensteuer: {amount}",
+    "n_expected_hint": "Gebucht wird erst, wenn du die Gutschrift des Brokers bestätigst.",
+    "expected_dividend": "Erwartet, noch nicht bestätigt: Dividende {name} vom {day}: brutto "
+    "{gross}, Quellensteuer {withholding}, netto {net}",
+    "warn_dividend": "- Dividende {name} vom {day} (netto etwa {amount}) ist noch nicht "
+    "bestätigt, seit {age} Handelstagen",
     "n_gross": "Brutto: {amount}",
     "n_withholding": "Ausländische Quellensteuer: {amount} (anrechenbar: {credit})",
     "n_withholding_na": "Ausländische Quellensteuer: {amount} (anrechenbarer Teil: nicht "
@@ -503,16 +519,21 @@ def render_notice(n: Notice, lang: str = "de") -> str:
         def e(v: Decimal | None) -> str:
             return _eur(v if v is not None else Decimal(0), lang)
 
-        lines = [m["n_dividend"].format(name=n.instrument), m["n_gross"].format(amount=e(n.gross))]
-        if n.creditable is None:
+        title = m["n_dividend_expected" if n.expected else "n_dividend"].format(name=n.instrument)
+        lines = [title, m["n_gross"].format(amount=e(n.gross))]
+        if n.creditable is None and not n.expected:
             lines.append(m["n_withholding_na"].format(amount=e(n.withholding)))
+        elif n.expected:
+            lines.append(m["n_withholding_expected"].format(amount=e(n.withholding)))
         else:
             lines.append(m["n_withholding"].format(amount=e(n.withholding), credit=e(n.creditable)))
         lines.append(
             m["n_taxes"].format(kapest=e(n.kapest), soli=e(n.soli), kist=e(n.church_tax), est=est)
         )
         lines.append(m["n_net"].format(amount=e(n.net)))
-        if n.allowance_used_by is None:
+        if n.expected:
+            lines.append(m["n_expected_hint"])
+        elif n.allowance_used_by is None:
             lines.append(m["n_allowance_na"])
         else:
             lines.append(
@@ -594,6 +615,13 @@ def render_depot(s: DepotSummary, lang: str = "de") -> str:
         m["expected"].format(name=x.name, amount=_eur(x.amount, lang), day=_day(x.due, lang))
         for x in s.expected_savings
     ]
+    lines += [
+        m["expected_dividend"].format(
+            name=x.name, day=_day(x.due, lang), gross=_eur(x.gross, lang),
+            withholding=_eur(x.withholding, lang), net=_eur(x.net, lang),
+        )
+        for x in s.expected_dividends
+    ]  # fmt: skip
     if s.stale:
         items = "; ".join(m["stale_item"].format(name=x.name, day=_day(x.bar_date, lang),
                                                  age=x.age_days) for x in s.stale)  # fmt: skip
@@ -728,9 +756,11 @@ class DepotWarnings:
     overdue: list[Expectation] = field(default_factory=list)
     overdue_names: dict[str, str] = field(default_factory=dict)  # instrument id -> name
     today: date = date.min
+    # Expected dividends of a real depot still unconfirmed after their longer grace (#401).
+    overdue_dividends: list[DividendExpectation] = field(default_factory=list)
 
     def __bool__(self) -> bool:
-        return bool(self.prices or self.overdue)
+        return bool(self.prices or self.overdue or self.overdue_dividends)
 
 
 def trading_days_between(start: date, end: date) -> int:
@@ -759,9 +789,11 @@ def depot_warnings(
     master, store = InstrumentMaster(engine), MarketStore(data_dir).cached()
     out.today = today
     out.overdue = expectations.overdue(engine, portfolio_id, today)
-    for e in out.overdue:
-        found = InstrumentMaster(engine).get(e.instrument_id)
-        out.overdue_names[e.instrument_id] = found.name if found else e.instrument_id
+    out.overdue_dividends = dividend_expected.overdue(engine, portfolio_id, today)
+    late = [e.instrument_id for e in out.overdue]
+    for iid in (*late, *(d.instrument_id for d in out.overdue_dividends)):
+        found = InstrumentMaster(engine).get(iid)
+        out.overdue_names[iid] = found.name if found else iid
     for iid, qty in sorted(state.positions().items()):
         if qty <= 0:
             continue
@@ -802,6 +834,13 @@ def render_warnings(w: DepotWarnings, lang: str = "de") -> str:
                 age=trading_days_between(e.due, w.today),
             )
         )
+    lines += [
+        m["warn_dividend"].format(
+            name=w.overdue_names.get(d.instrument_id, d.instrument_id), day=_day(d.due, lang),
+            amount=_eur(d.net, lang), age=trading_days_between(d.due, w.today),
+        )
+        for d in w.overdue_dividends
+    ]  # fmt: skip
     return "\n".join(lines)
 
 

@@ -37,11 +37,15 @@ from foliosimlab.api.settings import router as settings_router
 from foliosimlab.api.updatecheck import router as update_router
 from foliosimlab.app.backup import migrate_with_backup
 from foliosimlab.app.db import make_engine
+from foliosimlab.app.dividend_expectations import reverse_all
+from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.paths import bundled_static_dir, resolve_data_dir
 from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.app.updater import Updater, confirm_started
 from foliosimlab.data.listings import Lookup
+from foliosimlab.data.store import MarketStore
 from foliosimlab.data.update import UpdateProgress, default_providers
+from foliosimlab.sim.engine import Simulator
 
 ENV_STATIC_DIR = "FOLIOSIMLAB_STATIC_DIR"
 
@@ -90,6 +94,8 @@ def create_app(
         static_dir = Path(env_dir) if env_dir else bundled_static_dir()
     engine = make_engine(data_dir)
     migrate_with_backup(engine, data_dir)
+    # Estimated dividends a real depot booked before #401 become expected ones.
+    reverse_all(Simulator(LedgerService(engine), MarketStore(data_dir), engine))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

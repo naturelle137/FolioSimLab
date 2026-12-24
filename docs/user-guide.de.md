@@ -783,7 +783,7 @@ trägst du sie bei Verkauf oder Dividende ein; sie ersetzt die Schätzung der St
 diese Buchung (auch eine eingetragene 0). Leere Felder bleiben Schätzungen. Das Journal kennzeichnet
 Buchungen als **echt** und die Zahlen der Simulation als **geschätzt**. Eine Korrektur ist eine
 Stornierung: Original und Stornierung bleiben sichtbar, danach buchst du neu. Eine echte Dividende
-ersetzt die simulierte desselben Wertpapiers samt Auszahlung oder Wiederanlage. Nicht modelliert und
+schließt die erwartete desselben Wertpapiers (siehe unten). Nicht modelliert und
 abgelehnt: Fondskauf oder -ausschüttung in einem abgeschlossenen Jahr (Vorabpauschale schon
 gebucht), Wertpapiere außerhalb des Depots, Fremdwährung, negativer Cash. Keine Anlageberatung.
 
@@ -825,3 +825,36 @@ täglichen Nachricht; der Bestand ändert sich nicht. **Bestätigen** öffnet da
 **Sparpläne automatisch zum Schlusskurs bestätigen** ein (Schätzung wie in einer Simulation).
 Offene Erwartungen, die älter als 5 Handelstage sind, erscheinen als Datenwarnung in der
 täglichen Nachricht.
+
+## Dividenden und offene Posten auf einem Echtdepot
+
+Ein Echtdepot legt Dividenden nie selbst wieder an und bucht keine Schätzung. Am Ex-Tag (bzw.
+dem nächsten Handelstag) steht die Dividende als **erwartet** da, mit geschätztem Brutto,
+Quellensteuer und Netto: auf der Depotseite, im Journal und in der täglichen Nachricht. Bestand
+und Guthaben ändern sich erst, wenn du **Gutschrift bestätigst** (Formular vorbelegt; Datum,
+Brutto und Steuern aus der Abrechnung eintragen). **Ausgefallen** schließt den Eintrag ohne
+Buchung. Bestätigst du Sparplan-Ausführungen oder erfasst du Trades mit Datum vor dem Ex-Tag,
+passt sich die erwartete Dividende an den dann gehaltenen Bestand an; ebenso, wenn du eine
+bestätigte Dividende stornierst.
+
+Eine zum Jahreswechsel noch erwartete oder schon gebuchte Fondsausschüttung mindert die
+Vorabpauschale dieses Jahres; eine spätere Korrektur zieht sie nicht ein zweites Mal ab.
+Abgeschlossene Jahre werden nicht neu berechnet: Setzt du eine solche Ausschüttung erst nach dem
+Jahreswechsel auf **Ausgefallen** oder trägst andere Beträge ein, bleibt die gebuchte
+Vorabpauschale unverändert.
+Auch die darauf gebuchte Steuer bleibt stehen. Reicht das Guthaben nach einem Storno nicht mehr
+dafür, bucht die Anwendung den Fehlbetrag als Einzahlung (Schätzung, § 44 Abs. 1 Satz 7 EStG) und
+storniert sie wieder, sobald eine spätere Buchung sie überflüssig macht.
+
+Startseite und Depotseite zeigen nur eine Zeile („N Ausführungen offen · M Dividenden offen“).
+Darin bestätigst du alle oder ausgewählte Posten auf einmal zum erwarteten Wert (Sparplan:
+Schlusskurs am Sparplantag mit Sparplan-Entgelt; Dividende: Schätzung) oder setzt sie auf
+ausgefallen. Solche Buchungen sind im Journal als **bestätigt ohne Abrechnung** markiert; zum
+Korrigieren stornierst du sie und buchst neu. Fehlt ein Schlusskurs, bleibt der Posten offen.
+
+Früher geschätzt gebuchte Dividenden eines Echtdepots werden beim ersten Start storniert
+(samt Wiederanlage oder Auszahlung) und als erwartet geführt. Wurden die wieder angelegten
+Stücke inzwischen verkauft, bleibt die Dividende gebucht und die Entscheidungsliste nennt den
+Grund. Offene Dividenden, die älter als 30 Handelstage sind, erscheinen als Datenwarnung.
+Simulationen behalten ihren Umgang mit Dividenden; die Alternativen eines Echtdepots lassen
+Dividenden wie das Depot als Guthaben stehen. Keine Anlageberatung.

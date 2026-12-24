@@ -54,9 +54,11 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import dividend_expectations as dividend_expected
 from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import kind_of
+from foliosimlab.app.vorabpauschale_forecast import open_debits
 from foliosimlab.core.events import (
     TAX_BOOKINGS,
     Buy,
@@ -169,6 +171,17 @@ class VsAlternatives:
 
 
 @dataclass
+class ExpectedDividend:
+    key: str
+    instrument_id: str
+    name: str
+    due: date
+    gross: Decimal
+    withholding: Decimal
+    net: Decimal
+
+
+@dataclass
 class ExpectedSavings:
     """An instalment of a savings plan the broker has not been confirmed to execute (#381)."""
 
@@ -210,6 +223,8 @@ class DepotSummary:
     realised: Realised | None = None
     vs_alternatives: VsAlternatives | None = None  # only a depot with shadow alternatives
     expected_savings: list[ExpectedSavings] = field(default_factory=list)  # open, "erwartet"
+    expected_dividends: list[ExpectedDividend] = field(default_factory=list)  # open (#401)
+    expected_vorab: list[int] = field(default_factory=list)  # years awaiting the debit (#404)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -477,6 +492,13 @@ def depot_summary(
         ExpectedSavings(e.key, e.instrument_id, label(e.instrument_id), e.due, e.amount)
         for e in expectations.listing(engine, portfolio_id, expectations.EXPECTED)
     ]
+    out.expected_dividends = [
+        ExpectedDividend(e.key, e.instrument_id, label(e.instrument_id), e.due, e.gross,
+                         e.withholding, e.net)
+        for e in dividend_expected.listing(engine, portfolio_id, dividend_expected.EXPECTED)
+    ]  # fmt: skip
+    if out.kind == "real":
+        out.expected_vorab = open_debits(ledger.events(portfolio_id), portfolio_id)
     out.dividends = _dividends(store, ledger, events, day, now, label)
     out.tax_if_sold, out.allowance, out.realised = _tax_if_sold(
         engine, store, simulator, ledger, cfg, portfolio_id, events, day, now, label

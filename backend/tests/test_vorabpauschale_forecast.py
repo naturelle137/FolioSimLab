@@ -28,7 +28,7 @@ from foliosimlab.app import vorabpauschale_forecast as forecast
 from foliosimlab.core.events import Deposit, Sell, TaxPaid, Vorabpauschale
 from foliosimlab.data import update
 from foliosimlab.data.instruments import Instrument, InstrumentMaster
-from foliosimlab.data.ports import Bar, FundTaxType
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind, FundTaxType
 from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.data.store import MANUAL
 from foliosimlab.decisions.records import list_decisions
@@ -389,3 +389,33 @@ def test_the_covering_deposit_does_not_reach_the_alternatives(app: App) -> None:
     assert app.record(pid, "42.20").status_code == 201
     sim = Simulator(app.ledger, app.store, app.engine)
     assert [f.amount for f in sim.mirrored_flows(sid)] == [D("10.00")]
+
+
+def test_the_expected_debit_is_an_open_item_until_recorded(app: App) -> None:
+    pid = app.depot(cash="100.00")
+    app.turn(pid)
+    url = f"/api/portfolios/{pid}/summary"
+    assert app.client.get(url).json()["expected_vorab"] == [2026]
+    assert app.record(pid, "0").status_code == 201
+    assert app.client.get(url).json()["expected_vorab"] == []
+
+
+def test_an_unconfirmed_distribution_counts_as_at_the_booking(app: App) -> None:
+    # 1.00 per unit on 100 units, expected only: Basisertrag 224.00 - 100.00 = 124.00, both in
+    # the forecast and in the amount booked at the turn of the year
+    app.store.write_actions(
+        [CorporateAction("EQ", date(2026, 6, 1), CorporateActionKind.DIVIDEND, D("1"), "t", "t:d")],
+        NOW,
+    )
+    app.bars("EQ", {date(2026, 6, 1): "100"})
+    pid = app.depot(funds=("EQ",))
+    (item,) = app.items(pid)
+    (line,) = item.funds
+    assert (line.distributions, line.vorabpauschale) == (D("100.00"), D("124.00"))
+    app.turn(pid)
+    record = next(e for e in app.ledger.events(pid) if isinstance(e, Vorabpauschale))
+    assert record.amount.amount == D("124.00")
+    (item,) = app.items(pid, NEXT)
+    assert (item.funds[0].distributions, item.funds[0].vorabpauschale) == (
+        D("100.00"), D("124.00"),
+    )  # fmt: skip

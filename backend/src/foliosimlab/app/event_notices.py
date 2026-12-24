@@ -19,6 +19,7 @@ Sources of the figures (all recomputed from the ledger, nothing is stored):
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -26,8 +27,10 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import dividend_expectations as dividends
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
+    SOURCE_REAL,
     TAX_BOOKINGS,
     CashMerger,
     Delisting,
@@ -96,6 +99,7 @@ class Notice:
     rule: str | None = None  # below_minimum | minimum_reached
     minimum: Decimal | None = None
     estimate: bool = False  # taken-over lots: tax figures are estimates
+    expected: bool = False  # a real depot: announced, not booked until confirmed (#401)
     # corporate action
     ratio: str | None = None  # "2:1", "1:10", "0.5"
     cost_share: Decimal | None = None  # spin-off: share of the cost basis moved to the child
@@ -222,8 +226,9 @@ def collect(
     ]  # fmt: skip
     decisions = list_decisions(engine, portfolio_id)
     refused = _refused(decisions, since_day, after_day, name)
+    waiting = _expected(engine, portfolio_id, decisions, since_day, after_day, name)
     if not selected and not refused:
-        return []
+        return waiting
     taken_over = any(isinstance(e, TransferIn) for e in events)
     taxes = _tax_by_dividend(events, portfolio_id)
     wanted = {e.sequence for e in selected if isinstance(e, DividendPaid)}
@@ -257,9 +262,31 @@ def collect(
             )
         else:
             out.append(_action(e, name, day, before, state))
-    out += refused
+    out += refused + waiting
     out.sort(key=lambda n: (n.day, n.sequence))
     return out
+
+
+def _expected(
+    engine: Engine, portfolio_id: str, decisions: list[DecisionRecord], since_day: date | None,
+    after_day: date | None, name: Callable[[str], str],
+) -> list[Notice]:  # fmt: skip
+    """Open expected dividends of a real depot announced in the same window as refusals."""
+    announced = {
+        d.payload.get("data_ref")
+        for d in decisions
+        if d.kind == "dividend" and d.outcome == "expected"
+        and (after_day is None or d.day > after_day) and (since_day is None or d.day >= since_day)
+    }  # fmt: skip
+    return [
+        Notice(
+            "dividend", portfolio_id, e.due, name(e.instrument_id), gross=e.gross,
+            withholding=e.withholding, kapest=e.kapest, soli=e.soli, church_tax=e.kist,
+            net=e.net, estimate=True, expected=True,
+        )
+        for e in dividends.listing(engine, portfolio_id, dividends.EXPECTED)
+        if e.key in announced
+    ]  # fmt: skip
 
 
 def _dividend(
@@ -289,7 +316,7 @@ def _dividend(
         n.rule = payload.get("rule")
         if "reinvest_min_amount" in payload:
             n.minimum = Decimal(payload["reinvest_min_amount"])
-    else:  # a payout is a withdrawal caused by the dividend
+    elif e.source != SOURCE_REAL:  # a payout is a withdrawal caused by the dividend
         paid = sum(
             (x.amount.amount for x in events
              if isinstance(x, Withdrawal) and x.causation_id == f"{e.portfolio_id}:{e.sequence}"),

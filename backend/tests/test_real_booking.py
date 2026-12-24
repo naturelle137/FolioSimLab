@@ -176,7 +176,20 @@ def test_dividend_with_withholding_replaces_the_estimate(app: App) -> None:
     app.store.write_actions(
         [CorporateAction("AAA", D2, CorporateActionKind.DIVIDEND, D("0.50"), "t", "t:div")], NOW
     )
-    pid = app.create(dividend_mode="payout")
+    # an estimate a real depot booked before #401: simulated, then marked as the real depot
+    body = {
+        "start_date": START.isoformat(), "start_capital": "0", "freistellungsauftrag_share": "0",
+        "opening_positions": [{"isin": "DE000SYNTH01", "quantity": "10", "avg_cost": "20"}],
+        "dividend_mode": "payout",
+    }  # fmt: skip
+    r = app.client.post(
+        "/api/portfolios", json={"name": "Alt", "kind": "simulation", "config": body}
+    )
+    assert r.status_code == 201, r.text
+    pid = str(r.json()["portfolio_id"])
+    app.run(pid)
+    with app.engine.begin() as c:
+        c.execute(text("UPDATE portfolio SET kind='real' WHERE id=:p"), {"p": pid})
     estimate = next(e for e in app.ledger.events(pid) if isinstance(e, DividendPaid))
     assert estimate.gross.amount == D("5.00")  # 10 x 0.50, booked on the ex-date
     # estimated tax: 5.00 * 25 % = 1.25, Soli 0.0688 -> 0.07; the 3.68 left are paid out (mode)
