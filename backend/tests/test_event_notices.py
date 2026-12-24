@@ -72,30 +72,49 @@ def dividend_world(
     return w
 
 
+def booked_message(w: World, tmp_path: Path) -> str:
+    """The notice of a dividend booked as an estimate (simulated, then marked as the real depot):
+    what a real depot shows for one that cannot be turned into an expected one (#401)."""
+    with w.engine.begin() as c:
+        c.execute(text("UPDATE portfolio SET kind='simulation'"))
+    w.sim.advance("p")
+    real(w)
+    (notice,) = collect(w.engine, tmp_path, "p")
+    return n.render_notice(notice, "de")
+
+
+def test_an_expected_dividend_is_announced_as_such(tmp_path: Path) -> None:
+    w = dividend_world(tmp_path, "1500", "0.50", "US")
+    (msg,) = run_day(w, tmp_path, Fake())
+    assert "Dividende S: erwartet, noch nicht bestätigt" in msg
+    assert "Brutto: 74,95 €" in msg and "Ausländische Quellensteuer: 11,24 €" in msg
+    assert "Netto: 63,71 €" in msg and "Gebucht wird erst" in msg
+    assert "Wieder angelegt" not in msg and "Ausgezahlt" not in msg
+    assert msg.endswith("Simulation, keine Anlageberatung.")
+
+
 def test_dividend_with_withholding_reinvested(tmp_path: Path) -> None:
     w = dividend_world(tmp_path, "1500", "0.50", "US")
-    fake = Fake()
-    (msg,) = run_day(w, tmp_path, fake)
+    msg = booked_message(w, tmp_path)
     assert "Dividende" in msg and "Brutto: 74,95 €" in msg
     assert "Ausländische Quellensteuer: 11,24 € (anrechenbar: 11,24 €)" in msg
     assert "Kapitalertragsteuer 0,00 €, Soli 0,00 €, Kirchensteuer 0,00 €" in msg
     assert "Netto: 63,71 €" in msg
     assert "Sparer-Pauschbetrag dadurch genutzt: 74,95 €; übrig 2021: 726,05 €" in msg
     assert "Wieder angelegt: 63,71 €" in msg and "Ausgezahlt" not in msg
-    assert msg.endswith("Simulation, keine Anlageberatung.")
     assert "geschätzt" not in msg
 
 
 def test_dividend_below_reinvest_minimum_is_paid_out_with_the_rule(tmp_path: Path) -> None:
     w = dividend_world(tmp_path, "1500", "0.50", "US", minimum="100")
-    (msg,) = run_day(w, tmp_path, Fake())
+    msg = booked_message(w, tmp_path)
     assert "Ausgezahlt: 63,71 €" in msg and "Wieder angelegt" not in msg
     assert "Regel: Netto unter dem Mindestbetrag von 100,00 €, stattdessen ausgezahlt" in msg
 
 
 def test_dividend_with_tax_and_paid_out(tmp_path: Path) -> None:
     w = dividend_world(tmp_path, "10000", "2.00", None, minimum="99999")
-    (msg,) = run_day(w, tmp_path, Fake())
+    msg = booked_message(w, tmp_path)
     assert "Brutto: 1.999,80 €" in msg
     assert "Kapitalertragsteuer 299,70 €, Soli 16,48 €, Kirchensteuer 0,00 €" in msg
     assert "Netto: 1.683,62 €" in msg
@@ -159,7 +178,11 @@ def test_english_and_split_at_4096(tmp_path: Path) -> None:
     notices = collect(w.engine, tmp_path, "p")
     assert notices == []  # nothing simulated yet
     w.sim.advance("p")
-    (notice,) = collect(w.engine, tmp_path, "p")
+    (due,) = collect(w.engine, tmp_path, "p")
+    assert due.expected and "expected, not yet confirmed" in n.render_notice(due, "en")
+    w2 = dividend_world(tmp_path / "x", "1500", "0.50", "US")
+    booked_message(w2, tmp_path / "x")
+    (notice,) = collect(w2.engine, tmp_path / "x", "p")
     assert notice.net == D("63.71")
     en = n.render_notice(notice, "en")
     assert "Gross: €74.95" in en and "creditable: €11.24" in en
