@@ -489,6 +489,14 @@ def test_entered_again_in_the_new_year_the_payment_for_the_old_tax_stays(tmp_pat
     assert app.cash(pid) == D("39.03")
 
 
+def test_a_withdrawal_is_refused_although_a_payment_was_booked_for_an_old_tax(app: App) -> None:
+    pid = make_fund(app)
+    app.run(pid, AFTER_TURN)
+    confirm(app, pid, "key", FUND_EX)  # cash 100.00 - 18.46 = 81.54 beside the year turn's payment
+    cancel(app, pid)
+    app.refuse(pid, 422, "real.cash_negative", kind="withdrawal", day="2025-01-08", amount="1.00")
+
+
 @pytest.mark.parametrize(("after_turn", "vorab_2024"), [(False, "160.30"), (True, "60.30")])
 def test_a_failed_distribution_and_the_vorabpauschale(
     tmp_path: Path, after_turn: bool, vorab_2024: str

@@ -882,8 +882,8 @@ class RealBookings:
         § 44 Abs. 1 Satz 7 EStG (for the Vorabpauschale via Abs. 1b): the investor provides the
         missing amount to the paying agent, as the year turn assumes too
         (``sim.engine._book_advance_tax``). Such a payment is an estimate: it is reversed again
-        when a later booking makes it unnecessary. A new booking alone never creates one, it is
-        refused for lack of cash.
+        when a later booking makes it unnecessary. A new booking alone never creates or raises one,
+        it is refused for lack of cash.
         """
         dropped = {e.sequence for e in tax_gone}
         kept = [e for e in after if e.sequence not in dropped]
@@ -907,7 +907,9 @@ class RealBookings:
             if taxed and missing > 0:
                 need[at] = missing
         have = {e.event_time: e.amount.amount for e in held if isinstance(e, Deposit)}
-        if need == have or not (cancels or held):
+        # Without a cancellation an earlier payment may shrink, never grow.
+        shrinks = bool(held) and all(v <= have.get(at, Decimal(0)) for at, v in need.items())
+        if need == have or not (cancels or shrinks):
             return tax_gone, tax_new
         # The payment must precede its taxes in the ledger: they are booked again after it.
         moved = [
