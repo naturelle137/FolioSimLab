@@ -283,35 +283,121 @@ def test_an_expected_distribution_reduces_the_vorabpauschale(tmp_path: Path) -> 
     assert r.json() == {"done": 1, "failed": []}
 
 
-def test_a_distribution_paid_in_the_next_year_is_deducted_once(tmp_path: Path) -> None:
-    """§ 18 Abs. 1 InvStG, 100 fund units, 100.00 at the start of 2024, 130.00 at its end and
-    the start of 2025, 160.00 at its end; distribution 100 x 1.00 with ex-date 2024-12-16, the
-    broker's credit dated 2025-01-08.
-    2024: 100 x 100 x 0.7 x 0.0229 = 160.30, less the 100.00 distributed = 60.30.
-    2025: 100 x 130 x 0.7 x 0.0253 = 230.23; nothing was distributed for 2025."""
-    app = App(tmp_path)
-    app.bars("FFF", {date(2024, 1, 2): "100", date(2024, 12, 16): "130",
-                     date(2024, 12, 30): "130", date(2025, 1, 2): "130",
-                     date(2025, 1, 8): "130", date(2025, 12, 30): "160",
+FUND_EX, FUND_JAN = date(2024, 12, 16), date(2025, 1, 8)
+BEFORE_TURN, AFTER_TURN = date(2024, 12, 30), FUND_JAN
+
+
+def make_fund(app: App) -> str:
+    """100 fund units, 100.00 at the start of 2024, 130.00 at its end and the start of 2025,
+    160.00 at its end; distribution 100 x 1.00 with ex-date 2024-12-16."""
+    app.bars("FFF", {date(2024, 1, 2): "100", FUND_EX: "130", BEFORE_TURN: "130",
+                     date(2025, 1, 2): "130", FUND_JAN: "130", date(2025, 12, 30): "160",
                      date(2026, 1, 2): "160"})  # fmt: skip
-    dividends(app, "FFF", [date(2024, 12, 16)])
+    dividends(app, "FFF", [FUND_EX])
     body = {
         "start_date": "2024-01-02", "start_capital": "0", "freistellungsauftrag_share": "0",
         "opening_positions": [{"isin": "IE000SYNTH03", "quantity": "100", "avg_cost": "90"}],
     }  # fmt: skip
     r = app.client.post("/api/portfolios", json={"name": "Echt", "config": body})
-    pid = str(r.json()["portfolio_id"])
-    app.run(pid, date(2025, 1, 8))
+    assert r.status_code == 201, r.text
+    return str(r.json()["portfolio_id"])
+
+
+def vorab(app: App, pid: str) -> list[tuple[int, D]]:
+    return [
+        (e.year, e.amount.amount) for e in app.ledger.events(pid) if isinstance(e, Vorabpauschale)
+    ]
+
+
+def confirm(app: App, pid: str, method: str, day: date) -> None:
     (row,) = expected(app, pid)
-    app.book(
-        pid, kind="dividend", day="2025-01-08", instrument_id="FFF", gross="100.00",
-        expectation_key=row["key"],
-    )  # fmt: skip
+    if method == "bulk" and day == FUND_EX:  # bulk books on the ex-date only
+        r = app.client.post(
+            f"/api/portfolios/{pid}/open-items",
+            json={"action": "confirm", "dividends": [row["key"]]},
+        )
+        assert r.json() == {"done": 1, "failed": []}, r.text
+        return
+    key = {} if method == "no_key" else {"expectation_key": row["key"]}
+    app.book(pid, kind="dividend", day=day.isoformat(), instrument_id="FFF", gross="100.00", **key)
+
+
+def cancel(app: App, pid: str) -> None:
+    (paid,) = booked(app, pid)
+    r = app.client.post(f"/api/portfolios/{pid}/real-bookings/{paid.sequence}/reverse", json={})
+    assert r.status_code == 201, r.text
+    assert len(expected(app, pid)) == 1
+
+
+# (first booking's date, booked after the year turn, cancelled after it, entered again after it,
+# date entered again). Left out as they cannot occur: a January date before the year turn, a
+# cancellation before a booking made after it, and a bulk confirmation dated in January.
+CASES = [
+    (first, late, gone, again_late, again)
+    for first in (FUND_EX, FUND_JAN)
+    for late in (False, True)
+    for gone in (False, True)
+    for again_late in (False, True)
+    for again in (FUND_EX, FUND_JAN)
+    if (late or first == FUND_EX)
+    and (gone or not late)
+    and (again_late or not gone)
+    and (again_late or again == FUND_EX)
+]
+
+
+@pytest.mark.parametrize("method", ["bulk", "key", "no_key"])
+@pytest.mark.parametrize(("first", "late", "gone", "again_late", "again"), CASES)
+def test_a_distribution_is_deducted_once_however_it_is_corrected(
+    tmp_path: Path, method: str, first: date, late: bool, gone: bool, again_late: bool,
+    again: date,
+) -> None:  # fmt: skip
+    """§ 18 Abs. 1 InvStG, data of :func:`make_fund`.
+    2024: 100 x 100 x 0.7 x 0.0229 = 160.30, less the 100.00 distributed = 60.30.
+    2025: 100 x 130 x 0.7 x 0.0253 = 230.23; nothing was distributed for 2025."""
+    if method == "bulk" and first == FUND_JAN:
+        pytest.skip("a bulk confirmation is dated on the ex-date")
+    app = App(tmp_path)
+    pid = make_fund(app)
+
+    def turn_if(after: bool) -> None:
+        if after:
+            app.run(pid, AFTER_TURN)
+
+    app.run(pid, BEFORE_TURN)
+    turn_if(late)
+    confirm(app, pid, method, first)
+    turn_if(gone)
+    cancel(app, pid)
+    turn_if(again_late)
+    confirm(app, pid, method, again)
+    app.run(pid, AFTER_TURN)
+    cancel(app, pid)  # once more, on the other date
+    confirm(app, pid, method, FUND_JAN if again == FUND_EX else FUND_EX)
     app.run(pid)
-    found = [e for e in app.ledger.events(pid) if isinstance(e, Vorabpauschale)]
-    assert [(e.year, e.amount.amount) for e in found] == [(2024, D("60.30")), (2025, D("230.23"))]
-    assert booked(app, pid)[0].vorab_year == 2024
-    assert any(e["payload"].get("vorab_year") == 2024 for e in app.journal(pid))
+    assert vorab(app, pid) == [(2024, D("60.30")), (2025, D("230.23"))]
+    (paid,) = booked(app, pid)
+    assert paid.vorab_year == (2024 if paid.event_time.year == 2025 else None)
+    assert expected(app, pid) == [] and app.cash(pid) > D(0)
+    if paid.vorab_year:
+        assert any(e["payload"].get("vorab_year") == 2024 for e in app.journal(pid))
+
+
+@pytest.mark.parametrize(("after_turn", "vorab_2024"), [(False, "160.30"), (True, "60.30")])
+def test_a_failed_distribution_and_the_vorabpauschale(
+    tmp_path: Path, after_turn: bool, vorab_2024: str
+) -> None:
+    """Marked failed before the year turn: nothing was distributed, 160.30 for 2024. Marked
+    failed after it: the booked Vorabpauschale stays 60.30, as closed years are not assessed
+    again (a stated limitation)."""
+    app = App(tmp_path)
+    pid = make_fund(app)
+    app.run(pid, AFTER_TURN if after_turn else BEFORE_TURN)
+    (row,) = expected(app, pid)
+    url = f"/api/portfolios/{pid}/dividend-expectations/fail"
+    assert app.client.post(url, params={"key": row["key"]}).status_code == 201
+    app.run(pid)
+    assert vorab(app, pid) == [(2024, D(vorab_2024)), (2025, D("230.23"))]
 
 
 def test_an_upgraded_depot_can_confirm_a_fund_distribution_of_a_closed_year(tmp_path: Path) -> None:
@@ -367,3 +453,30 @@ def test_confirmed_instalments_resize_the_expected_dividend(app: App) -> None:
     assert r.json() == {"done": 1, "failed": []}
     assert booked(app, pid)[0].gross.amount == D("66.00")
     assert app.cash(pid) == D("48.59")
+
+
+def test_a_cancelled_dividend_is_sized_on_the_units_held_now(app: App) -> None:
+    """As above, but the dividend is confirmed first and cancelled after the six instalments:
+    66 units x 1.00 = 66.00, KapESt 16.50, Soli 0.91, net 48.59."""
+    days = [date(2021, m, 1) for m in range(3, 9)]
+    ex = date(2021, 9, 1)
+    app.bars("AAA", {d: "10" for d in [*days, ex]})
+    dividends(app, "AAA", [ex])
+    plan = {"instrument_id": "AAA", "amount": "100.00", "day": 1, "start": "2021-03",
+            "end": "2021-08"}  # fmt: skip
+    body = {
+        "start_date": START.isoformat(), "start_capital": "0", "opening_positions": OPENING,
+        "freistellungsauftrag_share": "0", "savings_plans": [plan],
+    }  # fmt: skip
+    r = app.client.post("/api/portfolios", json={"name": "Echt", "config": body})
+    pid = str(r.json()["portfolio_id"])
+    app.run(pid)
+    out = portfolio(app, pid)
+    url = f"/api/portfolios/{pid}/open-items"
+    keys = [e["key"] for e in out["expected_dividends"]]
+    assert app.client.post(url, json={"action": "confirm", "dividends": keys}).json()["done"] == 1
+    savings = [e["key"] for e in out["expected_savings"]]
+    assert app.client.post(url, json={"action": "confirm", "savings": savings}).json()["done"] == 6
+    cancel(app, pid)
+    (row,) = expected(app, pid)
+    assert (row["gross"], row["net"]) == ("66.00", "48.59")

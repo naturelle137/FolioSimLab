@@ -305,10 +305,12 @@ class RealBookings:
         )
 
     def _resize_expected(
-        self, pid: str, before: list[LedgerEvent], after: list[LedgerEvent]
-    ) -> None:
+        self, pid: str, before: list[LedgerEvent], after: list[LedgerEvent],
+        keys: list[str] | None = None,
+    ) -> None:  # fmt: skip
         """A booking changed the units held before an open ex-date (a confirmed instalment, a
-        backdated trade): the expected dividend follows, at the dividend per share."""
+        backdated trade): the expected dividend follows, at the dividend per share. ``keys``
+        limits this to those expectations."""
 
         def units(events: list[LedgerEvent], iid: str, due: date) -> Decimal:
             state = LedgerState(pid, allow_negative_cash=True)
@@ -318,6 +320,8 @@ class RealBookings:
             return state.position(iid)
 
         for row in dividends.listing(self.engine, pid, dividends.EXPECTED):
+            if keys is not None and row.key not in keys:
+                continue
             old = units(before, row.instrument_id, row.due)
             new = units(after, row.instrument_id, row.due)
             if old == new:
@@ -474,8 +478,27 @@ class RealBookings:
         from foliosimlab.app.savings_expectations import reopen_for  # import cycle
 
         reopen_for(self.engine, pid, sequence)  # a confirmed instalment is expected again
-        dividends.reopen_for(self.engine, pid, sequence)
+        self._reopen_dividend(pid, target, raw)
         return booked
+
+    def _reopen_dividend(self, pid: str, target: LedgerEvent, raw: list[LedgerEvent]) -> None:
+        """A cancelled real dividend is expected again, on the units held now: its row was not
+        resized while it was booked."""
+        if not isinstance(target, DividendPaid):
+            return
+        fund = self.ledger.get_instrument(target.instrument_id).type is InstrumentType.ETF
+        last = self.sim.last_day(pid)
+        assert last is not None  # checked by the reversal
+        settled = date(last.year, 1, 1) if fund else date.min
+        keys = dividends.reopen_for(self.engine, pid, target.sequence, settled)
+        booked_at = [e for e in raw if e.sequence < target.sequence]
+        reversed_then = {e.reverses for e in booked_at if isinstance(e, Reversal)}
+        then = sorted(
+            (e for e in booked_at
+             if not isinstance(e, Reversal) and e.sequence not in reversed_then),
+            key=lambda e: (e.event_time, e.sequence),
+        )  # fmt: skip
+        self._resize_expected(pid, then, self.ledger.events(pid), keys)
 
     # -- checks ----------------------------------------------------------------------
     def _check_depot(self, pid: str, day: date | None) -> tuple[str, date]:

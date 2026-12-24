@@ -818,7 +818,14 @@ Quellensteuer und Netto: auf der Depotseite, im Journal und in der täglichen Na
 und Guthaben ändern sich erst, wenn du **Gutschrift bestätigst** (Formular vorbelegt; Datum,
 Brutto und Steuern aus der Abrechnung eintragen). **Ausgefallen** schließt den Eintrag ohne
 Buchung. Bestätigst du Sparplan-Ausführungen oder erfasst du Trades mit Datum vor dem Ex-Tag,
-passt sich die erwartete Dividende an den dann gehaltenen Bestand an.
+passt sich die erwartete Dividende an den dann gehaltenen Bestand an; ebenso, wenn du eine
+bestätigte Dividende stornierst.
+
+Eine zum Jahreswechsel noch erwartete oder schon gebuchte Fondsausschüttung mindert die
+Vorabpauschale dieses Jahres; eine spätere Korrektur zieht sie nicht ein zweites Mal ab.
+Abgeschlossene Jahre werden nicht neu berechnet: Setzt du eine solche Ausschüttung erst nach dem
+Jahreswechsel auf **Ausgefallen** oder trägst andere Beträge ein, bleibt die gebuchte
+Vorabpauschale unverändert.
 
 Startseite und Depotseite zeigen nur eine Zeile („N Ausführungen offen · M Dividenden offen“).
 Darin bestätigst du alle oder ausgewählte Posten auf einmal zum erwarteten Wert (Sparplan:

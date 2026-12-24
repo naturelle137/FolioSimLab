@@ -465,7 +465,13 @@ trading day) the dividend shows as **expected** with estimated gross, withholdin
 the depot page, in the journal and in the daily message. Holdings and cash change only when you
 **confirm the credit** (form pre-filled; enter day, gross and taxes from the statement).
 **Failed** closes it without a booking. Confirming savings-plan instalments or entering trades
-dated before the ex-date resizes the expected dividend to the units then held.
+dated before the ex-date resizes the expected dividend to the units then held; so does cancelling
+a confirmed dividend.
+
+A fund distribution still expected or already booked at the turn of the year reduces that year's
+Vorabpauschale; correcting it later does not deduct it a second time. Closed years are not
+assessed again: if you mark such a distribution **Failed** after the turn of the year, or enter
+other figures, the booked Vorabpauschale stays as it is.
 
 Start screen and depot page show one line ("N executions open · M dividends open"). There you
 confirm all or selected items at once at their expected values (savings plan: close of the plan

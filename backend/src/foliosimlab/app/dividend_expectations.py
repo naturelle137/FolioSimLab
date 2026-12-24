@@ -123,14 +123,22 @@ def resolve(
         )  # fmt: skip
 
 
-def reopen_for(engine: Engine, portfolio_id: str, sequence: int) -> None:
-    """The real dividend of ``sequence`` was cancelled: it is expected again."""
+def reopen_for(engine: Engine, portfolio_id: str, sequence: int, settled_before: date) -> list[str]:
+    """The real dividend of ``sequence`` was cancelled: it is expected again; returns its keys.
+
+    A fund distribution due before ``settled_before`` is in ``in_vorab``: at that year turn it was
+    either still expected or booked into its year, so that Vorabpauschale deducted it
+    (§ 18 Abs. 1 Satz 2 InvStG).
+    """
+    q = {"p": portfolio_id, "q": sequence, "s": settled_before.isoformat()}
+    where = " WHERE portfolio_id=:p AND booking_sequence=:q"
     with engine.begin() as c:
+        keys = [r[0] for r in c.execute(text("SELECT key FROM dividend_expectation" + where), q)]
         c.execute(
             text("UPDATE dividend_expectation SET status='expected', booking_sequence=NULL, "
-                 "resolved_at=NULL, unverified=0 WHERE portfolio_id=:p AND booking_sequence=:q"),
-            {"p": portfolio_id, "q": sequence},
+                 "resolved_at=NULL, unverified=0, in_vorab=(in_vorab OR due < :s)" + where), q,
         )  # fmt: skip
+    return keys
 
 
 def resize(
