@@ -33,6 +33,7 @@ from typing import Any, Protocol
 from sqlalchemy import Engine, text
 
 from foliosimlab.app import savings_expectations as expectations
+from foliosimlab.app import vorabpauschale_forecast as vorab
 from foliosimlab.app.event_notices import LotView, Notice, collect, recent
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
@@ -237,6 +238,27 @@ _EN_MESSAGE = {
     "warn_expected": "- Savings plan {name} of {day} ({amount}) is still unconfirmed "
     "({age} trading days): enter the broker's execution or mark it failed",
     "footer": "Simulation, not investment advice.",
+    "v_head": 'Depot "{name}": Vorabpauschale {year}, debited by the broker in early {next} '
+    "(estimate)",
+    "v_fund": "- {name}: Vorabpauschale {vorab}, tax without allowance {tax}",
+    "v_fund_na": "- {name}: not modelled ({reason})",
+    "v_reason_basiszins": "no Basiszins for the year",
+    "v_reason_fund_type": "fund type unknown",
+    "v_reason_currency": "currency not modelled",
+    "v_reason_price": "price missing",
+    "v_reason_price_history": "price history does not reach the start of the year",
+    "v_not_modelled": 'Depot "{name}": Vorabpauschale {year} not modelled.',
+    "v_sum_allowance": "Tax with the full saver's allowance {next}: {amount}",
+    "v_sum_none": "Tax if the exemption order here is 0 EUR: {amount}",
+    "v_covered": "Cash {cash}: enough, also without an exemption order here.",
+    "v_short": "Cash {cash}: not enough without an exemption order here, {missing} missing.",
+    "v_short_covered": "With the full saver's allowance it is enough.",
+    "v_unknown": "Cash {cash}: cannot be checked, not every fund is modelled.",
+    "v_partial": "The sums leave out the funds that are not modelled.",
+    "v_upper": "Positions taken over this year count as held all year and earlier "
+    "distributions are unknown: an upper estimate.",
+    "v_debit": 'Depot "{name}": Vorabpauschale {year} recorded: {amount} debited on {day}.',
+    "v_debit_none": 'Depot "{name}": Vorabpauschale {year} marked as not debited (0.00 EUR).',
     "test": "FolioSimLab: test message. Notifications work.",
     "nothing": "No depot to report yet.",
     "w_depot": 'Weekly digest, depot "{name}" as of {day}',
@@ -331,6 +353,27 @@ _DE_MESSAGE = {
     "warn_expected": "- Sparplan {name} vom {day} ({amount}) ist noch nicht bestätigt "
     "({age} Handelstage): Ausführung des Brokers erfassen oder als ausgefallen markieren",
     "footer": "Simulation, keine Anlageberatung.",
+    "v_head": "Depot „{name}“: Vorabpauschale {year}, Abbuchung durch den Broker Anfang {next} "
+    "(Schätzung)",
+    "v_fund": "- {name}: Vorabpauschale {vorab}, Steuer ohne Freibetrag {tax}",
+    "v_fund_na": "- {name}: nicht modelliert ({reason})",
+    "v_reason_basiszins": "kein Basiszins für das Jahr",
+    "v_reason_fund_type": "Fondsart unbekannt",
+    "v_reason_currency": "Währung nicht modelliert",
+    "v_reason_price": "Kurs fehlt",
+    "v_reason_price_history": "Kurshistorie reicht nicht bis zum Jahresanfang",
+    "v_not_modelled": "Depot „{name}“: Vorabpauschale {year} nicht modelliert.",
+    "v_sum_allowance": "Steuer mit vollem Sparer-Pauschbetrag {next}: {amount}",
+    "v_sum_none": "Steuer, falls der Freistellungsauftrag hier 0 € ist: {amount}",
+    "v_covered": "Guthaben {cash}: reicht, auch ohne Freistellungsauftrag hier.",
+    "v_short": "Guthaben {cash}: reicht ohne Freistellungsauftrag hier nicht, fehlen {missing}.",
+    "v_short_covered": "Mit vollem Sparer-Pauschbetrag reicht es.",
+    "v_unknown": "Guthaben {cash}: nicht prüfbar, nicht jeder Fonds ist modelliert.",
+    "v_partial": "Die Summen enthalten die nicht modellierten Fonds nicht.",
+    "v_upper": "In diesem Jahr übernommene Positionen zählen als ganzjährig gehalten, frühere "
+    "Ausschüttungen sind unbekannt: obere Schätzung.",
+    "v_debit": "Depot „{name}“: Vorabpauschale {year} erfasst: {amount} am {day} abgebucht.",
+    "v_debit_none": "Depot „{name}“: Vorabpauschale {year} als ausgefallen markiert (0,00 €).",
     "test": "FolioSimLab: Testnachricht. Benachrichtigungen funktionieren.",
     "nothing": "Noch kein Depot zum Berichten.",
     "w_depot": "Wochenbericht Depot „{name}“ – Stand {day}",
@@ -762,6 +805,101 @@ def render_warnings(w: DepotWarnings, lang: str = "de") -> str:
     return "\n".join(lines)
 
 
+def render_vorab(name: str, item: vorab.Item, lang: str = "de") -> str:
+    """The forecast (or still expected debit) of one year, one line per fund."""
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    lines = [m["v_head"].format(name=name, year=item.year, next=item.year + 1)]
+    for f in item.funds:
+        if f.reason:
+            lines.append(m["v_fund_na"].format(name=f.name, reason=m[f"v_reason_{f.reason}"]))
+        elif f.vorabpauschale and f.tax is not None:
+            lines.append(
+                m["v_fund"].format(
+                    name=f.name, vorab=_eur(f.vorabpauschale, lang), tax=_eur(f.tax, lang)
+                )
+            )
+    assert item.tax_allowance is not None and item.tax_no_allowance is not None
+    assert item.cash is not None
+    lines.append(
+        m["v_sum_allowance"].format(next=item.year + 1, amount=_eur(item.tax_allowance, lang))
+    )
+    lines.append(m["v_sum_none"].format(amount=_eur(item.tax_no_allowance, lang)))
+    cash = _eur(item.cash, lang)
+    if item.cash_check == "short":
+        assert item.missing is not None
+        lines.append(m["v_short"].format(cash=cash, missing=_eur(item.missing, lang)))
+        if item.covered_with_allowance:
+            lines.append(m["v_short_covered"])
+    elif item.cash_check in ("covered", "unknown"):
+        lines.append(m[f"v_{item.cash_check}"].format(cash=cash))
+    if not item.complete:
+        lines.append(m["v_partial"])
+    if item.upper_estimate:
+        lines.append(m["v_upper"])
+    return "\n".join(lines)
+
+
+VORAB_SENT = "vorabpauschale_notified"  # setting: keys of the messages already sent
+VORAB_MESSAGE_FROM = 24  # of December: the last week of the year
+
+
+def vorab_messages(
+    engine: Engine, data_dir: Path, settings: NotificationSettings, today: date, lang: str
+) -> list[tuple[str, str]]:
+    """Unsent Vorabpauschale messages as (dedup key, text): the estimate from 24 December until
+    the debit is recorded, then one with the booked amount. Nothing without a fund whose
+    Vorabpauschale is above 0 (#404)."""
+    if "new_decision" not in settings.events:
+        return []
+    with engine.connect() as c:
+        row = c.execute(text("SELECT value FROM setting WHERE key=:k"), {"k": VORAB_SENT}).scalar()
+    sent = set(json.loads(row)) if row else set()
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    names = depot_names(engine)
+    store = MarketStore(data_dir)
+    out: list[tuple[str, str]] = []
+    for pid in active_ids(engine):
+        if (settings.depots is not None and pid not in settings.depots) or (
+            kind_of(engine, pid) != "real"
+        ):
+            continue
+        try:
+            name = names.get(pid, pid)
+            for year, (amount, day) in vorab.recorded(engine, pid, today.year - 1).items():
+                key = f"{pid}:{year}:debit:{amount}"
+                if key not in sent:
+                    text_key = "v_debit" if amount else "v_debit_none"
+                    message = m[text_key].format(
+                        name=name, year=year, amount=_eur(amount, lang), day=_day(day, lang)
+                    )
+                    out.append((key, message))
+            for item in vorab.status(engine, store, pid, today):
+                key = f"{pid}:{item.year}:estimate"
+                if (
+                    item.state in ("forecast", "expected")
+                    and item.vorabpauschale > 0
+                    and today >= date(item.year, 12, VORAB_MESSAGE_FROM)
+                    and key not in sent
+                ):
+                    out.append((key, render_vorab(name, item, lang)))
+        except Exception:  # one depot must not silence the others
+            log.warning("vorabpauschale message failed for a depot", exc_info=True)
+    return out
+
+
+def mark_vorab_sent(engine: Engine, key: str) -> None:
+    with engine.begin() as c:
+        row = c.execute(text("SELECT value FROM setting WHERE key=:k"), {"k": VORAB_SENT}).scalar()
+        keys = sorted({*(json.loads(row) if row else []), key})
+        c.execute(
+            text(
+                "INSERT INTO setting (key, value) VALUES (:k, :v) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+            ),
+            {"k": VORAB_SENT, "v": json.dumps(keys)},
+        )
+
+
 def is_quiet(s: DepotSummary, quiet_pct: Decimal, has_warning: bool, has_event: bool) -> bool:
     """A depot with a known day change below the threshold, no warning and no event."""
     if has_warning or has_event or s.value is None or s.change_pct is None:
@@ -1124,6 +1262,7 @@ def preview(
         names = depot_names(engine)
         for pid, items in notices.items():
             blocks += render_notice_blocks(names.get(pid, pid), items, lang)
+        blocks += [body for _, body in vorab_messages(engine, data_dir, s, today, lang)]
     messages = chunk(blocks, m["footer"])
     if not messages:
         messages = [f"{m['nothing']}\n\n{m['footer']}"]
@@ -1200,10 +1339,15 @@ def notify_run(
         for message in messages:
             notifier.send(message)
         sent = bool(messages)
+        m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+        for key, body in vorab_messages(engine, data_dir, settings, today, lang):
+            for message in chunk([body], m["footer"]):
+                notifier.send(message)
+            mark_vorab_sent(engine, key)
+            sent = True
         target = weekly_due(settings, today)
         if target is not None:
             weekly = weekly_summaries(engine, data_dir, target, settings.depots)
-            m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
             for message in chunk([render_weekly(x, lang) for x in weekly], m["footer"]):
                 notifier.send(message)
                 sent = True

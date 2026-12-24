@@ -17,6 +17,7 @@ from sqlalchemy import text
 from foliosimlab.api.settings import fee_profiles
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import savings_expectations as expectations
+from foliosimlab.app import vorabpauschale_forecast
 from foliosimlab.app.backup import BackupError, create_backup
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
 from foliosimlab.app.ledger_service import LedgerService, encode_event
@@ -461,6 +462,8 @@ class PortfolioOut(BaseModel):
     auto_confirm_savings: bool = False  # book savings plans at the close (#381)
     # Open instalments of a real depot, "erwartet" until confirmed or failed (#381).
     expected_savings: list[ExpectedSavingsOut] = []
+    # Vorabpauschale of a real depot: forecast, expected or just recorded (#404).
+    vorabpauschale: list[dict[str, Any]] = []
 
 
 def _instrument_name(master: InstrumentMaster, iid: str) -> str:
@@ -536,6 +539,7 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         archived=admin.is_archived(request.app.state.engine, pid),
         shadow_of=admin.shadow_of(request.app.state.engine, pid),
         auto_confirm_savings=admin.auto_confirms_savings(request.app.state.engine, pid),
+        vorabpauschale=_vorab(request, pid),
         expected_savings=[
             ExpectedSavingsOut(
                 key=e.key,
@@ -547,6 +551,14 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
             for e in expectations.listing(request.app.state.engine, pid, expectations.EXPECTED)
         ],
     )
+
+
+def _vorab(request: Request, pid: str) -> list[dict[str, Any]]:
+    store = MarketStore(request.app.state.data_dir)
+    return [
+        x.to_dict()
+        for x in vorabpauschale_forecast.status(request.app.state.engine, store, pid, _today())
+    ]
 
 
 class PortfolioPatch(BaseModel):
@@ -663,7 +675,10 @@ def get_journal(request: Request, pid: str) -> list[dict[str, Any]]:
             "reversible": e.source == SOURCE_REAL
             and not isinstance(e, Reversal)
             and e.sequence not in cancelled
-            and not (e.causation_id or "").startswith(f"{pid}:"),
+            and (
+                not (e.causation_id or "").startswith(f"{pid}:")
+                or (e.causation_id or "").startswith(f"{pid}:vorabpauschale:")
+            ),
             "savings_plan_execution": e.causation_id == SAVINGS_PLAN_CAUSE,
         }
         for e in events
@@ -695,6 +710,13 @@ class RealBookingOut(BaseModel):
     sequences: list[int]  # the real events booked
     reversed: list[int]  # estimates and earlier entries cancelled by it
     estimated_taxes: int  # estimated tax events booked or corrected after it
+
+
+class VorabDebitIn(BaseModel):
+    """The broker's debit for the Vorabpauschale; 0: nothing was debited ("ausgefallen")."""
+
+    amount: Decimal
+    day: date
 
 
 class ReverseIn(BaseModel):
@@ -730,6 +752,23 @@ def record_real_booking(request: Request, pid: str, body: RealBookingIn) -> Real
         raise _real_error(exc) from exc
     return RealBookingOut(
         sequences=done.sequences, reversed=done.reversed, estimated_taxes=done.estimated_taxes
+    )
+
+
+@router.post("/api/portfolios/{pid}/vorabpauschale/{year}", status_code=201)
+def record_vorabpauschale(
+    request: Request, pid: str, year: int, body: VorabDebitIn
+) -> RealBookingOut:
+    """Record the broker's debit for the Vorabpauschale of ``year`` (0: nothing debited)."""
+    service = _real_bookings(request, pid)
+    try:
+        done = service.record_vorab(pid, year, body.amount, body.day)
+    except RealBookingError as exc:
+        raise _real_error(exc) from None
+    return RealBookingOut(
+        sequences=done.sequences,
+        reversed=done.reversed,
+        estimated_taxes=done.estimated_taxes,
     )
 
 

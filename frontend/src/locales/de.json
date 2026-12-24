@@ -956,7 +956,11 @@
         "sim_job_running": "Es läuft gerade eine Berechnung. Bitte danach erneut versuchen.",
         "sim_portfolio_unknown": "Depot unbekannt.",
         "proposal_unknown": "Der Vorschlag, aus dem die Buchung stammt, ist unbekannt.",
-        "proposal_not_accepted": "Der Vorschlag wurde nicht angenommen."
+        "proposal_not_accepted": "Der Vorschlag wurde nicht angenommen.",
+        "vorab_unknown": "Für dieses Jahr ist keine Vorabpauschale offen.",
+        "vorab_recorded": "Die Abbuchung dieses Jahres ist schon erfasst.",
+        "vorab_day_early": "Der Tag der Abbuchung muss ab dem {value} liegen.",
+        "must_not_be_negative": "Der Wert darf nicht negativ sein."
       },
       "fromProposal": "Vorbelegt aus dem angenommenen Vorschlag (Order {n} von {total}): {kind} {quantity} × {name} zum letzten Schlusskurs {price} vom {day}. Bitte mit der Abrechnung des Brokers abgleichen und anpassen; es wird nichts an den Broker gesendet."
     },
@@ -1032,7 +1036,54 @@
         "expectation_unknown": "Diese erwartete Ausführung gibt es nicht."
       }
     },
-    "proposalBooked": "Gebucht als Buchung Nr. {sequences} – zum Vorschlag {proposal}."
+    "proposalBooked": "Gebucht als Buchung Nr. {sequences} – zum Vorschlag {proposal}.",
+    "vorab": {
+      "title": "Vorabpauschale {year}",
+      "estimate": "Schätzung",
+      "expected": "erwartet",
+      "introForecast": "Dein Broker bucht die Steuer darauf voraussichtlich Anfang {next} ab. Sie nutzt den Sparer-Pauschbetrag von {next}.",
+      "introBooked": "Die Abbuchung ist Anfang {next} fällig. Nichts wurde gebucht, solange du sie nicht erfasst.",
+      "basiszins": "Basiszins {year}: {rate} (§ 18 Abs. 4 InvStG)",
+      "source": "– BMF-Schreiben vom {date}.",
+      "notModelled": "Nicht modelliert: Für dieses Depot lässt sich die Vorabpauschale nicht berechnen.",
+      "sumNone": "Steuer, falls der Freistellungsauftrag hier 0 € ist",
+      "sumAllowance": "Steuer mit vollem Sparer-Pauschbetrag {next} ({allowance})",
+      "cash": "Guthaben im Depot",
+      "covered": "Guthaben reicht – gerechnet ohne Freistellungsauftrag.",
+      "short": "Guthaben reicht nicht – fehlen {missing} (ohne Freistellungsauftrag gerechnet).",
+      "shortCovered": "Mit vollem Sparer-Pauschbetrag würde es reichen.",
+      "unknown": "Nicht prüfbar: nicht jeder Fonds ist modelliert.",
+      "partial": "Die Summen enthalten die nicht modellierten Fonds nicht.",
+      "upper": "Übernommene Positionen zählen als ganzjährig gehalten, frühere Ausschüttungen sind unbekannt – obere Schätzung.",
+      "estimateBooked": "Eine geschätzte Steuer ist bereits gebucht; der erfasste Betrag ersetzt sie.",
+      "recordHint": "Trage ein, was der Broker abgebucht hat. Reicht das Guthaben nicht, wird die Differenz als Einzahlung gebucht.",
+      "amount": "Abgebuchter Betrag (EUR)",
+      "day": "Tag der Abbuchung",
+      "save": "Abbuchung erfassen",
+      "none": "Ausgefallen",
+      "invalidAmount": "Bitte einen Betrag mit höchstens zwei Nachkommastellen eingeben (0 ist erlaubt).",
+      "dayRange": "Der Tag muss zwischen {from} und {to} liegen.",
+      "recorded": "Abgebucht: {amount} am {date}.",
+      "recordedNone": "Ausgefallen: nichts abgebucht (erfasst zum {date}).",
+      "paidIn": "{amount} wurden als Einzahlung gebucht, weil das Guthaben nicht reichte.",
+      "valueStart": "Wert am Jahresanfang ({date})",
+      "valueEnd": "Wert am Jahresende / letzter Kurs ({date})",
+      "basisertrag": "Basisertrag (70 % x Basiszins)",
+      "cap": "Höchstens der Wertzuwachs",
+      "distributions": "Ausschüttungen",
+      "amountFund": "Vorabpauschale",
+      "exemption": "Steuerpflichtig (Teilfreistellung {share})",
+      "fundTax": "Steuer ohne Freibetrag",
+      "fundNotModelled": "Nicht modelliert: {reason}.",
+      "prorated": "Im Jahr gekauft: anteilig je Monat (§ 18 Abs. 2 InvStG).",
+      "reason": {
+        "basiszins": "kein Basiszins für das Jahr",
+        "fund_type": "Fondsart unbekannt",
+        "currency": "Währung nicht modelliert",
+        "price": "Kurs fehlt",
+        "price_history": "Kurshistorie reicht nicht bis zum Jahresanfang"
+      }
+    }
   },
   "strategy": {
     "hold": {

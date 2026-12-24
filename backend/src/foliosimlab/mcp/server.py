@@ -200,6 +200,20 @@ def make_mcp(app: FastAPI) -> FastMCP:
         )
 
     @server.tool()
+    def record_vorabpauschale_debit(
+        portfolio_id: str, year: int, amount: Decimal, day: date
+    ) -> dict[str, Any]:
+        """Record what the broker debited for the Vorabpauschale of ``year`` on a real depot
+        (``amount`` 0: nothing was debited, "ausgefallen"), dated ``day`` in ``year + 1``. It
+        replaces the estimate. ``get_portfolio`` shows the forecast and the expected debit under
+        ``vorabpauschale``. No broker connection."""
+        return result(
+            portfolios.record_vorabpauschale(
+                request, portfolio_id, year, portfolios.VorabDebitIn(amount=amount, day=day)
+            )
+        )
+
+    @server.tool()
     def reconcile_depot(
         portfolio_id: str,
         statement: str,

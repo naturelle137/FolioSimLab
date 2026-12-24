@@ -463,6 +463,20 @@ notices nor for the drawdown rule.
   decision. It is an external flow in TWR/XIRR, not a return; nothing is sold
   and no overdraft is used. Not simulated: the investor not paying, which the
   paying agent reports to the tax office (§ 44 Abs. 1 Satz 10-11).
+- Real depot (#404): the broker debits that tax, so from calendar year 2026 on
+  (`tax.engine.BROKER_DEBIT_FROM`) the engine books only the `Vorabpauschale`
+  records, no tax event and no `tax_shortfall` (`broker_debits_vorab`). The
+  debit is "erwartet" until `RealBookings.record_vorab` books the broker's
+  amount (0 = not debited) as `TaxPaid` with source `real` and causation
+  `<pid>:vorabpauschale:<year>`, plus a real `Deposit` for missing cash, which
+  the shadow alternatives do not mirror. A later loss never refunds the part
+  that was not debited. A year already booked as an estimate (upgrade after
+  January) keeps it until a debit is recorded, which replaces it. The card and
+  the Telegram message come from `app/vorabpauschale_forecast.py`: the same
+  `TaxEngine._assess` with the last close (at most 14 days old) as year-end
+  price; tax with the full Sparer-Pauschbetrag of the following year and with a
+  Freistellungsauftrag of 0 here; the cash check uses the latter. Dedup of the
+  messages: setting `vorabpauschale_notified`. No schema change.
 - Splits and duplicate providers: `data.ports.effective_actions` collapses
   stored corporate actions to one per (ex-date, kind), smallest provider id
   first; the clock, `fund_prices`, the strategy price history and the

@@ -62,6 +62,10 @@ or restores. `delete_portfolio(portfolio_id, confirm_name)` needs the exact name
 first and then removes the portfolio with its events (refused while a job runs). Archived portfolios
 are not advanced by the daily run.
 
+`record_vorabpauschale_debit(portfolio_id, year, amount, day)` records what the broker debited for
+the Vorabpauschale (0: nothing). `get_portfolio` returns forecast and expected debit under
+`vorabpauschale`.
+
 `record_real_transaction(portfolio_id, kind, day, …)` records what the broker actually did on a real
 depot (`kind`: `buy`, `sell`, `savings_plan`, `dividend`, `fee`, `deposit`, `withdrawal`; `day` up to the
 last calculated day, also in the past). Trades take `instrument_id`, `quantity`, `price`, `fee`; a

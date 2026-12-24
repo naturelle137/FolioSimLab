@@ -47,6 +47,12 @@ prices (``fund_prices``), taxed like other income after Teilfreistellung
 amount from the gain (§ 19 Abs. 1 InvStG). Each calculation is returned as a
 ``Vorabpauschale`` event per fund, to be recorded like the taxes; a replay gets
 these records (``booked``) and applies them without reading prices again (#304).
+Real depot (``broker_debits_vorab``): the broker debits the tax on the Vorabpauschale itself,
+so from calendar year ``BROKER_DEBIT_FROM`` on the engine records the amounts per lot but emits
+no tax events; the investor records what the broker took (``app.real_booking``). A year whose
+estimate is already booked keeps it. Until and unless money is recorded, no later loss refunds
+the part that was never debited.
+
 Opening positions (``TransferIn``, an existing depot taken over): a later sale deducts the
 given average acquisition cost (§ 20 Abs. 4 Satz 1 EStG), one lot per position, so FIFO
 (§ 20 Abs. 4 Satz 7 EStG) cannot order purchases inside it (flag
@@ -69,6 +75,7 @@ from decimal import Decimal
 from typing import NamedTuple
 
 from foliosimlab.core.events import (
+    SOURCE_REAL,
     TAX_BOOKINGS,
     Buy,
     CashMerger,
@@ -104,6 +111,13 @@ from foliosimlab.tax.withholding import rule_for as withholding_rule
 
 EUR = "EUR"
 ZERO = Decimal(0)
+BROKER_DEBIT_FROM = 2026  # first calendar year whose debit a real depot waits for (#404)
+
+
+def vorab_cause(portfolio_id: str, year: int) -> str:
+    """``causation_id`` of the tax events on the Vorabpauschale of ``year``."""
+    return f"{portfolio_id}:vorabpauschale:{year}"
+
 
 VORABPAUSCHALE = "vorabpauschale_not_modelled"  # no fund price source or no Basiszins for the year
 WITHHOLDING_CREDIT = "withholding_credit_not_modelled"  # unknown country / inside a fund
@@ -138,6 +152,12 @@ class FundYear(NamedTuple):
     start: Decimal  # at the first trading day with a price
     end: Decimal  # at the last trading day
     start_day: date  # date of the price behind ``start``
+
+
+class LotAssessment(NamedTuple):
+    lot: Lot
+    prices: FundYear
+    distributed: Decimal  # this year's distributions on the lot
 
 
 # ``None`` when a price is missing (stops the step, no invented prices).
@@ -191,6 +211,8 @@ class _Year:
     paid: dict[str, Decimal] = field(
         default_factory=lambda: {"kapest": ZERO, "soli": ZERO, "kist": ZERO}
     )
+    # Tax counted in ``paid`` that the broker has not (or not fully) debited, per kind.
+    undebited: dict[str, Decimal] = field(default_factory=dict)
 
 
 def creditable_withholding(
@@ -214,7 +236,11 @@ class TaxEngine:
         split_rules_from: int = 0,  # earlier years: rebuilt as booked up to v1.1.5
         credit_rules_from: date = date.min,  # earlier dividends: credit as booked before #235
         booked: Iterable[LedgerEvent] = (),  # recorded ledger: its Vorabpauschalen are applied
+        broker_debits_vorab: bool = False,  # a real depot (module docstring)
     ) -> None:
+        booked = list(booked)
+        self.broker_debits_vorab = broker_debits_vorab
+        self._vorab_taxes = [b for b in booked if isinstance(b, TaxPaid | TaxRefund)]
         self.fund_prices = fund_prices
         self._booked: dict[int, dict[str, Vorabpauschale]] = {}  # year -> fund -> record
         for b in booked:
@@ -248,6 +274,7 @@ class TaxEngine:
         other._locked = set(self._locked)
         other._taxed, other._dist = dict(self._taxed), dict(self._dist)
         other._received = dict(self._received)
+        other._booked = dict(self._booked)
         other.flags, other.summaries = list(self.flags), list(self.summaries)
         if self._cur is not None:
             other._cur = replace(self._cur, paid=dict(self._cur.paid))
@@ -520,8 +547,92 @@ class TaxEngine:
             records, added = self._vorab_for_year(y, when)
             out += records
             if added:
-                out += self._settle(f"vorabpauschale:{y}", when)
+                taxes = self._settle(f"vorabpauschale:{y}", when)
+                out += [] if self._debited_by_broker(y, taxes) else taxes
         return out
+
+    def _debited_by_broker(self, y: int, taxes: list[LedgerEvent]) -> bool:
+        """Whether the tax on the Vorabpauschale of ``y`` is the broker's to debit; if so, note
+        how much of the estimate no recorded debit covers."""
+        if not self.broker_debits_vorab or y < BROKER_DEBIT_FROM:
+            return False
+        cause = vorab_cause(self._state.portfolio_id, y)
+        booked = [t for t in self._vorab_taxes if t.causation_id == cause]
+        if any(t.source != SOURCE_REAL for t in booked):  # estimate booked before #404
+            return False
+        cur = self._cur
+        assert cur is not None
+        for t in taxes:
+            assert isinstance(t, TaxPaid | TaxRefund)
+            cur.undebited[t.kind] = t.amount.amount
+        for t in booked:
+            assert isinstance(t, TaxPaid | TaxRefund)
+            sign = 1 if isinstance(t, TaxPaid) else -1
+            cur.undebited[t.kind] = cur.undebited.get(t.kind, ZERO) - sign * t.amount.amount
+        return True
+
+    def assess_year(
+        self, y: int, prices: FundPrices, booked: frozenset[str] = frozenset()
+    ) -> dict[str, list[LotAssessment] | str]:
+        """The Vorabpauschale of year ``y`` per fund as of the events processed so far, with
+        ``prices``; changes nothing. A fund that cannot be calculated gets a reason instead;
+        a late start price does not stop the funds in ``booked`` (they are taxed as booked)."""
+        trial = self.fork()
+        trial.start_day(date(y, 1, 1))  # earlier years are settled; distributions are ``y``'s
+        trial.fund_prices = prices
+        zins = basiszins_for(y)
+        out: dict[str, list[LotAssessment] | str] = {}
+        funds = [x for x in trial._state.lots if trial._is_fund(x.instrument_id)]
+        for iid in sorted({x.instrument_id for x in funds}):
+            lots = [x for x in funds if x.instrument_id == iid]
+            if zins is None:
+                out[iid] = "basiszins"
+            elif trial._inst(iid).fund_type is None:
+                out[iid] = "fund_type"
+            elif any(x.currency != EUR for x in lots):
+                out[iid] = "currency"
+            elif (found := prices(iid, y)) is None:
+                out[iid] = "price"
+            elif iid not in booked and found.start_day > date(y, *START_PRICE_LATEST):
+                out[iid] = "price_history"
+            else:
+                out[iid] = [
+                    LotAssessment(x, found, trial._dist.get(x.lot_id, ZERO) * x.quantity)
+                    for x in lots
+                ]
+        return out
+
+    def vorab_amounts(
+        self, y: int, lots: list[LotAssessment]
+    ) -> dict[int, Decimal]:  # § 18 Abs. 1-2 InvStG, the formula of the booking itself
+        """Vorabpauschale per lot id of one fund's assessed ``lots``."""
+        trial = self.fork()
+        trial.fund_prices = lambda iid, year: lots[0].prices
+        zins = basiszins_for(y)
+        assert zins is not None
+        dist = {a.lot.lot_id: a.distributed / a.lot.quantity for a in lots}
+        records = trial._assess(
+            y, datetime(y, 12, 31, tzinfo=UTC), max(zins, ZERO), [a.lot for a in lots], dist
+        )
+        return dict(records[lots[0].lot.instrument_id].lots)
+
+    def tax_on_income(self, year: int, income: Decimal, allowance_share: Decimal) -> Decimal:
+        """Tax (KapESt, Soli, KiSt) that fund income of ``income`` (after Teilfreistellung)
+        causes at the start of ``year``, with ``allowance_share`` of the Sparer-Pauschbetrag
+        (§ 20 Abs. 9 EStG) here and the loss pots carried in (§ 20 Abs. 6 EStG)."""
+        trial = self.fork()
+        trial.profile = replace(self.profile, freistellungsauftrag_share=allowance_share)
+        trial._roll_year(year)
+        assert trial._cur is not None
+        cur = trial._cur
+
+        def total() -> Decimal:
+            s = trial._compute(cur)[0]
+            return s.kapest + s.soli + s.church_tax
+
+        before = total()
+        cur.other += income
+        return total() - before
 
     def _vorab_for_year(self, y: int, at: datetime) -> tuple[list[LedgerEvent], bool]:
         """Add the Vorabpauschale of year ``y`` to the open year: from the recorded events if
@@ -680,6 +791,7 @@ class TaxEngine:
         target = {"kapest": s.kapest, "soli": s.soli, "kist": s.church_tax}
         out: list[LedgerEvent] = []
         for kind, want in target.items():
+            want = max(want, cur.undebited.get(kind, ZERO))
             delta = want - cur.paid[kind]
             if delta == 0:
                 continue
