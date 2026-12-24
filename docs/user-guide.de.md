@@ -553,7 +553,9 @@ Reicht das Guthaben nicht, bucht die App die Differenz als Einzahlung. Ein storn
 Eintrag macht die Abbuchung wieder offen. Ist Telegram eingerichtet (Ereignis „neue
 Entscheidung“), kommt eine Nachricht in der letzten Dezemberwoche (oder beim ersten Lauf
 danach, solange nichts erfasst ist) und eine nach dem Erfassen. Fehlen Kurshistorie ab
-Januar, Basiszins oder Fondsart, steht dort „nicht modelliert“ mit Grund. Bei in diesem Jahr
+Januar, Basiszins oder Fondsart, steht dort „nicht modelliert“ mit Grund – auch nach dem
+Jahreswechsel; der Fonds fehlt in den Summen, und der Betrag des Brokers lässt sich trotzdem
+erfassen. Bei in diesem Jahr
 übernommenen Depots ist die Zahl eine obere Schätzung.
 
 **Nachträglich bekannte Kapitalmaßnahmen:** Erreicht ein Split, eine Dividende oder eine

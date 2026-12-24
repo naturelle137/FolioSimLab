@@ -227,7 +227,7 @@ async function setAuto(event: Event) {
         :key="item.year"
         data-testid="vorab-expected-row"
       >
-        <span class="row"><span class="badge">{{ $t('portfolio.savingsExpected.badge') }}</span> {{ $t('portfolio.openItems.vorabRow', { year: String(item.year), next: String(item.year + 1), amount: money(item.tax_no_allowance ?? '0') }) }}</span>
+        <span class="row"><span class="badge">{{ $t('portfolio.savingsExpected.badge') }}</span> {{ $t(item.complete ? 'portfolio.openItems.vorabRow' : 'portfolio.openItems.vorabRowIncomplete', { year: String(item.year), next: String(item.year + 1), amount: money(item.tax_no_allowance ?? '0') }) }}</span>
         <button
           type="button"
           data-testid="vorab-record"

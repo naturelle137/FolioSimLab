@@ -490,7 +490,10 @@ notices nor for the drawdown rule.
   Freistellungsauftrag of 0 here; the cash check uses the latter. Dedup of the
   messages: setting `vorabpauschale_notified`. An expected debit is also an open
   item (#401 list and `expected_vorab` of the summary). The forecast counts
-  unconfirmed distributions as the booking does. No schema change.
+  unconfirmed distributions as the booking does. A fund that cannot be
+  calculated (also one whose year is booked from a start price after 10 January)
+  stays "nicht modelliert" and outside the sums; its year awaits the debit even
+  with a booked 0 (`tax.engine.vorab_awaits_debit`). No schema change.
 - Splits and duplicate providers: `data.ports.effective_actions` collapses
   stored corporate actions to one per (ex-date, kind), smallest provider id
   first; the clock, `fund_prices`, the strategy price history and the

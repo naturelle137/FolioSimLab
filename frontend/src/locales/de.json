@@ -1103,6 +1103,7 @@
       "busy": "Wird gebucht … Bei vielen Posten kann das einige Minuten dauern.",
       "vorab": "{n} Vorabpauschale offen | {n} Vorabpauschalen offen",
       "vorabRow": "Vorabpauschale {year}: Abbuchung Anfang {next}, ohne Freistellungsauftrag bis zu {amount}",
+      "vorabRowIncomplete": "Vorabpauschale {year}: Abbuchung Anfang {next}, Betrag nicht vollständig modelliert",
       "vorabRecord": "Abbuchung erfassen"
     }
   },

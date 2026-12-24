@@ -857,12 +857,12 @@ def render_vorab(name: str, item: vorab.Item, lang: str = "de") -> str:
                     name=f.name, vorab=_eur(f.vorabpauschale, lang), tax=_eur(f.tax, lang)
                 )
             )
-    assert item.tax_allowance is not None and item.tax_no_allowance is not None
     assert item.cash is not None
-    lines.append(
-        m["v_sum_allowance"].format(next=item.year + 1, amount=_eur(item.tax_allowance, lang))
-    )
-    lines.append(m["v_sum_none"].format(amount=_eur(item.tax_no_allowance, lang)))
+    if item.tax_allowance is not None and item.tax_no_allowance is not None:
+        lines.append(
+            m["v_sum_allowance"].format(next=item.year + 1, amount=_eur(item.tax_allowance, lang))
+        )
+        lines.append(m["v_sum_none"].format(amount=_eur(item.tax_no_allowance, lang)))
     cash = _eur(item.cash, lang)
     if item.cash_check == "short":
         assert item.missing is not None
@@ -887,7 +887,7 @@ def vorab_messages(
 ) -> list[tuple[str, str]]:
     """Unsent Vorabpauschale messages as (dedup key, text): the estimate from 24 December until
     the debit is recorded, then one with the booked amount. Nothing without a fund whose
-    Vorabpauschale is above 0 (#404)."""
+    Vorabpauschale is above 0 or not modelled (#404)."""
     if "new_decision" not in settings.events:
         return []
     with engine.connect() as c:
@@ -916,7 +916,7 @@ def vorab_messages(
                 key = f"{pid}:{item.year}:estimate"
                 if (
                     item.state in ("forecast", "expected")
-                    and item.vorabpauschale > 0
+                    and (item.vorabpauschale > 0 or not item.complete)
                     and today >= date(item.year, 12, VORAB_MESSAGE_FROM)
                     and key not in sent
                 ):

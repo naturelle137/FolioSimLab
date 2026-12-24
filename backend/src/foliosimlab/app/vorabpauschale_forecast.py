@@ -11,7 +11,8 @@
 The Vorabpauschale of year Y is received on the first working day of Y+1 (§ 18 Abs. 3 InvStG),
 so the tax uses the Sparer-Pauschbetrag of Y+1. How it splits between banks is unknown: the tax
 is given with the full allowance and with a Freistellungsauftrag of 0 € here (§ 20 Abs. 9 EStG).
-Missing data gives "nicht modelliert" with a reason, never a figure.
+Missing data gives "nicht modelliert" with a reason, never a figure, also once the year is
+booked (the booking itself stays as it is); such a fund is left out of the sums.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from foliosimlab.tax.engine import (
     LotAssessment,
     TaxEngine,
     TaxNotModelled,
+    vorab_awaits_debit,
     vorab_cause,
 )
 from foliosimlab.tax.rules import (
@@ -130,7 +132,7 @@ def status(engine: Engine, store: MarketStore, pid: str, today: date) -> list[It
             records.setdefault(e.year, {})[e.instrument_id] = e
     out: list[Item] = []
     for year, booked in sorted(records.items()):
-        if not any(r.amount.amount > 0 for r in booked.values()):
+        if not any(vorab_awaits_debit(r) for r in booked.values()):
             continue
         cause = vorab_cause(pid, year)
         taxes = [
@@ -211,7 +213,7 @@ def _item(
         for d in _unbooked_distributions(engine, pid, history, year):
             if instruments[d.instrument_id].type is InstrumentType.ETF:
                 tax.add_expected_distribution(d.instrument_id, d.gross, d.due)
-        assessed = tax.assess_year(year, prices, frozenset(booked or ()))
+        assessed = tax.assess_year(year, prices)
         master = InstrumentMaster(engine)
         for iid, found in assessed.items():
             meta = master.get(iid)
@@ -239,18 +241,20 @@ def _item(
     lines = [x for x in item.funds if x.reason is None]
     item.vorabpauschale = sum((x.vorabpauschale or ZERO for x in lines), ZERO)
     taxable = sum((x.taxable or ZERO for x in lines), ZERO)
-    item.tax_allowance = tax.tax_on_income(year + 1, taxable, ONE)
-    item.tax_no_allowance = tax.tax_on_income(year + 1, taxable, ZERO)
+    if lines or item.complete:  # no fund calculated: no sum, not 0
+        item.tax_allowance = tax.tax_on_income(year + 1, taxable, ONE)
+        item.tax_no_allowance = tax.tax_on_income(year + 1, taxable, ZERO)
     item.cash = sim.ledger.state(pid).cash.get("EUR", ZERO)
-    if item.tax_no_allowance > item.cash:
+    if item.tax_no_allowance is not None and item.tax_no_allowance > item.cash:
+        assert item.tax_allowance is not None
         item.cash_check = "short"
         item.missing = item.tax_no_allowance - item.cash
         item.covered_with_allowance = item.tax_allowance <= item.cash
     elif not item.complete:
         item.cash_check = "unknown"
-    elif item.tax_no_allowance > 0:
+    elif item.tax_no_allowance is not None and item.tax_no_allowance > 0:
         item.cash_check = "covered"
-    funds = {x.instrument_id for x in item.funds}
+    funds = {x.instrument_id for x in lines}
     item.upper_estimate = any(
         isinstance(e, TransferIn) and e.instrument_id in funds and e.event_time.year == year
         for e in history
@@ -310,7 +314,7 @@ def open_debits(events: list[LedgerEvent], pid: str) -> list[int]:
     years = {
         e.year
         for e in events
-        if isinstance(e, Vorabpauschale) and e.year >= BROKER_DEBIT_FROM and e.amount.amount > 0
+        if isinstance(e, Vorabpauschale) and e.year >= BROKER_DEBIT_FROM and vorab_awaits_debit(e)
     }
     taxed = {e.causation_id for e in events if isinstance(e, TaxPaid | TaxRefund)}
     return sorted(y for y in years if vorab_cause(pid, y) not in taxed)

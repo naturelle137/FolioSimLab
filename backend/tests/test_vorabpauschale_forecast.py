@@ -147,16 +147,19 @@ def test_the_new_years_allowance_counts_although_this_years_is_used_up(app: App)
     assert item.tax_no_allowance == D("7882.54")  # 7471.60 + 410.94
 
 
+def late_fund(app: App, monkeypatch: pytest.MonkeyPatch, dec: str = "11") -> None:
+    """A fund whose price history begins in March: no price at the start of 2026."""
+    InstrumentMaster(app.engine).upsert(
+        Instrument("LATE", "Synthetic LATE", "EUR", DataType.ETF, "IE000SYNTH14",
+                   FundTaxType.EQUITY_FUND)
+    )  # fmt: skip
+    app.bars("LATE", {TAKEOVER: "10", DEC: dec})
+    monkeypatch.setitem(FUNDS, "LATE", ("IE000SYNTH14", FundTaxType.EQUITY_FUND, "10", dec))
+
+
 def test_missing_data_is_not_modelled(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
-    master = InstrumentMaster(app.engine)
-    master.upsert(Instrument("LATE", "Synthetic LATE", "EUR", DataType.ETF, "IE000SYNTH14",
-                             FundTaxType.EQUITY_FUND))  # fmt: skip
-    app.bars("LATE", {TAKEOVER: "10", DEC: "11"})  # history does not reach January
-    FUNDS["LATE"] = ("IE000SYNTH14", FundTaxType.EQUITY_FUND, "10", "11")
-    try:
-        pid = app.depot(funds=("EQ", "LATE"), cash="1000.00")
-    finally:
-        del FUNDS["LATE"]
+    late_fund(app, monkeypatch)
+    pid = app.depot(funds=("EQ", "LATE"), cash="1000.00")
     (item,) = app.items(pid)
     late = next(f for f in item.funds if f.instrument_id == "LATE")
     assert (late.reason, late.vorabpauschale) == ("price_history", None)
@@ -164,7 +167,65 @@ def test_missing_data_is_not_modelled(app: App, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.delitem(rules.BASISZINS, 2026)
     (item,) = app.items(pid)
     assert {f.reason for f in item.funds} == {"basiszins"}
-    assert item.vorabpauschale == 0
+    assert (item.tax_allowance, item.tax_no_allowance) == (None, None)
+
+
+def test_a_late_price_history_stays_not_modelled_after_the_turn_of_the_year(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opt_in(app)
+    late_fund(app, monkeypatch)
+    pid = app.depot(funds=("EQ", "LATE"), cash="1000.00")
+    app.turn(pid)
+    # the booking is unchanged: 100 x 10 x 0.7 x 0.032 = 22.40 from the March price
+    records = [e for e in app.ledger.events(pid) if isinstance(e, Vorabpauschale)]
+    assert {r.instrument_id: r.amount.amount for r in records} == {
+        "EQ": D("224.00"), "LATE": D("22.40"),
+    }  # fmt: skip
+
+    def check(state: str) -> forecast.Item:
+        (item,) = app.items(pid, NEXT)
+        late = next(f for f in item.funds if f.instrument_id == "LATE")
+        assert (late.reason, late.vorabpauschale, late.tax) == ("price_history", None, None)
+        assert (item.state, item.complete, item.vorabpauschale) == (state, False, D("224.00"))
+        return item
+
+    item = check("expected")
+    assert (item.tax_no_allowance, item.cash_check) == (D("41.36"), "unknown")
+    (text,) = notify(app, NEXT, Telegram())
+    assert "Synthetic LATE: nicht modelliert (Kurshistorie" in text
+    assert "nicht prüfbar" in text and "reicht, auch" not in text
+    assert "hier 0 € ist: 41,36 €" in text
+    assert app.record(pid, "42.20").status_code == 201
+    check("recorded")
+
+
+def test_only_a_late_fund_without_a_booked_amount_still_waits_for_the_broker(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opt_in(app)
+    late_fund(app, monkeypatch, dec="10")  # flat since March: 0 is booked
+    pid = app.depot(funds=("LATE",), cash="100.00")
+    bot = Telegram()
+    (text,) = notify(app, date(2026, 12, 24), bot)
+    assert "Synthetic LATE: nicht modelliert" in text and "Steuer" not in text
+    assert "obere Schätzung" not in text and not app.items(pid)[0].upper_estimate
+    app.turn(pid)
+    record = next(e for e in app.ledger.events(pid) if isinstance(e, Vorabpauschale))
+    assert record.amount.amount == 0
+    (item,) = app.items(pid, NEXT)
+    assert (item.state, item.funds[0].reason) == ("expected", "price_history")
+    assert (item.tax_no_allowance, item.tax_allowance, item.cash_check) == (None, None, "unknown")
+    url = f"/api/portfolios/{pid}/summary"
+    assert app.client.get(url).json()["expected_vorab"] == [2026]
+    assert app.record(pid, "3.00").status_code == 201
+    assert app.cash(pid) == D("97.00")
+    assert app.items(pid, NEXT)[0].state == "recorded"
+    assert app.client.get(url).json()["expected_vorab"] == []
+    # a later sale neither refunds nor repeats the broker's debit
+    app.book(pid, kind="sell", day=NEXT.isoformat(), instrument_id="LATE", quantity="100",
+             price="10")  # fmt: skip
+    assert app.cash(pid) == D("1097.00")
 
 
 def test_no_card_before_15_december_or_for_a_simulation(app: App) -> None:

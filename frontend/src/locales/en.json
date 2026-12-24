@@ -1103,6 +1103,7 @@
       "busy": "Booking … With many items this can take a few minutes.",
       "vorab": "{n} Vorabpauschale open | {n} Vorabpauschales open",
       "vorabRow": "Vorabpauschale {year}: debit in early {next}, up to {amount} without an exemption order",
+      "vorabRowIncomplete": "Vorabpauschale {year}: debit in early {next}, amount not fully modelled",
       "vorabRecord": "Record debit"
     }
   },

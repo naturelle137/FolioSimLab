@@ -105,10 +105,31 @@ test('"Ausgefallen" records zero and a refusal is explained', async ({ page }) =
   expect(calls).toEqual([{ amount: '0', day: '2027-01-08' }])
 })
 
+for (const width of [1440, 390]) {
+  test(`a year without any modelled fund shows no sum at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const none = { funds: [funds[2]], tax_allowance: null, tax_no_allowance: null, cash_check: 'unknown', missing: null }
+    await setup(page, item('expected', none), [])
+    await page.goto('/depots/r')
+    const card = page.getByTestId('vorab-2026')
+    await expect(card.getByTestId('vorab-tax-none')).toHaveText('–')
+    await expect(card.getByTestId('vorab-tax-allowance')).toHaveText('–')
+    await expect(card.getByTestId('vorab-cash-check')).toContainText('Nicht prüfbar')
+    await expect(card.getByTestId('vorab-fund-LT')).toContainText('Nicht modelliert')
+    await card.screenshot({ path: shotPath(`${width}-5-vorab-not-modelled.png`) })
+    await page.getByTestId('open-items-summary').click()
+    const row = page.getByTestId('vorab-expected-row')
+    await expect(row).toContainText('nicht vollständig modelliert')
+    await expect(row).not.toContainText('€')
+    expect(await noOverflow(page)).toBe(true)
+  })
+}
+
 test('the expected debit is in the open-items list', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const calls: unknown[] = []
-  await setup(page, item('expected'), calls)
+  const modelled = { funds: funds.slice(0, 2), complete: true }
+  await setup(page, item('expected', modelled), calls)
   await page.goto('/depots/r')
   const summary = page.getByTestId('open-items-summary')
   await expect(summary).toContainText('1 Vorabpauschale offen')

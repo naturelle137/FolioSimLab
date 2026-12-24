@@ -70,7 +70,13 @@ from foliosimlab.perf.depot_summary import _value
 from foliosimlab.sim.engine import Simulator, booked_fund_prices
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import list_plan_versions, plan_instruments
-from foliosimlab.tax.engine import BROKER_DEBIT_FROM, TaxEngine, TaxNotModelled, vorab_cause
+from foliosimlab.tax.engine import (
+    BROKER_DEBIT_FROM,
+    TaxEngine,
+    TaxNotModelled,
+    vorab_awaits_debit,
+    vorab_cause,
+)
 from foliosimlab.tax.rules import rules_for
 
 Kind = Literal["buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal"]
@@ -469,7 +475,7 @@ class RealBookings:
         current = self.ledger.events(pid)
         cause = vorab_cause(pid, year)
         booked = any(
-            isinstance(e, Vorabpauschale) and e.year == year and e.amount.amount > 0
+            isinstance(e, Vorabpauschale) and e.year == year and vorab_awaits_debit(e)
             for e in current
         )
         if year < BROKER_DEBIT_FROM or not booked:

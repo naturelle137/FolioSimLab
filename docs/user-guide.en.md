@@ -177,7 +177,8 @@ is the broker's). If cash falls short, the difference is booked as a deposit. Ca
 the debit again. With Telegram set up (event "new decision") you get one message in the last week
 of December (or at the first run after that while nothing is recorded) and one after recording.
 Without price history from January, base rate or fund type the card says "not modelled" with the
-reason. For a depot taken over during that year the figure is an upper estimate. Simulations are
+reason, also after the turn of the year; the fund is left out of the sums, and you can still record
+what the broker took. For a depot taken over during that year the figure is an upper estimate. Simulations are
 unchanged: they pay the tax at the turn of the year, depositing what cash does not cover.
 
 Notes such as "Vorabpauschale (advance lump sum) not modelled" or "Price stale" on a portfolio mean that the value contains a known gap (see [limitations](#9-limitations)).

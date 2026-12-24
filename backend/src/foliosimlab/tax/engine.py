@@ -154,6 +154,13 @@ class FundYear(NamedTuple):
     start_day: date  # date of the price behind ``start``
 
 
+def vorab_awaits_debit(record: Vorabpauschale) -> bool:
+    """Whether a booked record leaves a debit of the broker to record: an amount above 0, or a
+    fund without a usable start price, whose 0 or amount says nothing about the debit (#404)."""
+    day = record.start_price_day
+    return record.amount.amount > 0 or day is None or day > date(record.year, *START_PRICE_LATEST)
+
+
 class LotAssessment(NamedTuple):
     lot: Lot
     prices: FundYear
@@ -590,12 +597,10 @@ class TaxEngine:
             cur.undebited[t.kind] = cur.undebited.get(t.kind, ZERO) - sign * t.amount.amount
         return True
 
-    def assess_year(
-        self, y: int, prices: FundPrices, booked: frozenset[str] = frozenset()
-    ) -> dict[str, list[LotAssessment] | str]:
+    def assess_year(self, y: int, prices: FundPrices) -> dict[str, list[LotAssessment] | str]:
         """The Vorabpauschale of year ``y`` per fund as of the events processed so far, with
-        ``prices``; changes nothing. A fund that cannot be calculated gets a reason instead;
-        a late start price does not stop the funds in ``booked`` (they are taxed as booked)."""
+        ``prices``; changes nothing. A fund that cannot be calculated gets a reason instead,
+        also one whose year is booked from a late start price."""
         trial = self.fork()
         trial.start_day(date(y, 1, 1))  # earlier years are settled; distributions are ``y``'s
         trial.fund_prices = prices
@@ -612,7 +617,7 @@ class TaxEngine:
                 out[iid] = "currency"
             elif (found := prices(iid, y)) is None:
                 out[iid] = "price"
-            elif iid not in booked and found.start_day > date(y, *START_PRICE_LATEST):
+            elif found.start_day > date(y, *START_PRICE_LATEST):
                 out[iid] = "price_history"
             else:
                 out[iid] = [
