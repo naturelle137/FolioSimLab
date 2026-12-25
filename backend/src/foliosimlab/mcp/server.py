@@ -313,7 +313,8 @@ def make_mcp(app: FastAPI) -> FastMCP:
         """Open concentration proposals of a real depot (and those answered in the last 30
         days): trigger (weight, threshold), savings-plan redirect with new split and months until
         below the threshold, sale as second option with fee and tax (or ``not_modelled``),
-        alternative ``do_nothing``. Simulation, not investment advice."""
+        alternative ``do_nothing``. ``unassessed`` names funds above the threshold that have no
+        look-through and no known index. Simulation, not investment advice."""
         return result(portfolios.get_concentration(request, portfolio_id))
 
     @server.tool()

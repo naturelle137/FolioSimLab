@@ -5,6 +5,11 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Changed
+- Concentration hints (#403): a broad index fund without imported look-through holdings (MSCI World, ACWI, FTSE All-World and similar) is no concentrated position; narrow funds and single stocks are flagged as before; a fund with unknown index is only named as not assessed. Stored proposals on such funds are no longer listed (the decision records stay).
+- A single holding's drawdown reaches the review level at most (#403); "Handeln" exists only for the configured depot and market crisis levels.
+- Depot page (#403): a real depot starts with value, today's change and unrealised gain, followed by a compact proposal list (title, trigger, tax effect, accept/dismiss; details on demand). No schema change.
+
 ## [1.4.0] - 2026-12-25
 
 Minor release. Schema 0024 (0023: expected savings-plan executions; 0024: expected dividends); v1.3.0 data (0022) migrates after a backup, and estimated dividends a real depot had booked are cancelled and listed as expected. Simulation only, not investment advice.

@@ -1899,10 +1899,8 @@
     "savingAssumption": "The later saving assumes the same tax rates and no allowance or loss pot at that time. Fees and prices can change.",
     "alternative": "Alternative: do nothing.",
     "disclaimer": "Simulation, not investment advice. Nothing is executed.",
-    "reason": "Reason",
-    "accept": "Accept",
-    "dismiss": "Dismiss",
-    "recordedReason": "Reason: {reason}"
+    "recordedReason": "Reason: {reason}",
+    "needsAllowance": "The allowance used elsewhere has to be entered first."
   },
   "concentration": {
     "title": "Concentration proposal: {name}",
@@ -1924,17 +1922,15 @@
     "noRedirect": "No savings plan can be redirected (no plan into this position or no other position as target).",
     "saleTitle": "Second option: sale",
     "saleNotModelled": "The sale is not modelled (tax case or holding cannot be computed).",
-    "sale": "Sell {quantity} shares of {name}; price {price} of {day}.",
+    "sale": "Possible sale: {quantity} shares of {name} at {price} of {day}.",
     "saleFigures": "Gain {gain}; fee {fee}; estimated tax {tax}; net {net}.",
     "estimateNotice": "Tax figures for taken-over lots are estimated; earlier tax data is missing.",
     "alternative": "Alternative: do nothing.",
     "disclaimer": "Simulation, not investment advice. Nothing is executed.",
-    "reason": "Reason",
-    "accept": "Accept",
-    "dismiss": "Dismiss",
     "recordedReason": "Reason: {reason}",
     "redirectAccepted": "Accepted: adjust these savings plans in the \"Strategy\" tab. Nothing is booked for this.",
-    "bookSale": "Record the sale as a real booking"
+    "bookSale": "Record the sale as a real booking",
+    "unassessed": "Fund holdings without look-through, not assessed"
   },
   "watchRules": {
     "title": "Hints for real depots",
@@ -1946,7 +1942,7 @@
     "invalidThreshold": "Enter a number between 5 and 95 with at most two decimal places.",
     "crisis": "Crisis review: price falls sharply from its peak",
     "crisisThreshold": "Crisis level \"review\" in percent",
-    "crisisHint": "A proposal appears as soon as a position is this far below its highest close. \"Observe\" is half, \"act\" one and a half times this threshold. Allowed: 5 to 95.",
+    "crisisHint": "Proposal once a position is this far below its highest price so far. “Observe” is half of this threshold; a single position reaches “Review” at most. Allowed: 5 to 95.",
     "opportunity": "Top-up opportunity: a savings-plan holding is cheap",
     "opportunityThreshold": "Distance from the 52-week high or 200-day mean in percent",
     "opportunityHint": "A proposal for a one-off top-up appears as soon as a holding with a savings plan is at least this far below its 52-week high or 200-day mean. Allowed: 5 to 95."
@@ -1962,8 +1958,7 @@
     },
     "level": {
       "observe": "Observe",
-      "review": "Review",
-      "act": "Act"
+      "review": "Review"
     },
     "error": "The proposal could not be saved.",
     "open": "Proposal · open",
@@ -1975,7 +1970,7 @@
     "noHistory": "The available price history has no earlier, fully recovered fall of 10 % or more.",
     "saleTitle": "Cost of selling now",
     "saleNotModelled": "The sale is not modelled (tax case or holding cannot be calculated).",
-    "sale": "Sell the whole holding: {quantity} shares of {name}; price {price} from {day}.",
+    "sale": "For comparison, a sale of the whole holding: {quantity} shares of {name} at {price} of {day}.",
     "saleFigures": "Gain {gain}; fee {fee}; estimated tax {tax}; net {net}.",
     "estimateNotice": "Tax figures for taken-over lots are estimated; earlier tax data is missing.",
     "topUpTitle": "One-off top-up",
@@ -1983,9 +1978,22 @@
     "fees": "Fee as a single order {single}; in the plan execution {plan}; extra cost {extra}.",
     "alternative": "Alternative: do nothing – waiting first is a full option.",
     "disclaimer": "Simulation, not investment advice. Nothing is executed.",
-    "reason": "Reason",
+    "recordedReason": "Reason: {reason}"
+  },
+  "proposals": {
+    "title": "Proposals",
     "accept": "Accept",
     "dismiss": "Dismiss",
-    "recordedReason": "Reason: {reason}"
+    "reason": "Reason",
+    "confirmAccept": "Save acceptance",
+    "confirmDismiss": "Save dismissal",
+    "cancel": "Cancel",
+    "details": "Details",
+    "hide": "Hide details",
+    "saleTax": "Tax on a sale: estimated {tax}.",
+    "saleTaxUnknown": "Tax on a sale: not modelled.",
+    "redirectNoTax": "Redirecting: no tax.",
+    "buyNoTax": "Purchase: no tax; extra fee {extra}.",
+    "savedTax": "{name}: estimated {saved} tax saved later."
   }
 }
