@@ -8,6 +8,7 @@ import { decimalInput, type DecimalRule } from '@/decimal'
 import { useFormat } from '@/i18n/format'
 import type { Instrument } from '@/instruments'
 import { openItemsText, type Expected, type ExpectedDividend } from '@/openItems'
+import type { VorabItem } from '@/components/VorabpauschaleCard.vue'
 
 /**
  * What a real depot still waits for: savings-plan instalments (#381) and dividends (#401) are
@@ -17,8 +18,8 @@ import { openItemsText, type Expected, type ExpectedDividend } from '@/openItems
  * failed in one step. The depot can also book its plans at the simulated close
  * ("automatisch bestätigen"); dividends are never booked on their own.
  */
-const props = defineProps<{ portfolioId: string; items: Expected[]; dividends: ExpectedDividend[]; instruments: Instrument[]; auto: boolean; startDate: string; lastDay: string | null; startOpen?: boolean }>()
-const emit = defineEmits<{ changed: [] }>()
+const props = defineProps<{ vorab?: VorabItem[]; portfolioId: string; items: Expected[]; dividends: ExpectedDividend[]; instruments: Instrument[]; auto: boolean; startDate: string; lastDay: string | null; startOpen?: boolean }>()
+const emit = defineEmits<{ changed: []; record: [year: number] }>()
 const { t, te, locale } = useI18n()
 const { number, day: formatDay } = useFormat()
 
@@ -27,8 +28,10 @@ const unselected = ref(new Set<string>())
 const notDone = ref<string[]>([])
 const creditKey = ref<string | null>(null)
 const credit = computed(() => props.dividends.find(d => d.key === creditKey.value) ?? null)
-const count = computed(() => props.items.length + props.dividends.length)
-const summary = computed(() => openItemsText(t, props.items.length, props.dividends.length))
+// Debits of a booked Vorabpauschale (#404): one by one only, the amount is the broker's.
+const debits = computed(() => (props.vorab ?? []).filter(v => v.state === 'expected' && !v.estimate_booked))
+const count = computed(() => props.items.length + props.dividends.length + debits.value.length)
+const summary = computed(() => openItemsText(t, props.items.length, props.dividends.length, debits.value.length))
 const id = (kind: 'savings' | 'dividend', key: string) => `${kind}:${key}`
 const allIds = computed(() => [...props.items.map(i => id('savings', i.key)), ...props.dividends.map(d => id('dividend', d.key))])
 const selected = computed(() => allIds.value.filter(k => !unselected.value.has(k)))
@@ -129,6 +132,17 @@ async function failDividend(item: ExpectedDividend) {
   }
   busy.value = false
 }
+async function failDebit(item: VorabItem) {
+  busy.value = true
+  failure.value = ''
+  try {
+    await apiSend('POST', `/portfolios/${props.portfolioId}/vorabpauschale/${item.year}`, { amount: '0', day: props.lastDay })
+    emit('changed')
+  } catch (e) {
+    failure.value = errorText(e instanceof ApiError ? e.message : '')
+  }
+  busy.value = false
+}
 function itemName(kind: string, key: string): string {
   if (kind === 'savings') {
     const item = props.items.find(i => i.key === key)
@@ -204,7 +218,34 @@ async function setAuto(event: Event) {
     >
       {{ $t('portfolio.savingsExpected.autoHint') }}
     </p>
-    <template v-if="expanded && count">
+    <ul
+      v-if="expanded && debits.length"
+      class="plain"
+    >
+      <li
+        v-for="item in debits"
+        :key="item.year"
+        data-testid="vorab-expected-row"
+      >
+        <span class="row"><span class="badge">{{ $t('portfolio.savingsExpected.badge') }}</span> {{ $t(item.complete ? 'portfolio.openItems.vorabRow' : 'portfolio.openItems.vorabRowIncomplete', { year: String(item.year), next: String(item.year + 1), amount: money(item.tax_no_allowance ?? '0') }) }}</span>
+        <button
+          type="button"
+          data-testid="vorab-record"
+          @click="emit('record', item.year)"
+        >
+          {{ $t('portfolio.openItems.vorabRecord') }}
+        </button>
+        <button
+          type="button"
+          data-testid="vorab-fail"
+          :disabled="busy"
+          @click="failDebit(item)"
+        >
+          {{ $t('portfolio.savingsExpected.fail') }}
+        </button>
+      </li>
+    </ul>
+    <template v-if="expanded && (items.length || dividends.length)">
       <p class="hint">
         {{ $t('portfolio.openItems.hint') }}
       </p>

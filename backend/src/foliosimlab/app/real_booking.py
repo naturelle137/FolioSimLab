@@ -70,7 +70,14 @@ from foliosimlab.perf.depot_summary import _value
 from foliosimlab.sim.engine import Simulator, booked_fund_prices
 from foliosimlab.sim.received import instrument_map
 from foliosimlab.sim.versions import list_plan_versions, plan_instruments
-from foliosimlab.tax.engine import TaxEngine, TaxNotModelled
+from foliosimlab.tax.engine import (
+    BROKER_DEBIT_FROM,
+    TaxEngine,
+    TaxNotModelled,
+    vorab_awaits_debit,
+    vorab_cause,
+)
+from foliosimlab.tax.rules import rules_for
 
 Kind = Literal["buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal"]
 KINDS: tuple[str, ...] = ("buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal")
@@ -450,6 +457,80 @@ class RealBookings:
                 ],
             )
 
+    def record_vorab(self, pid: str, year: int, amount: Decimal, day: date) -> Booked:
+        """Record what the broker debited for the Vorabpauschale of ``year`` (§ 18 Abs. 3
+        InvStG: received in ``year + 1``); 0 marks the debit as not taken ("ausgefallen").
+
+        The amount replaces the estimate of that year, also one booked before (with the
+        payment into the depot it needed). It is split into KapESt, Soli and church tax in the
+        ratio the law sets (§ 4 SolZG, § 32d Abs. 1 EStG). Cash the depot lacks on that day
+        is booked as paid in by the investor (§ 44 Abs. 1 Satz 7, Abs. 1b EStG).
+        """
+        base, _ = self._check_depot(pid, day)
+        if amount < 0:
+            raise RealBookingError("real.must_not_be_negative:amount")
+        _cents(amount, "amount")
+        if day.year <= year:
+            raise RealBookingError(f"real.vorab_day_early:{year + 1}-01-01")
+        current = self.ledger.events(pid)
+        cause = vorab_cause(pid, year)
+        booked = any(
+            isinstance(e, Vorabpauschale) and e.year == year and vorab_awaits_debit(e)
+            for e in current
+        )
+        if year < BROKER_DEBIT_FROM or not booked:
+            raise RealBookingError("real.vorab_unknown")
+        taxes = [
+            e for e in current if isinstance(e, TaxPaid | TaxRefund) and e.causation_id == cause
+        ]
+        if any(e.source == SOURCE_REAL for e in taxes):
+            raise RealBookingError("real.vorab_recorded")
+        decisions = {e.decision_id for e in taxes} - {None}
+        gone: list[LedgerEvent] = [
+            *taxes,
+            *(
+                e
+                for e in current
+                if isinstance(e, Deposit) and e.source == SOURCE_SIM and e.decision_id in decisions
+            ),
+        ]
+        rules = rules_for(year + 1)
+        church = self.sim.config(pid).tax_profile().church_tax_rate
+        kapest = round_cents(amount / (1 + rules.soli_rate + church))
+        soli = round_cents(kapest * rules.soli_rate) if church else amount - kapest
+        kinds = [("kapest", kapest), ("soli", soli), ("kist", amount - kapest - soli)]
+        common: dict[str, Any] = {
+            "portfolio_id": pid,
+            "event_time": _at(day),
+            "source": SOURCE_REAL,
+            "causation_id": cause,
+        }
+        new: list[LedgerEvent] = [
+            TaxPaid(amount=Money(v, base), kind=k, **common) for k, v in kinds if v > 0
+        ] or [TaxPaid(amount=Money(Decimal("0.00"), base), kind="kapest", **common)]
+        short = self._shortfall(pid, current, gone, new, day)
+        if short > 0:
+            new.insert(0, Deposit(amount=Money(short, base), **common))
+        after_last = self.ledger.state(pid).last_sequence
+        return self._commit(pid, new, gone, current, day, after_last)
+
+    def _shortfall(
+        self, pid: str, current: list[LedgerEvent], gone: list[LedgerEvent],
+        new: list[LedgerEvent], day: date,
+    ) -> Decimal:  # fmt: skip
+        """Cash missing on or after ``day`` once ``new`` is booked."""
+        gone_seq = {e.sequence for e in gone}
+        top = self.ledger.state(pid).last_sequence
+        events = [e for e in current if e.sequence not in gone_seq]
+        events += [replace(e, sequence=top + 1 + i) for i, e in enumerate(new)]
+        state = LedgerState(pid, allow_negative_cash=True)
+        lowest = Decimal(0)
+        for e in sorted(events, key=lambda e: (e.event_time, e.sequence)):
+            state.apply(e)
+            if e.event_time.date() >= day:
+                lowest = min(lowest, state.cash.get("EUR", Decimal(0)))
+        return -lowest
+
     def correct(self, pid: str, day: date, corrections: list[PositionCorrection]) -> Booked:
         """Book position corrections of the reconciliation (#380) on ``day``: units and cost
         basis only, no cash, no sale. All or nothing; the taxes are settled again."""
@@ -483,6 +564,12 @@ class RealBookings:
             target,
             *(e for e in current if e.source == SOURCE_REAL and e.causation_id == cause),
         ]
+        if (target.causation_id or "").startswith(f"{pid}:vorabpauschale:"):
+            # A recorded debit is one booking: its taxes and the payment that covered them.
+            gone = [
+                e for e in current
+                if e.source == SOURCE_REAL and e.causation_id == target.causation_id
+            ]  # fmt: skip
         booked = self._commit(
             pid, [], gone, current, target.event_time.date(),
             self.ledger.state(pid).last_sequence, reason,
@@ -806,6 +893,7 @@ class RealBookings:
             pid, instruments, cfg.tax_profile(),
             booked_fund_prices(self.engine, self.store, pid, rules_from, self.sim.last_day(pid)),
             rules_from, self.sim.credit_rules_from(pid), after,
+            broker_debits_vorab=True,
         )  # fmt: skip
         emitted: list[LedgerEvent] = []
         try:

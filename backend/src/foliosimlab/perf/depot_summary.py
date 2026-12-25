@@ -58,6 +58,7 @@ from foliosimlab.app import dividend_expectations as dividend_expected
 from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import kind_of
+from foliosimlab.app.vorabpauschale_forecast import open_debits
 from foliosimlab.core.events import (
     TAX_BOOKINGS,
     Buy,
@@ -223,6 +224,7 @@ class DepotSummary:
     vs_alternatives: VsAlternatives | None = None  # only a depot with shadow alternatives
     expected_savings: list[ExpectedSavings] = field(default_factory=list)  # open, "erwartet"
     expected_dividends: list[ExpectedDividend] = field(default_factory=list)  # open (#401)
+    expected_vorab: list[int] = field(default_factory=list)  # years awaiting the debit (#404)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -495,6 +497,8 @@ def depot_summary(
                          e.withholding, e.net)
         for e in dividend_expected.listing(engine, portfolio_id, dividend_expected.EXPECTED)
     ]  # fmt: skip
+    if out.kind == "real":
+        out.expected_vorab = open_debits(ledger.events(portfolio_id), portfolio_id)
     out.dividends = _dividends(store, ledger, events, day, now, label)
     out.tax_if_sold, out.allowance, out.realised = _tax_if_sold(
         engine, store, simulator, ledger, cfg, portfolio_id, events, day, now, label

@@ -8,9 +8,10 @@ export interface ExpectedDividend {
 type Translate = (key: string, plural: number) => string
 
 /** "N Ausführungen offen · M Dividenden offen"; a kind without open items is left out. */
-export function openItemsText(t: Translate, executions: number, dividends: number): string {
+export function openItemsText(t: Translate, executions: number, dividends: number, vorab = 0): string {
   return [
     executions ? t('portfolio.openItems.executions', executions) : '',
     dividends ? t('portfolio.openItems.dividends', dividends) : '',
+    vorab ? t('portfolio.openItems.vorab', vorab) : '',
   ].filter(Boolean).join(' · ')
 }

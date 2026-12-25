@@ -6,6 +6,7 @@ last table entry reuse the latest rules and the engine flags that.
 """
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from foliosimlab.core.instruments import FundType
@@ -49,6 +50,17 @@ BASISZINS: dict[int, Decimal] = {
     2024: Decimal("0.0229"),  # BMF letter of 5 Jan 2024
     2025: Decimal("0.0253"),  # BMF letter of 10 Jan 2025 (BStBl I 2025, 273)
     2026: Decimal("0.0320"),  # BMF letter of 13 Jan 2026
+}
+
+
+# Date of the BMF letter that publishes the value (shown next to it in the UI).
+BASISZINS_LETTER: dict[int, date] = {
+    2018: date(2018, 1, 4),
+    2020: date(2020, 1, 29),
+    2023: date(2023, 1, 4),
+    2024: date(2024, 1, 5),
+    2025: date(2025, 1, 10),
+    2026: date(2026, 1, 13),
 }
 
 

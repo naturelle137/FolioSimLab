@@ -25,6 +25,7 @@ export interface DepotSummary {
   kind: 'real' | 'simulation'
   expected_savings?: { key: string }[]
   expected_dividends?: { key: string }[]
+  expected_vorab?: number[]
   tax_if_sold: { status: string; fees: string | null; tax: string | null; net_value: string | null; estimate: boolean; notices: string[]; not_sold: string[] } | null
   allowance: { year: number; total: string; used: string; left: string; estimate: boolean } | null
   dividends: { year: number; received_net: string; expected_12m: string | null; not_modelled: string[] } | null
@@ -42,7 +43,7 @@ const date = (v: string | null) => (v ? formatDay(v) : '–')
 /** Gain or loss as "+12,00 € (+1,20 %)"; the colour follows the sign. */
 const delta = (amount: string | null, pct: string | null) => (amount == null ? '–' : pct == null ? signed(amount) : `${signed(amount)} (${signedPct(pct)})`)
 const tone = (v: string | null) => (v == null || Number(v) === 0 ? '' : Number(v) > 0 ? 'ok' : 'error')
-const openItems = computed(() => openItemsText(t, s.value.expected_savings?.length ?? 0, s.value.expected_dividends?.length ?? 0))
+const openItems = computed(() => openItemsText(t, s.value.expected_savings?.length ?? 0, s.value.expected_dividends?.length ?? 0, s.value.expected_vorab?.length ?? 0))
 const tax = computed(() => s.value.tax_if_sold)
 const savings = computed(() => {
   const n = s.value.next_savings

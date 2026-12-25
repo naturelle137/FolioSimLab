@@ -12,9 +12,10 @@ from foliosimlab.data.ecb import EcbFxProvider
 from foliosimlab.data.instruments import Instrument, InstrumentMaster
 from foliosimlab.data.ports import FxProvider, MarketDataProvider, ProviderError, bar_provider_id
 from foliosimlab.data.service import log_provider_error, refresh
-from foliosimlab.data.store import DERIVED, MarketStore
+from foliosimlab.data.store import DERIVED, MANUAL, MarketStore
 from foliosimlab.data.universe import load_universe, read_universe
 from foliosimlab.data.yahoo import History, YahooProvider, yfinance_history
+from foliosimlab.tax.engine import START_PRICE_LATEST
 
 DEFAULT_SINCE = date(2010, 1, 1)
 OVERLAP_DAYS = 7  # refetch the tail so late corrections replace cached rows
@@ -95,10 +96,16 @@ def update_all(
     for inst in instruments:
         progress.current = inst.id
         # the overlap must hit this provider's own bars, not later ones of another source
-        days = [b.day for b in store.bars(inst.id, bar_provider_id(market, inst.id))] or (
-            store.bar_dates(inst.id)
-        )
+        own = [b.day for b in store.bars(inst.id, bar_provider_id(market, inst.id))]
+        days = own or store.bar_dates(inst.id)
         start = max(since, days[-1] - timedelta(days=OVERLAP_DAYS)) if days else since
+        # The Vorabpauschale needs the price at the start of its year (§ 18 Abs. 1 InvStG),
+        # in January still that of the year before. A first fetch reaches back to ``since``; a
+        # history that began with typed-in or another source's prices is filled from 1 January.
+        year = today.year - (today.month == 1)
+        late_history = bool(days) and days[0] > date(year, *START_PRICE_LATEST)
+        if late_history and (not own or store.bars(inst.id, MANUAL)):
+            start = min(start, max(since, date(year, 1, 1)))
         if bar_provider_id(market, inst.id) == DERIVED:
             # A day without an ECB rate has no close; the rate may be published (or corrected)
             # later, so the whole history is derived again, which also fills such old days.

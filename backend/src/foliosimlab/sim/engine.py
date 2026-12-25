@@ -19,6 +19,7 @@ Rules and assumptions (documented in ``docs/architecture.md``):
     booked. A run without any clock day fails instead of ending without the opening.
   * Tax on the Vorabpauschale that cash does not cover is paid in by the investor
     (§ 44 Abs. 1 Satz 7, Abs. 1b EStG) and recorded as a ``tax_shortfall`` decision.
+    A real depot books neither: its broker debits the tax and the investor records it.
   * A split is applied before the dividends of the same ex-date, so a dividend
     per share is paid on the post-split quantity.
   * Corporate actions are applied on the first clock day on/after their
@@ -438,8 +439,9 @@ class Simulator:
 
         Only money paid in or out by the user (real ``Deposit`` / ``Withdrawal`` bookings that
         are not reversed) and only from the shadow's start day on. Nothing else of the depot's
-        real bookings: trades, dividends, fees and taxes are never copied. Empty for any
-        portfolio that is not a shadow.
+        real bookings: trades, dividends, fees and taxes are never copied, and neither is the
+        payment that covered a recorded Vorabpauschale debit (a shadow pays its own tax and
+        deposits what its cash lacks itself). Empty for any portfolio that is not a shadow.
         """
         with self.db.connect() as c:
             source = c.execute(
@@ -451,7 +453,11 @@ class Simulator:
         start = self.base_config(portfolio_id).start_date
         out = []
         for e in self.ledger.events(source):
-            if e.source == SOURCE_REAL and isinstance(e, Deposit | Withdrawal):
+            if (
+                e.source == SOURCE_REAL
+                and isinstance(e, Deposit | Withdrawal)
+                and not (e.causation_id or "").startswith(f"{source}:vorabpauschale:")
+            ):
                 day = e.event_time.date()
                 if day >= start:
                     out.append(MirroredFlow(f"{MIRROR}{e.sequence}", day, e))
@@ -601,6 +607,7 @@ class Simulator:
                 rules_from,
                 credit_from,
                 events,
+                broker_debits_vorab=admin.kind_of(self.db, portfolio_id) == "real",
             )
             for e in events:
                 if not isinstance(e, TAX_BOOKINGS):
@@ -793,21 +800,28 @@ def net_flows(events: list[LedgerEvent]) -> dict[date, Decimal]:
     return out
 
 
-def fund_prices(store: MarketStore, split_rules_from: int = 0) -> FundPrices:
+def fund_prices(
+    store: MarketStore,
+    split_rules_from: int = 0,
+    until: date | None = None,
+    staleness_days: int = MAX_STALENESS_DAYS,
+) -> FundPrices:
     """Per-unit fund value at the first and last trading day of a year (§ 18 Abs. 1 InvStG).
 
     Closes are split-adjusted to the year-end share count; ``None`` if a price is missing.
     Years before ``split_rules_from`` were booked by versions up to 1.1.5 and are rebuilt as
-    booked (:meth:`Simulator.split_rules_from`).
+    booked (:meth:`Simulator.split_rules_from`). ``until`` cuts the year short (forecast
+    before 31 December): the year-end price is then the last close up to that day.
     """
 
     def prices(iid: str, year: int) -> FundYear | None:
-        end = store.price_as_of(iid, date(year, 12, 31), MAX_STALENESS_DAYS)
+        last = date(year, 12, 31) if until is None else min(until, date(year, 12, 31))
+        end = store.price_as_of(iid, last, staleness_days)
         first = next((b for b in store.bars(iid) if b.day >= date(year, 1, 1)), None)
-        if end.close is None or first is None or first.day > date(year, 12, 31):
+        if end.close is None or first is None or first.day > last:
             return None
         start = first.close
-        actions = store.corporate_actions(iid, date(year, 12, 31))
+        actions = store.corporate_actions(iid, last)
         since = date(year - 1, 12, 31)
         if year >= split_rules_from:
             # A close on or after the ex-date is already a post-split price.

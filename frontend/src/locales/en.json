@@ -961,6 +961,10 @@
         "sim_portfolio_unknown": "Unknown depot.",
         "proposal_unknown": "The proposal this booking comes from is unknown.",
         "proposal_not_accepted": "The proposal was not accepted.",
+        "vorab_unknown": "No Vorabpauschale is open for this year.",
+        "vorab_recorded": "The debit of this year is already recorded.",
+        "vorab_day_early": "The day of the debit must be {value} or later.",
+        "must_not_be_negative": "The value must not be negative.",
         "price_missing": "No close for {value} on the plan day. Please confirm it on its own."
       },
       "fromProposal": "Pre-filled from the accepted proposal (order {n} of {total}): {kind} {quantity} × {name} at the last close {price} of {day}. Compare with the broker's statement and adjust; nothing is sent to the broker."
@@ -1035,6 +1039,53 @@
       }
     },
     "proposalBooked": "Booked as entry no. {sequences} – for proposal {proposal}.",
+    "vorab": {
+      "title": "Vorabpauschale {year}",
+      "estimate": "Estimate",
+      "expected": "expected",
+      "introForecast": "Your broker will debit the tax on it in early {next}. It uses the saver's allowance of {next}.",
+      "introBooked": "The debit is due in early {next}. Nothing is booked until you record it.",
+      "basiszins": "Base rate {year}: {rate} (§ 18 (4) InvStG)",
+      "source": "– BMF letter of {date}.",
+      "notModelled": "Not modelled: the Vorabpauschale of this depot cannot be calculated.",
+      "sumNone": "Tax if the exemption order here is €0",
+      "sumAllowance": "Tax with the full saver's allowance {next} ({allowance})",
+      "cash": "Cash in the depot",
+      "covered": "Cash is enough – counted without an exemption order.",
+      "short": "Cash is not enough – {missing} missing (counted without an exemption order).",
+      "shortCovered": "With the full saver's allowance it would be enough.",
+      "unknown": "Cannot be checked: not every fund is modelled.",
+      "partial": "The sums leave out the funds that are not modelled.",
+      "upper": "Taken-over positions count as held all year and earlier distributions are unknown – an upper estimate.",
+      "estimateBooked": "An estimated tax is already booked; the recorded amount replaces it.",
+      "recordHint": "Enter what the broker debited. If cash falls short, the difference is booked as a deposit.",
+      "amount": "Debited amount (EUR)",
+      "day": "Day of the debit",
+      "save": "Record debit",
+      "none": "Not debited",
+      "invalidAmount": "Enter an amount with at most two decimals (0 is allowed).",
+      "dayRange": "The day must be between {from} and {to}.",
+      "recorded": "Debited: {amount} on {date}.",
+      "recordedNone": "Not debited: nothing was taken (recorded as of {date}).",
+      "paidIn": "{amount} was booked as a deposit because cash fell short.",
+      "valueStart": "Value at the start of the year ({date})",
+      "valueEnd": "Value at year end / last close ({date})",
+      "basisertrag": "Basic return (70 % x base rate)",
+      "cap": "At most the actual gain",
+      "distributions": "Distributions",
+      "amountFund": "Vorabpauschale",
+      "exemption": "Taxable (partial exemption {share})",
+      "fundTax": "Tax without allowance",
+      "fundNotModelled": "Not modelled: {reason}.",
+      "prorated": "Bought during the year: pro rata by month (§ 18 (2) InvStG).",
+      "reason": {
+        "basiszins": "no base rate for the year",
+        "fund_type": "fund type unknown",
+        "currency": "currency not modelled",
+        "price": "price missing",
+        "price_history": "price history does not reach the start of the year"
+      }
+    },
     "openItems": {
       "title": "Open executions and dividends",
       "executions": "{n} execution open | {n} executions open",
@@ -1049,7 +1100,11 @@
       "creditTitle": "Confirm credit: {name}",
       "creditHint": "Pre-filled with the estimates and the ex-date. Enter day, gross amount and taxes from your broker’s statement.",
       "netCredit": "Net credit: {amount}",
-      "busy": "Booking … With many items this can take a few minutes."
+      "busy": "Booking … With many items this can take a few minutes.",
+      "vorab": "{n} Vorabpauschale open | {n} Vorabpauschales open",
+      "vorabRow": "Vorabpauschale {year}: debit in early {next}, up to {amount} without an exemption order",
+      "vorabRowIncomplete": "Vorabpauschale {year}: debit in early {next}, amount not fully modelled",
+      "vorabRecord": "Record debit"
     }
   },
   "strategy": {

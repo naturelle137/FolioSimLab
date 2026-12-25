@@ -164,6 +164,23 @@ On the depot page of a real depot the section **Comparison with alternatives** l
 ## 6. Reading decisions
 **Decisions** lists each strategy proposal with date, outcome (**Hold**, **Decided**, **Executed** or **Rejected**), rationale and the **Alternatives considered** (buy, sell, switch, hold), each with its reason, for example "Taxable sale avoided" or "Advantage below the hurdle". **Doing nothing is a first-class decision.** If no price is available, the position is held and this is recorded visibly.
 
+**Vorabpauschale of a real depot:** from 15 December the depot page shows the card
+**Vorabpauschale {year}** with the figures per fund (value at the start of the year, base rate
+with its source, basic return, cap by the actual gain, partial exemption, tax), marked as an
+**estimate**; before 31 December the last close counts, shown with its date. The amount is taxed
+in the following year, so the card uses that year's saver's allowance: once in full and once with
+an exemption order of 0 € at this broker. The "enough / not enough" check uses the second, cautious
+figure against the cash in the depot. **Nothing** is booked at the turn of the year (no estimated
+tax, no deposit): the debit is "expected" until you record what the broker took or choose **Not
+debited**; it is also listed with the open items (not part of the bulk confirmation, the amount
+is the broker's). If cash falls short, the difference is booked as a deposit. Cancelling the entry opens
+the debit again. With Telegram set up (event "new decision") you get one message in the last week
+of December (or at the first run after that while nothing is recorded) and one after recording.
+Without price history from January, base rate or fund type the card says "not modelled" with the
+reason, also after the turn of the year; the fund is left out of the sums, and you can still record
+what the broker took. For a depot taken over during that year the figure is an upper estimate. Simulations are
+unchanged: they pay the tax at the turn of the year, depositing what cash does not cover.
+
 Notes such as "Vorabpauschale (advance lump sum) not modelled" or "Price stale" on a portfolio mean that the value contains a known gap (see [limitations](#9-limitations)).
 
 ### Crisis rules

@@ -51,6 +51,7 @@ def test_stdio(tmp_path: Path) -> None:
                 "update_portfolio",
                 "delete_portfolio",
                 "record_real_transaction",
+                "record_vorabpauschale_debit",
                 "reverse_real_transaction",
             } <= names
             assert {"get_watch_rules", "set_watch_rules", "concentration_proposals"} <= names

@@ -538,6 +538,26 @@ zählt als Zufluss, nicht als Rendite. Die Depotseite und die Entscheidungsliste
 Jahr, Steuer, vorhandenes Cash und eingezahlten Betrag. Nicht simuliert wird der Fall,
 dass der Anleger nicht zahlt (dann meldet die Bank dies dem Finanzamt).
 
+**Vorabpauschale beim Echtdepot:** Ab dem 15. Dezember zeigt die Depotseite die Karte
+**Vorabpauschale {Jahr}** mit den Zahlen je Fonds (Wert am Jahresanfang, Basiszins mit
+Quelle, Basisertrag, Deckel durch den Wertzuwachs, Teilfreistellung, Steuer) als
+**Schätzung**; bis zum 31. Dezember gilt der letzte Kurs, mit Datum. Die Vorabpauschale
+zählt steuerlich im Folgejahr, deshalb rechnet die Karte mit dessen Sparer-Pauschbetrag:
+einmal voll und einmal mit 0 € Freistellungsauftrag bei diesem Broker. Die Prüfung
+„reicht / reicht nicht“ nutzt den zweiten, vorsichtigen Wert gegen das Guthaben im Depot.
+Zum Jahreswechsel wird **nichts** gebucht (keine geschätzte Steuer, keine Einzahlung): Die
+Abbuchung ist „erwartet“, bis du den Betrag des Brokers erfasst oder **Ausgefallen** wählst;
+sie steht auch in der Liste der offenen Posten (ohne Sammelbestätigung, der Betrag kommt vom
+Broker).
+Reicht das Guthaben nicht, bucht die App die Differenz als Einzahlung. Ein stornierter
+Eintrag macht die Abbuchung wieder offen. Ist Telegram eingerichtet (Ereignis „neue
+Entscheidung“), kommt eine Nachricht in der letzten Dezemberwoche (oder beim ersten Lauf
+danach, solange nichts erfasst ist) und eine nach dem Erfassen. Fehlen Kurshistorie ab
+Januar, Basiszins oder Fondsart, steht dort „nicht modelliert“ mit Grund – auch nach dem
+Jahreswechsel; der Fonds fehlt in den Summen, und der Betrag des Brokers lässt sich trotzdem
+erfassen. Bei in diesem Jahr
+übernommenen Depots ist die Zahl eine obere Schätzung.
+
 **Nachträglich bekannte Kapitalmaßnahmen:** Erreicht ein Split, eine Dividende oder eine
 andere Kapitalmaßnahme die App erst, nachdem der Ex-Tag schon simuliert wurde, wird sie
 einmal am aktuellen Simulationstag nachgebucht (Steuer dieses Tages), für den Bestand vor

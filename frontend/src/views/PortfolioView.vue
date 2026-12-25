@@ -17,6 +17,7 @@ import ProjectionPanel from '@/components/ProjectionPanel.vue'
 import WithdrawalReport from '@/components/WithdrawalReport.vue'
 import RealBookingDialog from '@/components/RealBookingDialog.vue'
 import ReconcileDialog from '@/components/ReconcileDialog.vue'
+import VorabpauschaleCard, { type VorabItem } from '@/components/VorabpauschaleCard.vue'
 import OpenItems from '@/components/OpenItems.vue'
 import type { Expected, ExpectedDividend } from '@/openItems'
 import SplitClosedDayNotice from '@/components/SplitClosedDayNotice.vue'
@@ -35,7 +36,7 @@ import { useFormat } from '@/i18n/format'
 
 interface WithdrawalPlan { mode: 'fixed' | 'percent' | 'indexed'; amount: string; rate: string | null; indexation: string | null; day: number; start: string; end: string | null }
 interface FeeProfile { name: string; flat: string; percent: string; minimum: string; maximum: string | null; savings_plan_flat: string; savings_plan_percent: string; free_savings_plans: boolean; is_example: boolean; venue_fee?: string; stock_savings_plan_flat?: string; stock_savings_plan_percent?: string; stock_reinvest_flat?: string; stock_reinvest_percent?: string }
-interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; auto_confirm_savings?: boolean; expected_savings?: Expected[]; expected_dividends?: ExpectedDividend[]; config: { start_date?: string; instruments?: string[]; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
+interface Portfolio { portfolio_id: string; name: string; kind: 'real' | 'simulation'; archived: boolean; auto_confirm_savings?: boolean; expected_savings?: Expected[]; expected_dividends?: ExpectedDividend[]; vorabpauschale?: VorabItem[]; config: { start_date?: string; instruments?: string[]; dividend_mode?: string; strategy: { kind: string }; broker_profile?: string; fee_profile?: FeeProfile | null; withdrawal?: WithdrawalPlan | null }; withdrawal_status?: string | null; not_simulatable?: { instrument_id: string; name: string; currency: string }[]; last_day: string | null; total_value: string | null; unpriced_positions: number }
 interface Point { day: string; value: string }
 /** A tax flag that names its instrument and year. */
 interface TaxNotice { code: string; instrument_id: string; name: string; year: number }
@@ -144,6 +145,12 @@ const depotInstruments = computed(() => {
   const ids = new Set([...(selected.value?.config.instruments ?? []), ...holdings.value.map(h => h.instrument_id)])
   return statusInstruments.value.filter(i => ids.has(i.instrument_id))
 })
+// The open-items list leads to the form on the Vorabpauschale card above the tabs (#404).
+function showDebit(year: number) {
+  const card = document.querySelector(`[data-testid="vorab-${year}"]`)
+  card?.scrollIntoView({ block: 'start' })
+  card?.querySelector('input')?.focus({ preventScroll: true })
+}
 async function reverseBooking(e: Event) {
   await apiSend('POST', `/portfolios/${id.value}/real-bookings/${e.sequence}/reverse`, {})
   await load()
@@ -414,6 +421,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </section>
       </template>
       <div v-if="id && selected">
+        <VorabpauschaleCard
+          v-if="selected.kind === 'real'"
+          :portfolio-id="id"
+          :items="selected.vorabpauschale ?? []"
+          :last-day="selected.last_day"
+          @changed="load"
+        />
         <MarketWatchProposal
           :portfolio-id="id"
           @book="openBooking"
@@ -612,11 +626,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         :portfolio-id="id"
         :items="selected.expected_savings ?? []"
         :dividends="selected.expected_dividends ?? []"
+        :vorab="selected.vorabpauschale"
         :instruments="depotInstruments"
         :start-open="route.query.open === 'items'"
         :auto="selected.auto_confirm_savings ?? false"
         :start-date="selected.config.start_date ?? ''"
         :last-day="selected.last_day"
+        @record="showDebit"
         @changed="load"
       />
       <SavingsPlansCard
@@ -795,15 +811,17 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
     </template>
     <template v-if="id && selected && tab === 'journal'">
       <OpenItems
-        v-if="selected.kind === 'real' && (selected.expected_savings?.length || selected.expected_dividends?.length)"
+        v-if="selected.kind === 'real' && (selected.expected_savings?.length || selected.expected_dividends?.length || selected.vorabpauschale?.some(v => v.state === 'expected' && !v.estimate_booked))"
         :key="id"
         :portfolio-id="id"
         :items="selected.expected_savings ?? []"
         :dividends="selected.expected_dividends ?? []"
+        :vorab="selected.vorabpauschale"
         :instruments="depotInstruments"
         :auto="selected.auto_confirm_savings ?? false"
         :start-date="selected.config.start_date ?? ''"
         :last-day="selected.last_day"
+        @record="showDebit"
         @changed="load"
       />
       <section class="card">
