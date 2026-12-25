@@ -5,22 +5,23 @@ from __future__ import annotations
 import threading
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from foliosimlab.api.settings import fee_profiles
 from foliosimlab.app import dividend_expectations as dividend_expected
-from foliosimlab.app import open_items, vorabpauschale_forecast
+from foliosimlab.app import open_items, tax_year, tax_year_text, vorabpauschale_forecast
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import savings_expectations as expectations
 from foliosimlab.app.backup import BackupError, create_backup
 from foliosimlab.app.instrument_registry import TYPES, ledger_instrument, register
+from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.app.notifications import load_settings, save_settings
 from foliosimlab.app.real_booking import (
@@ -479,6 +480,7 @@ class PortfolioOut(BaseModel):
     # Open instalments of a real depot, "erwartet" until confirmed or failed (#381).
     expected_savings: list[ExpectedSavingsOut] = []
     # Vorabpauschale of a real depot: forecast, expected or just recorded (#404).
+    tax_year: dict[str, Any] | None = None
     vorabpauschale: list[dict[str, Any]] = []
     expected_dividends: list[ExpectedDividendOut] = []
 
@@ -557,6 +559,7 @@ def get_portfolio(request: Request, pid: str) -> PortfolioOut:
         shadow_of=admin.shadow_of(request.app.state.engine, pid),
         auto_confirm_savings=admin.auto_confirms_savings(request.app.state.engine, pid),
         vorabpauschale=_vorab(request, pid),
+        tax_year=_tax_year(request, pid),
         expected_savings=[
             ExpectedSavingsOut(
                 key=e.key,
@@ -584,6 +587,67 @@ def _vorab(request: Request, pid: str) -> list[dict[str, Any]]:
         x.to_dict()
         for x in vorabpauschale_forecast.status(request.app.state.engine, store, pid, _today())
     ]
+
+
+def _tax_year(request: Request, pid: str) -> dict[str, Any] | None:
+    """The report of the last closed year with the new year's allowance (#405); real depots."""
+    engine, today = request.app.state.engine, _today()
+    store = MarketStore(request.app.state.data_dir)
+    report = tax_year.build(engine, store, pid, today.year - 1, today)
+    if report is None:
+        return None
+    sim = _sim(request)
+    new = tax_year.new_year(sim, pid, today, report)
+    return {
+        **report.to_dict(),
+        "new_year": asdict(new),
+        "reminder": tax_year.needs_reminder(sim, pid, today),
+    }
+
+
+class AllowanceConfirmIn(BaseModel):
+    amount: Decimal
+
+
+@router.post("/api/portfolios/{pid}/tax-year/{year}/allowance", status_code=201)
+def confirm_allowance(
+    request: Request, pid: str, year: int, body: AllowanceConfirmIn
+) -> dict[str, str]:
+    """Confirm the Freistellungsauftrag at this broker for the running year (#405)."""
+    get_portfolio_or_404(request, pid)
+    store = MarketStore(request.app.state.data_dir)
+    try:
+        tax_year.confirm(request.app.state.engine, store, pid, year, body.amount, _today())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    return {"status": "confirmed"}
+
+
+@router.get("/api/portfolios/{pid}/tax-year/{year}/export")
+def export_tax_year(
+    request: Request, pid: str, year: int, format: Literal["html", "csv"] = "html"
+) -> Response:
+    """The report of a closed year of a real depot as a file (not tax advice, #405)."""
+    get_portfolio_or_404(request, pid)
+    engine = request.app.state.engine
+    store = MarketStore(request.app.state.data_dir)
+    report = tax_year.build(engine, store, pid, year, _today())
+    if report is None:
+        raise HTTPException(404, "tax_year.not_available")
+    render = tax_year_text.html if format == "html" else tax_year_text.as_csv
+    name = f"foliosimlab-{'steuerjahr' if get_language(engine) != 'en' else 'tax-year'}-{year}"
+    return Response(
+        render(report, get_language(engine)),
+        media_type=f"text/{format}; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}.{format}"'},
+    )
+
+
+def get_portfolio_or_404(request: Request, pid: str) -> None:
+    try:
+        _sim(request).config(pid)
+    except KeyError:
+        raise HTTPException(404, "sim.portfolio_unknown") from None
 
 
 class PortfolioPatch(BaseModel):

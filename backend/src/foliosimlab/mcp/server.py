@@ -14,9 +14,11 @@ from sqlalchemy import text
 from foliosimlab.api import data, notifications, performance, portfolios
 from foliosimlab.api import settings as settings_api
 from foliosimlab.api.explain import explanation
+from foliosimlab.app import tax_year
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.core.instruments import simulatable
 from foliosimlab.data.instruments import InstrumentMaster
+from foliosimlab.data.store import MarketStore
 from foliosimlab.strategy.factory import KINDS
 
 
@@ -60,6 +62,19 @@ def make_mcp(app: FastAPI) -> FastMCP:
     @server.tool()
     def get_portfolio(portfolio_id: str) -> dict[str, Any]:
         return result(portfolios.get_portfolio(request, portfolio_id))
+
+    @server.tool()
+    def tax_year_report(portfolio_id: str, year: int) -> dict[str, Any]:
+        """What the closed tax year of a real depot came to: realised gains and losses by pot,
+        dividends, taxes withheld, foreign withholding, allowance, loss pots, Vorabpauschalen;
+        each figure marked "broker" (entered) or "estimate". Not tax advice."""
+        portfolios.get_portfolio(request, portfolio_id)
+        report = tax_year.build(
+            app.state.engine, MarketStore(app.state.data_dir), portfolio_id, year, date.today()
+        )
+        if report is None:
+            raise ValueError("tax_year.not_available")
+        return result(report.to_dict())
 
     @server.tool()
     def get_positions(portfolio_id: str) -> dict[str, Any]:

@@ -269,6 +269,9 @@ class TaxEngine:
         self._other_cf = ZERO
         self._cur: _Year | None = None
         self.summaries: list[YearSummary] = []  # closed years
+        # What each sold lot added to its pot (a fund after Teilfreistellung), by (tax year,
+        # index of the realised lot): the gains and losses behind the pot's net figure.
+        self.sale_log: dict[tuple[int, int], tuple[str, Decimal]] = {}
 
     def fork(self) -> "TaxEngine":
         """An independent engine to try out events on; far cheaper than ``deepcopy``.
@@ -283,6 +286,7 @@ class TaxEngine:
         other._received = dict(self._received)
         other._booked = dict(self._booked)
         other.flags, other.summaries = list(self.flags), list(self.summaries)
+        other.sale_log = dict(self.sale_log)
         if self._cur is not None:
             other._cur = replace(self._cur, paid=dict(self._cur.paid))
         return other
@@ -381,9 +385,11 @@ class TaxEngine:
                     # proceeds shrink (§ 20 Abs. 4 Satz 1 EStG, BMF Einzelfragen zur
                     # Abgeltungsteuer Rz. 92 f.); the gain was already settled, so book the
                     # (negative) change per lot (fund: before Teilfreistellung) and re-settle.
-                    for old, new in zip(before, self._state.realised, strict=True):
+                    for i, (old, new) in enumerate(zip(before, self._state.realised, strict=True)):
                         if new.proceeds != old.proceeds:
-                            self._add(cur, new.instrument_id, new.proceeds - old.proceeds, e)
+                            diff = new.proceeds - old.proceeds
+                            added = self._add(cur, new.instrument_id, diff, e)
+                            self._log_sale(cur, i, new.instrument_id, added)
                             taxable = True
             case SpinOff():
                 # § 20 Abs. 4a Satz 7 EStG: no income; the ledger already split the cost basis.
@@ -411,9 +417,10 @@ class TaxEngine:
                     cur.other += cash
                     taxable = True
             case Sell() | Delisting() | CashMerger():
-                for r in self._state.realised[n_real:]:
+                for i, r in enumerate(self._state.realised[n_real:], n_real):
                     self._need_eur(r.currency)
-                    self._add(cur, r.instrument_id, r.pnl - self._untax(r, pre), e)
+                    added = self._add(cur, r.instrument_id, r.pnl - self._untax(r, pre), e)
+                    self._log_sale(cur, i, r.instrument_id, added)
                 self._fund_flags(e, e.instrument_id)
                 taxable = True
             case DividendPaid():
@@ -500,20 +507,26 @@ class TaxEngine:
         if inst.fund_type is None:
             self._flag(FUND_TYPE_UNKNOWN, e, iid)
 
+    def _log_sale(self, cur: _Year, index: int, iid: str, added: Decimal) -> None:
+        _, before = self.sale_log.get((cur.year, index), (iid, ZERO))
+        self.sale_log[cur.year, index] = (iid, before + added)
+
     def _add(
         self, cur: _Year, iid: str, amount: Decimal, e: LedgerEvent, dividend: bool = False
-    ) -> None:
+    ) -> Decimal:
         inst = self._inst(iid)
         if inst.type is InstrumentType.STOCK:
             if dividend:
                 cur.other += amount
             else:
                 cur.stock += amount
-            return
+            return amount
         # Fund: Teilfreistellung applies to gains and losses alike (§ 16, § 20 InvStG).
         ft = inst.fund_type or FundType.OTHER
         rate = TEILFREISTELLUNG[ft] if cur.rules.fund_regime_2018 else ZERO
-        cur.other += round_cents(amount * (1 - rate))
+        taxable = round_cents(amount * (1 - rate))
+        cur.other += taxable
+        return taxable
 
     # -- Vorabpauschale (§ 18, § 19 InvStG) --------------------------------------
     def _untax(self, r: RealisedLot, pre: dict[int, Decimal]) -> Decimal:
@@ -645,7 +658,9 @@ class TaxEngine:
         causes at the start of ``year``, with ``allowance_share`` of the Sparer-Pauschbetrag
         (§ 20 Abs. 9 EStG) here and the loss pots carried in (§ 20 Abs. 6 EStG)."""
         trial = self.fork()
-        trial.profile = replace(self.profile, freistellungsauftrag_share=allowance_share)
+        trial.profile = replace(
+            self.profile, freistellungsauftrag_share=allowance_share, allowance_by_year=()
+        )
         trial._roll_year(year)
         assert trial._cur is not None
         cur = trial._cur
@@ -780,9 +795,10 @@ class TaxEngine:
         other = cur.other + stock_net - self._other_cf
         other_out = max(-other, ZERO)
         taxable_before = max(other, ZERO)
+        full = rules.pauschbetrag_joint if p.joint else rules.pauschbetrag_single
+        confirmed = [a for y, a in sorted(p.allowance_by_year) if y <= cur.year]
         allowance = round_cents(
-            (rules.pauschbetrag_joint if p.joint else rules.pauschbetrag_single)
-            * p.freistellungsauftrag_share
+            min(confirmed[-1], full) if confirmed else full * p.freistellungsauftrag_share
         )  # § 20 Abs. 9 EStG
         used = min(taxable_before, allowance)
         base = taxable_before - used

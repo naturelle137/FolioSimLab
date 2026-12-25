@@ -91,9 +91,9 @@ def _tau(year: int, profile: TaxProfile) -> Decimal:
 
 def _allowance(year: int, profile: TaxProfile) -> Decimal:
     r = rules_for(year)  # § 20 Abs. 9 EStG
-    return (r.pauschbetrag_joint if profile.joint else r.pauschbetrag_single) * (
-        profile.freistellungsauftrag_share
-    )
+    full = r.pauschbetrag_joint if profile.joint else r.pauschbetrag_single
+    confirmed = [a for y, a in sorted(profile.allowance_by_year) if y <= year]
+    return min(confirmed[-1], full) if confirmed else full * profile.freistellungsauftrag_share
 
 
 def block_factors(returns: Sequence[Decimal], block: int = BLOCK_DAYS) -> list[Decimal]:

@@ -111,6 +111,8 @@ def _open_window(url: str, stop: threading.Event, background: str = "#f5f7fa") -
         except ImportError:
             webview = None
         if webview is not None:
+            # The tax-year report is saved as a file (#405); pywebview blocks that by default.
+            getattr(webview, "settings", {})["ALLOW_DOWNLOADS"] = True
             webview.create_window(
                 "FolioSimLab", url, width=1280, height=840, background_color=background
             )
