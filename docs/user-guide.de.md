@@ -558,6 +558,28 @@ Jahreswechsel; der Fonds fehlt in den Summen, und der Betrag des Brokers lässt 
 erfassen. Bei in diesem Jahr
 übernommenen Depots ist die Zahl eine obere Schätzung.
 
+**Steuerjahr abgeschlossen (Echtdepot):** Ab dem 1. Januar zeigt die Depotseite die Karte
+**Steuerjahr {Jahr} abgeschlossen**: realisierte Gewinne und Verluste je Topf (Aktien, Fonds),
+Dividenden brutto und netto, einbehaltene Kapitalertragsteuer, Soli und Kirchensteuer,
+ausländische Quellensteuer je Land mit anrechenbarem und beim Quellenstaat erstattbarem Teil
+(§ 32d Abs. 5 EStG; Länder ohne Regel und Fonds: „nicht modelliert“), genutzter und ungenutzter
+Pauschbetrag, Verlusttöpfe für das Folgejahr und die Vorabpauschale. Enthalten ist die
+Vorabpauschale **des Vorjahres** (Zufluss im Januar des Berichtsjahres, § 18 Abs. 3 InvStG);
+die des Berichtsjahres steht nur als Ausblick da. Jede Zahl ist mit **vom Broker** (von dir
+erfasst) oder **Schätzung** (berechnet) markiert; Gewinne, Anrechnung, Pauschbetrag und
+Verlusttöpfe sind immer berechnet. Erwartete, unbestätigte Dividenden und
+Sparplan-Ausführungen sind in keiner Summe, eine Zeile nennt ihre Zahl. Wurde das Depot im
+Lauf des Jahres übernommen, steht oben **erfasst ab {Datum}**; ist seither nichts
+Steuerpflichtiges passiert, sagt das ein Satz statt einer Tabelle. Über **Als HTML speichern**
+oder **Als CSV speichern** legst du den Bericht ab. Er ist keine Steuerberatung: Gleiche ihn
+mit der Jahressteuerbescheinigung des Brokers ab.
+
+Im Januar fragt die Karte nach dem **Freistellungsauftrag** dieses Brokers für das neue Jahr.
+Der bestätigte Betrag gilt für die Schätzungen ab diesem Jahr (bereits gebuchte Schätzungen
+werden angepasst), abgeschlossene Jahre ändern sich nicht. Ist Telegram eingerichtet (Ereignis
+„neue Entscheidung“), kommen beim ersten Lauf im Januar einmal der Bericht und, solange nichts
+bestätigt ist, einmal die Erinnerung.
+
 **Nachträglich bekannte Kapitalmaßnahmen:** Erreicht ein Split, eine Dividende oder eine
 andere Kapitalmaßnahme die App erst, nachdem der Ex-Tag schon simuliert wurde, wird sie
 einmal am aktuellen Simulationstag nachgebucht (Steuer dieses Tages), für den Bestand vor

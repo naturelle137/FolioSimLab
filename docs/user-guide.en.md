@@ -475,6 +475,27 @@ quantity and order fee from the statement. **Failed** closes it without a bookin
 simulation. Open expectations older than 5 trading days appear as a data warning in the daily
 message.
 
+## Tax year closed (real depot)
+
+From 1 January the depot page shows **Tax year {year} closed**: realised gains and losses by pot
+(stocks, funds), dividends gross and net, withheld capital gains tax, solidarity surcharge and
+church tax, foreign withholding tax by country with the creditable part and the part reclaimable
+from the source state (§ 32d (5) EStG; countries without a rule and funds: "not modelled"),
+allowance used and unused, loss pots carried forward and the Vorabpauschale. It contains the
+Vorabpauschale **of the year before** (received in January of the report's year, § 18 (3)
+InvStG); the one of the report's year is only an outlook. Each figure is marked **from the
+broker** (entered by you) or **estimate** (calculated); gains, credit, allowance and loss pots
+are always calculated. Expected, unconfirmed dividends and savings-plan executions are in no sum;
+one line names how many there are. A depot taken over during the year says **captured from
+{date}**; if nothing taxable happened since, one sentence says so instead of a table. **Save as
+HTML** or **Save as CSV** keeps the report. It is not tax advice: check it against the broker's
+annual tax certificate.
+
+In January the card asks for your exemption order at this broker for the new year. The confirmed
+amount applies to estimates from that year on (estimates already booked are adjusted); closed
+years do not change. With Telegram set up (event "new decision"), the first run in January sends
+the report once and, while nothing is confirmed, the reminder once.
+
 ## Dividends and open items on a real depot
 
 A real depot never reinvests a dividend and books no estimate. On the ex-date (or the next

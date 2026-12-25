@@ -97,6 +97,9 @@ class Report:
     sections: list[Section] = field(default_factory=list)
     countries: list[Country] = field(default_factory=list)
     open_items: int = 0
+    # Loss pots carried into the next year, also when the report shows no table.
+    stock_loss_carry: Decimal | None = None
+    other_loss_carry: Decimal | None = None
     notes: list[str] = field(default_factory=list)  # tax flag codes of the year
     vorab_outlook: Decimal | None = None  # for ``year``: belongs to the report of year + 1
     data_until: date | None = None  # the depot is not advanced to the end of the year
@@ -175,6 +178,8 @@ def build(
                 tax.process(e)
         tax.start_day(date(year, 1, 1))  # without an event this year: last year's is its
         summary = tax.summary_for(year)
+        out.stock_loss_carry = summary.stock_loss_carry_out
+        out.other_loss_carry = summary.other_loss_carry_out
     except (TaxNotModelled, TaxYearNotModelled, ValueError):
         out.modelled = False
     out.notes = sorted({f.code for f in tax.flags if f.tax_year == year})
@@ -403,8 +408,8 @@ def new_year(sim: Simulator, portfolio_id: str, today: date, report: Report) -> 
         amount,
         full,
         today.year in dict(cfg.allowance_by_year),
-        report.amount("stock_loss_carry"),
-        report.amount("other_loss_carry"),
+        report.stock_loss_carry,
+        report.other_loss_carry,
     )
 
 

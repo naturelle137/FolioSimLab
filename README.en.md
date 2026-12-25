@@ -20,6 +20,7 @@ explained; "do nothing" is a first-class option.
 - Take over an existing depot (ISIN, quantity, average cost; form, CSV, API, MCP), including positions that cannot be traded
 - Add your own instruments by ISIN, with manual prices where there is no market data; US shares of the starter universe in EUR
 - German capital gains tax, saver's allowance, loss pots, partial exemption, broker fees (ETF and stock savings plans priced separately), Vorabpauschale and foreign withholding tax
+- Yearly tax report for the real depot (from January, HTML/CSV, not tax advice)
 - Metrics such as TWR, XIRR, CAGR, max drawdown, Sharpe
 - Automatic daily run (data update and continuation), backup and restore, optional Telegram notifications
 - Optional update check (off by default): at most one anonymous request per day to the GitHub Releases API (`api.github.com`), shows "Version X available"; installing only on a click (checksum, data backup, rollback) or, if you allow it, automatically

@@ -494,6 +494,18 @@ notices nor for the drawdown rule.
   calculated (also one whose year is booked from a start price after 10 January)
   stays "nicht modelliert" and outside the sums; its year awaits the debit even
   with a booked 0 (`tax.engine.vorab_awaits_debit`). No schema change.
+- Yearly tax report of a real depot (#405, `app/tax_year.py`): derived, never
+  stored: a replay of the ledger up to 31 December through `TaxEngine`; gains
+  and losses per pot come from `TaxEngine.sale_log` (what each sold lot added).
+  `app/tax_year_text.py` renders HTML, CSV (`GET
+  /api/portfolios/{id}/tax-year/{year}/export?format=html|csv`) and the Telegram
+  text; the depot response carries it as `tax_year`, MCP as `tax_year_report`.
+  A figure is `broker` only for amounts the investor entered. January messages
+  are deduplicated in the setting `tax_year_notified`. The Freistellungsauftrag
+  confirmed per year (`POST .../tax-year/{year}/allowance`, setting
+  `allowance_confirmed`) reaches the engine as `TaxProfile.allowance_by_year`
+  through `Simulator.config`; the estimates of that year are settled again. No
+  schema change.
 - Splits and duplicate providers: `data.ports.effective_actions` collapses
   stored corporate actions to one per (ex-date, kind), smallest provider id
   first; the clock, `fund_prices`, the strategy price history and the

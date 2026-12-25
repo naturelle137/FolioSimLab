@@ -5,6 +5,9 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+### Added
+- Tax year closed (#405): from 1 January a real depot shows the report of the closed year (gains and losses by pot, dividends, taxes withheld, foreign withholding by country, allowance, loss pots, Vorabpauschale of the year before), each figure marked "vom Broker" or "Schätzung", saved as HTML or CSV; sent once in Telegram in January. A reminder asks for the new year's Freistellungsauftrag at the broker; the confirmed amount applies to estimates from that year on. No schema change. Not tax advice.
+
 ### Changed
 - Concentration hints (#403): a broad index fund without imported look-through holdings (MSCI World, ACWI, FTSE All-World and similar) is no concentrated position; narrow funds and single stocks are flagged as before; a fund with unknown index is only named as not assessed. Stored proposals on such funds are no longer listed (the decision records stay).
 - A single holding's drawdown reaches the review level at most (#403); "Handeln" exists only for the configured depot and market crisis levels.

@@ -193,6 +193,7 @@ def test_a_depot_taken_over_in_december(app: App) -> None:
     report = app.report(pid)
     assert report.captured_from == DEC15
     assert report.nothing_taxable and report.sections == [] and report.countries == []
+    assert (report.stock_loss_carry, report.other_loss_carry) == (D("0"), D("0"))
     # The year before the take-over has no report.
     assert tax_year.build(app.engine, app.store, pid, 2025, TODAY) is None
     for text in (app.export(pid, "html").text, app.export(pid, "csv").text,
