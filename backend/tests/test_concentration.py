@@ -66,7 +66,11 @@ def test_months_and_sale_golden() -> None:
     assert rule.sale_quantity(D("1375"), D("150"), D("10")) == D("9.166666666667")
 
 
-def make(tmp_path: Path, plans: tuple[SavingsPlan, ...] | None = PLANS) -> Any:
+def make(
+    tmp_path: Path,
+    plans: tuple[SavingsPlan, ...] | None = PLANS,
+    quantities: tuple[str, str, str] = ("10", "5", "5"),
+) -> Any:
     app = create_app(tmp_path)
     db = app.state.engine
     ledger, store = LedgerService(db), MarketStore(tmp_path)
@@ -86,9 +90,9 @@ def make(tmp_path: Path, plans: tuple[SavingsPlan, ...] | None = PLANS) -> Any:
         DAY,
         D("0"),
         opening_positions=(
-            OpeningPosition("A", D("10"), D("10"), None),
-            OpeningPosition("B", D("5"), D("50"), None),
-            OpeningPosition("C", D("5"), D("50"), None),
+            OpeningPosition("A", D(quantities[0]), D("10"), None),
+            OpeningPosition("B", D(quantities[1]), D("50"), None),
+            OpeningPosition("C", D(quantities[2]), D("50"), None),
         ),
         savings_plans=plans,
     )
@@ -105,9 +109,9 @@ def make(tmp_path: Path, plans: tuple[SavingsPlan, ...] | None = PLANS) -> Any:
                 price=D(p),
             )
             for iid, q, c, p in (
-                ("A", "10", "10", "150"),
-                ("B", "5", "50", "50"),
-                ("C", "5", "50", "50"),
+                ("A", quantities[0], "10", "150"),
+                ("B", quantities[1], "50", "50"),
+                ("C", quantities[2], "50", "50"),
             )
         ]
     )
@@ -174,7 +178,8 @@ def test_no_plans_means_no_redirect_and_unmodelled_sale_is_flagged(tmp_path: Pat
     # B is held by a fund-like exposure only if look-through says so; here a locked ETF without
     # a fund type cannot be taxed: replace A's instrument type to provoke "not modelled".
     with db.begin() as c:
-        c.execute(text("UPDATE instrument SET type='etf' WHERE id='A'"))
+        # A narrow index fund (Euro Stoxx Select Dividend 30) is judged like a single holding.
+        c.execute(text("UPDATE instrument SET type='etf', isin='IE00B0M62S72' WHERE id='A'"))
     result = concentration.generate(db, tmp_path, "p", DAY)
     p = result["items"][0]["proposal"]["payload"]
     assert p["redirect"] is None
@@ -304,3 +309,49 @@ def test_year_end_rule_can_be_switched_off(tmp_path: Path) -> None:
     assert year_end.generate(db, tmp_path, "p", date(2026, 11, 20))["status"] == "disabled"
     with pytest.raises(ValueError):
         watch_rules.save_rules(db, {"year_end": {"threshold": "0.2"}})
+
+
+WORLD_ETF, DIVIDEND_ETF = "IE00B4L5Y983", "IE00B0M62S72"  # MSCI World; Euro Stoxx Select Div. 30
+
+
+def at_35_percent(tmp_path: Path, kind: str, isin: str | None) -> Any:
+    """A: 7 x 150 = 1050 of 3000 = 35 %; B and C: 19.5 x 50 = 975 = 32.5 % each."""
+    app = make(tmp_path, quantities=("7", "19.5", "19.5"))
+    db = app.state.engine
+    with db.begin() as c:
+        c.execute(text("UPDATE instrument SET type=:t, isin=:i WHERE id='A'"), dict(t=kind, i=isin))
+    watch_rules.save_rules(db, {"concentration": {"threshold": "0.34"}})  # only A is above
+    return app
+
+
+@pytest.mark.parametrize(
+    ("kind", "isin", "proposed", "unassessed"),
+    [
+        ("etf", WORLD_ETF, False, False),  # broad index: no concentrated position
+        ("etf", DIVIDEND_ETF, True, False),  # narrow index
+        ("etf", "DE000UNKNOWN1", False, True),  # unknown index: one notice, no sale
+        ("stock", None, True, False),
+    ],
+)
+def test_funds_are_judged_by_their_index(
+    tmp_path: Path, kind: str, isin: str | None, proposed: bool, unassessed: bool
+) -> None:
+    app = at_35_percent(tmp_path, kind, isin)
+    result = concentration.generate(app.state.engine, tmp_path, "p", DAY)
+    weights = [i["proposal"]["payload"]["weight"] for i in result["items"]]
+    assert weights == (["0.350000"] if proposed else [])
+    notice = [{"instrument_id": "A", "name": "Alpha AG"}] if unassessed else []
+    assert result["unassessed"] == notice
+    assert concentration.unassessed(app.state.engine, tmp_path, "p") == notice
+
+
+@pytest.mark.parametrize(("isin", "listed"), [(WORLD_ETF, False), (DIVIDEND_ETF, True)])
+def test_stored_fund_proposals_follow_the_index(tmp_path: Path, isin: str, listed: bool) -> None:
+    """A proposal stored before #403 on a world ETF disappears; the record stays."""
+    app = make(tmp_path)
+    db = app.state.engine
+    payload = {"key": isin, "look_through": "not_looked_through", "weight": "0.350000"}
+    assert concentration._insert(db, "p", DAY, payload)
+    assert bool(concentration.status(db, "p", DAY)["items"]) is listed
+    kinds = [d["kind"] for d in TestClient(app).get("/api/portfolios/p/decisions").json()]
+    assert kinds == ["concentration_proposal"]

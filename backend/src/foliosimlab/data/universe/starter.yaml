@@ -7,6 +7,20 @@
 # with the US close and the exchange rate on 2026-12-19) or does not exist.
 # dividend_country (ISO 3166 alpha-2): source country of an equity's dividends; for the
 # equities listed here it equals the ISIN country code. Not set for funds (not modelled).
+# Index of the funds, for the concentration hint (#403): a fund tracking a broad index
+# (diversified: hundreds of securities, no sector, theme or small selection) is no
+# concentrated position; a narrow one is judged like a single holding, one without an index
+# here is not assessed.
+indices:
+  msci_world: {broad: true}
+  msci_acwi: {broad: true}
+  ftse_all_world: {broad: true}
+  ftse_all_world_high_dividend: {broad: true}
+  msci_em_imi: {broad: true}
+  stoxx_europe_600: {broad: true}
+  euro_government_bonds: {broad: true}
+  euro_corporate_bonds: {broad: true}
+  euro_stoxx_select_dividend_30: {broad: false}
 instruments:
   - id: DE0007164600
     isin: DE0007164600
@@ -237,6 +251,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: equity_fund
+    index: msci_world
     tickers: {yahoo: "EUNL.DE"}
   - id: IE00BK5BQT80
     isin: IE00BK5BQT80
@@ -244,6 +259,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: equity_fund
+    index: ftse_all_world
     tickers: {yahoo: "VWCE.DE"}
   - id: IE00B6R52259
     isin: IE00B6R52259
@@ -251,6 +267,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: equity_fund
+    index: msci_acwi
     tickers: {yahoo: "IUSQ.DE"}
   - id: IE00BKM4GZ66
     isin: IE00BKM4GZ66
@@ -258,6 +275,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: equity_fund
+    index: msci_em_imi
     tickers: {yahoo: "IS3N.DE"}
   - id: DE0002635307
     isin: DE0002635307
@@ -265,6 +283,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: equity_fund
+    index: stoxx_europe_600
     tickers: {yahoo: "EXSA.DE"}
   - id: LU0274208692
     isin: LU0274208692
@@ -272,6 +291,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: equity_fund
+    index: msci_world
     tickers: {yahoo: "XDWD.DE"}
   - id: IE00B0M62S72
     isin: IE00B0M62S72
@@ -279,6 +299,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: equity_fund
+    index: euro_stoxx_select_dividend_30
     tickers: {yahoo: "IDVY.AS"}
   - id: IE00B8GKDB10
     isin: IE00B8GKDB10
@@ -286,6 +307,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: equity_fund
+    index: ftse_all_world_high_dividend
     tickers: {yahoo: "VHYL.AS"}
   - id: IE00B4WXJJ64
     isin: IE00B4WXJJ64
@@ -293,6 +315,7 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: other_fund
+    index: euro_government_bonds
     tickers: {yahoo: "EUNH.DE"}
   - id: IE00B3F81R35
     isin: IE00B3F81R35
@@ -300,4 +323,5 @@ instruments:
     currency: EUR
     type: etf
     fund_tax_type: other_fund
+    index: euro_corporate_bonds
     tickers: {yahoo: "IEAC.AS"}

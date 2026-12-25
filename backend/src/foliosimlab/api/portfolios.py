@@ -1240,7 +1240,9 @@ def get_concentration(request: Request, pid: str) -> dict[str, Any]:
         return {"status": "not_real", "items": []}
     if not watch_rules.enabled(engine, concentration.RULE):
         return {"status": "disabled", "items": []}
-    return concentration.status(engine, pid, _today())
+    found = concentration.status(engine, pid, _today())
+    notices = concentration.unassessed(engine, request.app.state.data_dir, pid)
+    return {**found, "unassessed": notices}
 
 
 @router.post("/api/portfolios/{pid}/concentration/evaluate")

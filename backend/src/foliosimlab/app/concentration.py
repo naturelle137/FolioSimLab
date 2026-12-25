@@ -5,11 +5,16 @@ open; a response (``accepted``/``dismissed`` with a reason) is a second immutabl
 kind ``concentration_response``. After a response the same exposure is not proposed again for
 ``COOLDOWN_DAYS`` days. Nothing here books a ledger event. Basis and assumptions:
 ``strategy.concentration``.
+
+A fund without imported look-through holdings is judged by its index (``data.universe``): a
+broad one is no concentrated position, a narrow one is treated like any holding, one with an
+unknown index is not assessed and only named (``unassessed``). Stored proposals that today's
+rule would not make are not listed any more; the decision records stay.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -27,6 +32,7 @@ from foliosimlab.core.money import round_cents
 from foliosimlab.data.holdings import HoldingsStore
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.store import MarketStore
+from foliosimlab.data.universe import fund_index
 from foliosimlab.perf.risk import Position, compute_risk
 from foliosimlab.sim.basis import day_prices
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator, booked_fund_prices
@@ -53,6 +59,14 @@ def _iso(record: Any) -> dict[str, Any]:
     return data
 
 
+def _superseded(payload: dict[str, Any]) -> bool:
+    """A stored proposal on a fund without look-through that is not a narrow index fund."""
+    if payload.get("look_through") != "not_looked_through":
+        return False
+    index = fund_index(payload["key"])
+    return index is None or index.broad
+
+
 def status(engine: Engine, pid: str, today: date) -> dict[str, Any]:
     """Open proposals and those answered within the cool-down, newest first."""
     from foliosimlab.decisions.records import list_decisions
@@ -60,7 +74,7 @@ def status(engine: Engine, pid: str, today: date) -> dict[str, Any]:
     decisions = list_decisions(engine, pid)
     responses = {d.payload.get("proposal_id"): d for d in decisions if d.kind == RESPONSE}
     items = []
-    for d in reversed([d for d in decisions if d.kind == KIND]):
+    for d in reversed([d for d in decisions if d.kind == KIND and not _superseded(d.payload)]):
         response = responses.get(d.id)
         if response is not None and (today - response.day).days >= COOLDOWN_DAYS:
             continue
@@ -149,18 +163,28 @@ def build_tax(
     return tax
 
 
-def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str, Any]:
-    """Evaluate the last simulated day; create one proposal per newly dominating exposure."""
-    if not watch_rules.enabled(engine, RULE):
-        return {"status": "disabled"}
-    limit = watch_rules.threshold(engine, RULE)
+@dataclass(frozen=True)
+class _Exposures:
+    sim: Simulator
+    cfg: Any
+    day: date
+    events: list[Any]
+    store: MarketStore
+    held: dict[str, Decimal]
+    isin: dict[str, str | None]
+    prices: dict[str, tuple[Decimal, str]]
+    risk: dict[str, Any]
+
+
+def _exposures(engine: Engine, data_dir: Path, pid: str) -> _Exposures | str:
+    """The weights of a real depot on its last simulated day, or the status why there are none."""
     sim = Simulator(LedgerService(engine), MarketStore(data_dir), engine)
     cfg = sim.config(pid)
     if not cfg.opening_positions:
-        return {"status": "not_real"}
+        return "not_real"
     day = sim.last_day(pid)
     if day is None:
-        return {"status": "missing_data"}
+        return "missing_data"
     ledger = sim.ledger
     events = [e for e in ledger.events(pid) if e.event_time.date() <= day]
     state = LedgerState.replay(pid, events, ledger.get_portfolio(pid).allow_negative_cash)
@@ -170,7 +194,7 @@ def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str,
         engine, store, cfg, pid, MAX_STALENESS_DAYS, events, state.allow_negative_cash, held, day
     )
     if booked is None:
-        return {"status": "missing_data"}
+        return "missing_data"
     holdings = HoldingsStore(engine)
     positions: list[Position] = []
     isin: dict[str, str | None] = {}
@@ -188,21 +212,69 @@ def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str,
         positions.append(Position(iid, value, inst.currency, kind, None, inst.isin, version))
     risk = compute_risk(positions, look_through=True)
     if risk["status"] == "empty":
-        return {"status": "none"}
+        return "none"
     if risk["status"] != "ok":
-        return {"status": "missing_data"}
-    total = Decimal(risk["total"])
-    dominating = [
+        return "missing_data"
+    return _Exposures(sim, cfg, day, events, store, held, isin, prices, risk)
+
+
+def _fund_without_look_through(found: _Exposures, pos: dict[str, Any]) -> str | None:
+    """The held fund behind ``pos`` when it has no usable look-through holdings, else ``None``."""
+    key = pos["instrument_id"]
+    direct = sorted(i for i in found.held if i == key or found.isin[i] == key)
+    opaque = set(found.risk["not_looked_through"])
+    return direct[0] if direct and set(direct) <= opaque else None
+
+
+def _dominating(found: _Exposures, limit: Decimal) -> list[dict[str, Any]]:
+    return [
         p
-        for p in risk["positions"]
+        for p in found.risk["positions"]
         if not p["instrument_id"].startswith("unknown:") and Decimal(p["weight"]) > limit
     ]
+
+
+def unassessed(engine: Engine, data_dir: Path, pid: str) -> list[dict[str, str]]:
+    """Funds above the threshold that are not judged: no look-through and no known index."""
+    if not watch_rules.enabled(engine, RULE):
+        return []
+    found = _exposures(engine, data_dir, pid)
+    if isinstance(found, str):
+        return []
+    master = InstrumentMaster(engine)
+    out = []
+    for pos in _dominating(found, watch_rules.threshold(engine, RULE)):
+        iid = _fund_without_look_through(found, pos)
+        if iid is not None and fund_index(found.isin[iid] or iid) is None:
+            named = master.get(iid)
+            out.append({"instrument_id": iid, "name": named.name if named else iid})
+    return out
+
+
+def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str, Any]:
+    """Evaluate the last simulated day; create one proposal per newly dominating exposure."""
+    if not watch_rules.enabled(engine, RULE):
+        return {"status": "disabled"}
+    limit = watch_rules.threshold(engine, RULE)
+    found = _exposures(engine, data_dir, pid)
+    if isinstance(found, str):
+        return {"status": found}
+    sim, cfg, day = found.sim, found.cfg, found.day
+    events, store, held = found.events, found.store, found.held
+    isin, prices, risk = found.isin, found.prices, found.risk
+    total = Decimal(risk["total"])
+    dominating = _dominating(found, limit)
     created: list[dict[str, Any]] = []
     master = InstrumentMaster(engine)
     tax: TaxEngine | None = None
     opening = {e.sequence for e in events if isinstance(e, TransferIn)}
     for pos in dominating:
         key = pos["instrument_id"]
+        fund = _fund_without_look_through(found, pos)
+        if fund is not None:
+            index = fund_index(isin[fund] or fund)
+            if index is None or index.broad:
+                continue
         if _blocked(engine, pid, key, today):
             continue
         exposure = Decimal(pos["value"])
@@ -274,7 +346,8 @@ def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str,
         }
         if _insert(engine, pid, today, payload):
             created.append(status(engine, pid, today)["items"][0]["proposal"])
-    return {**status(engine, pid, today), "created": created}
+    notices = unassessed(engine, data_dir, pid)
+    return {**status(engine, pid, today), "created": created, "unassessed": notices}
 
 
 def _insert(engine: Engine, pid: str, today: date, payload: dict[str, Any]) -> bool:
