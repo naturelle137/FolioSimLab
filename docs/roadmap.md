@@ -207,11 +207,24 @@ Daily and weekly messages with data warnings, the real-depot overview, real book
 (#378), crisis and top-up (#379) proposals, keep/switch/rebalance/hybrid shadows
 (#367, #382), self-update and the Labor area are described in `CHANGELOG.md`.
 
-## v1.4.0 — Real depot workflow
+## v1.4.0 — Real depot in sync with the broker
+Released 2026-12-25 (schema 0024; v1.3.0 data migrates after a backup). Savings plans (#381) and
+dividends (#401) of a real depot are expected until confirmed, confirmed in bulk; differences are
+found with the broker's depot statement (#380); an accepted proposal opens the pre-filled booking
+form (#393); deposits and withdrawals reach the alternatives (#392); the January Vorabpauschale
+debit is forecast per fund with a cash check (#404). See `CHANGELOG.md`.
 
-Open milestone: broker re-import and reconciliation (#380), savings-plan
-confirmation (#381), real bookings as shadow cashflows, proposals that open the
-real-booking form, expected dividends and bulk confirmation (#401).
+## v1.5.0 — Proposals and alternatives that read right
+Goal: the figures and proposals of a real depot can be acted on without the desktop app.
+Scope (open milestone):
+- alternatives under identical cashflows: a hold shadow equals the held depot to the cent (#402)
+- proposals without concentration noise from world ETFs; single-stock crisis at review level;
+  compact list above the value (#403)
+- tax year closed: yearly tax report on the depot and in Telegram, HTML/CSV export (#405)
+- tax state from the broker: allowance used, loss pots, taxed Vorabpauschale (#406)
+- answers from Telegram: confirm executions and dividends, accept or dismiss proposals (#407)
+- real purchase lots from the broker's transaction history (#408)
+- Telegram commands `/depot`, `/steuer`, `/offen`, `/hilfe` (#409)
 
 ## Later
 Experiments only with proven value: offline RL (only once a baseline looks

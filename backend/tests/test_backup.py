@@ -21,8 +21,10 @@ from foliosimlab.core.events import Deposit
 from foliosimlab.core.instruments import Portfolio
 from foliosimlab.core.money import Money
 from foliosimlab.data.observations import ObservationStore
-from foliosimlab.data.ports import Observation
+from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind, Observation
+from foliosimlab.data.store import MarketStore
 from foliosimlab.knowledge import KnowledgeStore
+from test_real_booking import NOW, App
 
 
 def _engine(data_dir: Path) -> Engine:
@@ -334,6 +336,7 @@ def test_cli(
         ("v1.2.7", "0020"),
         ("v1.2.8", "0020"),
         ("v1.2.9", "0020"),
+        ("v1.3.0", "0022"),
         ("main-after-359", "0021"),  # unreleased main with the portfolio type
         ("main-after-367", "0022"),  # unreleased main with shadow alternatives
         ("main-after-381", "0023"),  # unreleased main with savings expectations
@@ -370,6 +373,52 @@ def test_released_schema_upgrade_matrix(tmp_path: Path, release: str, revision: 
     # A clean exit leaves one file that a release without write-ahead logging can read.
     assert not (d / f"{db_path(d).name}-wal").exists()
     _journal_mode(d, "delete")
+
+
+def test_real_depot_written_by_v1_3_0_upgrades(tmp_path: Path) -> None:
+    """The fixture is the database the code of tag v1.3.0 wrote: a real depot with 6 AAA taken
+    over at 20.00, two estimated dividends of 1.00 per share reinvested (#401) and one real
+    deposit of 100.00. No allowance, so each dividend is 6.00 gross less KapESt 1.50 and
+    Soli 0.08 = 4.42 (§ 32d Abs. 1 EStG; SolZG § 4).
+    """
+    d = tmp_path / "d"
+    days = [date(2021, 3, 1), date(2021, 6, 1), date(2021, 9, 1)]
+    store = MarketStore(d)  # prices live outside the database: the same ones v1.3.0 read
+    app_bars = [Bar("AAA", day, D("30"), D(1), None, "t", f"t:{day}") for day in days]
+    store.write_bars(app_bars, NOW)
+    store.write_actions(
+        [CorporateAction("AAA", day, CorporateActionKind.DIVIDEND, D("1.00"), "t", f"t:AAA{day}")
+         for day in days[1:]], NOW,
+    )  # fmt: skip
+    sql = Path(__file__).parent / "fixtures" / "upgrade" / "v1.3.0_real_depot.sql"
+    with closing(sqlite3.connect(db_path(d))) as con:
+        con.executescript(sql.read_text(encoding="utf-8"))
+        ((pid, kind),) = con.execute("SELECT id, kind FROM portfolio").fetchall()
+    assert kind == "real" and backup._db_revision(db_path(d)) == "0022"
+
+    app = App(d)  # the first start of this version: backup, migration, cancellation
+    (info,) = backup.list_backups(d)
+    assert info.schema_revision == "0022"
+
+    def check(app: App) -> None:
+        assert app.ledger.state(pid).positions() == {"AAA": D("6")}
+        assert app.cash(pid) == D("100.00")
+        out = app.client.get(f"/api/portfolios/{pid}").json()
+        assert [(e["due"], e["gross"], e["net"]) for e in out["expected_dividends"]] == [
+            (day.isoformat(), "6.00", "4.42") for day in days[1:]
+        ]
+        paid = [e for e in app.journal(pid) if e["type"] == "DividendPaid"]
+        assert len(paid) == 2 and all(e["reversed_by"] for e in paid)
+
+    check(app)
+    app.run(pid)
+    check(app)
+    events = len(app.journal(pid))
+    app.engine.dispose()
+    again = App(d)  # a restart cancels nothing twice
+    check(again)
+    assert len(again.journal(pid)) == events
+    again.engine.dispose()
 
 
 def _journal_mode(data_dir: Path, mode: str) -> None:

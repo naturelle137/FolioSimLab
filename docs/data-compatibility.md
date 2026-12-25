@@ -72,6 +72,14 @@ Existing portfolios with opening positions are classified as real depots. v1.2.9
 is included in the upgrade matrix. Older applications cannot open the migrated data;
 keep the backup and the matching older application.
 
+v1.4.0 uses schema 0024. Schema 0023 adds `savings_expectation` and
+`portfolio.auto_confirm_savings`, schema 0024 `dividend_expectation` and
+`savings_expectation.unverified` (all additive). v1.3.0 data (0022) is migrated after an automatic
+backup; older applications cannot open the data directory afterwards. Estimated dividends booked on
+a real depot are then cancelled by `Reversal` events at startup: the events stay in the journal and
+the dividends are listed as expected (#401). The upgrade matrix includes v1.3.0, with a real depot
+written by the v1.3.0 code that has booked estimated dividends.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision
@@ -106,10 +114,3 @@ directory is not supported; keep a backup and the corresponding older applicatio
 Documented export formats are stable interfaces: incompatible changes require a
 versioned format and the same deprecation window. Internal SQLite tables are not
 an export interface.
-
-## Unreleased
-
-Schema 0024 adds `dividend_expectation` and `savings_expectation.unverified` (additive); v1.3.0
-data migrates after a backup. Estimated dividends booked on a real depot are then cancelled by
-`Reversal` events at startup: the events stay in the journal (#401).
-
