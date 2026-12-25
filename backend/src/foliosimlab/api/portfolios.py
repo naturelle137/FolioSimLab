@@ -615,6 +615,12 @@ def confirm_allowance(
 ) -> dict[str, str]:
     """Confirm the Freistellungsauftrag at this broker for the running year (#405)."""
     get_portfolio_or_404(request, pid)
+    # settles the depot again and resets its alternatives: not while one of them is running
+    touched = {pid, *admin.shadow_ids_of(request.app.state.engine, pid)}
+    jobs: Jobs = request.app.state.jobs
+    with jobs.lock:
+        if any(j.portfolio_id in touched and j.state == "running" for j in jobs.by_id.values()):
+            raise HTTPException(409, "sim.job_running")
     store = MarketStore(request.app.state.data_dir)
     try:
         tax_year.confirm(request.app.state.engine, store, pid, year, body.amount, _today())

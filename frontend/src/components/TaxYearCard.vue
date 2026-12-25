@@ -60,12 +60,21 @@ const amount = ref('')
 const invalid = ref(false)
 const failure = ref('')
 const busy = ref(false)
-watch(() => [props.report.new_year.amount, locale.value], () => {
+// A confirmed or passed-over amount is reopened on request; the January reminder is open anyway.
+const editing = ref(false)
+function reset() {
   amount.value = shownDecimal(props.report.new_year.amount, locale.value)
   invalid.value = false
   failure.value = ''
-}, { immediate: true })
+}
+function close() {
+  editing.value = false
+  reset()
+}
+watch(() => [props.portfolioId, props.report.new_year.amount, locale.value], reset, { immediate: true })
+watch(() => props.portfolioId, () => { editing.value = false })
 
+const FAILURES: Record<string, string> = { 'tax_year.not_modelled': 'failedTax', 'sim.job_running': 'failedBusy' }
 async function confirm() {
   const value = decimalInput(amount.value, locale.value, { decimals: 2, zero: true, digits: 9 })
   invalid.value = value === null || Number(value) > Number(props.report.new_year.maximum)
@@ -74,9 +83,11 @@ async function confirm() {
   failure.value = ''
   try {
     await apiSend('POST', `/portfolios/${props.portfolioId}/tax-year/${props.report.new_year.year}/allowance`, { amount: value })
+    editing.value = false
     emit('changed')
   } catch (e) {
-    failure.value = t(e instanceof ApiError && e.message === 'tax_year.not_modelled' ? 'portfolio.taxYear.failedTax' : 'portfolio.taxYear.failed')
+    const key = e instanceof ApiError ? FAILURES[e.message] : undefined
+    failure.value = t(`portfolio.taxYear.${key ?? 'failed'}`)
   }
   busy.value = false
 }
@@ -135,15 +146,17 @@ async function confirm() {
       {{ $t('portfolio.taxYear.open', { n: report.open_items }) }}
     </p>
     <form
-      v-if="report.reminder"
+      v-if="report.reminder || editing"
       class="reminder"
       novalidate
       data-testid="tax-year-reminder"
       @submit.prevent="confirm"
     >
-      <h3>{{ $t('portfolio.taxYear.reminderTitle', { year: String(report.new_year.year) }) }}</h3>
-      <p>{{ $t('portfolio.taxYear.reminder', { year: String(report.new_year.year), maximum: money(report.new_year.maximum) }) }}</p>
-      <p>{{ $t('portfolio.taxYear.reminderCarry', { previous: year, stock: money(report.new_year.stock_loss_carry), other: money(report.new_year.other_loss_carry) }) }}</p>
+      <h3>{{ $t(`portfolio.taxYear.${editing ? 'changeTitle' : 'reminderTitle'}`, { year: String(report.new_year.year) }) }}</h3>
+      <p>{{ $t(`portfolio.taxYear.${editing ? 'changeHint' : 'reminder'}`, { year: String(report.new_year.year), maximum: money(report.new_year.maximum) }) }}</p>
+      <p v-if="!editing">
+        {{ $t('portfolio.taxYear.reminderCarry', { previous: year, stock: money(report.new_year.stock_loss_carry), other: money(report.new_year.other_loss_carry) }) }}
+      </p>
       <DecimalField
         v-model="amount"
         :label="$t('portfolio.taxYear.reminderAmount')"
@@ -165,6 +178,16 @@ async function confirm() {
       >
         {{ $t('portfolio.taxYear.confirm') }}
       </button>
+      <button
+        v-if="editing"
+        type="button"
+        class="cancel"
+        :disabled="busy"
+        data-testid="tax-year-cancel"
+        @click="close"
+      >
+        {{ $t('portfolio.taxYear.cancel') }}
+      </button>
       <p
         v-if="failure"
         class="error"
@@ -174,10 +197,17 @@ async function confirm() {
       </p>
     </form>
     <p
-      v-else-if="report.new_year.confirmed"
+      v-else
       data-testid="tax-year-confirmed"
     >
-      {{ $t('portfolio.taxYear.confirmed', { year: String(report.new_year.year), amount: money(report.new_year.amount) }) }}
+      {{ $t(`portfolio.taxYear.${report.new_year.confirmed ? 'confirmed' : 'unconfirmed'}`, { year: String(report.new_year.year), amount: money(report.new_year.amount) }) }}
+      <button
+        type="button"
+        data-testid="tax-year-change"
+        @click="editing = true"
+      >
+        {{ $t('portfolio.taxYear.change') }}
+      </button>
     </p>
     <details
       v-if="tables.length || report.notes.length || report.vorab_outlook !== null"
@@ -253,6 +283,7 @@ summary { cursor: pointer; }
 .reminder h3 { margin-top: 0; }
 .reminder .field { display: block; margin-bottom: var(--space-3); }
 .reminder :deep(input) { display: block; box-sizing: border-box; width: min(100%, 16rem); }
+.cancel { margin-left: var(--space-2); }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-3) 0; }
 .buttons a { color: var(--color-primary-text); }
 @media (max-width: 30rem) {

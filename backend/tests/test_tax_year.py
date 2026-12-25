@@ -179,6 +179,50 @@ def test_taxes_entered_from_the_broker_are_marked(app: App) -> None:
     assert got["stock_gains"] == (D("1300.00"), "estimate")
 
 
+def test_a_tax_left_to_the_estimate_of_zero_is_not_from_the_broker(app: App) -> None:
+    pid = app.depot()
+    app.run(pid, date(2026, 12, 30))
+    # Two dividends, German taxes entered for the first only. The second stays inside the
+    # allowance: its estimate is 0 and books nothing.
+    app.book(pid, kind="dividend", day="2026-03-02", instrument_id="US", gross="100.00",
+             withholding="15.00", kapest="10.00", soli="0.55", kist="0.00")  # fmt: skip
+    got = figures(app.report(pid))
+    assert got["dividends_tax"] == (D("10.55"), "broker")
+    assert got["dividends_net"] == (D("74.45"), "broker")
+    assert got["kapest"] == (D("10.00"), "broker")
+    app.dividend(pid, date(2026, 3, 2), "CH", "20.00", "7.00")
+    got = figures(app.report(pid))
+    assert got["dividends_tax"] == (D("10.55"), "estimate")
+    assert got["dividends_net"] == (D("87.45"), "estimate")
+    assert got["kapest"] == (D("10.00"), "estimate")
+    assert got["soli"] == (D("0.55"), "estimate")
+    assert got["dividends_gross"] == (D("120.00"), "broker")
+
+
+def test_confirming_waits_for_a_running_job(app: App) -> None:
+    pid = app.depot()
+    app.run(pid, date(2027, 1, 4))
+    r = app.client.post(
+        f"/api/portfolios/{pid}/alternatives", json={"alternatives": [{"kind": "keep"}]}
+    )
+    assert r.status_code == 201, r.text
+    (shadow,) = admin.shadow_ids_of(app.engine, pid)
+    job_id = r.json()["shadows"][0]["job"]["job_id"]
+    while app.client.get(f"/api/jobs/{job_id}").json()["state"] == "running":
+        pass
+    jobs: api.Jobs = app.client.app.state.jobs  # type: ignore[attr-defined]
+    for busy in (pid, shadow):
+        jobs.by_id["busy"] = api._Job("busy", busy)
+        r = app.confirm(pid, "250.00")
+        assert (r.status_code, r.json()["detail"]) == (409, "sim.job_running")
+        assert (
+            app.client.get(f"/api/portfolios/{pid}").json()["tax_year"]["new_year"]["confirmed"]
+            is False
+        )
+    jobs.by_id["busy"].state = "done"
+    assert app.confirm(pid, "250.00").status_code == 201
+
+
 def test_the_vorabpauschale_of_the_year_itself_is_only_the_outlook(app: App) -> None:
     pid = app.full_year()
     report = app.report(pid, today=date(2027, 1, 2))  # not yet booked: the forecast
@@ -295,6 +339,9 @@ def test_the_alternatives_follow_the_confirmed_allowance(app: App) -> None:
     )
     assert r.status_code == 201, r.text
     (shadow,) = admin.shadow_ids_of(app.engine, pid)
+    job_id = r.json()["shadows"][0]["job"]["job_id"]
+    while app.client.get(f"/api/jobs/{job_id}").json()["state"] == "running":
+        pass
     assert app.confirm(pid, "250.00").status_code == 201
     sim = Simulator(app.ledger, app.store, app.engine)
     assert sim.config(shadow).allowance_by_year == ((2027, D("250.00")),)

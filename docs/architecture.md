@@ -500,11 +500,14 @@ notices nor for the drawdown rule.
   `app/tax_year_text.py` renders HTML, CSV (`GET
   /api/portfolios/{id}/tax-year/{year}/export?format=html|csv`) and the Telegram
   text; the depot response carries it as `tax_year`, MCP as `tax_year_report`.
-  A figure is `broker` only for amounts the investor entered. January messages
+  A figure is `broker` only for amounts the investor entered; a sum of German
+  taxes only if the KapESt of every sale and payment in it was entered. January messages
   are deduplicated in the setting `tax_year_notified`. The Freistellungsauftrag
   confirmed per year (`POST .../tax-year/{year}/allowance`, setting
   `allowance_confirmed`) reaches the engine as `TaxProfile.allowance_by_year`
-  through `Simulator.config`; the estimates of that year are settled again. No
+  through `Simulator.config`; the estimates of that year are settled again
+  (409 `sim.job_running` while the depot or an alternative runs). The card
+  reopens the amount at any time of the year. No
   schema change.
 - Splits and duplicate providers: `data.ports.effective_actions` collapses
   stored corporate actions to one per (ex-date, kind), smallest provider id

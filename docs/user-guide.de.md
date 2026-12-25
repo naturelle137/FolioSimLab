@@ -576,7 +576,9 @@ mit der Jahressteuerbescheinigung des Brokers ab.
 
 Im Januar fragt die Karte nach dem **Freistellungsauftrag** dieses Brokers für das neue Jahr.
 Der bestätigte Betrag gilt für die Schätzungen ab diesem Jahr (bereits gebuchte Schätzungen
-werden angepasst), abgeschlossene Jahre ändern sich nicht. Ist Telegram eingerichtet (Ereignis
+werden angepasst), abgeschlossene Jahre ändern sich nicht. Vertippt oder geändert? **Betrag
+ändern** neben dem Satz unter den Zahlen öffnet das Feld wieder, auch außerhalb des Januars.
+Während eine Berechnung für das Depot läuft, wird nichts gespeichert. Ist Telegram eingerichtet (Ereignis
 „neue Entscheidung“), kommen beim ersten Lauf im Januar einmal der Bericht und, solange nichts
 bestätigt ist, einmal die Erinnerung.
 

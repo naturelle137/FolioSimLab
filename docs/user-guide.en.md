@@ -493,7 +493,9 @@ annual tax certificate.
 
 In January the card asks for your exemption order at this broker for the new year. The confirmed
 amount applies to estimates from that year on (estimates already booked are adjusted); closed
-years do not change. With Telegram set up (event "new decision"), the first run in January sends
+years do not change. Mistyped or changed? **Change amount** next to the sentence below the
+figures reopens the field, also outside January. While a calculation for the depot is running,
+nothing is saved. With Telegram set up (event "new decision"), the first run in January sends
 the report once and, while nothing is confirmed, the reminder once.
 
 ## Dividends and open items on a real depot

@@ -9,7 +9,9 @@ withholding inside a fund are "not modelled".
 
 Every figure says where it comes from: ``broker`` only for amounts the investor entered from the
 broker (dividend, withheld taxes, debited Vorabpauschale tax), ``estimate`` for everything this
-program calculates or assumed. Expected, unconfirmed dividends and savings-plan executions are in
+program calculates or assumed. A sum of German taxes is ``broker`` only if the KapESt of every
+sale and payment behind it was entered: an estimate of 0 books nothing and would not show
+otherwise. Expected, unconfirmed dividends and savings-plan executions are in
 no sum; the report names how many are open. A depot taken over during Y is "captured from" that
 day and never presented as the full tax year.
 """
@@ -36,6 +38,7 @@ from foliosimlab.core.events import (
     DividendPaid,
     InterestPaid,
     LedgerEvent,
+    Sell,
     TaxPaid,
     TaxRefund,
     Vorabpauschale,
@@ -207,7 +210,7 @@ def build(
     else:
         out.sections = _sections(
             tax, summary, instruments, year, dividends, interest, taxes, unverified, records, debit,
-            portfolio_id,
+            portfolio_id, [e for e in of_year if isinstance(e, Sell)],
         )  # fmt: skip
         out.countries = _countries(dividends, instruments, unverified)
     out.vorab_outlook = _outlook(engine, store, portfolio_id, year, today, everything)
@@ -233,6 +236,18 @@ def _entered(events: Sequence[LedgerEvent], unverified: set[int], portfolio_id: 
     return BROKER if entered else ESTIMATE
 
 
+def _tax_source(
+    taxable: Sequence[LedgerEvent], taxes: Sequence[LedgerEvent], unverified: set[int], pid: str
+) -> str:
+    """The source of a sum of German taxes: ``broker`` only if the bookings in it are entered
+    and no sale or payment in ``taxable`` was left to the estimate, which may be 0 and unbooked."""
+    entered = {t.causation_id for t in taxes if isinstance(t, TaxPaid) and t.kind == "kapest"}
+    entered |= {t.causation_id for t in taxes if isinstance(t, TaxRefund) and t.kind == "kapest"}
+    if any(f"{pid}:{e.sequence}" not in entered for e in taxable):
+        return ESTIMATE
+    return _entered(taxes, unverified, pid)
+
+
 def _signed(e: LedgerEvent) -> Decimal:
     assert isinstance(e, TaxPaid | TaxRefund)
     return e.amount.amount if isinstance(e, TaxPaid) else -e.amount.amount
@@ -246,6 +261,7 @@ def _sections(
     tax: TaxEngine, summary: Any, instruments: dict[str, Instrument], year: int,
     dividends: list[DividendPaid], interest: list[InterestPaid], taxes: list[TaxPaid | TaxRefund],
     unverified: set[int], records: list[Vorabpauschale], debit: list[TaxPaid | TaxRefund], pid: str,
+    sold: list[Sell],
 ) -> list[Section]:  # fmt: skip
     ok = summary is not None
 
@@ -271,14 +287,12 @@ def _sections(
     withheld = _sum(e.withholding.amount for e in dividends)
     german = _sum(_signed(t) for t in dividend_taxes)
     paid = _entered(dividends, unverified, pid)
-    # Without a German tax booking of the dividends their net rests on the estimate.
-    net_source = (
-        _entered([*dividends, *dividend_taxes], unverified, pid) if dividend_taxes else ESTIMATE
-    )
+    german_source = _tax_source(dividends, dividend_taxes, unverified, pid)
+    net_source = paid if german_source == BROKER else ESTIMATE
     income = [
         Row("dividends_gross", gross, paid),
         Row("dividends_withholding", withheld, paid),
-        Row("dividends_tax", german, _entered(dividend_taxes, unverified, pid)),
+        Row("dividends_tax", german, german_source),
         Row("dividends_net", gross - withheld - german, net_source),
     ]
     if interest:
@@ -286,12 +300,16 @@ def _sections(
         income.append(Row("interest", amount, _entered(interest, unverified, pid)))
     income.append(Row("other_taxable", summary.other_income if ok else None))
 
+    def source(of_kind: list[TaxPaid | TaxRefund]) -> str:
+        # the entered KapESt covers the other kinds, which are levied on it
+        if _tax_source([*sold, *dividends, *interest], taxes, unverified, pid) == ESTIMATE:
+            return ESTIMATE
+        return _entered(of_kind, unverified, pid)
+
     withheld_rows = []
     for kind, key in (("kapest", "kapest"), ("soli", "soli"), ("kist", "church_tax")):
         of_kind = [t for t in taxes if isinstance(t, TaxPaid | TaxRefund) and t.kind == kind]
-        withheld_rows.append(
-            Row(key, _sum(_signed(t) for t in of_kind), _entered(of_kind, unverified, pid))
-        )
+        withheld_rows.append(Row(key, _sum(_signed(t) for t in of_kind), source(of_kind)))
 
     used = summary.allowance_used if ok else None
     allowance = [

@@ -24,6 +24,7 @@ const report = (over: Record<string, unknown> = {}) => ({
   new_year: { year: 2027, amount: '1000.00', maximum: '1000', confirmed: false, stock_loss_carry: '0', other_loss_carry: '0' },
   ...over,
 })
+const newYear = (amount: string, confirmed: boolean) => ({ year: 2027, amount, maximum: '1000', confirmed, stock_loss_carry: '0', other_loss_carry: '0' })
 const takenOver = report({ captured_from: '2026-12-15', nothing_taxable: true, sections: [], countries: [], open_items: 0, notes: [], vorab_outlook: null, reminder: false })
 
 async function setup(page: Page, first: Record<string, unknown>, calls: unknown[] = []) {
@@ -35,7 +36,8 @@ async function setup(page: Page, first: Record<string, unknown>, calls: unknown[
     const depot = () => ({ portfolio_id: 'r', name: 'Mein Depot', kind: 'real', archived: false, vorabpauschale: [], tax_year: taxYear, config: { strategy: { kind: 'passive' }, start_date: '2025-01-02', instruments: [] }, last_day: '2027-01-08', total_value: '26500.00', unpriced_positions: 0, cash: {}, positions: [] })
     if (path === '/api/portfolios/r/tax-year/2027/allowance' && req.method() === 'POST') {
       calls.push(req.postDataJSON())
-      taxYear = report({ reminder: false, new_year: { year: 2027, amount: '500.00', maximum: '1000', confirmed: true, stock_loss_carry: '0', other_loss_carry: '0' } })
+      const { amount } = req.postDataJSON() as { amount: string }
+      taxYear = report({ reminder: false, new_year: newYear(amount, true) })
       return json({ status: 'confirmed' }, 201)
     }
     if (path === '/api/portfolios/r') return json(depot())
@@ -94,7 +96,48 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(card.getByTestId('tax-year-confirmed')).toContainText('500,00')
     await expect(card.getByTestId('tax-year-reminder')).toHaveCount(0)
     expect(calls).toEqual([{ amount: '500.00' }])
+
+    // A typo can be corrected right away.
+    await card.getByTestId('tax-year-change').click()
+    await card.getByLabel('Freistellungsauftrag bei diesem Broker (€)').fill('400')
+    await card.getByTestId('tax-year-confirm').click()
+    await expect(card.getByTestId('tax-year-confirmed')).toContainText('400,00 € (bestätigt)')
+    expect(calls).toEqual([{ amount: '500.00' }, { amount: '400' }])
   })
+
+  // Outside January there is no reminder: the sentence reopens the field (#405).
+  for (const confirmed of [true, false]) {
+    test(`changing a ${confirmed ? 'confirmed' : 'passed-over'} amount outside January at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      const calls: unknown[] = []
+      await setup(page, report({ reminder: false, new_year: newYear('40.00', confirmed) }), calls)
+      await page.goto('/depots/r')
+      const card = page.getByTestId('tax-year')
+      const sentence = card.getByTestId('tax-year-confirmed')
+      await expect(sentence).toContainText(confirmed ? '40,00 € (bestätigt)' : '40,00 € (nicht bestätigt)')
+      const field = card.getByLabel('Freistellungsauftrag bei diesem Broker (€)')
+      await expect(field).toHaveCount(0)
+      if (confirmed) await card.screenshot({ path: shotPath(`${width}-4-confirmed.png`) })
+
+      // Cancelling keeps the amount and sends nothing.
+      await card.getByTestId('tax-year-change').click()
+      await field.fill('999')
+      await card.getByTestId('tax-year-cancel').click()
+      await expect(field).toHaveCount(0)
+      await card.getByTestId('tax-year-change').click()
+      await expect(field).toHaveValue('40,00')
+      expect(calls).toEqual([])
+      expect(await noOverflow(page)).toBe(true)
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+      if (confirmed) await card.screenshot({ path: shotPath(`${width}-5-changing.png`) })
+
+      await field.fill('400')
+      await card.getByTestId('tax-year-confirm').click()
+      await expect(sentence).toContainText('400,00 € (bestätigt)')
+      await expect(field).toHaveCount(0)
+      expect(calls).toEqual([{ amount: '400' }])
+    })
+  }
 
   test(`a depot taken over in December at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height })
