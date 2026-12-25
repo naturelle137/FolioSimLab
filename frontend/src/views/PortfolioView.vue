@@ -156,6 +156,8 @@ async function reverseBooking(e: Event) {
   await load()
 }
 const risk = ref<Risk | null>(null)
+/** Value, change and gain of a real depot: the first line of its page (#403). */
+const headline = ref<DepotSummary | null>(null)
 const lookThrough = ref(false)
 async function loadRisk() {
   risk.value = await apiGet<Risk>(`/portfolios/${id.value}/risk${lookThrough.value ? '?look_through=true' : ''}`).catch(() => null)
@@ -231,6 +233,13 @@ const overviewSplitLines = computed(() => portfolios.value.flatMap(p => splitLin
 const money = (v: string | number | null | undefined) => number(v, { style: 'currency', currency: 'EUR' })
 const percent = (v: string | number | null | undefined) => number(v, { style: 'percent' })
 const day = (v: string | null) => v ? formatDay(v) : '–'
+const signed = (v: string | null) => v == null ? '–' : number(v, { style: 'currency', currency: 'EUR', signDisplay: 'exceptZero' })
+const signedPercent = (v: string | null) => v == null ? '' : number(v, { style: 'percent', signDisplay: 'exceptZero' })
+const tone = (v: string | null) => v == null || Number(v) === 0 ? '' : Number(v) > 0 ? 'ok' : 'error'
+const headlineChanges = computed(() => headline.value ? [
+  { key: 'today', label: t('portfolio.depot.today'), amount: headline.value.change, pct: headline.value.change_pct },
+  { key: 'gain', label: t('portfolio.depot.sincePurchase'), amount: headline.value.unrealised, pct: headline.value.unrealised_pct },
+] : [])
 // A slower, older load must not overwrite the page the user has moved on to.
 let generation = 0
 async function load() {
@@ -269,6 +278,10 @@ async function load() {
       if (current !== generation) return
       latestDecisions.value = Object.fromEntries(list.map((p, i) => [p.portfolio_id, logs[i]?.filter(d => d.kind === 'strategy').at(-1)]))
     } else {
+      const own = list.find(p => p.portfolio_id === pid)
+      const figures = own?.kind === 'real' ? await apiGet<DepotSummary>(`/portfolios/${pid}/summary`).catch(() => null) : null
+      if (current !== generation) return
+      headline.value = figures?.value === undefined ? null : figures
       await loadRisk()
       const details = await Promise.all([
         apiGet<Holding[]>(`/portfolios/${pid}/holdings`), apiGet<Event[]>(`/portfolios/${pid}/journal`), apiGet<Decision[]>(`/portfolios/${pid}/decisions`),
@@ -330,7 +343,7 @@ async function advance(to: string | null) {
   try { job.value = await apiSend<Job>('POST', `/portfolios/${id.value}/advance`, { to }); await poll() } catch { failed.value = true }
 }
 const resize = () => plot?.resize()
-watch(id, () => { tab.value = 'overview'; void load() })
+watch(id, () => { tab.value = 'overview'; headline.value = null; void load() })
 watch([loading, chart, activeTheme], draw, { flush: 'post' })
 onMounted(() => { window.addEventListener('resize', resize); void load() })
 onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(timer); plot?.dispose() })
@@ -347,6 +360,47 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
           :kind="selected.kind"
         />
       </h1>
+      <template v-if="id && selected && headline">
+        <dl
+          class="headline"
+          data-testid="depot-headline"
+        >
+          <div>
+            <dt>{{ $t('portfolio.value') }}</dt>
+            <dd class="value">
+              {{ headline.value == null ? punctuation.dash : money(headline.value) }}
+            </dd>
+            <dd class="muted">
+              {{ headline.day ? $t('portfolio.depot.asOf', { date: day(headline.day) }) : punctuation.dash }}
+            </dd>
+          </div>
+          <div
+            v-for="c in headlineChanges"
+            :key="c.key"
+          >
+            <dt>{{ c.label }}</dt>
+            <dd :class="tone(c.amount)">
+              {{ signed(c.amount) }}
+            </dd>
+            <dd :class="tone(c.amount)">
+              {{ signedPercent(c.pct) }}
+            </dd>
+          </div>
+        </dl>
+        <p
+          v-for="p in headline.stale"
+          :key="p.instrument_id"
+          class="muted"
+        >
+          {{ $t('portfolio.depot.stale', { name: p.name, date: day(p.bar_date), age: p.age_days }) }}
+        </p>
+        <p
+          v-if="headline.unpriced.length"
+          class="error"
+        >
+          {{ $t('portfolio.depot.unpriced', { names: headline.unpriced.join(', ') }) }}
+        </p>
+      </template>
       <PortfolioActions
         v-if="id && selected"
         :portfolio="selected"
@@ -421,24 +475,34 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         </section>
       </template>
       <div v-if="id && selected">
+        <div
+          class="proposals"
+          role="region"
+          data-testid="proposals"
+          aria-labelledby="proposals-title"
+        >
+          <h2 id="proposals-title">
+            {{ $t('proposals.title') }}
+          </h2>
+          <MarketWatchProposal
+            :portfolio-id="id"
+            @book="openBooking"
+          />
+          <ConcentrationProposal
+            :portfolio-id="id"
+            @book="openBooking"
+          />
+          <YearEndProposal
+            :portfolio-id="id"
+            @book="openBooking"
+          />
+        </div>
         <VorabpauschaleCard
           v-if="selected.kind === 'real'"
           :portfolio-id="id"
           :items="selected.vorabpauschale ?? []"
           :last-day="selected.last_day"
           @changed="load"
-        />
-        <MarketWatchProposal
-          :portfolio-id="id"
-          @book="openBooking"
-        />
-        <ConcentrationProposal
-          :portfolio-id="id"
-          @book="openBooking"
-        />
-        <YearEndProposal
-          :portfolio-id="id"
-          @book="openBooking"
         />
         <p
           v-if="selected.archived"
@@ -447,7 +511,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
         >
           {{ $t('portfolio.archive.detail') }}
         </p>
-        <p>{{ $t('portfolio.value') }}{{ punctuation.colon }} {{ selected.unpriced_positions ? punctuation.dash : money(selected.total_value) }} {{ punctuation.dot }} {{ $t('portfolio.twr') }} {{ percent(metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(metrics.xirr) }} {{ punctuation.dot }} {{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(metrics.max_drawdown) }}</p>
+        <p>
+          <template v-if="!headline">
+            {{ $t('portfolio.value') }}{{ punctuation.colon }} {{ selected.unpriced_positions ? punctuation.dash : money(selected.total_value) }} {{ punctuation.dot }}
+          </template>{{ $t('portfolio.twr') }} {{ percent(metrics.twr) }} {{ punctuation.dot }} {{ $t('portfolio.xirr') }} {{ percent(metrics.xirr) }} {{ punctuation.dot }} {{ $t('portfolio.drawdown') }}{{ punctuation.colon }} {{ percent(metrics.max_drawdown) }}
+        </p>
         <button
           type="button"
           :disabled="job?.state === 'running' || selected.archived"
@@ -1052,6 +1120,13 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
   </div>
 </template>
 <style scoped>
+.headline { display: grid; grid-template-columns: repeat(3, minmax(0, max-content)); gap: var(--space-1) var(--space-6); margin: 0 0 var(--space-3); }
+.headline dt { color: var(--color-text-muted); font-size: var(--font-size-sm, 0.875rem); }
+.headline dd { margin: 0; font-variant-numeric: tabular-nums; }
+.headline .value { font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
+.proposals { margin-block: var(--space-4); }
+.proposals:not(:has(.proposal-row)) { display: none; }
+@media (max-width: 30rem) { .headline { gap: var(--space-1) var(--space-3); } }
 .tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
 .tabs button[aria-selected='true'] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-primary); font-weight: var(--font-weight-bold); }
 .cards.real { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }

@@ -35,6 +35,7 @@ from foliosimlab.data.store import MarketStore
 from foliosimlab.sim.config import OpeningPosition, SavingsPlan, SimConfig
 from foliosimlab.sim.engine import Simulator
 from foliosimlab.strategy import market_watch as rule
+from foliosimlab.strategy.crisis import CrisisRules, Level, evaluate
 from test_concentration import DAY
 
 MONTHLY = [
@@ -69,8 +70,9 @@ def test_drawdown_levels_and_episodes_golden() -> None:
     assert rule.level_of(D("0.2000"), D("0.20")) == "review"  # reaching the level counts
     assert rule.level_of(D("0.1999"), D("0.20")) == "observe"
     assert rule.level_of(D("0.0999"), D("0.20")) is None
-    assert rule.level_of(D("0.30"), D("0.20")) == "act"
-    assert rule.levels(D("0.8")) == {"observe": D("0.4000"), "review": D("0.8000"), "act": D("1")}
+    assert rule.level_of(D("0.30"), D("0.20")) == "review"  # a single holding goes no higher
+    assert rule.level_of(D("0.99"), D("0.20")) == "review"
+    assert rule.levels(D("0.8")) == {"observe": D("0.4000"), "review": D("0.8000")}
     assert rule.episodes(series) == [
         {
             "peak_day": "2024-03-01", "trough_day": "2024-09-01", "recovered_day": "2025-03-01",
@@ -309,7 +311,8 @@ def test_api_telegram_and_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert result["status"] == "open" and len(result["created"]) == 2
     assert len(sent) == 1
     for word in (
-        "Krisenprüfung", "Alpha AG", "25,0 %", "Verkauf jetzt: Gebühr", "6,33", "Nachkaufvorschlag",
+        "Krisenprüfung", "Alpha AG", "25,0 %", "(Stufe Prüfen)", "Verkauf jetzt: Gebühr", "6,33",
+        "Nachkaufvorschlag",
         "52-Wochen-Hoch", "Einzelorder", "Nichts tun", "keine Anlageberatung",
     ):  # fmt: skip
         assert word in sent[0], word
@@ -327,3 +330,27 @@ def test_api_telegram_and_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         json={"crisis": {"enabled": False}, "opportunity": {"enabled": False}},
     )
     assert client.get("/api/portfolios/p/market-watch").json()["status"] == "disabled"
+
+
+def test_single_stock_stops_at_review_depot_reaches_act(tmp_path: Path) -> None:
+    # The stock falls 40 % (150 -> 90): review, never act.
+    app = make_depot(tmp_path / "stock", [100] * 300 + [150] * 99 + [90])
+    db = app.state.engine
+    result = market_watch.generate(db, tmp_path / "stock", "p", DAY)
+    crisis = next(
+        i["proposal"] for i in result["items"] if i["proposal"]["kind"] == "crisis_proposal"
+    )
+    assert (crisis["payload"]["level"], crisis["payload"]["drawdown"]) == ("review", "0.4000")
+    # The depot level the investor configured: -25 % with "act" at 20 % is act.
+    rules = CrisisRules.parse({"crisis": {"portfolio_drawdown": {"review": "0.1", "act": "0.2"}}})
+    assert rules is not None
+    assert evaluate(rules, DAY, D("0.25"), []).level == Level.ACT
+
+
+def test_stored_act_level_reads_as_review(tmp_path: Path) -> None:
+    app = make_depot(tmp_path, CRASH)
+    db = app.state.engine
+    payload = {"key": "A", "level": "act"}
+    assert market_watch._insert(db, "p", DAY, "crisis_proposal", payload)
+    (item,) = market_watch.status(db, "p", DAY)["items"]
+    assert item["proposal"]["payload"]["level"] == "review"

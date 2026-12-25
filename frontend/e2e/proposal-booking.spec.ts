@@ -89,8 +89,9 @@ async function mock(page: Page, which: 'crisis' | 'opportunity' | 'concentration
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const accept = async (page: Page, testid: string) => {
   const card = page.getByTestId(testid)
-  await card.getByLabel('Begründung').fill('Ich setze es um')
   await card.getByRole('button', { name: 'Annehmen' }).click()
+  await card.getByLabel('Begründung').fill('Ich setze es um')
+  await card.getByRole('button', { name: 'Annahme speichern' }).click()
   return card
 }
 
@@ -149,8 +150,9 @@ test('accepting the year-end proposal pre-fills the sale, then the re-buy', asyn
   await mock(page, 'year-end', calls)
   await page.goto('/depots/p')
   const card = page.getByTestId('year-end-proposal')
-  await card.getByLabel('Begründung').fill('ok')
   await card.getByRole('button', { name: 'Annehmen' }).click()
+  await card.getByLabel('Begründung').fill('ok')
+  await card.getByRole('button', { name: 'Annahme speichern' }).click()
   const form = page.getByTestId('real-booking-form')
   await expect(form.getByTestId('real-kind')).toHaveValue('sell')
   await expect(form.getByTestId('real-quantity')).toHaveValue('4')

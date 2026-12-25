@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -53,6 +55,30 @@ def read_universe(path: Path = STARTER_PATH) -> list[Instrument]:
             )
         )
     return out
+
+
+@dataclass(frozen=True)
+class FundIndex:
+    name: str
+    broad: bool  # diversified enough that the fund is no concentrated position
+
+
+@lru_cache(maxsize=4)
+def _fund_indices(path: Path) -> dict[str, FundIndex]:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    indices = {k: FundIndex(k, bool(v["broad"])) for k, v in raw.get("indices", {}).items()}
+    out: dict[str, FundIndex] = {}
+    for r in raw["instruments"]:
+        if "index" in r:
+            for key in (r["id"], r.get("isin")):
+                if key:
+                    out[key] = indices[r["index"]]
+    return out
+
+
+def fund_index(key: str | None, path: Path = STARTER_PATH) -> FundIndex | None:
+    """Index of the fund with this instrument id or ISIN; ``None``: not known."""
+    return _fund_indices(path).get(key) if key else None
 
 
 def adopt_listing(

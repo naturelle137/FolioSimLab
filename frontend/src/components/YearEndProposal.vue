@@ -5,6 +5,7 @@ import { apiGet, apiSend } from '@/api/client'
 import { decimalInput } from '@/decimal'
 import { useFormat } from '@/i18n/format'
 import { yearEndOrders, type BookRequest } from '@/proposalOrders'
+import ProposalRow from '@/components/ProposalRow.vue'
 
 interface Sale {
   instrument_id: string; name: string; quantity: string; price: string; price_date: string
@@ -19,17 +20,25 @@ interface Result {
 }
 const props = defineProps<{ portfolioId: string }>()
 const emit = defineEmits<{ book: [request: BookRequest] }>()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const { number, day } = useFormat()
 const punctuation = { dot: '·', open: '(', close: ')' }
 const money = (s: string) => number(s, { style: 'currency', currency: 'EUR' })
 const result = ref<Result | null>(null)
 const used = ref('')
-const reason = ref('')
 const busy = ref(false)
 const error = ref(false)
 const amount = computed(() => decimalInput(used.value, locale.value, { decimals: 2, digits: 10 }))
 const visible = computed(() => result.value && !['not_real', 'out_of_season', 'none', 'disabled'].includes(result.value.status))
+const trigger = computed(() => {
+  const r = result.value
+  if (r?.proposal) return t('yearEnd.trigger', { amount: money(r.proposal.payload.allowance_before) })
+  if (r?.status === 'needs_allowance') return t('yearEnd.needsAllowance')
+  if (r?.status === 'missing_data') return t('yearEnd.missingData')
+  return t('yearEnd.notModelled')
+})
+const taxEffect = computed(() => (result.value?.proposal?.payload.sales ?? [])
+  .map((s) => t('proposals.savedTax', { name: s.name, saved: money(s.later_tax_saved) })).join(' · '))
 let generation = 0
 async function load() {
   const n = ++generation
@@ -46,12 +55,12 @@ async function save() {
   try { result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/year-end/allowance`, { amount: amount.value }) }
   catch { error.value = true } finally { busy.value = false }
 }
-async function respond(action: 'accepted' | 'dismissed') {
-  if (!result.value?.proposal || !reason.value.trim()) return
+async function respond(action: 'accepted' | 'dismissed', reason: string) {
+  if (!result.value?.proposal) return
   busy.value = true; error.value = false
   try {
     const id = result.value.proposal.id
-    result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/year-end/${id}/response`, { action, reason: reason.value.trim() })
+    result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/year-end/${id}/response`, { action, reason })
     // Accepted: the real-booking form opens with the proposed sale and re-buy (#393); cancelling keeps the answer.
     const orders = action === 'accepted' ? yearEndOrders(result.value.proposal?.payload.sales ?? []) : []
     if (orders.length) emit('book', { proposalId: id, orders })
@@ -63,18 +72,20 @@ onMounted(() => { void load() })
 </script>
 
 <template>
-  <section
+  <ProposalRow
     v-if="visible"
-    class="year-end"
     data-testid="year-end-proposal"
+    :title="$t('yearEnd.title')"
+    :trigger="trigger"
+    :tax="taxEffect"
+    :status-text="result?.proposal ? $t(`yearEnd.${result.status}`) : ''"
+    :answerable="result?.status === 'open'"
+    :answered="!!result?.response"
+    :expandable="result?.status === 'needs_allowance' || !!result?.proposal"
+    :busy="busy"
+    :error="error ? $t('yearEnd.error') : ''"
+    @respond="respond"
   >
-    <h2>{{ $t('yearEnd.title') }}</h2>
-    <p
-      v-if="error"
-      role="alert"
-    >
-      {{ $t('yearEnd.error') }}
-    </p>
     <template v-if="result?.status === 'needs_allowance'">
       <p>{{ $t('yearEnd.ask') }}</p>
       <form @submit.prevent="save">
@@ -93,21 +104,14 @@ onMounted(() => { void load() })
         </button>
       </form>
     </template>
-    <p v-else-if="result?.status === 'missing_data'">
-      {{ $t('yearEnd.missingData') }}
-    </p>
-    <p v-else-if="result?.status === 'not_modelled'">
-      {{ $t('yearEnd.notModelled') }}
-    </p>
     <template v-else-if="result?.proposal">
-      <p><strong>{{ $t(`yearEnd.${result.status}`) }}</strong> {{ punctuation.dot }} {{ $t('yearEnd.trigger', { amount: money(result.proposal.payload.allowance_before) }) }}</p>
       <p>{{ $t('yearEnd.asOf', { day: day(result.proposal.payload.as_of) }) }}</p>
       <article
         v-for="sale in result.proposal.payload.sales"
         :key="sale.instrument_id"
         class="sale"
       >
-        <h3>{{ sale.name }} {{ punctuation.open }}{{ sale.instrument_id }}{{ punctuation.close }}</h3>
+        <h4>{{ sale.name }} {{ punctuation.open }}{{ sale.instrument_id }}{{ punctuation.close }}</h4>
         <p>{{ $t('yearEnd.trade', { quantity: number(sale.quantity, { maximumFractionDigits: 12 }), price: money(sale.price), day: day(sale.price_date) }) }}</p>
         <ul>
           <li
@@ -127,47 +131,15 @@ onMounted(() => { void load() })
       <p>{{ $t('yearEnd.savingAssumption') }}</p>
       <p>{{ $t('yearEnd.alternative') }}</p>
       <p>{{ $t('yearEnd.disclaimer') }}</p>
-      <form
-        v-if="result.status === 'open'"
-        @submit.prevent
-      >
-        <label for="year-end-reason">{{ $t('yearEnd.reason') }}</label>
-        <textarea
-          id="year-end-reason"
-          v-model="reason"
-          maxlength="2000"
-          required
-        />
-        <div class="actions">
-          <button
-            type="button"
-            :disabled="busy || !reason.trim()"
-            @click="respond('accepted')"
-          >
-            {{ $t('yearEnd.accept') }}
-          </button>
-          <button
-            type="button"
-            :disabled="busy || !reason.trim()"
-            @click="respond('dismissed')"
-          >
-            {{ $t('yearEnd.dismiss') }}
-          </button>
-        </div>
-      </form>
-      <p v-else-if="result.response">
+      <p v-if="result.response">
         {{ $t('yearEnd.recordedReason', { reason: result.response.payload.reason }) }}
       </p>
     </template>
-  </section>
+  </ProposalRow>
 </template>
 
 <style scoped>
-.year-end { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 1rem; margin-block: 1rem; overflow-wrap: anywhere; }
-.year-end h2 { margin-top: 0; }
 .sale + .sale { border-top: 1px solid var(--color-border); }
 form { display: grid; gap: .5rem; justify-items: start; }
-input, textarea { max-width: 100%; }
-textarea { width: min(100%, 32rem); }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+input { max-width: 100%; }
 </style>

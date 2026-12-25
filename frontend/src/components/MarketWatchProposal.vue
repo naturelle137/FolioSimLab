@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { apiGet, apiSend } from '@/api/client'
 import { useFormat } from '@/i18n/format'
 import { saleOrder, topUpOrder, type BookRequest } from '@/proposalOrders'
+import ProposalRow from '@/components/ProposalRow.vue'
 
 interface Sale {
   status?: string; name?: string; quantity?: string; price?: string; price_date?: string; proceeds?: string
@@ -26,14 +28,25 @@ interface Item {
 interface Result { status: string; items: Item[] }
 const props = defineProps<{ portfolioId: string }>()
 const emit = defineEmits<{ book: [request: BookRequest] }>()
+const { t } = useI18n()
 const { number, day } = useFormat()
 const money = (s: string | undefined) => number(s ?? '0', { style: 'currency', currency: 'EUR' })
 const percent = (s: string | undefined) => number(s ?? '0', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const result = ref<Result | null>(null)
-const reasons = ref<Record<string, string>>({})
 const busy = ref(false)
 const error = ref(false)
 const items = computed(() => result.value?.items ?? [])
+function trigger(item: Item) {
+  const p = item.proposal.payload
+  return item.proposal.kind === 'crisis_proposal'
+    ? t('marketWatch.crisis_proposal.trigger', { name: p.name, drawdown: percent(p.drawdown), peak: money(p.peak), peakDay: day(p.peak_day ?? ''), price: money(p.price), level: t(`marketWatch.level.${p.level}`) })
+    : t('marketWatch.opportunity_proposal.trigger', { name: p.name, high: percent(p.below_high), highDay: day(p.high_52w_day ?? ''), mean: percent(p.below_mean) })
+}
+function taxEffect(item: Item) {
+  const p = item.proposal.payload
+  if (item.proposal.kind !== 'crisis_proposal') return t('proposals.buyNoTax', { extra: money(p.fee_extra) })
+  return p.sale && p.sale.status !== 'not_modelled' ? t('proposals.saleTax', { tax: money(p.sale.tax) }) : t('proposals.saleTaxUnknown')
+}
 let generation = 0
 async function load() {
   const n = ++generation
@@ -44,9 +57,7 @@ async function load() {
     if (n === generation) result.value = next
   } catch { /* advisory card: a failed load shows nothing */ }
 }
-async function respond(item: Item, action: 'accepted' | 'dismissed') {
-  const reason = (reasons.value[item.proposal.id] ?? '').trim()
-  if (!reason) return
+async function respond(item: Item, action: 'accepted' | 'dismissed', reason: string) {
   busy.value = true; error.value = false
   try {
     result.value = await apiSend<Result>('POST', `/portfolios/${props.portfolioId}/market-watch/${item.proposal.id}/response`, { action, reason })
@@ -62,24 +73,24 @@ onMounted(() => { void load() })
 </script>
 
 <template>
-  <section
+  <ProposalRow
     v-for="item in items"
     :key="item.proposal.id"
-    class="market-watch"
     :data-testid="`market-watch-${item.proposal.kind}`"
+    :title="$t(`marketWatch.${item.proposal.kind}.title`, { name: item.proposal.payload.name })"
+    :trigger="trigger(item)"
+    :tax="taxEffect(item)"
+    :status-text="$t(`marketWatch.${item.status}`)"
+    :answerable="item.status === 'open'"
+    :answered="item.status !== 'open'"
+    :busy="busy"
+    :error="error ? $t('marketWatch.error') : ''"
+    expandable
+    @respond="(action, reason) => respond(item, action, reason)"
   >
-    <h2>{{ $t(`marketWatch.${item.proposal.kind}.title`, { name: item.proposal.payload.name }) }}</h2>
-    <p
-      v-if="error"
-      role="alert"
-    >
-      {{ $t('marketWatch.error') }}
-    </p>
-    <p><strong>{{ $t(`marketWatch.${item.status}`) }}</strong></p>
     <p>{{ $t('marketWatch.asOf', { day: day(item.proposal.payload.as_of) }) }}</p>
     <template v-if="item.proposal.kind === 'crisis_proposal'">
-      <p>{{ $t('marketWatch.crisis_proposal.trigger', { name: item.proposal.payload.name, drawdown: percent(item.proposal.payload.drawdown), peak: money(item.proposal.payload.peak), peakDay: day(item.proposal.payload.peak_day ?? ''), price: money(item.proposal.payload.price), level: $t(`marketWatch.level.${item.proposal.payload.level}`) }) }}</p>
-      <h3>{{ $t('marketWatch.historyTitle') }}</h3>
+      <h4>{{ $t('marketWatch.historyTitle') }}</h4>
       <ul v-if="item.proposal.payload.history?.length">
         <li
           v-for="e in item.proposal.payload.history"
@@ -91,7 +102,7 @@ onMounted(() => { void load() })
       <p v-else>
         {{ $t('marketWatch.noHistory') }}
       </p>
-      <h3>{{ $t('marketWatch.saleTitle') }}</h3>
+      <h4>{{ $t('marketWatch.saleTitle') }}</h4>
       <p v-if="!item.proposal.payload.sale || item.proposal.payload.sale.status === 'not_modelled'">
         {{ $t('marketWatch.saleNotModelled') }}
       </p>
@@ -104,51 +115,14 @@ onMounted(() => { void load() })
       </template>
     </template>
     <template v-else>
-      <p>{{ $t('marketWatch.opportunity_proposal.trigger', { name: item.proposal.payload.name, high: percent(item.proposal.payload.below_high), highDay: day(item.proposal.payload.high_52w_day ?? ''), mean: percent(item.proposal.payload.below_mean) }) }}</p>
-      <h3>{{ $t('marketWatch.topUpTitle') }}</h3>
+      <h4>{{ $t('marketWatch.topUpTitle') }}</h4>
       <p>{{ $t('marketWatch.topUp', { amount: money(item.proposal.payload.amount) }) }}</p>
       <p>{{ $t('marketWatch.fees', { single: money(item.proposal.payload.fee_single), plan: money(item.proposal.payload.fee_plan), extra: money(item.proposal.payload.fee_extra) }) }}</p>
     </template>
     <p>{{ $t('marketWatch.alternative') }}</p>
     <p>{{ $t('marketWatch.disclaimer') }}</p>
-    <form
-      v-if="item.status === 'open'"
-      @submit.prevent
-    >
-      <label :for="`mw-reason-${item.proposal.id}`">{{ $t('marketWatch.reason') }}</label>
-      <textarea
-        :id="`mw-reason-${item.proposal.id}`"
-        v-model="reasons[item.proposal.id]"
-        maxlength="2000"
-        required
-      />
-      <div class="actions">
-        <button
-          type="button"
-          :disabled="busy || !(reasons[item.proposal.id] ?? '').trim()"
-          @click="respond(item, 'accepted')"
-        >
-          {{ $t('marketWatch.accept') }}
-        </button>
-        <button
-          type="button"
-          :disabled="busy || !(reasons[item.proposal.id] ?? '').trim()"
-          @click="respond(item, 'dismissed')"
-        >
-          {{ $t('marketWatch.dismiss') }}
-        </button>
-      </div>
-    </form>
-    <p v-else-if="item.response">
+    <p v-if="item.response">
       {{ $t('marketWatch.recordedReason', { reason: item.response.payload.reason }) }}
     </p>
-  </section>
+  </ProposalRow>
 </template>
-
-<style scoped>
-.market-watch { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 1rem; margin-block: 1rem; overflow-wrap: anywhere; }
-.market-watch h2 { margin-top: 0; }
-form { display: grid; gap: .5rem; justify-items: start; }
-textarea { width: min(100%, 32rem); max-width: 100%; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-</style>

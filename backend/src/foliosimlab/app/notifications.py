@@ -1042,7 +1042,8 @@ def _market_watch_message(kind: str, payload: dict[str, Any], depot: str, lang: 
     en = lang == "en"
     name = payload["name"]
     if kind == "crisis_proposal":
-        depth, level = _percent(payload["drawdown"], lang), payload["level"]
+        depth = _percent(payload["drawdown"], lang)
+        level = "Review" if en else "Prüfen"  # a single holding goes no higher (#403)
         lines = [
             f'Open crisis review for "{depot}"'
             if en

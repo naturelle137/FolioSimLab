@@ -3,15 +3,15 @@
 Both rules only *propose*; nothing is booked. Simulation, never investment advice.
 
 Crisis review. Basis: no statutory rule; the levels follow the crisis levels of the strategy
-engine (``strategy.crisis``: observe / review / act). For a real depot one threshold is set
-(the *review* level, default 20 %); *observe* is half of it and *act* one and a half times
-(capped at 100 %). The drawdown of an instrument on the day is ``1 - close / highest close up
-to the day``. A proposal exists from the review level on; below it the level is only
-"observe". Comparable earlier drawdowns of the same instrument come from its cached history:
-every completed fall of at least ``EPISODE_MIN_DEPTH`` from a peak to a trough and back to the
-peak's level, with the months from the trough to that recovery. They are history, not a
-forecast. Selling now is priced by the tax engine (§ 20 Abs. 2, Abs. 4 Satz 7 EStG, FIFO;
-§ 20 InvStG; § 20 Abs. 9 EStG) and the fee profile.
+engine (``strategy.crisis``). For a real depot one threshold is set (the *review* level, default
+20 %); *observe* is half of it. A single holding never reaches more than *review*: *act* belongs
+to the depot or market levels the investor configured in ``strategy.crisis``. The drawdown of an
+instrument on the day is ``1 - close / highest close up to the day``. A proposal exists from the
+review level on; below it the level is only "observe". Comparable earlier drawdowns of the same
+instrument come from its cached history: every completed fall of at least ``EPISODE_MIN_DEPTH``
+from a peak to a trough and back to the peak's level, with the months from the trough to that
+recovery. They are history, not a forecast. Selling now is priced by the tax engine (§ 20 Abs. 2,
+Abs. 4 Satz 7 EStG, FIFO; § 20 InvStG; § 20 Abs. 9 EStG) and the fee profile.
 
 Opportunity. Basis: no statutory rule; the common technical reference points "52-week high"
 (highest close of the 365 days up to the day) and "200-day mean" (mean of the last 200 daily
@@ -97,11 +97,10 @@ def drawdown(series: Series) -> Drawdown:
 
 
 def levels(threshold: Decimal) -> dict[str, Decimal]:
-    """Crisis levels from the review threshold: observe = half, act = one and a half."""
+    """Levels of a single holding from the review threshold: observe = half, no *act*."""
     return {
         "observe": ratio(threshold / 2),
         "review": ratio(threshold),
-        "act": min(ratio(threshold * Decimal("1.5")), Decimal(1)),
     }
 
 

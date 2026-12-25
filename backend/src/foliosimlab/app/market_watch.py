@@ -53,6 +53,13 @@ def _iso(record: Any) -> dict[str, Any]:
     return data
 
 
+def _capped(proposal: dict[str, Any]) -> dict[str, Any]:
+    """Proposals stored before #403 may name *act*; a single holding stops at *review*."""
+    if proposal["payload"].get("level") == "act":
+        proposal["payload"] = {**proposal["payload"], "level": "review"}
+    return proposal
+
+
 def status(engine: Engine, pid: str, today: date) -> dict[str, Any]:
     """Open proposals and those answered within the cool-down, newest first."""
     from foliosimlab.decisions.records import list_decisions
@@ -67,7 +74,7 @@ def status(engine: Engine, pid: str, today: date) -> dict[str, Any]:
         items.append(
             {
                 "status": response.outcome if response else "open",
-                "proposal": _iso(d),
+                "proposal": _capped(_iso(d)),
                 "response": _iso(response) if response else None,
             }
         )
@@ -145,7 +152,7 @@ def generate(engine: Engine, data_dir: Path, pid: str, today: date) -> dict[str,
                 rule.require_year(series)
                 dd = rule.drawdown(series)
                 level = rule.level_of(dd.depth, threshold)
-                if level in ("review", "act"):
+                if level == "review":
                     sale: dict[str, Any]
                     try:
                         if price is None or price.close is None or price.bar_date is None:
