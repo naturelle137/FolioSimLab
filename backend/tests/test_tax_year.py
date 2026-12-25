@@ -34,6 +34,7 @@ import pytest
 
 from foliosimlab.api import portfolios as api
 from foliosimlab.app import notifications, tax_year, tax_year_text
+from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.core.events import TaxPaid
 from foliosimlab.data.instruments import Instrument, InstrumentMaster
 from foliosimlab.data.ports import FundTaxType
@@ -284,6 +285,19 @@ def test_confirming_a_new_split_applies_from_the_new_year(app: App) -> None:
     assert figures(app.report(pid)) == before  # the closed year is unchanged
     data = app.client.get(f"/api/portfolios/{pid}").json()["tax_year"]
     assert data["reminder"] is False and data["new_year"]["amount"] == "0.00"
+
+
+def test_the_alternatives_follow_the_confirmed_allowance(app: App) -> None:
+    pid = app.depot()
+    app.run(pid, date(2027, 1, 4))
+    r = app.client.post(
+        f"/api/portfolios/{pid}/alternatives", json={"alternatives": [{"kind": "keep"}]}
+    )
+    assert r.status_code == 201, r.text
+    (shadow,) = admin.shadow_ids_of(app.engine, pid)
+    assert app.confirm(pid, "250.00").status_code == 201
+    sim = Simulator(app.ledger, app.store, app.engine)
+    assert sim.config(shadow).allowance_by_year == ((2027, D("250.00")),)
 
 
 def opt_in(app: App) -> None:

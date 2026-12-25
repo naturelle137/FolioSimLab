@@ -446,3 +446,6 @@ def confirm(
         except RealBookingError:
             confirmations.restore(engine, portfolio_id, before)
             raise ValueError("tax_year.not_modelled") from None
+        # The alternatives follow the depot's allowance: the next run simulates them again.
+        for shadow in admin.shadow_ids_of(engine, portfolio_id):
+            admin.reset_run(engine, shadow)
