@@ -184,7 +184,9 @@ def test_stored_old_config_stays_readable_and_explains_the_stop(
     ]
     assert len(paths) > 8
     for path in [*paths, "/api/compare"]:
-        url = path.replace("{pid}", pid).replace("{seq}", "1")
+        report = app.client.get(f"/api/portfolios/{pid}").json()["tax_year"]
+        year = str(report["year"]) if report else "2020"
+        url = path.replace("{pid}", pid).replace("{seq}", "1").replace("{year}", year)
         params: dict[str, Any] = {}
         if url.endswith("/diff"):
             params = {"to": 1, "base": 1}
@@ -195,6 +197,8 @@ def test_stored_old_config_stays_readable_and_explains_the_stop(
         expected = 404 if "{seq}" in path and not app.client.get(
             f"/api/portfolios/{pid}/decisions"
         ).json() else 200  # fmt: skip
+        if "/tax-year/" in path and not report:  # no closed year of a real depot
+            expected = 404
         assert r.status_code == expected, (url, r.text)
     cfg = app.client.get(f"/api/portfolios/{pid}").json()["config"]
     assert "33.333" in json.dumps(cfg)  # nothing was rounded on the way
