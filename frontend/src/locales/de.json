@@ -732,8 +732,6 @@
       "PositionCorrection": "Bestandskorrektur"
     },
     "kinds": {
-      "savings_plan": "Sparplan-Ausführung",
-      "broker_booking": "Buchung aus dem Depot",
       "split": "Aktiensplit",
       "strategy": "Strategie",
       "proposal": "Vorschlag",
@@ -1486,6 +1484,7 @@
       "data_missing": "Daten fehlen"
     },
     "kinds": {
+      "savings_plan": "Sparplan-Ausführung",
       "split": "Aktiensplit",
       "strategy": "Strategie",
       "proposal": "Order",

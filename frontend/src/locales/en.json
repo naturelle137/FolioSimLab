@@ -732,8 +732,6 @@
       "PositionCorrection": "Position correction"
     },
     "kinds": {
-      "savings_plan": "Savings-plan execution",
-      "broker_booking": "Booking of the depot",
       "split": "Stock split",
       "strategy": "Strategy",
       "proposal": "Proposal",
@@ -1486,6 +1484,7 @@
       "data_missing": "data missing"
     },
     "kinds": {
+      "savings_plan": "Savings-plan execution",
       "split": "Stock split",
       "strategy": "Strategy",
       "proposal": "Order",

@@ -60,3 +60,18 @@ def test_explanation_labels_everything_the_backend_emits(lang: str) -> None:
     assert not set(EVENT_TYPES) - set(explain._tbl("EVENTS", lang))
     assert not ACTION_KINDS - set(explain._tbl("KINDS", lang))
     assert not reasons() - set(explain._tbl("REASONS", lang))
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_comparison_report_labels_the_decisions_of_alternatives(lang: str) -> None:
+    """The report lists a depot's alternatives (#402): their decision kinds have labels, and no
+    label sits twice in a section (JSON would keep only one)."""
+
+    def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        keys = [k for k, _ in pairs]
+        assert len(keys) == len(set(keys)), sorted(k for k in set(keys) if keys.count(k) > 1)
+        return dict(pairs)
+
+    path = ROOT / "frontend" / "src" / "locales" / f"{lang}.json"
+    ui = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    assert {"savings_plan", "broker_booking", "opening"} <= set(ui["comparison"]["kinds"])
