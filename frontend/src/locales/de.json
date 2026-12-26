@@ -149,7 +149,8 @@
         "rejected": "Telegram hat die Nachricht abgelehnt (Chat-ID prüfen).",
         "unreachable": "Telegram ist nicht erreichbar.",
         "error": "Unbekannter Fehler beim Senden.",
-        "token_format": "Der Token hat ein ungültiges Format."
+        "token_format": "Der Token hat ein ungültiges Format.",
+        "rate_limited": "Telegram bittet um eine Pause; die Nachricht folgt."
       }
     },
     "llm": {
@@ -227,6 +228,34 @@
       "gaps": "Lücken",
       "errors": "Fehler",
       "pair": "Währungspaar"
+    },
+    "runs": {
+      "title": "Letzte Läufe",
+      "intro": "Automatische und manuelle Läufe, neueste zuerst. Waren Datenquellen nicht erreichbar, wird der Lauf am selben Tag wiederholt; nicht zugestellte Nachrichten werden nachgesendet.",
+      "col": {
+        "time": "Zeitpunkt",
+        "trigger": "Auslöser",
+        "message": "Telegram-Nachricht"
+      },
+      "trigger": {
+        "daily": "Täglich",
+        "catchup": "Nachgeholt",
+        "retry": "Wiederholung {n}",
+        "manual": "Manuell"
+      },
+      "status": {
+        "ok": "Erfolgreich",
+        "failed": "Fehlgeschlagen",
+        "running": "Läuft"
+      },
+      "retryPending": "– Wiederholung folgt",
+      "message": {
+        "sent": "Gesendet",
+        "skipped": "Nichts zu senden",
+        "failed": "Nicht zugestellt: {error}",
+        "late": "Nachträglich zugestellt am {time}",
+        "replaced": "Durch neuere Nachricht ersetzt"
+      }
     }
   },
   "errors": {

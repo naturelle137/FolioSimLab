@@ -3,7 +3,9 @@
 One run = refresh market data for the instruments in use, then advance every simulated
 portfolio to the latest bar. A run is due once per day at the configured local time; a run
 missed while the app was closed is caught up at start. Failures never invent data: a failed
-provider call leaves the stored bars untouched and marks the run ``failed``.
+provider call leaves the stored bars untouched and marks the run ``failed``. If providers were
+unreachable,
+the run is retried after growing pauses, fetching only what did not arrive.
 """
 
 from __future__ import annotations
@@ -24,13 +26,19 @@ from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import shadows, updatecheck
 from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService
-from foliosimlab.app.notifications import Transport, notify_run, urllib_transport
+from foliosimlab.app.notifications import (
+    Transport,
+    deliver_pending,
+    notify_run,
+    urllib_transport,
+)
 from foliosimlab.app.portfolio_admin import active_ids
 from foliosimlab.app.stop_reasons import stop_reason, stop_text
 from foliosimlab.data.instruments import InstrumentMaster
 from foliosimlab.data.ports import FxProvider, MarketDataProvider
 from foliosimlab.data.store import MarketStore
 from foliosimlab.data.update import UpdateError, UpdateProgress, update_all
+from foliosimlab.data.yahoo import RETRYABLE
 from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator
 from foliosimlab.sim.received import announced_instruments, instrument_map
 
@@ -39,6 +47,13 @@ log = logging.getLogger(__name__)
 TICK_SECONDS = 30
 DEFAULT_RUN_TIME = "18:00"
 SETTING_KEY = "scheduler"
+# Pauses before the retries of a run whose providers were unreachable.
+RETRY_DELAYS = (
+    timedelta(minutes=5),
+    timedelta(minutes=15),
+    timedelta(minutes=45),
+    timedelta(minutes=120),
+)
 
 
 @dataclass(frozen=True)
@@ -129,16 +144,48 @@ class Scheduler:
             return c.execute(text(sql), {"d": due.isoformat()}).first() is not None
 
     # -- triggering ------------------------------------------------------------
+    def _latest_since(self, due: datetime) -> dict[str, Any] | None:
+        with self.engine.connect() as c:
+            row = (
+                c.execute(
+                    text(
+                        "SELECT * FROM scheduler_run WHERE started_at >= :d "
+                        "ORDER BY id DESC LIMIT 1"
+                    ),
+                    {"d": due.isoformat()},
+                )
+                .mappings()
+                .first()
+            )
+        return None if row is None else {**row, "detail": json.loads(row["detail"])}
+
+    def _retry_due(self, due: datetime) -> bool:
+        last = self._latest_since(due)
+        if last is None or last["status"] != "failed" or not last["detail"].get("unreachable"):
+            return False
+        attempt = last["detail"].get("attempt", 0)
+        if attempt >= len(RETRY_DELAYS):
+            return False
+        finished = datetime.fromisoformat(last["finished_at"])
+        return self.clock() >= finished + RETRY_DELAYS[attempt]
+
     def tick(self, catch_up: bool = False) -> bool:
-        """Run if due. At start (``catch_up``) a past failed run is retried; later ticks
-        do not hammer a failing provider. Returns whether a run happened."""
+        """Run if due, else send what still waits for Telegram. Returns whether a run happened."""
+        ran = self._run_if_due(catch_up)
+        if not ran:
+            deliver_pending(self.engine, self.data_dir, self.notify_transport, self.clock())
+        return ran
+
+    def _run_if_due(self, catch_up: bool) -> bool:
+        """At start (``catch_up``) a past failed run is retried; later ticks only retry a run
+        whose providers were unreachable, a few times with growing pauses."""
         s = load_settings(self.engine)
         if not s.enabled:
             return False
         due = last_due(self.clock(), s.run_time)
-        if self._ran_since(due, ok_only=catch_up):
-            return False
-        return self.run("catchup" if catch_up else "daily") is not None
+        if not self._ran_since(due, ok_only=catch_up):
+            return self.run("catchup" if catch_up else "daily") is not None
+        return not catch_up and self._retry_due(due) and self.run("retry") is not None
 
     def run(self, trigger: str) -> int | None:
         """Execute one run; returns its id, or ``None`` if another run is in progress."""
@@ -151,6 +198,11 @@ class Scheduler:
 
     def _run(self, trigger: str) -> int:
         started = self.clock()
+        due = last_due(started, load_settings(self.engine).run_time)
+        last = self._latest_since(due)
+        previous: dict[str, Any] = last["detail"] if last else {}
+        if not previous.get("unreachable"):
+            previous = {}
         with self.engine.begin() as c:
             rid = c.execute(
                 text(
@@ -159,11 +211,19 @@ class Scheduler:
                 ),
                 {"t": trigger, "s": started.isoformat()},
             ).lastrowid
+        assert rid is not None
         detail: dict[str, Any] = {"data_errors": [], "portfolios": []}
+        # A run by hand fetches everything and uses up none of the automatic retries.
+        attempt = previous.get("attempt", 0) + (bool(previous) and trigger != "manual")
+        detail["attempt"] = 0 if trigger == "daily" else attempt
+        if previous:  # holds until the providers were asked
+            detail["unreachable"] = previous["unreachable"]
+            if trigger in ("retry", "catchup"):
+                detail |= {k: previous[k] for k in ("done", "since") if k in previous}
         status = "ok"
         first_decision = self._last_decision_rowid()
         try:
-            self._update_data(detail)
+            self._update_data(detail, previous if trigger in ("retry", "catchup") else {})
             self._advance_all(detail)
             self._year_end_proposals(detail, started.date())
             self._concentration_proposals(detail, started.date())
@@ -180,10 +240,15 @@ class Scheduler:
             log.exception("scheduler run failed")
             detail["error"], status = repr(exc), "failed"
         detail["decisions"] = self._last_decision_rowid() - first_decision
+        detail["retry_pending"] = (
+            load_settings(self.engine).enabled  # without the daily run nothing retries
+            and bool(detail.get("unreachable"))
+            and detail["attempt"] < len(RETRY_DELAYS)
+        )
         # Opt-in Telegram message; a failure is recorded in the history, never blocks the run.
         detail["notification"] = notify_run(
             self.engine, self.data_dir, detail, status, started.date().isoformat(),
-            self.notify_transport,
+            self.notify_transport, self.clock(), rid, trigger,
         )  # fmt: skip
         with self.engine.begin() as c:
             c.execute(
@@ -249,7 +314,9 @@ class Scheduler:
     def _simulator(self) -> Simulator:
         return Simulator(LedgerService(self.engine), MarketStore(self.data_dir), self.engine)
 
-    def _update_data(self, detail: dict[str, Any]) -> None:
+    def _update_data(self, detail: dict[str, Any], previous: dict[str, Any]) -> None:
+        """Refresh the held instruments. ``previous``: the run being retried; what it already
+        got (or what failed for good) is not asked for again."""
         sim = self._simulator()
         used: set[str] = set()
         for pid in self._portfolio_ids():
@@ -266,6 +333,9 @@ class Scheduler:
             self.progress.state = "running"
         try:
             began = datetime.now(UTC)  # bars carry the real fetch time, not the app clock
+            done = set(previous.get("done", []))
+            since = previous.get("since")  # "refreshed" counts from the first attempt
+            detail["since"] = since or began.isoformat()
             market, fx = self.provider_factory()
             store, today = MarketStore(self.data_dir), self.clock().date()
             errors: list[UpdateError] = []
@@ -274,13 +344,22 @@ class Scheduler:
             wanted = used | set(announced_instruments(store, used, today))
             while wanted:
                 update_all(
-                    self.engine, store, market, fx, today, progress=self.progress, only=wanted
-                )
+                    self.engine, store, market, fx, today,
+                    progress=self.progress, only=wanted, skip=done,
+                )  # fmt: skip
                 errors += self.progress.errors
                 used |= wanted
                 wanted = set(announced_instruments(store, used, today))
             self.progress.errors = errors
-            detail["refresh"] = self._refresh_result(store, used, began)
+            detail["refresh"] = self._refresh_result(
+                store, used, datetime.fromisoformat(detail["since"])
+            )
+            master = InstrumentMaster(self.engine)
+            found = [i for iid in used if (i := master.get(iid))]
+            asked = used | {f"EUR/{i.currency}" for i in found if i.currency != "EUR"}
+            unreachable = {e.subject for e in errors if e.message_key in RETRYABLE}
+            detail["unreachable"] = sorted(unreachable)
+            detail["done"] = sorted((done | asked) - unreachable)
         except Exception as exc:
             self.progress.state = "done"
             detail["data_errors"].append(
@@ -290,6 +369,11 @@ class Scheduler:
         detail["data_errors"] += [
             {"subject": e.subject, "message_key": e.message_key, "detail": e.detail}
             for e in self.progress.errors
+        ]
+        detail["data_errors"] += [  # failures that no retry repeats stay on record
+            e
+            for e in previous.get("data_errors", [])
+            if e["subject"] != "*" and e["subject"] in done
         ]
 
     def _refresh_result(

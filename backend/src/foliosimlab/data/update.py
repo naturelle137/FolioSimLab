@@ -73,11 +73,13 @@ def update_all(
     progress: UpdateProgress | None = None,
     now: datetime | None = None,
     only: set[str] | None = None,
+    skip: set[str] | None = None,
 ) -> UpdateProgress:
     """Load the starter universe and refresh bars (also of the user's instruments) and FX
     rates. Failures are collected per subject (and logged to ``provider_errors``) so one bad
     ticker never stops the rest.
-    ``only`` restricts the refresh to those instrument ids (and the FX pairs they need)."""
+    ``only`` restricts the refresh to those instrument ids (and the FX pairs they need);
+    ``skip`` leaves out instrument ids and ``EUR/<quote>`` pairs (a retry)."""
     progress = UpdateProgress() if progress is None else progress
     now = datetime.now(UTC) if now is None else now
     load_universe(engine, store=store)
@@ -90,6 +92,9 @@ def update_all(
     ]
     fx_pid = fx.capabilities().provider_id
     quotes = sorted({i.currency for i in instruments} - {"EUR"})
+    skip = skip or set()
+    instruments = [i for i in instruments if i.id not in skip]
+    quotes = [q for q in quotes if f"EUR/{q}" not in skip]
     progress.total = len(instruments) + len(quotes)
     progress.done, progress.errors, progress.state = 0, [], "running"
 

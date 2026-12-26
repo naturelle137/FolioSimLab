@@ -380,6 +380,21 @@ wird beim nächsten Start nachgeholt, solange die App läuft. Schlägt ein Daten
 bleiben die gespeicherten Kurse unverändert und der Lauf erscheint als *fehlgeschlagen*;
 es werden keine Kurse erfunden.
 
+Waren Datenquellen nicht erreichbar, wiederholt FolioSimLab den Lauf am selben Tag von
+selbst: nach 5, 15, 45 und 120 Minuten, höchstens viermal. Die Wiederholung fragt nur ab,
+was gefehlt hat. Unter **Daten → Letzte Läufe** siehst du die Läufe, die Wiederholungen und
+was aus der Telegram-Nachricht wurde.
+
+Eine Nachricht, die Telegram nicht angenommen hat (kein Internet, Störung), bleibt
+gespeichert und wird nachgesendet, sobald Telegram wieder antwortet, auch nach einem
+Neustart. Sie nennt den Tag ihres Laufs. Vorschläge, Meldungen zu Dividenden und
+Kapitalmaßnahmen und neue Entscheidungen gehen nicht verloren; eine wartende
+Tageszusammenfassung wird durch eine neuere ersetzt, und ein Ausfall ergibt höchstens eine
+„Datenproblem“-Nachricht. Lehnt Telegram Token oder Chat-ID ab, wird nicht wiederholt
+versucht: erst der nächste Lauf oder das Speichern der Einstellungen probiert es erneut.
+Schaltest du die Benachrichtigungen aus, werden wartende Nachrichten verworfen. Geht nur
+die Antwort von Telegram verloren, kann eine Nachricht ausnahmsweise doppelt ankommen.
+
 ### Als Hintergrunddienst betreiben
 Der tägliche Lauf findet nur statt, solange FolioSimLab läuft. Als Hintergrunddienst startet
 es bei der Anmeldung ohne Fenster; die Oberfläche erreichst du unter

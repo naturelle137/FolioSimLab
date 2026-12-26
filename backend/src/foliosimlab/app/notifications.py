@@ -5,7 +5,9 @@
 file ``<data_dir>/secrets/telegram_token`` (mode 0600), never in the SQLite database: backups
 and exports therefore cannot contain it. It is never logged: the token is part of the request
 URL, so errors are reduced to a message key plus the HTTP status, never the URL or exception text.
-One message is sent per scheduler run (split at Telegram's 4096 characters), containing only the
+Messages go through the outbox (``app.outbox``): what Telegram does not take is kept and sent
+later, naming the day of its run. One message is sent per scheduler run (split at Telegram's
+4096 characters), containing only the
 events the user selected. The daily summary describes each depot that advanced (value, change,
 movers by name, next savings plan) and is silent when no depot advanced or when the day was quiet
 (``|day change|`` below the threshold, no warning, no new decision). Warnings (stale close older
@@ -23,9 +25,10 @@ import os
 import re
 import urllib.error
 import urllib.request
+import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol
@@ -33,8 +36,8 @@ from typing import Any, Protocol
 from sqlalchemy import Engine, text
 
 from foliosimlab.app import dividend_expectations as dividend_expected
+from foliosimlab.app import outbox, tax_year, tax_year_text
 from foliosimlab.app import savings_expectations as expectations
-from foliosimlab.app import tax_year, tax_year_text
 from foliosimlab.app import vorabpauschale_forecast as vorab
 from foliosimlab.app.dividend_expectations import DividendExpectation
 from foliosimlab.app.event_notices import LotView, Notice, collect, recent
@@ -77,9 +80,9 @@ Transport = Callable[[str, bytes, float], tuple[int, bytes]]
 class NotificationError(Exception):
     """Carries only a message key (and HTTP status), never token-bearing text."""
 
-    def __init__(self, key: str, status: int | None = None) -> None:
+    def __init__(self, key: str, status: int | None = None, retry_after: int | None = None) -> None:
         super().__init__(key)
-        self.key, self.status = key, status
+        self.key, self.status, self.retry_after = key, status, retry_after
 
 
 class Notifier(Protocol):
@@ -104,13 +107,23 @@ class TelegramNotifier:
     def send(self, message: str) -> None:
         body = json.dumps({"chat_id": self.chat_id, "text": message}).encode()
         try:
-            status, _ = self.transport(API.format(token=self._token), body, TIMEOUT_SECONDS)
+            status, answer = self.transport(API.format(token=self._token), body, TIMEOUT_SECONDS)
         except Exception:  # network errors may echo the URL: drop the text
             raise NotificationError("notifications.unreachable") from None
         if status == 401:
             raise NotificationError("notifications.bad_token", status)
+        if status == 429:
+            raise NotificationError("notifications.rate_limited", status, _retry_after(answer))
         if status != 200:
             raise NotificationError("notifications.rejected", status)
+
+
+def _retry_after(answer: bytes) -> int | None:
+    """``parameters.retry_after`` (seconds) of a Telegram HTTP 429 answer."""
+    try:
+        return max(0, int(json.loads(answer)["parameters"]["retry_after"]))
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def redact(value: str) -> str:
@@ -241,6 +254,7 @@ _EN_MESSAGE = {
     "warn_expected": "- Savings plan {name} of {day} ({amount}) is still unconfirmed "
     "({age} trading days): enter the broker's execution or mark it failed",
     "footer": "Simulation, not investment advice.",
+    "late": "Delivered late: message of the run on {day}.",
     "v_head": 'Depot "{name}": Vorabpauschale {year}, debited by the broker in early {next} '
     "(estimate)",
     "v_fund": "- {name}: Vorabpauschale {vorab}, tax without allowance {tax}",
@@ -363,6 +377,7 @@ _DE_MESSAGE = {
     "warn_expected": "- Sparplan {name} vom {day} ({amount}) ist noch nicht bestätigt "
     "({age} Handelstage): Ausführung des Brokers erfassen oder als ausgefallen markieren",
     "footer": "Simulation, keine Anlageberatung.",
+    "late": "Nachträglich zugestellt: Meldung zum Lauf vom {day}.",
     "v_head": "Depot „{name}“: Vorabpauschale {year}, Abbuchung durch den Broker Anfang {next} "
     "(Schätzung)",
     "v_fund": "- {name}: Vorabpauschale {vorab}, Steuer ohne Freibetrag {tax}",
@@ -986,23 +1001,34 @@ def is_quiet(s: DepotSummary, quiet_pct: Decimal, has_warning: bool, has_event: 
     return abs(s.change_pct * 100) < quiet_pct
 
 
-def chunk(blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
-    """Pack blocks (separated by an empty line) into messages of at most ``limit`` characters;
-    the last one ends with the footer. A single block longer than the limit is cut."""
+LATE_ROOM = 100  # characters kept free for the "delivered late" line
+
+
+def pack(
+    blocks: list[outbox.Block], footer: str, limit: int = TELEGRAM_LIMIT
+) -> list[list[outbox.Block]]:
+    """Group blocks (separated by an empty line) into messages of at most ``limit`` characters,
+    leaving room for the footer. A single block longer than the limit is cut."""
     room = limit - len(footer) - 2
-    parts: list[str] = []
-    cur = ""
+    groups: list[list[outbox.Block]] = []
+    size = 0
     for block in blocks:
-        block = block[:room]
-        if cur and len(cur) + 2 + len(block) > room:
-            parts.append(cur)
-            cur = ""
-        cur = f"{cur}\n\n{block}" if cur else block
-    if cur:
-        parts.append(cur)
-    if not parts:
-        return []
-    parts[-1] = f"{parts[-1]}\n\n{footer}"
+        block = {**block, "text": block["text"][:room]}
+        if groups and size + 2 + len(block["text"]) <= room:
+            groups[-1].append(block)
+            size += 2 + len(block["text"])
+        else:
+            groups.append([block])
+            size = len(block["text"])
+    return groups
+
+
+def chunk(blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
+    """``pack`` of plain texts; the last message ends with the footer."""
+    groups = pack([{"key": None, "text": b} for b in blocks], footer, limit)
+    parts = ["\n\n".join(b["text"] for b in g) for g in groups]
+    if parts:
+        parts[-1] = f"{parts[-1]}\n\n{footer}"
     return parts
 
 
@@ -1151,7 +1177,22 @@ def build_messages(
     names: dict[str, str] | None = None,
     notices: dict[str, list[Notice]] | None = None,
 ) -> list[str]:
-    """Messages (German or English) for the selected events; empty when nothing is to report.
+    """``build_blocks`` packed into messages; empty when nothing is to report."""
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    found = build_blocks(events, detail, summaries, lang, warnings, names, notices)
+    return chunk([b["text"] for b in found], m["footer"])
+
+
+def build_blocks(
+    events: list[str],
+    detail: dict[str, Any],
+    summaries: list[DepotSummary],
+    lang: str = "de",
+    warnings: list[DepotWarnings] | None = None,
+    names: dict[str, str] | None = None,
+    notices: dict[str, list[Notice]] | None = None,
+) -> list[outbox.Block]:
+    """Blocks (German or English) for the selected events, keyed for the outbox.
 
     ``summaries``: the depots to describe, already restricted to those that advanced and are not
     quiet. ``warnings``: data warnings per depot; ``names``: depot names by portfolio id;
@@ -1159,24 +1200,30 @@ def build_messages(
     """
     m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
     portfolios = detail.get("portfolios", [])
-    blocks: list[str] = []
+    blocks: list[outbox.Block] = []
+
+    def add(body: str, key: str | None = None) -> None:
+        blocks.append({"key": key, "text": body})
+
     if "daily_summary" in events:
-        blocks += [render_depot(s, lang) for s in summaries]
+        for s in summaries:
+            add(render_depot(s, lang), f"summary:{s.portfolio_id}")
     if DCA in events:
         for pid, items in (notices or {}).items():
-            blocks += render_notice_blocks((names or {}).get(pid, pid), items, lang)
+            for body in render_notice_blocks((names or {}).get(pid, pid), items, lang):
+                add(body)
     n = int(detail.get("decisions", 0))
     if "new_decision" in events and n:
-        blocks.append(m["decisions"].format(n=n))
+        add(m["decisions"].format(n=n))
     if "new_decision" in events:
         for proposal in detail.get("advisory_proposals", []):
             payload = proposal["payload"]
             name = (names or {}).get(proposal["portfolio_id"], proposal["portfolio_id"])
             if proposal.get("kind") in ("crisis_proposal", "opportunity_proposal"):
-                blocks.append(_market_watch_message(proposal["kind"], payload, name, lang))
+                add(_market_watch_message(proposal["kind"], payload, name, lang))
                 continue
             if proposal.get("kind") == "concentration_proposal":
-                blocks.append(_concentration_message(payload, name, lang))
+                add(_concentration_message(payload, name, lang))
                 continue
             if lang == "en":
                 lines = [
@@ -1212,16 +1259,21 @@ def build_messages(
                 else "Steuerwerte geschätzt; Verlusttöpfe werden zuerst verrechnet "
                 "(§ 20 Abs. 6 EStG). Alternative: Nichts tun."
             )
-            blocks.append("\n".join(lines))
+            add("\n".join(lines))
     if "data_problem" in events:
+        # While providers are unreachable, all of it is one "outage" notice.
+        outage = bool(detail.get("unreachable"))
         errors = detail.get("data_errors", [])
         failed = [p for p in portfolios if p["status"] == "failed"]
         refresh = detail.get("refresh") or {}
         if errors:
             subjects = ", ".join(sorted({e["subject"] for e in errors}))
-            blocks.append(m["data_errors"].format(n=len(errors), subjects=subjects))
+            add(
+                m["data_errors"].format(n=len(errors), subjects=subjects),
+                outbox.OUTAGE if outage else "problem:errors",
+            )
         if refresh.get("held") and not refresh.get("refreshed"):
-            blocks.append(m["no_refresh"])
+            add(m["no_refresh"], outbox.OUTAGE if outage else "problem:refresh")
         for p in failed:
             reason = (
                 stop_text(p["message_key"], p["params"], lang)
@@ -1229,9 +1281,14 @@ def build_messages(
                 else m["failed_generic"]
             )
             name = (names or {}).get(p["portfolio_id"], p["portfolio_id"])
-            blocks.append(m["failed_depot"].format(name=name, reason=reason))
-        blocks += [render_warnings(w, lang) for w in warnings or [] if w]
-    return chunk(blocks, m["footer"])
+            add(
+                m["failed_depot"].format(name=name, reason=reason),
+                outbox.OUTAGE if outage else f"failed:{p['portfolio_id']}",
+            )
+        for w in warnings or []:
+            if w:
+                add(render_warnings(w, lang), f"warn:{w.portfolio_id}")
+    return blocks
 
 
 def _simulator(engine: Engine, data_dir: Path) -> Simulator:
@@ -1361,6 +1418,72 @@ def preview(
     }
 
 
+def _enqueue(
+    state: dict[str, Any],
+    run_id: int | None,
+    run_day: str,
+    blocks: list[outbox.Block],
+    footer: str,
+) -> None:
+    group = uuid.uuid4().hex
+    for part in pack(blocks, footer, TELEGRAM_LIMIT - LATE_ROOM):
+        state["entries"].append(
+            {"run": run_id, "group": group, "day": run_day, "late": False, "footer": footer,
+             "blocks": part}
+        )  # fmt: skip
+
+
+def _deliver(
+    engine: Engine,
+    notifier: TelegramNotifier,
+    state: dict[str, Any],
+    now: datetime,
+    background: bool,
+) -> tuple[int, NotificationError | None]:
+    if now.isoformat() < state.get("not_before", ""):  # Telegram asked us to wait (HTTP 429)
+        wait = NotificationError("notifications.rate_limited", 429)
+        return 0, wait if state["entries"] and not background else None
+    lang = get_language(engine)
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+
+    def render(entry: dict[str, Any], blocks: list[outbox.Block], last: bool) -> str:
+        parts = [b["text"] for b in blocks]
+        if entry["late"]:
+            parts.insert(0, m["late"].format(day=_day(date.fromisoformat(entry["day"]), lang)))
+        if last:
+            parts.append(entry["footer"])
+        return "\n\n".join(parts)
+
+    sent, error = outbox.deliver(
+        engine,
+        state,
+        notifier.send,
+        render,
+        NotificationError,
+        now,
+        background,
+        lambda setting, key: mark_sent(engine, setting, key),
+    )
+    assert error is None or isinstance(error, NotificationError)
+    return sent, error
+
+
+def deliver_pending(
+    engine: Engine,
+    data_dir: Path,
+    transport: Transport = urllib_transport,
+    now: datetime | None = None,
+) -> None:
+    """Between runs: send what is still in the outbox, if Telegram answers by now."""
+    with outbox.LOCK:
+        if not load_settings(engine).enabled:
+            return
+        notifier = make_notifier(engine, data_dir, transport)
+        if notifier is not None:
+            state = outbox.load(engine)
+            _deliver(engine, notifier, state, now or datetime.now(), background=True)
+
+
 def notify_run(
     engine: Engine,
     data_dir: Path,
@@ -1368,82 +1491,147 @@ def notify_run(
     status: str,
     run_day: str,
     transport: Transport = urllib_transport,
+    now: datetime | None = None,
+    run_id: int | None = None,
+    trigger: str | None = None,
 ) -> dict[str, Any]:
-    """Send the message for one scheduler run. Never raises; the outcome is returned so the run
-    history (and with it the data status) can show it: ``sent`` | ``skipped`` | ``failed``."""
-    try:
-        notifier = make_notifier(engine, data_dir, transport)
-        if notifier is None:
-            return {"status": "skipped"}
-        settings = load_settings(engine)
-        today = date.fromisoformat(run_day)
-        warnings = (
-            _warnings_for(engine, data_dir, settings, today)
-            if "data_problem" in settings.events
-            else []
-        )
-        flagged = {w.portfolio_id for w in warnings if w}
-        has_event = "new_decision" in settings.events and int(detail.get("decisions", 0)) > 0
-        notices = notices_for(engine, data_dir, settings, detail)
-        summaries = (
-            [
-                x
-                for x in summaries_for(
-                    engine, data_dir, only=advanced(detail), wanted=settings.depots
-                )
-                if not is_quiet(
-                    x,
-                    settings.quiet_pct,
-                    x.portfolio_id in flagged,
-                    has_event or x.portfolio_id in notices,
-                )
-            ]
-            if "daily_summary" in settings.events
-            else []
-        )
-        lang = get_language(engine)
-        if settings.depots is not None:  # failed advances only for the depots the user chose
-            detail = {
-                **detail,
-                "portfolios": [
-                    p for p in detail.get("portfolios", []) if p["portfolio_id"] in settings.depots
-                ],
-                "advisory_proposals": [
-                    p
-                    for p in detail.get("advisory_proposals", [])
-                    if p["portfolio_id"] in settings.depots
-                ],
-            }
-        messages = build_messages(
-            settings.events, detail, summaries, lang, warnings, depot_names(engine), notices
-        )
-        for message in messages:
-            notifier.send(message)
-        sent = bool(messages)
-        m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
-        for key, body in vorab_messages(engine, data_dir, settings, today, lang):
-            for message in chunk([body], m["footer"]):
-                notifier.send(message)
-            mark_sent(engine, VORAB_SENT, key)
-            sent = True
-        footer = tax_year_text.labels(lang)["footer"]
-        for key, body in tax_year_messages(engine, data_dir, settings, today, lang):
-            for message in chunk([body], footer):
-                notifier.send(message)
-            mark_sent(engine, TAX_YEAR_SENT, key)
-            sent = True
-        target = weekly_due(settings, today)
-        if target is not None:
-            weekly = weekly_summaries(engine, data_dir, target, settings.depots)
-            for message in chunk([render_weekly(x, lang) for x in weekly], m["footer"]):
-                notifier.send(message)
-                sent = True
-            settings.weekly_last = week_key(target)  # also when no depot had a day this week
-            save_settings(engine, settings)
-        return {"status": "sent" if sent else "skipped"}
-    except NotificationError as exc:
-        log.warning("telegram notification failed: %s (HTTP %s)", exc.key, exc.status)
-        return {"status": "failed", "message_key": exc.key, "http_status": exc.status}
-    except Exception:  # never block the run; no exception text (could carry the token)
-        log.warning("telegram notification failed: notifications.error")
-        return {"status": "failed", "message_key": "notifications.error", "http_status": None}
+    """Queue and send the message of one scheduler run. Never raises; the outcome is returned so
+    the run history (and with it the data status) can show it: ``sent`` | ``skipped`` |
+    ``failed`` (then what was not delivered stays in the outbox)."""
+    with outbox.LOCK:
+        try:
+            if not load_settings(engine).enabled:
+                outbox.clear(engine)
+                return {"status": "skipped"}
+            notifier = make_notifier(engine, data_dir, transport)
+            if notifier is None:
+                return {"status": "skipped"}
+            now = now or datetime.now()
+            state = outbox.load(engine)
+            broken = False
+            try:
+                _collect(engine, data_dir, state, detail, run_day, run_id, trigger)
+            except Exception:  # what is queued already still goes out
+                log.warning("telegram notification failed: notifications.error")
+                broken = True
+            outbox.save(engine, state)
+            sent, error = _deliver(engine, notifier, state, now, background=False)
+            if error is not None:
+                return {
+                    "status": "failed",
+                    "message_key": error.key,
+                    "http_status": error.status,
+                    "pending": len(state["entries"]),
+                }
+            if broken:
+                return {"status": "failed", "message_key": "notifications.error",
+                        "http_status": None}  # fmt: skip
+            return {"status": "sent" if sent else "skipped"}
+        except Exception:  # never block the run; no exception text (could carry the token)
+            log.warning("telegram notification failed: notifications.error")
+            return {"status": "failed", "message_key": "notifications.error", "http_status": None}
+
+
+def _collect(
+    engine: Engine,
+    data_dir: Path,
+    state: dict[str, Any],
+    detail: dict[str, Any],
+    run_day: str,
+    run_id: int | None,
+    trigger: str | None,
+) -> None:
+    """Put this run's blocks into the outbox and drop what they replace."""
+    settings = load_settings(engine)
+    today = date.fromisoformat(run_day)
+    if "refresh" in detail:  # only a run that asked the providers knows about the outage
+        state["hold_outage"] = bool(detail.get("retry_pending"))
+        if not detail.get("unreachable"):
+            outbox.drop(engine, state, lambda key: key == outbox.OUTAGE)
+            state["outage_reported"] = False
+    warnings = (
+        _warnings_for(engine, data_dir, settings, today)
+        if "data_problem" in settings.events
+        else []
+    )
+    flagged = {w.portfolio_id for w in warnings if w}
+    has_event = "new_decision" in settings.events and int(detail.get("decisions", 0)) > 0
+    notices = notices_for(engine, data_dir, settings, detail)
+    # A summary of today still waiting is built again, so the newest figures go out.
+    waiting = {
+        b["key"].removeprefix("summary:")
+        for e, b in outbox.blocks(state)
+        if "refresh" in detail and e["day"] == run_day and (b["key"] or "").startswith("summary:")
+    }
+    summaries = (
+        [
+            x
+            for x in summaries_for(
+                engine,
+                data_dir,
+                only=[*advanced(detail), *waiting],
+                wanted=settings.depots,
+            )
+            if x.portfolio_id in waiting
+            or not is_quiet(
+                x,
+                settings.quiet_pct,
+                x.portfolio_id in flagged,
+                has_event or x.portfolio_id in notices,
+            )
+        ]
+        if "daily_summary" in settings.events
+        else []
+    )
+    lang = get_language(engine)
+    if settings.depots is not None:  # failed advances only for the depots the user chose
+        detail = {
+            **detail,
+            "portfolios": [
+                p for p in detail.get("portfolios", []) if p["portfolio_id"] in settings.depots
+            ],
+            "advisory_proposals": [
+                p
+                for p in detail.get("advisory_proposals", [])
+                if p["portfolio_id"] in settings.depots
+            ],
+        }
+    found = build_blocks(
+        settings.events, detail, summaries, lang, warnings, depot_names(engine), notices
+    )
+    if detail.get("unreachable") and state.get("outage_reported"):
+        found = [b for b in found if b["key"] != outbox.OUTAGE]
+    old = state.get("sent_warnings", {})
+    if trigger == "retry" and old.get("day") == run_day:  # the same warning once a day
+        found = [b for b in found if b["text"] not in old["texts"]]
+    replaced = {b["key"] for b in found if b["key"]}
+    outbox.drop(
+        engine,
+        state,
+        lambda key: key in replaced or ("data_problem" in settings.events and key[:5] == "warn:"),
+    )
+    m = _EN_MESSAGE if lang == "en" else _DE_MESSAGE
+    _enqueue(state, run_id, run_day, found, m["footer"])
+
+    queued = {b["key"] for _, b in outbox.blocks(state)}
+    for setting, messages, footer in (
+        (VORAB_SENT, vorab_messages, m["footer"]),
+        (TAX_YEAR_SENT, tax_year_messages, tax_year_text.labels(lang)["footer"]),
+    ):
+        for key, body in messages(engine, data_dir, settings, today, lang):
+            if f"{setting}:{key}" not in queued:
+                block = {"key": f"{setting}:{key}", "text": body, "mark": [setting, key]}
+                _enqueue(state, run_id, run_day, [block], footer)
+    # Not from figures of an outage: the digest waits until the retries are through.
+    target = None if detail.get("retry_pending") else weekly_due(settings, today)
+    if target is not None:
+        weekly = [
+            {"key": f"weekly:{x.portfolio_id}", "text": render_weekly(x, lang)}
+            for x in weekly_summaries(engine, data_dir, target, settings.depots)
+        ]
+        keys = {b["key"] for b in weekly}
+        outbox.drop(engine, state, lambda key: key in keys)
+        _enqueue(state, run_id, run_day, weekly, m["footer"])
+        outbox.save(engine, state)  # queued before it is marked as done for the week
+        settings.weekly_last = week_key(target)  # also when no depot had a day this week
+        save_settings(engine, settings)
