@@ -639,6 +639,7 @@
       "price_missing": "Kurs fehlt",
       "price_stale": "Kurs veraltet",
       "insufficient_cash": "Zahlungsmittel reichen nicht",
+      "not_held": "Alternative hält das Wertpapier nicht",
       "amount_too_small": "Betrag zu klein für eine Order",
       "invalid_order": "Ungültige Order",
       "instrument_not_in_universe": "Instrument nicht im Anlageuniversum",
@@ -744,6 +745,7 @@
       "stock_merger": "Aktientausch",
       "cash_merger": "Barabfindung",
       "delisting": "Delisting",
+      "broker_booking": "Buchung aus dem Depot",
       "tax_shortfall": "Nachschuss für die Steuer",
       "savings_plan": "Sparplan-Ausführung",
       "opening": "Übernahme aus Bestandsdepot",
@@ -1494,6 +1496,7 @@
       "stock_merger": "Aktientausch",
       "cash_merger": "Barabfindung",
       "delisting": "Delisting",
+      "broker_booking": "Buchung aus dem Depot",
       "tax_shortfall": "Nachschuss für die Steuer",
       "opening": "Depotübernahme"
     },

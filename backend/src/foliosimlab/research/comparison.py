@@ -50,7 +50,9 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.app.instrument_registry import ledger_instrument
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.shadows import list_shadows
 from foliosimlab.core.events import LedgerEvent
@@ -62,7 +64,13 @@ from foliosimlab.perf.compare import benchmark_config, portfolio_metrics, redire
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.counterfactual import Alternative, CounterfactualError, run_counterfactual
-from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator, with_plans
+from foliosimlab.sim.engine import (
+    MAX_STALENESS_DAYS,
+    Followed,
+    MirroredFlow,
+    Simulator,
+    with_plans,
+)
 from foliosimlab.sim.received import announced_instruments
 from foliosimlab.sim.versions import (
     PlanVersion,
@@ -208,7 +216,7 @@ def _entry(
 def _benchmark_entry(
     engine: Engine, store: MarketStore, registry: BenchmarkRegistry, ref: BenchmarkRef,
     base: SimConfig, plans: list[PlanVersion], capital: Decimal, win: _Window,
-    risk_free: Decimal, now: datetime,
+    risk_free: Decimal, now: datetime, followed: tuple[list[MirroredFlow], Any] | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     cfg, reg = benchmark_config(registry, ref, now, base)
     cfg = SimConfig.from_dict({**cfg.to_dict(), "start_date": win.start.isoformat(),
@@ -219,12 +227,21 @@ def _benchmark_entry(
         try:
             run_migrations(scratch)
             ledger = LedgerService(scratch)
+            master = InstrumentMaster(engine)
             for iid in cfg.instruments:
-                ledger.add_instrument(source.get_instrument(iid))
+                try:
+                    instrument = source.get_instrument(iid)
+                except LedgerError:
+                    if (found := master.get(iid)) is None:  # no data of it at all: say so
+                        return _no_data_benchmark(ref, reg, cfg)
+                    instrument = ledger_instrument(found)
+                ledger.add_instrument(instrument)
             for iid in announced_instruments(store, cfg.instruments):
                 with suppress(LedgerError):  # unknown: the run rejects the action visibly
                     ledger.add_instrument(source.get_instrument(iid))
-            sim = Simulator(ledger, store, scratch, master=InstrumentMaster(engine))
+            sim = Simulator(ledger, store, scratch, master=master)
+            if followed is not None:
+                sim.followed["benchmark"] = Followed(*followed, reg.definition.weights)
             sim.create("benchmark", str(ref), cfg, now, kind="simulation")
             for v in plans:  # later changes of the reference's plans: the same cashflows
                 add_plan_version(scratch, "benchmark", v.effective_from, v.reason,
@@ -244,6 +261,17 @@ def _benchmark_entry(
         version=ref.version, content_hash=reg.content_hash,
     )  # fmt: skip
     return entry
+
+
+def _no_data_benchmark(ref: BenchmarkRef, reg: Any, cfg: SimConfig) -> dict[str, Any]:
+    empty = _Window(date.max, date.max, date.max)
+    return {
+        "status": "data_missing", "metrics": None, "start_value": None, "final_value": None,
+        "decisions": _decision_summary([], empty), "crisis": _crisis_summary([], empty),
+        "kind": "benchmark", "id": str(ref), "name": reg.definition.id,
+        "strategy_kind": cfg.strategy["kind"], "version": ref.version,
+        "content_hash": reg.content_hash,
+    }  # fmt: skip
 
 
 def build_comparison(
@@ -327,12 +355,16 @@ def build_comparison(
     if opening and benchmarks and not agents[0]["start_value"]:
         raise ComparisonError("comparison.no_history")  # no opening value to start from
     # An existing depot: the benchmark starts with its whole value, not only the added cash.
-    capital = (agents[0]["start_value"]
-               if agents[0]["start_value"] and (opening or start != ref_cfg.start_date)
-               else ref_cfg.start_capital)  # fmt: skip
+    from_value = bool(agents[0]["start_value"]) and (opening or start != ref_cfg.start_date)
+    capital = agents[0]["start_value"] if from_value else ref_cfg.start_capital
+    followed = None
+    if benchmarks and admin.kind_of(engine, ref_id) == "real":
+        # The benchmark is paid what the depot is paid (#402). A start value holds that day's.
+        since = start + timedelta(days=1) if from_value else start
+        followed = (sim.depot_flows(ref_id, since), sim.unfunded_instalments(ref_id))
     bench = [
         _benchmark_entry(engine, store, registry, ref, ref_cfg, plan_versions[ref_id], capital,
-                         _Window(start, end, start), risk_free, now)
+                         _Window(start, end, start), risk_free, now, followed)
         for ref in benchmarks
     ]  # fmt: skip
     entries = [*agents, *bench]

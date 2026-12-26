@@ -1,0 +1,232 @@
+"""Alternatives of a real depot under identical cashflows (#402); figures are hand-computed.
+
+Depot: 100 units of an equity fund bought for 10.00, closing at 30.00 throughout (3000.00), a plan
+of 100.00 per month on the 2nd from March to August 2021: six instalments. The broker executes each
+at 31.00 (3.2 units = 99.20, fee 0.80), not at the close the simulation would use.
+"""
+
+from datetime import date
+from decimal import Decimal as D
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from foliosimlab.app import shadows
+from foliosimlab.core.events import Buy, Deposit, DividendPaid, TaxPaid
+from foliosimlab.data.ports import CorporateActionKind
+from foliosimlab.data.ports import InstrumentType as DataType
+from foliosimlab.sim.engine import Simulator
+from test_opening import START, App, position
+
+FUND_ISIN, STOCK_ISIN = "DE000SYNTH01", "DE000SYNTH02"
+WORLD = "IE00B4L5Y983"
+DAYS = [START, *(date(2021, m, 2) for m in range(3, 9))]
+PLAN = {"id": "1", "instrument_id": "FND", "amount": "100", "day": 2, "start": "2021-03"}
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> App:
+    a = App(tmp_path)
+    a.instrument("FND", FUND_ISIN, DataType.ETF)
+    a.instrument("STK", STOCK_ISIN)
+    a.instrument(WORLD, WORLD, DataType.ETF)
+    a.bars("FND", {d: "30" for d in DAYS})
+    a.bars("STK", {d: "20" for d in DAYS})
+    a.bars(WORLD, {d: "50" for d in DAYS})
+    return a
+
+
+def depot(app: App, positions: list[dict[str, Any]] | None = None, **config: Any) -> str:
+    held = positions or [position(FUND_ISIN, "100", "10", acquired="2019-01-01")]
+    pid = app.create(opening_positions=held, broker_profile="neobroker", **config)
+    app.run(pid)
+    return pid
+
+
+def alternatives(app: App, pid: str, *kinds: str) -> dict[str, str]:
+    body = {"alternatives": [{"kind": k} for k in kinds]}
+    r = app.client.post(f"/api/portfolios/{pid}/alternatives", json=body)
+    assert r.status_code == 201, r.text
+    for s in r.json()["shadows"]:
+        while (job := app.client.get(f"/api/jobs/{s['job']['job_id']}").json())[
+            "state"
+        ] == "running":
+            pass
+        assert job["state"] == "done", job
+    return {s.kind: s.shadow_id for s in shadows.list_shadows(app.app.state.engine, pid)}
+
+
+def compare(app: App, pid: str) -> dict[str, Any]:
+    out: dict[str, Any] = app.get(f"{pid}/alternatives")
+    out["by_kind"] = {a["kind"]: a for a in out["alternatives"]}
+    return out
+
+
+def assert_keep_equals_depot(app: App, pid: str, keep: str) -> None:
+    out = compare(app, pid)
+    row = out["by_kind"]["keep"]
+    assert (row["value"], row["net_liquidation_value"]) == (
+        out["depot"]["value"], out["depot"]["net_liquidation_value"],
+    )  # fmt: skip
+    assert (row["verdict"], row["difference"], row["basis"]) == ("equal", "0.00", "net")
+    assert row["series"] == out["depot"]["series"]  # every day, not only the last
+    assert app.ledger.state(keep).positions() == app.ledger.state(pid).positions()
+    assert app.ledger.state(keep).cash == app.ledger.state(pid).cash
+
+
+def expected(app: App, pid: str) -> list[str]:
+    r = app.client.get(f"/api/portfolios/{pid}/savings-expectations", params={"status": "expected"})
+    return [e["key"] for e in r.json()]
+
+
+def confirm(app: App, pid: str, key: str) -> None:
+    r = app.client.post(
+        f"/api/portfolios/{pid}/savings-expectations/confirm",
+        params={"key": key},
+        json={"price": "31.00", "quantity": "3.2", "fee": "0.80"},
+    )
+    assert r.status_code == 201, r.text
+
+
+def book(app: App, pid: str, **body: Any) -> dict[str, Any]:
+    r = app.client.post(f"/api/portfolios/{pid}/real-bookings", json=body)
+    assert r.status_code == 201, r.text
+    return dict(r.json())
+
+
+def deposits(app: App, pid: str) -> D:
+    return sum((e.amount.amount for e in app.ledger.events(pid) if isinstance(e, Deposit)), D(0))
+
+
+def test_hold_shadow_equals_the_depot_with_open_and_confirmed_executions(app: App) -> None:
+    pid = depot(app, savings_plans=[PLAN])
+    keys = expected(app, pid)
+    assert len(keys) == 6
+    for key in keys[:4]:
+        confirm(app, pid, key)
+    ids = alternatives(app, pid, "keep", "switch")
+    # 4 x 3.2 units at 30.00 on top of 3000.00; nothing for the two open instalments.
+    assert compare(app, pid)["depot"]["value"] == "3384.00"
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    assert deposits(app, ids["keep"]) == deposits(app, ids["switch"]) == D("400.00")
+    for key in keys[4:]:  # confirmed after the shadows simulated those days
+        confirm(app, pid, key)
+    assert compare(app, pid)["depot"]["value"] == "3576.00"  # 119.2 units at 30.00
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    assert deposits(app, ids["keep"]) == deposits(app, ids["switch"]) == D("600.00")
+    # The switch puts each confirmed execution into the world ETF, under its own plan fee.
+    buys = [e for e in app.ledger.events(ids["switch"]) if isinstance(e, Buy)]
+    assert [(b.instrument_id, b.event_time.date()) for b in buys[1:]] == [
+        (WORLD, d) for d in DAYS[1:]
+    ]
+    assert [b.quantity * b.price for b in buys[1:]] == [D("100")] * 6  # no savings-plan fee
+
+    # A cancelled execution leaves both sides again.
+    buy = next(e for e in app.ledger.events(pid) if isinstance(e, Buy))
+    r = app.client.post(f"/api/portfolios/{pid}/real-bookings/{buy.sequence}/reverse", json={})
+    assert r.status_code == 201, r.text
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    assert deposits(app, ids["switch"]) == D("500.00")
+
+
+def test_shadows_from_before_are_simulated_again(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run of the old rule paid the open instalments into the shadows: the next sync resets it."""
+    pid = depot(app, savings_plans=[PLAN])
+    with monkeypatch.context() as m:
+        m.setattr(Simulator, "unfunded_instalments", lambda self, source: lambda key: False)
+        ids = alternatives(app, pid, "keep")
+    assert deposits(app, ids["keep"]) == D("600")
+    sim = Simulator(app.ledger, app.store, app.app.state.engine)
+    assert shadows.sync_cashflows(sim, pid, advance=True) == [ids["keep"]]
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    assert shadows.sync_cashflows(sim, pid, advance=True) == []  # stable
+
+
+def test_hold_shadow_takes_dividends_taxes_and_fees_only_when_the_depot_does(app: App) -> None:
+    held = [position(STOCK_ISIN, "100", "10", acquired="2019-01-01")]
+    app.action("STK", date(2021, 5, 2), CorporateActionKind.DIVIDEND, "2.00")
+    pid = depot(app, held, freistellungsauftrag_share="0")
+    ids = alternatives(app, pid, "keep")
+    assert_keep_equals_depot(app, pid, ids["keep"])  # expected: neither side has it
+    assert not [e for e in app.ledger.events(ids["keep"]) if isinstance(e, DividendPaid)]
+    book(app, pid, kind="dividend", day="2021-06-02", instrument_id="STK",
+         gross="200.00", kapest="49.00", soli="2.69")  # fmt: skip
+    book(app, pid, kind="fee", day="2021-07-02", amount="3.00")
+    # 2000.00 + 200.00 - 49.00 - 2.69 - 3.00
+    assert compare(app, pid)["depot"]["value"] == "2145.31"
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    taxes = [e for e in app.ledger.events(ids["keep"]) if isinstance(e, TaxPaid)]
+    assert [(t.kind, t.amount.amount) for t in taxes] == [
+        ("kapest", D("49.00")), ("soli", D("2.69")),
+    ]  # fmt: skip
+
+
+def test_the_hold_shadow_does_not_sell_and_keeps_the_dividend_of_all_its_units(app: App) -> None:
+    held = [position(STOCK_ISIN, "100", "10", acquired="2019-01-01")]
+    app.action("STK", date(2021, 5, 2), CorporateActionKind.DIVIDEND, "2.00")
+    pid = depot(app, held, freistellungsauftrag_share="1")
+    ids = alternatives(app, pid, "keep")
+    book(app, pid, kind="sell", day="2021-04-02", instrument_id="STK", quantity="50", price="20")
+    book(app, pid, kind="dividend", day="2021-06-02", instrument_id="STK", gross="100.00")
+    assert app.ledger.state(ids["keep"]).positions() == {"STK": D("100")}
+    # The depot got 2.00 on 50 units; unchanged it held 100 on the ex-date.
+    (paid,) = [e for e in app.ledger.events(ids["keep"]) if isinstance(e, DividendPaid)]
+    assert paid.gross.amount == D("200.00")
+    assert compare(app, pid)["by_kind"]["keep"]["value"] == "2200.00"
+
+
+def test_a_strategy_shadow_says_whether_it_decided(app: App) -> None:
+    held = [
+        position(FUND_ISIN, "100", "10", acquired="2019-01-01"),
+        position(STOCK_ISIN, "10", "10", acquired="2019-01-01"),
+    ]
+    pid = depot(app, held)
+    ids = alternatives(app, pid, "keep", "rebalance", "hybrid")
+    rows = compare(app, pid)["by_kind"]
+    assert rows["keep"]["decided"] is None  # no strategy of its own
+    for kind in ("rebalance", "hybrid"):
+        traded = any(isinstance(e, Buy) for e in app.ledger.events(ids[kind]))
+        assert rows[kind]["decided"] is traded
+    assert rows["rebalance"]["decided"] is False  # at its target weights
+
+
+def report(app: App, **body: Any) -> dict[str, Any]:
+    r = app.client.post("/api/comparison", json=body)
+    assert r.status_code == 200, r.text
+    return dict(r.json()["report"])
+
+
+def test_the_report_lists_alternatives_and_the_world_etf_on_the_same_cashflows(app: App) -> None:
+    pid = depot(app, savings_plans=[PLAN])
+    assert app.client.get("/api/research/benchmarks").json() == []  # nothing runs yet
+    for key in expected(app, pid)[:4]:
+        confirm(app, pid, key)
+    ids = alternatives(app, pid, "keep")
+    listed = app.client.get("/api/research/benchmarks").json()
+    assert "msci-world" in [b["id"] for b in listed]
+    out = report(app, portfolio_ids=[pid])
+    assert [a["id"] for a in out["agents"]] == [pid, ids["keep"]]
+    assert out["conditions"]["identical"] is True and out["conditions"]["differences"] == []
+    (bench,) = out["benchmarks"]
+    assert (bench["id"], bench["status"]) == ("msci-world@1", "ok")
+    depot_row, keep_row = out["agents"]
+    assert depot_row["final_value"] == keep_row["final_value"] == "3384.00"
+    # The depot's start value and the four executions it paid, not the two it still expects:
+    # 3000.00 less the 1.00 order fee of its first purchase, + 4 x 100.00 at the free plan fee.
+    assert bench["final_value"] == "3399.00"
+    # A chosen alternative is not listed twice.
+    again = report(app, portfolio_ids=[pid, ids["keep"]])
+    assert [a["id"] for a in again["agents"]] == [pid, ids["keep"]]
+
+
+def test_the_report_names_a_world_etf_without_prices(tmp_path: Path) -> None:
+    a = App(tmp_path)
+    a.instrument("FND", FUND_ISIN, DataType.ETF)
+    a.bars("FND", {d: "30" for d in DAYS})
+    pid = depot(a)
+    alternatives(a, pid, "keep")
+    (bench,) = report(a, portfolio_ids=[pid])["benchmarks"]
+    assert (bench["id"], bench["status"], bench["final_value"]) == (
+        "msci-world@1", "data_missing", None,
+    )  # fmt: skip

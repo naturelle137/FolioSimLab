@@ -1,10 +1,27 @@
 """Money: ``Decimal`` amount plus ISO 4217 currency code. Never float."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_EVEN, Decimal
 
 CENT = Decimal("0.01")
 ROUNDING = ROUND_HALF_EVEN
+
+
+def split_amount(amount: Decimal, weights: Mapping[str, Decimal]) -> list[tuple[int, str, Decimal]]:
+    """``amount`` by ``weights`` as ``(position, instrument, share)``: cents rounded down, the
+    last instrument takes the rest, a part below one cent is left out."""
+    out: list[tuple[int, str, Decimal]] = []
+    targets = sorted(weights.items())
+    total = sum(weights.values(), Decimal(0))
+    rest = amount
+    for n, (iid, weight) in enumerate(targets):
+        last = n == len(targets) - 1
+        share = rest if last else (amount * weight / total).quantize(CENT, ROUND_DOWN)
+        rest -= share
+        if share > 0:
+            out.append((n, iid, share))
+    return out
 
 
 def round_cents(value: Decimal) -> Decimal:

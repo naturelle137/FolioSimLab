@@ -639,6 +639,7 @@
       "price_missing": "Price missing",
       "price_stale": "Price stale",
       "insufficient_cash": "Insufficient cash",
+      "not_held": "Alternative does not hold the security",
       "amount_too_small": "Amount too small for an order",
       "invalid_order": "Invalid order",
       "instrument_not_in_universe": "Instrument not in the investment universe",
@@ -744,6 +745,7 @@
       "stock_merger": "Stock merger",
       "cash_merger": "Cash merger",
       "delisting": "Delisting",
+      "broker_booking": "Booking of the depot",
       "tax_shortfall": "Payment to cover tax",
       "savings_plan": "Savings-plan execution",
       "opening": "Taken over from existing depot",
@@ -1494,6 +1496,7 @@
       "stock_merger": "Stock merger",
       "cash_merger": "Cash merger",
       "delisting": "Delisting",
+      "broker_booking": "Booking of the depot",
       "tax_shortfall": "Payment to cover tax",
       "opening": "Depot take-over"
     },
