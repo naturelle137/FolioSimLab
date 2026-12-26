@@ -24,6 +24,7 @@ from foliosimlab.data.store import MarketStore
 from foliosimlab.data.universe import load_universe
 from foliosimlab.data.update import update_all
 from foliosimlab.sim.config import SimConfig
+from foliosimlab.sim.engine import Simulator
 
 sys.path.insert(0, str(Path(__file__).parent))
 from test_scheduler import CAPS, ISIN, NOW, Env, FixtureProvider, _no_fx, at, env  # noqa: E402
@@ -390,3 +391,82 @@ def test_a_failure_for_good_stays_on_record_through_the_retry(tmp_path: Path) ->
     retry = e.sched.runs()[0]
     assert retry["status"] == "failed" and not retry["detail"]["retry_pending"]
     assert [x["subject"] for x in retry["detail"]["data_errors"]] == [ISIN]
+
+
+def two_instruments(e: Env) -> Picky:
+    """A second depot holding ``OTHER``, served by a provider that fails per instrument."""
+    provider = Picky(e.provider.days)
+    e.sched.provider_factory = lambda: (provider, _no_fx())
+    e.sim.ledger.add_instrument(Instrument(OTHER, InstrumentType.STOCK, "EUR"))
+    e.store.write_bars(
+        [Bar(OTHER, d, D(20), None, None, "t", f"o:{d}") for d in e.provider.days], NOW
+    )
+    e.sim.create("q", "q", SimConfig((OTHER,), e.provider.days[0], D(1000)), NOW)
+    return provider
+
+
+def test_wider_outage_next_day_is_reported_once_more(tmp_path: Path) -> None:
+    e, bot = setup(tmp_path, at(4, 18), events=["data_problem"])
+    provider = two_instruments(e)
+    provider.down = {OTHER}
+    e.sched.tick()
+    pass_time(e, 300, 5)
+    assert sum("Datenproblem" in t for t in bot.texts) == 1
+    bot.texts.clear()
+    provider.down = {ISIN, OTHER}
+    e.clock.now = at(5, 18)
+    e.sched.tick()
+    pass_time(e, 300, 5)
+    (message,) = [t for t in bot.texts if "Datenproblem" in t]
+    assert ISIN in message and "kein Kurs" in message
+    bot.texts.clear()
+    e.clock.now = at(6, 18)  # nothing new: the same sources are still away
+    e.sched.tick()
+    pass_time(e, 300, 5)
+    assert not any("Datenproblem" in t for t in bot.texts)
+
+
+def test_source_that_fails_again_after_recovering_is_news(tmp_path: Path) -> None:
+    e, bot = setup(tmp_path, at(3, 18), events=["data_problem"])
+    provider = two_instruments(e)
+    for day, down in ((3, {ISIN, OTHER}), (4, {OTHER}), (5, {ISIN, OTHER})):
+        bot.texts.clear()
+        provider.down = down
+        e.clock.now = at(day, 18)
+        e.sched.tick()
+        pass_time(e, 300, 5)
+        assert sum("Datenproblem" in t for t in bot.texts) == (day != 4), day
+
+
+def test_unreachable_source_mutes_neither_a_failed_depot_nor_other_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    e, bot = setup(tmp_path, at(4, 18), events=["data_problem"])
+    provider = two_instruments(e)
+    provider.down = {OTHER}
+    e.sched.tick()
+    pass_time(e, 300, 5)
+    bot.texts.clear()
+
+    original = provider.bars
+
+    def bars(instrument_id, start, end):  # type: ignore[no-untyped-def]
+        if instrument_id == ISIN:
+            raise ProviderError("data.error.no_data", "gone")
+        return original(instrument_id, start, end)  # type: ignore[no-untyped-call]
+
+    advance = Simulator.advance
+
+    def broken(self, pid, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if pid == "p":
+            raise RuntimeError("boom")
+        return advance(self, pid, *args, **kwargs)
+
+    provider.bars = bars  # type: ignore[method-assign]
+    monkeypatch.setattr(Simulator, "advance", broken)
+    e.clock.now = at(5, 18)
+    e.sched.tick()
+    pass_time(e, 300, 5)
+    text = "\n\n".join(bot.texts)
+    assert text.count("Fortschreibung für Depot „p“ fehlgeschlagen") == 1  # not once per retry
+    assert text.count(f"Fehler bei der Aktualisierung ({ISIN})") == 1

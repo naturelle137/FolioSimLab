@@ -1202,8 +1202,8 @@ def build_blocks(
     portfolios = detail.get("portfolios", [])
     blocks: list[outbox.Block] = []
 
-    def add(body: str, key: str | None = None) -> None:
-        blocks.append({"key": key, "text": body})
+    def add(body: str, key: str | None = None, about: list[str] | None = None) -> None:
+        blocks.append({"key": key, "text": body} | ({"about": about} if about else {}))
 
     if "daily_summary" in events:
         for s in summaries:
@@ -1261,19 +1261,30 @@ def build_blocks(
             )
             add("\n".join(lines))
     if "data_problem" in events:
-        # While providers are unreachable, all of it is one "outage" notice.
-        outage = bool(detail.get("unreachable"))
+        # What an unreachable provider causes is the "outage" notice, ``about`` its subjects
+        # ("*": no price at all), so that only news is sent. Everything else stays apart.
+        unreachable = set(detail.get("unreachable") or ())
         errors = detail.get("data_errors", [])
+        waiting = [
+            e
+            for e in errors
+            if e["subject"] in unreachable
+            or (unreachable and e.get("message_key") == "scheduler.no_price_refreshed")
+        ]
         failed = [p for p in portfolios if p["status"] == "failed"]
         refresh = detail.get("refresh") or {}
-        if errors:
-            subjects = ", ".join(sorted({e["subject"] for e in errors}))
-            add(
-                m["data_errors"].format(n=len(errors), subjects=subjects),
-                outbox.OUTAGE if outage else "problem:errors",
-            )
+        for found, key, about in (
+            (waiting, outbox.OUTAGE, sorted({e["subject"] for e in waiting})),
+            ([e for e in errors if e not in waiting], "problem:errors", None),
+        ):
+            if found:
+                subjects = ", ".join(sorted({e["subject"] for e in found}))
+                add(m["data_errors"].format(n=len(found), subjects=subjects), key, about)
         if refresh.get("held") and not refresh.get("refreshed"):
-            add(m["no_refresh"], outbox.OUTAGE if outage else "problem:refresh")
+            if unreachable:
+                add(m["no_refresh"], outbox.OUTAGE, ["*"])
+            else:
+                add(m["no_refresh"], "problem:refresh")
         for p in failed:
             reason = (
                 stop_text(p["message_key"], p["params"], lang)
@@ -1281,10 +1292,7 @@ def build_blocks(
                 else m["failed_generic"]
             )
             name = (names or {}).get(p["portfolio_id"], p["portfolio_id"])
-            add(
-                m["failed_depot"].format(name=name, reason=reason),
-                outbox.OUTAGE if outage else f"failed:{p['portfolio_id']}",
-            )
+            add(m["failed_depot"].format(name=name, reason=reason), f"failed:{p['portfolio_id']}")
         for w in warnings or []:
             if w:
                 add(render_warnings(w, lang), f"warn:{w.portfolio_id}")
@@ -1327,6 +1335,11 @@ def advanced(detail: dict[str, Any]) -> list[str]:
         for p in detail.get("portfolios", [])
         if p["status"] == "ok" and p.get("days", 0) > 0
     ]
+
+
+def advanced_ok(detail: dict[str, Any]) -> list[str]:
+    """Portfolios the run advanced without a failure."""
+    return [p["portfolio_id"] for p in detail.get("portfolios", []) if p["status"] == "ok"]
 
 
 def _warnings_for(
@@ -1546,9 +1559,15 @@ def _collect(
     today = date.fromisoformat(run_day)
     if "refresh" in detail:  # only a run that asked the providers knows about the outage
         state["hold_outage"] = bool(detail.get("retry_pending"))
-        if not detail.get("unreachable"):
+        still = set(detail.get("unreachable") or ())
+        if not still:
             outbox.drop(engine, state, lambda key: key == outbox.OUTAGE)
-            state["outage_reported"] = False
+        elif not detail["refresh"]["refreshed"]:
+            still.add("*")
+        # What is reachable again is news when it fails the next time.
+        state["reported"] = sorted(still & set(state.get("reported", ())))
+        recovered = {f"failed:{p}" for p in advanced_ok(detail)}
+        outbox.drop(engine, state, lambda key: key in recovered)
     warnings = (
         _warnings_for(engine, data_dir, settings, today)
         if "data_problem" in settings.events
@@ -1599,10 +1618,12 @@ def _collect(
     found = build_blocks(
         settings.events, detail, summaries, lang, warnings, depot_names(engine), notices
     )
-    if detail.get("unreachable") and state.get("outage_reported"):
-        found = [b for b in found if b["key"] != outbox.OUTAGE]
-    old = state.get("sent_warnings", {})
-    if trigger == "retry" and old.get("day") == run_day:  # the same warning once a day
+    reported = set(state.get("reported", ()))
+    found = [
+        b for b in found if not (b["key"] == outbox.OUTAGE and set(b.get("about", ())) <= reported)
+    ]
+    old = state.get("sent_today", {})
+    if trigger == "retry" and old.get("day") == run_day:  # a retry repeats no problem
         found = [b for b in found if b["text"] not in old["texts"]]
     replaced = {b["key"] for b in found if b["key"]}
     outbox.drop(

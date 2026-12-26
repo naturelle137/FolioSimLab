@@ -390,7 +390,8 @@ gespeichert und wird nachgesendet, sobald Telegram wieder antwortet, auch nach e
 Neustart. Sie nennt den Tag ihres Laufs. Vorschläge, Meldungen zu Dividenden und
 Kapitalmaßnahmen und neue Entscheidungen gehen nicht verloren; eine wartende
 Tageszusammenfassung wird durch eine neuere ersetzt, und ein Ausfall ergibt höchstens eine
-„Datenproblem“-Nachricht. Lehnt Telegram Token oder Chat-ID ab, wird nicht wiederholt
+„Datenproblem“-Nachricht; eine weitere kommt nur, wenn etwas Neues ausfällt. Fehlgeschlagene
+Depots und andere Fehler werden trotzdem gemeldet. Lehnt Telegram Token oder Chat-ID ab, wird nicht wiederholt
 versucht: erst der nächste Lauf oder das Speichern der Einstellungen probiert es erneut.
 Schaltest du die Benachrichtigungen aus, werden wartende Nachrichten verworfen. Geht nur
 die Antwort von Telegram verloren, kann eine Nachricht ausnahmsweise doppelt ankommen.

@@ -33,7 +33,9 @@ OUTAGE = "outage"
 # One lock for every read-modify-write: scheduler thread, API threads and settings.
 LOCK = threading.RLock()
 
-Block = dict[str, Any]  # {"key": str | None, "text": str, "mark": [setting, key] | None}
+# {"key": str | None, "text": str, "mark": [setting, key] | None,
+#  "about": [subject] (outage blocks: what they report)}
+Block = dict[str, Any]
 
 
 class SendError(Protocol):
@@ -151,13 +153,18 @@ def deliver(
         sent += 1
         for key in ("blocked", "next_try", "failures", "not_before"):
             state.pop(key, None)
-        if any(b["key"] == OUTAGE for b in going):
-            state["outage_reported"] = True
-        warned = [b["text"] for b in going if (b["key"] or "").startswith("warn:")]
-        if warned:
-            old = state.get("sent_warnings", {})
+        about = {a for b in going for a in b.get("about", ())}
+        if about:
+            state["reported"] = sorted(about | set(state.get("reported", ())))
+        problems = [
+            b["text"]
+            for b in going
+            if (b["key"] or "").startswith(("warn:", "failed:", "problem:"))
+        ]
+        if problems:
+            old = state.get("sent_today", {})
             before = old.get("texts", []) if old.get("day") == entry["day"] else []
-            state["sent_warnings"] = {"day": entry["day"], "texts": [*before, *warned]}
+            state["sent_today"] = {"day": entry["day"], "texts": [*before, *problems]}
         late = entry["late"]
         if held:
             entry["blocks"], entry["late"] = held, True

@@ -975,7 +975,10 @@ is sent and removed after its own successful request, so it survives a restart.
 An entry is one message of keyed blocks: a newer run replaces waiting depot
 summaries, weekly digests, warnings and data problems; the `outage` notice is
 dropped when a retry succeeds and is held back between runs while a retry is
-still to come; blocks without a key (proposals, notices, decisions) are never
+still to come. It is only sent when it names something not reported since that
+source last answered (`about` in the block, `reported` in the outbox); failed
+depots and errors no retry repeats are separate blocks and are never muted by it
+(a retry only skips texts already sent that day). Blocks without a key (proposals, notices, decisions) are never
 dropped. Between runs the tick delivers with pauses of 1, 2, 5, 10 and 15
 minutes. HTTP 429 waits `retry_after`; another 4xx blocks delivery until the
 next run or a change of the settings. A late message starts with the day of its
