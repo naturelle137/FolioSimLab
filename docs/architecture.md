@@ -894,6 +894,10 @@ reach a shadow as `causation_id = mirror:<source sequence>` (`Simulator.mirrored
 - its own plan instalments are not paid in while the depot only expects them
   (`Simulator.unfunded_instalments`); the confirmed execution brings the money, and the shadow
   buys with it (`switch`: split by the benchmark weights);
+- an auto-confirming depot books instalments itself; a broker execution entered afterwards replaces
+  its simulated purchase while the simulated deposit stays (`Simulator.replaced_instalments`). The
+  shadow is paid that deposit but places no order of its own: `keep` copies the broker's purchase,
+  the others buy with it once, at most with the cash they have (also benchmarks);
 - only `keep` also takes the broker's purchase of an execution as it is, confirmed dividends (with
   the real taxes if it holds the same units at the ex-date, else the amount per unit), fees without
   a trade, position corrections and recorded Vorabpauschale debits. Like the depot it books no
@@ -906,7 +910,8 @@ runs that booked money or income by themselves (from before #402). A booking a s
 (cash or units missing) is a `rejected` decision record, never a silent difference.
 
 **Comparison report:** `POST /api/comparison` adds the running shadows of each chosen depot and,
-if no benchmark is chosen, the default one. Benchmarks of a real depot follow the same confirmed
+if no benchmark is chosen, the default one. Added shadows never change the period: one that does
+not cover it is listed in `left_out` (first and last day; UI, Markdown, HTML). Benchmarks of a real depot follow the same confirmed
 cashflows (`sim.engine.Followed`). Shadows get no "do nothing" counterfactual: a replay of one
 alone lacks the depot's bookings.
 

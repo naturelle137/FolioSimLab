@@ -1524,6 +1524,7 @@
         "portfolio_unknown": "Portfolio unknown."
       }
     },
+    "leftOut": "Not in the report, because the simulation of these alternatives does not cover the whole period:",
     "openingAsCash": "Existing depot: the benchmark starts with the whole depot value in cash; it does not carry the latent gains and taxes of the positions taken over."
   },
   "knowledge": {

@@ -70,6 +70,7 @@ from foliosimlab.core.events import (
     Fee,
     LedgerEvent,
     PositionCorrection,
+    Reversal,
     Sell,
     SpinOff,
     Split,
@@ -535,6 +536,32 @@ class Simulator:
         }
         return lambda key: key in keys or key not in paid
 
+    def replaced_instalments(self, source: str) -> dict[str, tuple[int, int, str]]:
+        """Plan instalments the depot booked itself (auto-confirm) and the broker's execution then
+        replaced: ``savings:<plan>:<month>`` -> (year, month, instrument).
+
+        The money stays the simulated ``Deposit``; the purchase is the broker's. So a shadow is
+        paid the instalment, but places no order of its own for it: the unchanged depot copies the
+        broker's purchase and every other shadow buys with it, once. Also after the execution is
+        cancelled: the depot does not get its simulated purchase back.
+        """
+        raw = self.ledger.events(source, raw=True)
+        by_sequence = {e.sequence: e for e in raw}
+        out: dict[str, tuple[int, int, str]] = {}
+        for i, e in enumerate(raw):
+            if not isinstance(e, Reversal) or e.source != SOURCE_REAL:
+                continue
+            gone = by_sequence[e.reverses]
+            cause = gone.causation_id or ""
+            if not (isinstance(gone, Buy) and gone.source == SOURCE_SIM
+                    and cause.startswith("savings:") and cause.count(":") == 2):  # fmt: skip
+                continue
+            booked = next((x for x in raw[i + 1 :] if isinstance(x, Buy | Sell)), None)
+            if booked is not None and booked.causation_id == SAVINGS_PLAN_CAUSE:
+                day = gone.event_time.date()
+                out[cause] = (day.year, day.month, gone.instrument_id)
+        return out
+
     def last_day(self, portfolio_id: str) -> date | None:
         with self.db.connect() as c:
             r = c.execute(
@@ -681,11 +708,15 @@ class Simulator:
         ):
             keep_of = source[0]
         unfunded = None if source is None else self.unfunded_instalments(source[0])
+        replaced: Mapping[str, tuple[int, int, str]] = (
+            {} if source is None else self.replaced_instalments(source[0])
+        )
         redirect: Mapping[str, Any] | None = None
         if cfg.strategy.get("kind") == "switch":
             redirect = cfg.strategy["weights"]
         if followed is not None:
             unfunded, redirect = followed.unfunded, followed.weights
+            replaced = followed.replaced
         debited = keep_of is not None or admin.kind_of(self.db, portfolio_id) == "real"
 
         def tax_state(events: list[LedgerEvent], until: date | None) -> TaxEngine:
@@ -775,7 +806,8 @@ class Simulator:
             return _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
                         v.version, crisis, rules, bases, day >= split_orders_from,
                         book, plans, day >= sales_from, expect, mirrored,
-                        expect_dividends, keep_cash, keep_of, unfunded, redirect)  # fmt: skip
+                        expect_dividends, keep_cash, keep_of, unfunded, redirect,
+                        replaced)  # fmt: skip
 
         day = clock.next_day(prev, working.positions())
         # What this run can read, stored before its first day is (crash-safe).
@@ -873,6 +905,7 @@ class Followed:
     flows: list[MirroredFlow]
     unfunded: Callable[[str], bool]
     weights: Mapping[str, Any]
+    replaced: Mapping[str, tuple[int, int, str]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1044,6 +1077,7 @@ class _Day:
         keep_of: str | None = None,
         unfunded: Callable[[str], bool] | None = None,
         redirect: Mapping[str, Any] | None = None,
+        replaced: Mapping[str, tuple[int, int, str]] | None = None,
     ) -> None:
         self.plans = plans
         self.mirrored = mirrored or []  # what a shadow takes over of the depot (#392, #402)
@@ -1051,6 +1085,7 @@ class _Day:
         # instalments a shadow leaves to the depot's confirmed executions.
         self.keep_of, self.unfunded = keep_of, unfunded
         self.redirect = redirect  # weights the depot's executions are bought with instead
+        self.replaced = replaced or {}  # :meth:`Simulator.replaced_instalments` of the depot
         # The depot's confirmed executions booked today, to be bought by this shadow.
         self.copied_orders: list[tuple[str, Decimal, str]] = []
         # A real depot without auto-confirm: instalments wait for the broker (#381).
@@ -1495,11 +1530,6 @@ class _Day:
                 )  # fmt: skip
             )
         self.done.add(START_CAPITAL)
-        for f in self.mirrored:  # catching up like savings: a flow of a non-trading day comes next
-            open_flow = f.day <= self.day and f.key not in self.done
-            if open_flow and not isinstance(f.event, Withdrawal):  # withdrawals: ``_withdrawals``
-                self._take_over(f)
-                self.done.add(f.key)  # not ``savings_today``: no savings-plan fee conditions
         if self.plans is not None:
             self._plan_deposits(self.plans)
         elif cfg.savings_amount > 0:
@@ -1519,6 +1549,12 @@ class _Day:
                     self.done.add(key)
                     savings_today += cfg.savings_amount
                 y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        # After the instalments: the depot's executions are paid from them.
+        for f in self.mirrored:  # catching up like savings: a flow of a non-trading day comes next
+            open_flow = f.day <= self.day and f.key not in self.done
+            if open_flow and not isinstance(f.event, Withdrawal):  # withdrawals: ``_withdrawals``
+                self._take_over(f)
+                self.done.add(f.key)  # not ``savings_today``: no savings-plan fee conditions
         return savings_today
 
     def _copy(self, e: LedgerEvent, key: str) -> LedgerEvent:
@@ -1537,6 +1573,9 @@ class _Day:
             info: dict[str, object] = {"instrument_id": e.instrument_id, "amount": str(total),
                                        "key": f.key}  # fmt: skip
             if self.keep_of is None:  # its own purchase, at its own price
+                if (f.day.year, f.day.month, e.instrument_id) in self.replaced.values():
+                    # it has that instalment's money, not the depot's spare cash for an extra fee
+                    total = min(total, self.cash() - self.reserved)
                 self.copied_orders.append((e.instrument_id, total, f.key))
                 self.reserved += total
             elif total > self.cash():
@@ -1633,8 +1672,9 @@ class _Day:
                                       amount=Money(plan.amount, self.base),
                                       causation_id=key))  # fmt: skip
                     self.done.add(key)
-                    self.instalments.append((plan, key, due))
-                    self.reserved += plan.amount
+                    if self._depot_key(plan, y, m) not in self.replaced:  # else: the broker's
+                        self.instalments.append((plan, key, due))
+                        self.reserved += plan.amount
                 y, m = (y + 1, 1) if m == 12 else (y, m + 1)
 
     def _depot_key(self, plan: SavingsPlan, y: int, m: int) -> str:

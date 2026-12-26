@@ -16,6 +16,7 @@ from foliosimlab.app import shadows
 from foliosimlab.core.events import Buy, Deposit, DividendPaid, TaxPaid
 from foliosimlab.data.ports import CorporateActionKind
 from foliosimlab.data.ports import InstrumentType as DataType
+from foliosimlab.decisions.records import list_decisions
 from foliosimlab.sim.engine import Simulator
 from test_opening import START, App, position
 
@@ -39,7 +40,11 @@ def app(tmp_path: Path) -> App:
 
 def depot(app: App, positions: list[dict[str, Any]] | None = None, **config: Any) -> str:
     held = positions or [position(FUND_ISIN, "100", "10", acquired="2019-01-01")]
+    auto = config.pop("auto_confirm", False)
     pid = app.create(opening_positions=held, broker_profile="neobroker", **config)
+    if auto:
+        r = app.client.patch(f"/api/portfolios/{pid}", json={"auto_confirm_savings": True})
+        assert r.status_code == 200, r.text
     app.run(pid)
     return pid
 
@@ -258,3 +263,110 @@ def test_an_execution_of_a_plan_added_later_reaches_the_shadows(app: App) -> Non
     assert app.ledger.state(ids["keep"]).positions()["STK"] == D("5")
     buys = [e for e in app.ledger.events(ids["switch"]) if isinstance(e, Buy)]
     assert (buys[-1].instrument_id, buys[-1].event_time.date()) == (WORLD, later)
+
+
+@pytest.mark.parametrize("spare", [D("500"), D(0)])
+@pytest.mark.parametrize("simulated_first", [True, False])
+def test_the_brokers_execution_of_an_auto_booked_instalment_is_bought_once(
+    app: App, spare: D, simulated_first: bool
+) -> None:
+    """Auto-confirm: the depot keeps its simulated deposit and takes the broker's purchase."""
+    pid = depot(app, savings_plans=[PLAN], auto_confirm=True)
+    if spare:
+        book(app, pid, kind="deposit", day="2021-03-02", amount=str(spare))
+    ids = alternatives(app, pid, "keep", "switch") if simulated_first else {}
+    done = book(app, pid, kind="savings_plan", day="2021-04-02", instrument_id="FND",
+                quantity="3.2", price="31.00", fee="0.80")  # fmt: skip
+    ids = ids or alternatives(app, pid, "keep", "switch")
+
+    def april(sid: str) -> list[tuple[str, D, D]]:
+        return [
+            (e.instrument_id, e.quantity, e.price)
+            for e in app.ledger.events(sid)
+            if isinstance(e, Buy) and e.event_time.date() == date(2021, 4, 2)
+        ]
+
+    def assert_once() -> None:
+        assert_keep_equals_depot(app, pid, ids["keep"])
+        assert april(ids["keep"]) == april(pid)
+        for sid in ids.values():
+            assert not [d for d in list_decisions(app.app.state.engine, sid)
+                        if d.outcome == "rejected"]  # fmt: skip
+            assert deposits(app, sid) == deposits(app, pid) == spare + 600
+
+    assert_once()
+    assert april(ids["keep"]) == [("FND", D("3.2"), D("31.00"))]
+    assert april(ids["switch"]) == [(WORLD, D("2"), D("50"))]  # 100.00, once
+    sim = Simulator(app.ledger, app.store, app.app.state.engine)
+    assert shadows.sync_cashflows(sim, pid, advance=True) == []  # stable
+
+    # Cancelled: the depot keeps the money and gets no simulated purchase back.
+    r = app.client.post(
+        f"/api/portfolios/{pid}/real-bookings/{done['sequences'][0]}/reverse", json={}
+    )
+    assert r.status_code == 201, r.text
+    assert_once()
+    assert april(pid) == april(ids["keep"]) == []
+    # The switch invests idle money by its own rule, as any deposit: 100.00 less the order fee.
+    assert april(ids["switch"]) == [(WORLD, D("1.98"), D("50"))]
+
+    # Entered again, with more than the plan pays: the switch invests the instalment once.
+    if spare:
+        book(app, pid, kind="savings_plan", day="2021-04-02", instrument_id="FND",
+             quantity="3.3", price="31.00", fee="0.80")  # fmt: skip
+        assert_once()
+        assert [(i, q * p) for i, q, p in april(ids["switch"])] == [(WORLD, D("100"))]
+
+
+def test_a_shadow_that_bought_a_replaced_instalment_itself_is_simulated_again(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid = depot(app, savings_plans=[PLAN], auto_confirm=True)
+    done = book(app, pid, kind="savings_plan", day="2021-04-02", instrument_id="FND",
+                quantity="3.2", price="31.00", fee="0.80")  # fmt: skip
+    r = app.client.post(
+        f"/api/portfolios/{pid}/real-bookings/{done['sequences'][0]}/reverse", json={}
+    )
+    assert r.status_code == 201, r.text
+    with monkeypatch.context() as m:
+        m.setattr(Simulator, "replaced_instalments", lambda self, source: {})
+        ids = alternatives(app, pid, "keep")
+    sim = Simulator(app.ledger, app.store, app.app.state.engine)
+    assert shadows.sync_cashflows(sim, pid, advance=True) == [ids["keep"]]
+    assert_keep_equals_depot(app, pid, ids["keep"])
+
+
+def test_a_lagging_alternative_does_not_cut_the_reports_period(app: App) -> None:
+    pid = depot(app)
+    ids = alternatives(app, pid, "keep")
+    later = date(2021, 9, 3)
+    for iid, close in (("FND", "30"), (WORLD, "50")):
+        app.bars(iid, {later: close})
+    app.run(pid)  # the depot only
+    for body in ({}, {"end": later.isoformat()}):
+        out = report(app, portfolio_ids=[pid], export=False, **body)
+        assert out["period"]["end"] == later.isoformat()
+        assert [a["id"] for a in out["agents"]] == [pid]
+        (left,) = out["left_out"]
+        assert (left["id"], left["last_day"]) == (ids["keep"], DAYS[-1].isoformat())
+    r = app.client.post("/api/comparison", json={"portfolio_ids": [pid], "export": True})
+    for kind in ("md", "html"):
+        written = (app.app.state.data_dir / r.json()["files"][kind]).read_text(encoding="utf-8")
+        assert f"{left['name']}: 01.03.2021 – 02.08.2021" in written.replace("&#x27;", "'")
+    # A period the alternative covers includes it; so does a run that brought it up to date.
+    out = report(app, portfolio_ids=[pid], end=DAYS[-1].isoformat())
+    assert [a["id"] for a in out["agents"]] == [pid, ids["keep"]] and "left_out" not in out
+    app.run(ids["keep"])
+    out = report(app, portfolio_ids=[pid])
+    assert [a["id"] for a in out["agents"]] == [pid, ids["keep"]] and "left_out" not in out
+
+
+def test_the_world_etf_buys_a_replaced_instalment_once(app: App) -> None:
+    pid = depot(app, savings_plans=[PLAN], auto_confirm=True)
+    alternatives(app, pid, "keep")  # brings the world ETF into the report
+    book(app, pid, kind="savings_plan", day="2021-04-02", instrument_id="FND",
+         quantity="3.2", price="31.00", fee="0.80")  # fmt: skip
+    (bench,) = report(app, portfolio_ids=[pid])["benchmarks"]  # with alternatives: the world ETF
+    # 3000.00 less the 1.00 order fee of the first purchase, + 6 x 100.00 at the free plan fee.
+    assert bench["final_value"] == "3599.00"
+    assert not [t for t in bench["decisions"]["by_type"] if t["outcome"] == "rejected"]

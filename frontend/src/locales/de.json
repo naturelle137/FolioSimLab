@@ -1524,6 +1524,7 @@
         "portfolio_unknown": "Depot unbekannt."
       }
     },
+    "leftOut": "Nicht im Bericht, weil die Simulation dieser Alternativen nicht den ganzen Zeitraum abdeckt:",
     "openingAsCash": "Bestandsdepot: Der Vergleichsmaßstab startet mit dem gesamten Depotwert in bar; latente Gewinne und Steuern der übernommenen Positionen hat er nicht."
   },
   "knowledge": {

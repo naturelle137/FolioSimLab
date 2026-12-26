@@ -48,8 +48,8 @@ def _with_alternatives(
     ids: list[str],
     benchmarks: list[BenchmarkRef],
 ) -> tuple[list[str], list[BenchmarkRef]]:
-    """A depot brings its running alternatives (#402), and with them the default world-ETF
-    benchmark unless benchmarks were chosen."""
+    """The alternatives a depot brings into the report (#402), and the benchmarks: with
+    alternatives the default world-ETF benchmark unless benchmarks were chosen."""
     now = datetime.now(UTC)
     sim = Simulator(LedgerService(engine), store, engine)
     alternatives = []
@@ -59,7 +59,7 @@ def _with_alternatives(
                 alternatives.append(s.shadow_id)
     if alternatives and not benchmarks:
         benchmarks = [shadows.resolve_benchmark(registry, None, now)]
-    return [*ids, *alternatives], benchmarks
+    return alternatives, benchmarks
 
 
 @router.post("/api/comparison")
@@ -68,14 +68,15 @@ def post_comparison(request: Request, body: ComparisonIn) -> dict[str, Any]:
     data_dir = request.app.state.data_dir
     registry = BenchmarkRegistry(engine)
     try:
-        ids, benchmarks = _with_alternatives(
+        alternatives, benchmarks = _with_alternatives(
             engine, MarketStore(data_dir), registry, body.portfolio_ids,
             [BenchmarkRef(b.id, b.version) for b in body.benchmarks],
         )  # fmt: skip
         report = build_comparison(
-            engine, MarketStore(data_dir), registry, ids,
+            engine, MarketStore(data_dir), registry, body.portfolio_ids,
             benchmarks, body.start, body.end,
             body.risk_free, body.counterfactual_from,
+            alternatives=alternatives,
         )  # fmt: skip
     except KeyError:
         raise HTTPException(404, "sim.portfolio_unknown") from None

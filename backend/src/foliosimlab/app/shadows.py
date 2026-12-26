@@ -45,6 +45,7 @@ from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app.language import get_language
 from foliosimlab.core.events import (
     SOURCE_REAL,
+    Buy,
     Deposit,
     DividendPaid,
     TaxPaid,
@@ -383,20 +384,25 @@ def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> lis
 
 def _booked_by_itself(sim: Simulator, source_id: str, shadow_id: str) -> bool:
     """Whether the run holds money or income the depot does not have (a run from before #402,
-    or the depot's savings mode changed): a plan instalment the depot did not pay, or in the
+    or the depot's savings mode changed): a plan instalment the depot did not pay, an own
+    purchase of an instalment the broker's execution replaced, or in the
     unchanged depot a dividend or a Vorabpauschale tax the simulation booked itself."""
     found = sim.shadow_source(shadow_id)
     assert found is not None
     keep = found[1] == KEEP and admin.kind_of(sim.db, source_id) == "real"
     unfunded = sim.unfunded_instalments(source_id)
+    replaced = sim.replaced_instalments(source_id)
     for e in sim.ledger.events(shadow_id):
         cause = e.causation_id or ""
-        if isinstance(e, Deposit) and cause.startswith("savings:") and cause.count(":") == 2:
+        if cause.startswith("savings:") and cause.count(":") == 2:
             plan, month = cause.split(":")[1:]
             ids = [plan]
             if found[1].startswith(SWITCH) and len(plan) > 3:  # may carry a redirect suffix
                 ids.append(plan[:-3])
-            if all(unfunded(f"savings:{i}:{month}") for i in ids):
+            keys = [f"savings:{i}:{month}" for i in ids]
+            if isinstance(e, Deposit) and all(unfunded(k) for k in keys):
+                return True
+            if isinstance(e, Buy) and any(k in replaced for k in keys):
                 return True
         if keep and isinstance(e, DividendPaid) and not cause.startswith(MIRROR):
             return True
