@@ -12,10 +12,12 @@ interface Instrument {
   bar_count: number; staleness_days: number | null; gaps: Gap[]; errors: Err[]; user_added?: boolean; manual?: boolean; derived?: boolean; derived_days?: number
 }
 interface Fx { base: string; quote: string; last_day: string | null; staleness_days: number | null; state: string }
-interface Status { as_of: string; instruments: Instrument[]; fx: Fx[]; fx_attribution: string }
+interface Message { status: string; message_key?: string; delivered_at?: string; replaced?: boolean }
+interface Run { id: number; trigger: string; status: string; started_at: string; attempt: number; retry_pending: boolean; message: Message | null }
+interface Status { as_of: string; instruments: Instrument[]; fx: Fx[]; fx_attribution: string; runs?: Run[] }
 interface Update { state: string; total: number; done: number; current: string | null; errors: { subject: string; message_key: string; detail: string }[] }
 
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const status = ref<Status | null>(null)
 const update = ref<Update>({ state: 'idle', total: 0, done: 0, current: null, errors: [] })
 const failed = ref(false)
@@ -24,6 +26,18 @@ let timer: ReturnType<typeof setTimeout> | undefined
 const running = computed(() => update.value.state === 'running')
 const msg = (key: string, detail: string) => (te(`errors.${key}`) ? t(`errors.${key}`) : detail)
 const stateLabel = (s: string) => (te(`data.state.${s}`) ? t(`data.state.${s}`) : s)
+// Run times are local time without offset.
+const when = (v: string) =>
+  new Intl.DateTimeFormat(locale.value === 'en' ? 'en-GB' : 'de-DE', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(v))
+const triggerLabel = (r: Run) => t(`data.runs.trigger.${r.trigger}`, { n: r.attempt })
+function messageLabel(m: Message | null) {
+  if (!m) return '–'
+  if (m.delivered_at) return t('data.runs.message.late', { time: when(m.delivered_at) })
+  if (m.replaced) return t('data.runs.message.replaced')
+  if (m.status !== 'failed') return t(`data.runs.message.${m.status}`)
+  const key = `settings.notify.error.${(m.message_key ?? '').replace('notifications.', '')}`
+  return t('data.runs.message.failed', { error: te(key) ? t(key) : t('settings.notify.error.error') })
+}
 
 async function refresh() {
   try {
@@ -200,6 +214,51 @@ onUnmounted(() => clearTimeout(timer))
       </div>
     </section>
 
+    <section
+      v-if="status?.runs?.length"
+      class="card"
+      aria-labelledby="runs-h"
+    >
+      <h2 id="runs-h">
+        {{ $t('data.runs.title') }}
+      </h2>
+      <p class="muted">
+        {{ $t('data.runs.intro') }}
+      </p>
+      <div
+        class="table-wrap"
+        tabindex="0"
+      >
+        <table class="runs">
+          <thead>
+            <tr>
+              <th>{{ $t('data.runs.col.time') }}</th>
+              <th>{{ $t('data.runs.col.trigger') }}</th>
+              <th>{{ $t('data.col.state') }}</th>
+              <th>{{ $t('data.runs.col.message') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="r in status.runs"
+              :key="r.id"
+            >
+              <td>{{ when(r.started_at) }}</td>
+              <td>{{ triggerLabel(r) }}</td>
+              <td :class="r.status === 'ok' ? 'ok' : r.status === 'failed' ? 'error' : 'muted'">
+                {{ $t(`data.runs.status.${r.status}`) }}
+                <span
+                  v-if="r.retry_pending && r === status.runs[0]"
+                  class="muted"
+                >{{ $t('data.runs.retryPending') }}</span>
+              </td>
+              <td>{{ messageLabel(r.message) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <InstrumentPanel @changed="refresh" />
 
     <section
@@ -266,5 +325,34 @@ onUnmounted(() => clearTimeout(timer))
 }
 progress {
   accent-color: var(--color-primary);
+}
+/* Narrow screens: one block per run, so the message stays in view. */
+@media (max-width: 600px) {
+  .runs thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .runs,
+  .runs tbody,
+  .runs td {
+    display: block;
+  }
+  .runs tr {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-3);
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .runs td {
+    padding: 0;
+    border: 0;
+  }
+  .runs td:last-child {
+    flex-basis: 100%;
+  }
 }
 </style>

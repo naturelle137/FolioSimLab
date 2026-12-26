@@ -952,7 +952,11 @@ ticks every 30 s. A run is due once per day at the configured local time
 (setting `scheduler`: `enabled`, default true; `run_time`, default `18:00`;
 `GET/PUT /api/settings/scheduler`). At start, a due run that has no successful
 run since is caught up (trigger `catchup`); a failed run is retried at the next
-start, not on every tick. One run refreshes market data for the instruments in
+start. A run whose providers were unreachable (`data.error.network`,
+`rate_limited`) is also retried while the app runs (trigger `retry`): 5, 15, 45
+and 120 minutes after the previous attempt, never past the next due time. The
+run detail carries `unreachable` (subjects to ask again), `done` (not asked
+again), `since` (start of the first fetch) and `attempt` (#417). One run refreshes market data for the instruments in
 use (`update_all(only=...)`), then calls `Simulator.advance` for every
 portfolio; a failing portfolio is recorded and the others continue. Provider
 failures leave stored bars unchanged (nothing is invented) and mark the run
@@ -964,6 +968,23 @@ without a year-end price, `app/stop_reasons.py`) also has `message_key` and
 `params` in its portfolio result; `GET /api/scheduler/runs` adds `message` in the
 current UI language. The job of `advance` carries the same values as
 `error_params`.
+
+### Message outbox (`app/outbox.py`, #417)
+Every Telegram message is stored in the setting `notification_outbox` before it
+is sent and removed after its own successful request, so it survives a restart.
+An entry is one message of keyed blocks: a newer run replaces waiting depot
+summaries, weekly digests, warnings and data problems; the `outage` notice is
+dropped when a retry succeeds and is held back between runs while a retry is
+still to come. It is only sent when it names something not reported since that
+source last answered (`about` in the block, `reported` in the outbox); failed
+depots and errors no retry repeats are separate blocks and are never muted by it
+(a retry only skips texts already sent that day). Blocks without a key (proposals, notices, decisions) are never
+dropped. Between runs the tick delivers with pauses of 1, 2, 5, 10 and 15
+minutes. HTTP 429 waits `retry_after`; another 4xx blocks delivery until the
+next run or a change of the settings. A late message starts with the day of its
+run; the run history records `delivered_at` or `replaced`, and
+`GET /api/data/status` returns the last 10 runs. Switching notifications off
+clears the outbox. No schema change.
 
 ## Optional local LLM port (implemented, `llm/`)
 Never required by any core function; off by default (`provider = none`). Port

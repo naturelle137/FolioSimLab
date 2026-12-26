@@ -131,7 +131,10 @@ for (const width of [1440, 390]) {
 for (const width of [1440, 390]) {
   test(`explanation shows a digits-only instrument id unchanged (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
+    // The server's catch-up run at start can slow the first page load well past ten seconds.
+    test.setTimeout(90_000)
     await page.goto(`${base}/depots/${digitsId}`)
+    await expect(page.getByText('Wird geladen…')).toHaveCount(0, { timeout: 60_000 })
     await page.getByRole('tab', { name: 'Entscheidungen' }).click()
     const proposal = page.getByRole('article').filter({ hasText: '· Vorschlag ·' })
     await proposal.getByRole('button', { name: 'Erklärung anzeigen' }).click()

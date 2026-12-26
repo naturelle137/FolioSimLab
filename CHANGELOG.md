@@ -6,6 +6,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 ## [Unreleased]
 
 ### Added
+- A short internet outage no longer costs a depot message (#417): a run whose data providers were unreachable is retried the same day (after 5, 15, 45 and 120 minutes, only for what was missing); a Telegram message that could not be delivered is kept, also across a restart, and sent later naming its day. Proposals, notices and new decisions are never lost. The data page shows the recent runs, retries and late deliveries. No schema change.
 - Tax year closed (#405): from 1 January a real depot shows the report of the closed year (gains and losses by pot, dividends, taxes withheld, foreign withholding by country, allowance, loss pots, Vorabpauschale of the year before), each figure marked "vom Broker" or "Schätzung", saved as HTML or CSV; sent once in Telegram in January. A reminder asks for the new year's Freistellungsauftrag at the broker; the confirmed amount applies to estimates from that year on. No schema change. Not tax advice.
 
 ### Changed

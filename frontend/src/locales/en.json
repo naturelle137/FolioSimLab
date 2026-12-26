@@ -159,7 +159,8 @@
         "rejected": "Telegram rejected the message (check the chat ID).",
         "unreachable": "Telegram is not reachable.",
         "error": "Unknown error while sending.",
-        "token_format": "The token has an invalid format."
+        "token_format": "The token has an invalid format.",
+        "rate_limited": "Telegram asks for a pause; the message follows."
       }
     },
     "llm": {
@@ -227,6 +228,34 @@
       "gaps": "Gaps",
       "errors": "Errors",
       "pair": "Currency pair"
+    },
+    "runs": {
+      "title": "Recent runs",
+      "intro": "Automatic and manual runs, newest first. If data providers were unreachable, the run is retried the same day; undelivered messages are sent later.",
+      "col": {
+        "time": "Time",
+        "trigger": "Trigger",
+        "message": "Telegram message"
+      },
+      "trigger": {
+        "daily": "Daily",
+        "catchup": "Caught up",
+        "retry": "Retry {n}",
+        "manual": "Manual"
+      },
+      "status": {
+        "ok": "Successful",
+        "failed": "Failed",
+        "running": "Running"
+      },
+      "retryPending": "– retry to follow",
+      "message": {
+        "sent": "Sent",
+        "skipped": "Nothing to send",
+        "failed": "Not delivered: {error}",
+        "late": "Delivered late on {time}",
+        "replaced": "Replaced by a newer message"
+      }
     }
   },
   "errors": {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from datetime import date
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
@@ -15,6 +16,7 @@ from foliosimlab.data.store import MarketStore
 from foliosimlab.data.update import UpdateProgress, update_all
 
 router = APIRouter()
+RUNS_SHOWN = 10
 
 
 class GapOut(BaseModel):
@@ -57,11 +59,24 @@ class FxStatusOut(BaseModel):
     state: str
 
 
+class RunStatusOut(BaseModel):
+    """One automatic or manual run as the data status shows it."""
+
+    id: int
+    trigger: str  # daily | catchup | retry | manual
+    status: str  # running | ok | failed
+    started_at: str  # local time without offset
+    attempt: int = 0  # number of the automatic retry, 0 for none
+    retry_pending: bool = False
+    message: dict[str, Any] | None = None  # outcome of the notification
+
+
 class DataStatusOut(BaseModel):
     as_of: date
     instruments: list[InstrumentStatusOut]
     fx: list[FxStatusOut]
     fx_attribution: str
+    runs: list[RunStatusOut] = []
 
 
 class UpdateErrorOut(BaseModel):
@@ -78,6 +93,19 @@ class UpdateStatusOut(BaseModel):
     errors: list[UpdateErrorOut]
 
 
+def _run_out(run: dict[str, Any]) -> RunStatusOut:
+    detail = run["detail"]
+    return RunStatusOut(
+        id=run["id"],
+        trigger=run["trigger"],
+        status=run["status"],
+        started_at=run["started_at"],
+        attempt=detail.get("attempt", 0),
+        retry_pending=detail.get("retry_pending", False),
+        message=detail.get("notification"),
+    )
+
+
 @router.get("/api/data/status")
 def get_data_status(request: Request, as_of: date | None = None) -> DataStatusOut:
     day = date.today() if as_of is None else as_of
@@ -92,6 +120,7 @@ def get_data_status(request: Request, as_of: date | None = None) -> DataStatusOu
             for r in fx_status(store, list(currencies), day)
         ],
         fx_attribution=ATTRIBUTION,
+        runs=[_run_out(r) for r in request.app.state.scheduler.runs(RUNS_SHOWN)],
     )
 
 
