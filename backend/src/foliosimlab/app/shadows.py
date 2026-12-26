@@ -393,7 +393,10 @@ def _booked_by_itself(sim: Simulator, source_id: str, shadow_id: str) -> bool:
         cause = e.causation_id or ""
         if isinstance(e, Deposit) and cause.startswith("savings:") and cause.count(":") == 2:
             plan, month = cause.split(":")[1:]
-            if unfunded(f"savings:{plan}:{month}"):
+            ids = [plan]
+            if found[1].startswith(SWITCH) and len(plan) > 3:  # may carry a redirect suffix
+                ids.append(plan[:-3])
+            if all(unfunded(f"savings:{i}:{month}") for i in ids):
                 return True
         if keep and isinstance(e, DividendPaid) and not cause.startswith(MIRROR):
             return True
