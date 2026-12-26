@@ -1533,7 +1533,8 @@ class _Day:
             tax = replace(e, portfolio_id=self.pid, event_time=self.at, sequence=0,
                           causation_id=vorab_cause(self.pid, year), decision_id=None,
                           data_ref=f.key)  # fmt: skip
-            self._book([tax])
+            # Without the cash (the depot had it from a trade of its own) it is paid in.
+            self._book_advance_tax([tax])
         else:
             try:
                 self.emit(self._copy(e, f.key))

@@ -211,6 +211,7 @@ def test_the_report_lists_alternatives_and_the_world_etf_on_the_same_cashflows(a
     (bench,) = out["benchmarks"]
     assert (bench["id"], bench["status"]) == ("msci-world@1", "ok")
     depot_row, keep_row = out["agents"]
+    assert "counterfactual" in depot_row and "counterfactual" not in keep_row
     assert depot_row["final_value"] == keep_row["final_value"] == "3384.00"
     # The depot's start value and the four executions it paid, not the two it still expects:
     # 3000.00 less the 1.00 order fee of its first purchase, + 4 x 100.00 at the free plan fee.
@@ -230,3 +231,29 @@ def test_the_report_names_a_world_etf_without_prices(tmp_path: Path) -> None:
     assert (bench["id"], bench["status"], bench["final_value"]) == (
         "msci-world@1", "data_missing", None,
     )  # fmt: skip
+
+
+def test_an_execution_of_a_plan_added_later_reaches_the_shadows(app: App) -> None:
+    pid = depot(app, savings_plans=[PLAN], instruments=["FND"])
+    ids = alternatives(app, pid, "keep", "switch")
+    plan = {"instrument_id": "STK", "amount": "100", "day": 2, "start": "2021-03"}
+    r = app.client.post(f"/api/portfolios/{pid}/savings-plans", json={"plans": [plan], "reason": "x"})
+    assert r.status_code == 201, r.text
+    later = date(2021, 9, 2)
+    for iid, close in (("FND", "30"), ("STK", "20"), (WORLD, "50")):
+        app.bars(iid, {later: close})
+    for p in (pid, *ids.values()):
+        app.run(p)
+    key = expected(app, pid)[-1]
+    r = app.client.post(
+        f"/api/portfolios/{pid}/savings-expectations/confirm",
+        params={"key": key},
+        json={"price": "20", "quantity": "5"},
+    )
+    assert r.status_code == 201, r.text
+    for sid in ids.values():
+        app.run(sid)
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    assert app.ledger.state(ids["keep"]).positions()["STK"] == D("5")
+    buys = [e for e in app.ledger.events(ids["switch"]) if isinstance(e, Buy)]
+    assert (buys[-1].instrument_id, buys[-1].event_time.date()) == (WORLD, later)

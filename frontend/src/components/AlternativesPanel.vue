@@ -14,6 +14,8 @@ interface Alternative extends Partial<Entry> {
   alternative: string
   kind: 'keep' | 'switch' | 'rebalance' | 'hybrid'
   in_sample_until: string | null
+  /** Strategy shadows only: whether the strategy has traded on its own yet. */
+  decided?: boolean | null
   benchmark: string | null
   status: 'ok' | 'pending'
   verdict: 'better' | 'worse' | 'equal' | 'unavailable' | 'pending'
@@ -45,6 +47,7 @@ const label = (a: Alternative) => (a.kind === 'switch' ? t('alternatives.names.s
 /** Strategy shadows only: which part of the run was chosen with hindsight (in-sample). */
 const isStrategy = (a: Alternative) => a.kind === 'rebalance' || a.kind === 'hybrid'
 const sample = (a: Alternative) => (a.in_sample_until ? t('alternatives.sample.mixed', { date: day(a.in_sample_until) }) : t('alternatives.sample.out'))
+const undecided = (a: Alternative) => a.status === 'ok' && a.decided === false
 /** The key of an available alternative as the request that creates it. */
 const request = (key: string) => {
   const [kind = '', ref = ''] = key.split(':')
@@ -53,7 +56,8 @@ const request = (key: string) => {
 /** One plain sentence per alternative: what it would have yielded compared with the depot. */
 const sentence = (a: Alternative) => {
   const params = { name: label(a), date: day(data.value?.takeover ?? ''), amount: a.difference == null ? '' : money(String(Math.abs(Number(a.difference)))), basis: a.basis ? t(`alternatives.basis.${a.basis}`) : '' }
-  return t(`alternatives.sentence.${a.verdict}`, params)
+  const text = t(`alternatives.sentence.${a.verdict}`, params)
+  return undecided(a) ? `${text} ${t('alternatives.sentence.undecided')}` : text
 }
 const rows = computed(() => (data.value?.alternatives ?? []).filter(a => a.status === 'ok'))
 const pending = computed(() => (data.value?.alternatives ?? []).some(a => a.status === 'pending'))
@@ -223,6 +227,11 @@ onUnmounted(() => { window.removeEventListener('resize', resize); clearTimeout(t
                     class="muted sample"
                     data-testid="alternative-sample"
                   >{{ sample(a) }}</small>
+                  <small
+                    v-if="undecided(a)"
+                    class="muted sample"
+                    data-testid="alternative-undecided"
+                  >{{ $t('alternatives.sample.undecided') }}</small>
                 </th>
                 <td class="num">
                   {{ money(a.value) }}

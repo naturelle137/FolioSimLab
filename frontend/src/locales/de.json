@@ -732,6 +732,8 @@
       "PositionCorrection": "Bestandskorrektur"
     },
     "kinds": {
+      "savings_plan": "Sparplan-Ausführung",
+      "broker_booking": "Buchung aus dem Depot",
       "split": "Aktiensplit",
       "strategy": "Strategie",
       "proposal": "Vorschlag",
@@ -1445,7 +1447,8 @@
       "export": "Als Markdown und HTML exportieren",
       "noPortfolios": "Noch keine Depots vorhanden.",
       "noBenchmarks": "Keine Benchmarks registriert.",
-      "pickPortfolio": "Bitte mindestens ein Depot wählen."
+      "pickPortfolio": "Bitte mindestens ein Depot wählen.",
+      "alternativesHint": "Laufende Alternativen eines echten Depots stehen automatisch mit im Bericht, ohne eigene Auswahl zusammen mit dem Welt-ETF."
     },
     "exported": "Exportiert nach {path}",
     "period": "Zeitraum",
@@ -1921,13 +1924,13 @@
   },
   "alternatives": {
     "title": "Vergleich mit Alternativen",
-    "intro": "Lassen Sie Alternativen ab dem Übernahmetag mitlaufen: Sie sehen, ob Ihr Depot nach Steuern und Gebühren besser abschneidet als das unveränderte Halten oder ein Umstieg in einen Welt-ETF. Die Alternativen übernehmen Bestand, Einzahlungen und Sparpläne des Depots.",
+    "intro": "Lass Alternativen ab dem Übernahmetag mitlaufen: Du siehst, ob dein Depot nach Steuern und Gebühren besser abschneidet als das unveränderte Halten oder ein Umstieg in einen Welt-ETF. Die Alternativen übernehmen Bestand, Einzahlungen und bestätigte Sparplan-Ausführungen deines Depots.",
     "start": "Alternativen mitlaufen lassen",
     "pending": "Die Alternativen werden berechnet und erscheinen, sobald sie den letzten Tag des Depots erreicht haben.",
     "unavailable": "Der Vergleich ist gerade nicht verfügbar.",
     "asOf": "Seit der Übernahme am {takeover}, Stand {date}.",
-    "chart": "Verlauf des Werts nach Steuern bei Verkauf: Ihr Depot und die Alternativen",
-    "note": "Simulation mit denselben Einzahlungen, Gebühren und Steuerregeln für alle, keine Anlageberatung. Später im Depot gebuchte Einzahlungen und Auszahlungen übernehmen die Alternativen am selben Tag, Käufe, Verkäufe, Dividenden, Gebühren und Steuern nicht.",
+    "chart": "Verlauf des Werts nach Steuern bei Verkauf: dein Depot und die Alternativen",
+    "note": "Simulation mit denselben Einzahlungen, Gebühren und Steuerregeln für alle, keine Anlageberatung. Geld bekommen die Alternativen nur, wenn auch dein Depot es bekommt: Einzahlungen, Auszahlungen und bestätigte Sparplan-Ausführungen am selben Tag, erwartete Ausführungen erst nach deiner Bestätigung. »Depot unverändert halten« übernimmt außerdem Dividenden, Gebühren und Steuern deines Depots, aber keine Verkäufe und keine Käufe außerhalb des Sparplans.",
     "columns": {
       "name": "Anlage",
       "value": "Wert",
@@ -1937,7 +1940,8 @@
     "choose": "Welche Alternativen sollen mitlaufen? (noch {n} möglich)",
     "sample": {
       "mixed": "Strategie: bis {date} im Nachhinein gewählt (in-sample), danach out-of-sample",
-      "out": "Strategie: ab der Übernahme out-of-sample"
+      "out": "Strategie: ab der Übernahme out-of-sample",
+      "undecided": "Noch keine eigene Entscheidung"
     },
     "names": {
       "keep": "Depot unverändert halten",
@@ -1954,11 +1958,12 @@
       "value": "nach Gebühren (ohne Steuer bei einem Verkauf)"
     },
     "sentence": {
-      "better": "»{name}« hätte seit dem {date} {basis} {amount} mehr ergeben als Ihr Depot.",
-      "worse": "»{name}« hätte seit dem {date} {basis} {amount} weniger ergeben als Ihr Depot.",
-      "equal": "»{name}« steht seit dem {date} {basis} genau gleich da wie Ihr Depot.",
+      "better": "»{name}« hätte seit dem {date} {basis} {amount} mehr ergeben als dein Depot.",
+      "worse": "»{name}« hätte seit dem {date} {basis} {amount} weniger ergeben als dein Depot.",
+      "equal": "»{name}« ist seit dem {date} {basis} gleichauf mit deinem Depot.",
       "unavailable": "»{name}«: Ein Vergleich ist nicht möglich, weil ein Kurs oder eine Steuerberechnung fehlt.",
-      "pending": "»{name}« wird noch berechnet."
+      "pending": "»{name}« wird noch berechnet.",
+      "undecided": "Die Strategie hat noch nichts entschieden."
     },
     "errors": {
       "alternatives_exists": "Diese Alternative läuft schon mit.",
@@ -1973,7 +1978,7 @@
       "alternatives_no_positions": "Das Depot hat keine handelbare Position mit Kurs für ein Rebalancing.",
       "unknown": "Die Alternativen konnten nicht angelegt werden."
     },
-    "depotRow": "{name} (Ihr Depot)"
+    "depotRow": "{name} (dein Depot)"
   },
   "yearEnd": {
     "title": "Jahresendvorschlag",

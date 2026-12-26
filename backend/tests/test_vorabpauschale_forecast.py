@@ -499,3 +499,26 @@ def test_an_unconfirmed_distribution_counts_as_at_the_booking(app: App) -> None:
     assert (item.funds[0].distributions, item.funds[0].vorabpauschale) == (
         D("100.00"), D("124.00"),
     )  # fmt: skip
+
+
+def test_the_unchanged_depot_pays_in_a_debit_it_has_no_cash_for(app: App) -> None:
+    """The depot paid the debit from the proceeds of a sale the unchanged depot did not make:
+    there the investor pays it in (§ 44 Abs. 1 Satz 7, Abs. 1b EStG), and the run goes on."""
+    pid = app.depot(cash="0.01")
+    r = app.client.post(
+        f"/api/portfolios/{pid}/alternatives", json={"alternatives": [{"kind": "keep"}]}
+    )
+    assert r.status_code == 201, r.text
+    (keep,) = admin.shadow_ids_of(app.engine, pid)
+    app.turn(pid)
+    r = app.client.post(
+        f"/api/portfolios/{pid}/real-bookings",
+        json={"kind": "sell", "day": NEXT.isoformat(), "instrument_id": "BD",
+              "quantity": "10", "price": "100"},
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    assert app.record(pid, "42.20").status_code == 201
+    app.run(keep, NEXT)
+    assert app.ledger.state(keep).cash.get("EUR", D(0)) == D("0")
+    paid = [e for e in app.ledger.events(keep) if isinstance(e, Deposit)]
+    assert sum((e.amount.amount for e in paid), D(0)) == D("42.20")

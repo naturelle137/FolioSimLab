@@ -481,7 +481,7 @@ notices nor for the drawdown rule.
   debit is "erwartet" until `RealBookings.record_vorab` books the broker's
   amount (0 = not debited) as `TaxPaid` with source `real` and causation
   `<pid>:vorabpauschale:<year>`, plus a real `Deposit` for missing cash, which
-  the shadow alternatives do not mirror. A later loss never refunds the part
+  only the unchanged-depot alternative mirrors (#402). A later loss never refunds the part
   that was not debited. A year already booked as an estimate (upgrade after
   January) keeps it until a debit is recorded, which replaces it. The card and
   the Telegram message come from `app/vorabpauschale_forecast.py`: the same
@@ -883,16 +883,32 @@ overview, the depot list, messages and the MCP list leave it out (`shadow_of` in
 `GET /api/portfolios/{id}`), deleting the depot deletes its shadows. The comparison report names a
 depot's shadows with `conditions.identical = true` (a switch's redirected instalments count as the
 same cashflows). Creation refuses a switch whose target has no price on the take-over day
-(`alternatives.prices_missing:<id>`). Real bookings made on the depot after the shadows were
-created reach them only as external cashflows (#392): a real `Deposit` or `Withdrawal` (not
-reversed) from the shadow's start day on becomes the same cashflow on the same day in every shadow
-(`causation_id = mirror:<source sequence>`, `Simulator.mirrored_flows`); a deposit is invested by
-the shadow's own rules, a withdrawal is paid from its cash or by its own sales (decision kind
-`withdrawal`, `mode = real`, a shortfall does not end the shadow's withdrawal plan). Real buys,
-sells, dividends, fees and taxes are never copied, and the cash they move is no cashflow. A flow
-booked or reversed on a day a shadow already simulated resets the shadow's run (events, decisions,
+(`alternatives.prices_missing:<id>`).
+
+**Identical cashflows** (#392, #402): a shadow receives money only when the depot does. Bookings
+reach a shadow as `causation_id = mirror:<source sequence>` (`Simulator.mirrored_flows`):
+
+- every shadow: real `Deposit` / `Withdrawal` (not reversed, from the start day on; a deposit is
+  invested by its own rules, a withdrawal is paid from cash or by its own sales, decision kind
+  `withdrawal`, `mode = real`) and real savings-plan executions;
+- its own plan instalments are not paid in while the depot only expects them
+  (`Simulator.unfunded_instalments`); the confirmed execution brings the money, and the shadow
+  buys with it (`switch`: split by the benchmark weights);
+- only `keep` also takes the broker's purchase of an execution as it is, confirmed dividends (with
+  the real taxes if it holds the same units at the ex-date, else the amount per unit), fees without
+  a trade, position corrections and recorded Vorabpauschale debits. Like the depot it books no
+  expected dividend and no Vorabpauschale tax itself. Sales and other purchases are never copied.
+
+A booking changed on a day a shadow already simulated resets its run (events, decisions,
 valuations; `portfolio_admin.reset_run`) and simulates it again from its start day
-(`shadows.sync_cashflows`, called after each such booking and before the daily run advances).
+(`shadows.sync_cashflows`, after each real booking and before the daily run). The same reset heals
+runs that booked money or income by themselves (from before #402). A booking a shadow cannot follow
+(cash or units missing) is a `rejected` decision record, never a silent difference.
+
+**Comparison report:** `POST /api/comparison` adds the running shadows of each chosen depot and,
+if no benchmark is chosen, the default one. Benchmarks of a real depot follow the same confirmed
+cashflows (`sim.engine.Followed`). Shadows get no "do nothing" counterfactual: a replay of one
+alone lacks the depot's bookings.
 
 `POST /api/portfolios/{id}/alternatives` (`{"alternatives": [{"kind": "keep"}, {"kind":
 "switch", "benchmark": "msci-world"}]}`, default both; 409 `alternatives.exists` /

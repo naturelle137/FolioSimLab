@@ -158,6 +158,9 @@ onMounted(async () => {
             >
             {{ `${b.id} v${b.version}` }}
           </label>
+          <p class="muted">
+            {{ $t('comparison.form.alternativesHint') }}
+          </p>
         </fieldset>
         <div class="dates">
           <label>
