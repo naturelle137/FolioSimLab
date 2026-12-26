@@ -218,12 +218,17 @@ class Scheduler:
         detail["attempt"] = 0 if trigger == "daily" else attempt
         if previous:  # holds until the providers were asked
             detail["unreachable"] = previous["unreachable"]
-            if trigger in ("retry", "catchup"):
+            if trigger in ("retry", "catchup"):  # ask only for what is still missing
                 detail |= {k: previous[k] for k in ("done", "since") if k in previous}
+                detail["data_errors"] = [  # failures that no retry repeats stay on record
+                    e
+                    for e in previous.get("data_errors", [])
+                    if e["subject"] != "*" and e["subject"] in previous.get("done", [])
+                ]
         status = "ok"
         first_decision = self._last_decision_rowid()
         try:
-            self._update_data(detail, previous if trigger in ("retry", "catchup") else {})
+            self._update_data(detail)
             self._advance_all(detail)
             self._year_end_proposals(detail, started.date())
             self._concentration_proposals(detail, started.date())
@@ -314,9 +319,9 @@ class Scheduler:
     def _simulator(self) -> Simulator:
         return Simulator(LedgerService(self.engine), MarketStore(self.data_dir), self.engine)
 
-    def _update_data(self, detail: dict[str, Any], previous: dict[str, Any]) -> None:
-        """Refresh the held instruments. ``previous``: the run being retried; what it already
-        got (or what failed for good) is not asked for again."""
+    def _update_data(self, detail: dict[str, Any]) -> None:
+        """Refresh the held instruments. A retry finds in ``detail["done"]`` what the earlier
+        attempt already got (or what failed for good); that is not asked for again."""
         sim = self._simulator()
         used: set[str] = set()
         for pid in self._portfolio_ids():
@@ -333,9 +338,8 @@ class Scheduler:
             self.progress.state = "running"
         try:
             began = datetime.now(UTC)  # bars carry the real fetch time, not the app clock
-            done = set(previous.get("done", []))
-            since = previous.get("since")  # "refreshed" counts from the first attempt
-            detail["since"] = since or began.isoformat()
+            done = set(detail.get("done", []))
+            detail.setdefault("since", began.isoformat())  # "refreshed": from the first attempt
             market, fx = self.provider_factory()
             store, today = MarketStore(self.data_dir), self.clock().date()
             errors: list[UpdateError] = []
@@ -369,11 +373,6 @@ class Scheduler:
         detail["data_errors"] += [
             {"subject": e.subject, "message_key": e.message_key, "detail": e.detail}
             for e in self.progress.errors
-        ]
-        detail["data_errors"] += [  # failures that no retry repeats stay on record
-            e
-            for e in previous.get("data_errors", [])
-            if e["subject"] != "*" and e["subject"] in done
         ]
 
     def _refresh_result(

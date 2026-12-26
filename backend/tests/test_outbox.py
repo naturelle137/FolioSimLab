@@ -363,3 +363,30 @@ def test_outage_notice_is_held_back_while_a_retry_is_still_to_come(tmp_path: Pat
     pass_time(e, 30)
     assert "Datenproblem" not in "\n".join(bot.texts)
     assert outbox.load(e.engine)["entries"] == []
+
+
+def test_a_failure_for_good_stays_on_record_through_the_retry(tmp_path: Path) -> None:
+    e, _ = setup(tmp_path, at(5, 18))
+
+    class Mixed(Picky):
+        def bars(self, instrument_id, start, end):  # type: ignore[no-untyped-def]
+            if instrument_id == ISIN:
+                self.asked.append(instrument_id)
+                raise ProviderError("data.error.no_data", "gone")
+            return super().bars(instrument_id, start, end)  # type: ignore[no-untyped-call]
+
+    provider = Mixed(e.provider.days, down={OTHER})
+    e.sched.provider_factory = lambda: (provider, _no_fx())
+    e.sim.ledger.add_instrument(Instrument(OTHER, InstrumentType.STOCK, "EUR"))
+    e.store.write_bars(
+        [Bar(OTHER, d, D(20), None, None, "t", f"o:{d}") for d in e.provider.days], NOW
+    )
+    e.sim.create("q", "q", SimConfig((OTHER,), e.provider.days[0], D(1000)), NOW)
+    e.sched.tick()
+    provider.down.clear()
+    provider.asked.clear()
+    pass_time(e, 5)
+    assert provider.asked == [OTHER]
+    retry = e.sched.runs()[0]
+    assert retry["status"] == "failed" and not retry["detail"]["retry_pending"]
+    assert [x["subject"] for x in retry["detail"]["data_errors"]] == [ISIN]
