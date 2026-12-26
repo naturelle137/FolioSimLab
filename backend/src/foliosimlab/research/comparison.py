@@ -22,8 +22,9 @@ Per entry (period ``start`` .. ``end``):
   day (``sim.opening.StoredSplitCheck``), with the instruments. The figures stay as stored and
   are distorted; the key is absent without such a day.
 * adopted strategy variants whose new config version took effect within the period.
-* the counterfactual "do nothing" delta, not of an alternative of a depot (``sim.counterfactual``, alternative ``hold``) from
-  ``counterfactual_from`` (default ``start``) to the portfolio's last simulated day; a portfolio
+* the counterfactual "do nothing" delta (``sim.counterfactual``, alternative ``hold``; not of an
+  alternative of a depot) from ``counterfactual_from`` (default ``start``) to the portfolio's last
+  simulated day; a portfolio
   forked on its first day therefore compares against never investing. If the replay is not
   possible the entry carries ``status = not_available`` and the reason key; nothing is estimated.
 

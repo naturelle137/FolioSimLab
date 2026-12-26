@@ -237,7 +237,8 @@ def test_an_execution_of_a_plan_added_later_reaches_the_shadows(app: App) -> Non
     pid = depot(app, savings_plans=[PLAN], instruments=["FND"])
     ids = alternatives(app, pid, "keep", "switch")
     plan = {"instrument_id": "STK", "amount": "100", "day": 2, "start": "2021-03"}
-    r = app.client.post(f"/api/portfolios/{pid}/savings-plans", json={"plans": [plan], "reason": "x"})
+    body = {"plans": [plan], "reason": "x"}
+    r = app.client.post(f"/api/portfolios/{pid}/savings-plans", json=body)
     assert r.status_code == 201, r.text
     later = date(2021, 9, 2)
     for iid, close in (("FND", "30"), ("STK", "20"), (WORLD, "50")):

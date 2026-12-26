@@ -242,10 +242,26 @@ class Simulator:
         cfg = list_versions(self.db, portfolio_id)[-1].apply(base)
         plans = list_plan_versions(self.db, portfolio_id)
         cfg = with_plans(cfg, plans, plans[-1] if plans else None)
+        if taken := self._taken_instruments(portfolio_id, self.mirrored_flows(portfolio_id), cfg):
+            cfg = replace(cfg, instruments=(*cfg.instruments, *taken))
         # Confirmed per year by the investor (#405); a depot's alternatives follow it.
         owner = admin.shadow_of(self.db, portfolio_id) or portfolio_id
         confirmed = allowance.confirmed(self.db, owner)
         return replace(cfg, allowance_by_year=confirmed) if confirmed else cfg
+
+    def _taken_instruments(
+        self, portfolio_id: str, flows: list[MirroredFlow], cfg: SimConfig
+    ) -> dict[str, date]:
+        """What the depot bought or was paid for and a shadow does not have yet (a plan the
+        depot added later), with the first day."""
+        if portfolio_id in self.followed:  # a benchmark buys its own instruments only
+            return {}
+        return {
+            iid: f.day
+            for f in reversed(flows)  # the first day wins
+            if (iid := getattr(f.event, "instrument_id", None)) is not None
+            and iid not in cfg.instruments
+        }
 
     def base_config(self, portfolio_id: str) -> SimConfig:
         """The creation config (version 1); versions override strategy and guardrails."""
@@ -631,6 +647,10 @@ class Simulator:
         history = self.ledger.events(portfolio_id)
         plan_versions = list_plan_versions(self.db, portfolio_id)
         later = plan_instruments(plan_versions)
+        mirrored = self.mirrored_flows(portfolio_id)
+        if taken := self._taken_instruments(portfolio_id, mirrored, cfg):  # they join the shadow
+            cfg = replace(cfg, instruments=(*cfg.instruments, *taken))
+            later = {**taken, **later}
         if self.replay_prices is None and dividend_expected.reverse_estimates(self, portfolio_id):
             history = self.ledger.events(portfolio_id)
         instruments = self._instruments(portfolio_id, cfg, history, later)
@@ -650,7 +670,6 @@ class Simulator:
             (v.strategy.get("crisis") or {}).get("portfolio_drawdown") for v in versions
         )
         book = self.action_book(portfolio_id, self.reads)
-        mirrored = self.mirrored_flows(portfolio_id)
         source = self.shadow_source(portfolio_id)
         followed = self.followed.get(portfolio_id)
         # The unchanged depot as an alternative takes income and debits from the depot.
