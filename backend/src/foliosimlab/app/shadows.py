@@ -19,11 +19,15 @@ after that are *out-of-sample*.
 All alternatives share the depot's external cashflows, so their values are comparable: the
 start capital and savings plans are copied at creation, and every real deposit or withdrawal
 booked on the depot later (also back-dated) reaches each shadow as the same cashflow on the same
-day (:func:`sync_cashflows`, #392). A shadow is an ordinary portfolio plus a row in
-``portfolio_shadow``; at most ``LIMIT`` per depot, one per alternative. Descriptive simulation,
-not investment advice. Real buys, sells, dividends, fees and taxes of the depot are never copied
-into a shadow (a shadow decides for itself); the cash they move is no cashflow either, only money
-paid in or out is.
+day (:func:`sync_cashflows`, #392). A shadow receives money only when the depot does (#402): a
+plan instalment the depot only expects reaches neither; a confirmed execution reaches both, and
+the shadow buys with it (``keep``: exactly the broker's purchase; ``switch``: the benchmark).
+``keep`` is the depot without its other trades: it also takes the broker's dividends and their
+taxes, fees, position corrections and Vorabpauschale debits, and like the depot it books nothing
+it only expects. The other shadows decide for themselves: no other real booking reaches them.
+
+A shadow is an ordinary portfolio plus a row in ``portfolio_shadow``; at most ``LIMIT`` per
+depot, one per alternative. Descriptive simulation, not investment advice.
 """
 
 from __future__ import annotations
@@ -39,7 +43,14 @@ from sqlalchemy import Engine, text
 
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app.language import get_language
-from foliosimlab.core.events import Deposit, Withdrawal
+from foliosimlab.core.events import (
+    SOURCE_REAL,
+    Buy,
+    Deposit,
+    DividendPaid,
+    TaxPaid,
+    TaxRefund,
+)
 from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.perf.compare import redirect_plans
@@ -111,6 +122,11 @@ def list_shadows(engine: Engine, source_id: str) -> list[Shadow]:
             {"p": source_id},
         ).all()  # fmt: skip
     return [Shadow(*r) for r in rows]
+
+
+def any_shadow(engine: Engine) -> bool:
+    with engine.connect() as c:
+        return c.execute(text("SELECT 1 FROM portfolio_shadow LIMIT 1")).first() is not None
 
 
 def resolve_benchmark(registry: BenchmarkRegistry, name: str | None, now: datetime) -> BenchmarkRef:
@@ -336,11 +352,12 @@ def check_source(engine: Engine, portfolio_id: str) -> None:
 
 
 def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> list[str]:
-    """Make the shadows of a depot carry its real deposits and withdrawals (#392).
+    """Make the shadows of a depot carry its real bookings (#392, #402).
 
-    A flow booked or reversed on a day the shadow already simulated changes everything after it
-    (what the shadow buys, sells, pays in tax), so the shadow's run is thrown away and simulated
-    again from its start day with the flows as they are now (events are never edited). A flow
+    A booking entered or reversed on a day the shadow already simulated changes everything after
+    it (what the shadow buys, sells, pays in tax), so the shadow's run is thrown away and
+    simulated again from its start day with the bookings as they are now (events are never
+    edited). So is a run that holds what the shadow must not have booked by itself. A booking
     that lies after the shadow's last day needs no reset: the next advance books it. Returns the
     shadows reset. ``advance``: simulate them again now (a failure stays for the daily run).
     """
@@ -348,12 +365,12 @@ def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> lis
     for sid in admin.shadow_ids_of(sim.db, source_id):
         last = sim.last_day(sid)
         if last is None:
-            continue  # not run yet: the first advance takes the flows as they are
+            continue  # not run yet: the first advance takes the bookings as they are
         wanted = {f.key: f.day for f in sim.mirrored_flows(sid)}
         booked = _booked_keys(sim, sid)
         stale = booked - wanted.keys()  # reversed after it was copied
         missing = {k for k, d in wanted.items() if k not in booked and d <= last}
-        if stale or missing:
+        if stale or missing or _booked_by_itself(sim, source_id, sid):
             admin.reset_run(sim.db, sid)
             reset.append(sid)
     if advance:
@@ -365,17 +382,48 @@ def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> lis
     return reset
 
 
+def _booked_by_itself(sim: Simulator, source_id: str, shadow_id: str) -> bool:
+    """Whether the run holds money or income the depot does not have (a run from before #402,
+    or the depot's savings mode changed): a plan instalment the depot did not pay, an own
+    purchase of an instalment the broker's execution replaced, or in the
+    unchanged depot a dividend or a Vorabpauschale tax the simulation booked itself."""
+    found = sim.shadow_source(shadow_id)
+    assert found is not None
+    keep = found[1] == KEEP and admin.kind_of(sim.db, source_id) == "real"
+    unfunded = sim.unfunded_instalments(source_id)
+    replaced = sim.replaced_instalments(source_id)
+    for e in sim.ledger.events(shadow_id):
+        cause = e.causation_id or ""
+        if cause.startswith("savings:") and cause.count(":") == 2:
+            plan, month = cause.split(":")[1:]
+            ids = [plan]
+            if found[1].startswith(SWITCH) and len(plan) > 3:  # may carry a redirect suffix
+                ids.append(plan[:-3])
+            keys = [f"savings:{i}:{month}" for i in ids]
+            if isinstance(e, Deposit) and all(unfunded(k) for k in keys):
+                return True
+            if isinstance(e, Buy) and any(k in replaced for k in keys):
+                return True
+        if keep and isinstance(e, DividendPaid) and not cause.startswith(MIRROR):
+            return True
+        vorab = cause.startswith(f"{shadow_id}:vorabpauschale:")
+        if keep and isinstance(e, TaxPaid | TaxRefund) and vorab and e.source != SOURCE_REAL:
+            return True
+    return False
+
+
 def _booked_keys(sim: Simulator, shadow_id: str) -> set[str]:
-    """The mirrored flows a shadow has dealt with: booked events and settled withdrawals."""
+    """The mirrored bookings a shadow has dealt with: booked events and settled records."""
     keys = {
-        e.causation_id
+        ref
         for e in sim.ledger.events(shadow_id)
-        if isinstance(e, Deposit | Withdrawal) and (e.causation_id or "").startswith(MIRROR)
+        for ref in (e.causation_id, e.data_ref)
+        if ref and ref.startswith(MIRROR)
     }
     keys |= {
         str(d.payload["key"])
         for d in list_decisions(sim.db, shadow_id)
-        if d.kind == "withdrawal" and str(d.payload.get("key", "")).startswith(MIRROR)
-        and d.outcome in ("executed", "shortfall")
+        if str(d.payload.get("key", "")).startswith(MIRROR)
+        and (d.kind != "withdrawal" or d.outcome in ("executed", "shortfall"))
     }  # fmt: skip
-    return {k for k in keys if k}
+    return keys

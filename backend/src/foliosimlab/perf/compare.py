@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime
-from decimal import ROUND_DOWN, Decimal
+from decimal import Decimal
 from typing import Any
 
 from foliosimlab.core.events import (
@@ -17,7 +17,7 @@ from foliosimlab.core.events import (
     TaxPaid,
     TaxRefund,
 )
-from foliosimlab.core.money import round_cents
+from foliosimlab.core.money import round_cents, split_amount
 from foliosimlab.perf.metrics import (
     Series,
     index_growth,
@@ -34,8 +34,6 @@ from foliosimlab.research.benchmarks import (
 )
 from foliosimlab.sim.config import GUARDRAIL_FIELDS, SavingsPlan, SimConfig
 from foliosimlab.sim.engine import external_flow
-
-CENT = Decimal("0.01")
 
 
 def benchmark_config(
@@ -71,17 +69,10 @@ def redirect_plans(
     takes the rest); a part below one cent is left out.
     """
     out: list[SavingsPlan] = []
-    targets = sorted(weights.items())
-    total = sum(weights.values(), Decimal(0))
     for plan in plans:
-        rest = plan.amount
-        for n, (iid, weight) in enumerate(targets):
-            last = n == len(targets) - 1
-            share = rest if last else (plan.amount * weight / total).quantize(CENT, ROUND_DOWN)
-            rest -= share
-            if share > 0:
-                pid = plan.id if len(targets) == 1 else f"{plan.id}{n:03d}"
-                out.append(replace(plan, id=pid, instrument_id=iid, amount=share))
+        for n, iid, share in split_amount(plan.amount, weights):
+            pid = plan.id if len(weights) == 1 else f"{plan.id}{n:03d}"
+            out.append(replace(plan, id=pid, instrument_id=iid, amount=share))
     return tuple(out)
 
 

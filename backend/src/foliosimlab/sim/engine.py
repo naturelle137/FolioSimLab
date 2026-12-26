@@ -58,7 +58,9 @@ from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.portfolio_admin import default_kind
 from foliosimlab.app.savings_expectations import Expectation
 from foliosimlab.core.events import (
+    SAVINGS_PLAN_CAUSE,
     SOURCE_REAL,
+    SOURCE_SIM,
     TAX_BOOKINGS,
     Buy,
     CashMerger,
@@ -67,6 +69,8 @@ from foliosimlab.core.events import (
     DividendPaid,
     Fee,
     LedgerEvent,
+    PositionCorrection,
+    Reversal,
     Sell,
     SpinOff,
     Split,
@@ -75,10 +79,11 @@ from foliosimlab.core.events import (
     TaxRefund,
     TransferIn,
     Withdrawal,
+    parse_ref,
 )
 from foliosimlab.core.instruments import Instrument, InstrumentType, Portfolio, simulatable
 from foliosimlab.core.ledger import QTY_QUANTUM, LedgerError, LedgerState
-from foliosimlab.core.money import Money, round_cents
+from foliosimlab.core.money import Money, round_cents, split_amount
 from foliosimlab.data.instruments import InstrumentMaster, instrument_labels
 from foliosimlab.data.ports import CorporateAction, CorporateActionKind, effective_actions
 from foliosimlab.data.store import AsOfResult, AsOfStatus, MarketStore
@@ -125,7 +130,7 @@ from foliosimlab.strategy.crisis import (
     stored_snapshots,
 )
 from foliosimlab.strategy.factory import make_strategy
-from foliosimlab.tax.engine import FundPrices, FundYear, TaxEngine
+from foliosimlab.tax.engine import FundPrices, FundYear, TaxEngine, vorab_cause
 from foliosimlab.tax.fees import FeeProfile
 from foliosimlab.tax.withholding import rule_for as withholding_rule
 
@@ -185,6 +190,8 @@ class Simulator:
         self.after_close = after_close  # counterfactual: batch of those booked after the orders
         self.replay_prices = replay_prices  # counterfactual: the prices the original runs saw
         # A replay or branch of a real depot: its dividends stay cash, as at the broker (#401).
+        # Set by the comparison report for its scratch benchmarks (:class:`Followed`).
+        self.followed: dict[str, Followed] = {}
         self.cash_dividends = False
         self.ledger = ledger
         self.store = store
@@ -236,10 +243,26 @@ class Simulator:
         cfg = list_versions(self.db, portfolio_id)[-1].apply(base)
         plans = list_plan_versions(self.db, portfolio_id)
         cfg = with_plans(cfg, plans, plans[-1] if plans else None)
+        if taken := self._taken_instruments(portfolio_id, self.mirrored_flows(portfolio_id), cfg):
+            cfg = replace(cfg, instruments=(*cfg.instruments, *taken))
         # Confirmed per year by the investor (#405); a depot's alternatives follow it.
         owner = admin.shadow_of(self.db, portfolio_id) or portfolio_id
         confirmed = allowance.confirmed(self.db, owner)
         return replace(cfg, allowance_by_year=confirmed) if confirmed else cfg
+
+    def _taken_instruments(
+        self, portfolio_id: str, flows: list[MirroredFlow], cfg: SimConfig
+    ) -> dict[str, date]:
+        """What the depot bought or was paid for and a shadow does not have yet (a plan the
+        depot added later), with the first day."""
+        if portfolio_id in self.followed:  # a benchmark buys its own instruments only
+            return {}
+        return {
+            iid: f.day
+            for f in reversed(flows)  # the first day wins
+            if (iid := getattr(f.event, "instrument_id", None)) is not None
+            and iid not in cfg.instruments
+        }
 
     def base_config(self, portfolio_id: str) -> SimConfig:
         """The creation config (version 1); versions override strategy and guardrails."""
@@ -439,33 +462,104 @@ class Simulator:
                 {"p": portfolio_id},
             ).first() is not None  # fmt: skip
 
-    def mirrored_flows(self, portfolio_id: str) -> list[MirroredFlow]:
-        """The real external cashflows of the depot this portfolio is a shadow of (#392).
-
-        Only money paid in or out by the user (real ``Deposit`` / ``Withdrawal`` bookings that
-        are not reversed) and only from the shadow's start day on. Nothing else of the depot's
-        real bookings: trades, dividends, fees and taxes are never copied, and neither is the
-        payment that covered a recorded Vorabpauschale debit (a shadow pays its own tax and
-        deposits what its cash lacks itself). Empty for any portfolio that is not a shadow.
-        """
+    def shadow_source(self, portfolio_id: str) -> tuple[str, str] | None:
+        """``(depot, alternative)`` if the portfolio is a shadow of a depot."""
         with self.db.connect() as c:
-            source = c.execute(
-                text("SELECT source_id FROM portfolio_shadow WHERE shadow_id=:p"),
+            row = c.execute(
+                text("SELECT source_id, alternative FROM portfolio_shadow WHERE shadow_id=:p"),
                 {"p": portfolio_id},
-            ).scalar()
-        if source is None:
+            ).first()
+        return None if row is None else (row[0], row[1])
+
+    def mirrored_flows(self, portfolio_id: str) -> list[MirroredFlow]:
+        """What the shadow of a depot takes over from the depot's real bookings (#392, #402).
+
+        Every shadow: money paid in or out by the user (real ``Deposit`` / ``Withdrawal``
+        bookings that are not reversed, but not the payment that covered a recorded
+        Vorabpauschale debit) and the confirmed savings-plan executions.
+
+        Only the unchanged depot (``keep``), which is what the depot is without its other
+        trades, also takes the broker's dividends with their taxes, fees without a trade,
+        position corrections and the recorded Vorabpauschale debits. Sales and other purchases
+        are never copied. Only from the shadow's start day on; empty for any portfolio that is
+        not a shadow.
+        """
+        if portfolio_id in self.followed:
+            return self.followed[portfolio_id].flows
+        found = self.shadow_source(portfolio_id)
+        if found is None:
             return []
+        source, alternative = found
         start = self.base_config(portfolio_id).start_date
+        return self.depot_flows(source, start, alternative == "keep")
+
+    def depot_flows(self, source: str, start: date, keep: bool = False) -> list[MirroredFlow]:
+        """The real bookings of ``source`` from ``start`` on that :meth:`mirrored_flows` names."""
+        real = [e for e in self.ledger.events(source) if e.source == SOURCE_REAL]
+        linked: dict[str, list[LedgerEvent]] = {}  # what was booked together with an event
+        for e in real:
+            if isinstance(e, Fee | TaxPaid | TaxRefund) and e.causation_id:
+                linked.setdefault(e.causation_id, []).append(e)
+        debit = f"{source}:vorabpauschale:"
         out = []
-        for e in self.ledger.events(source):
-            if (
-                e.source == SOURCE_REAL
-                and isinstance(e, Deposit | Withdrawal)
-                and not (e.causation_id or "").startswith(f"{source}:vorabpauschale:")
-            ):
-                day = e.event_time.date()
-                if day >= start:
-                    out.append(MirroredFlow(f"{MIRROR}{e.sequence}", day, e))
+        for e in real:
+            day = e.event_time.date()
+            if day < start:
+                continue
+            with_it = tuple(linked.get(f"{source}:{e.sequence}", ()))
+            vorab = (e.causation_id or "").startswith(debit)
+            if isinstance(e, Deposit | Withdrawal):
+                take = keep or not vorab
+            elif isinstance(e, Buy):
+                take = e.causation_id == SAVINGS_PLAN_CAUSE
+            elif isinstance(e, TaxPaid | TaxRefund):
+                take = keep and vorab
+            elif isinstance(e, Fee):
+                take = keep and e.causation_id is None
+            else:
+                take = keep and isinstance(e, DividendPaid | PositionCorrection)
+            if take:
+                out.append(MirroredFlow(f"{MIRROR}{e.sequence}", day, e, with_it))
+        return out
+
+    def unfunded_instalments(self, source: str) -> Callable[[str], bool]:
+        """For a shadow of ``source``: whether the plan instalment ``savings:<plan>:<month>`` is
+        not the shadow's to pay in (#402): the depot waits for (or closed) its execution, or
+        expects it and has paid nothing in. A confirmed execution arrives as a mirrored flow."""
+        keys = expectations.keys(self.db, source)
+        if not admin.expects_savings(self.db, source):
+            return keys.__contains__
+        paid = {
+            e.causation_id
+            for e in self.ledger.events(source)
+            if isinstance(e, Deposit) and e.source == SOURCE_SIM
+        }
+        return lambda key: key in keys or key not in paid
+
+    def replaced_instalments(self, source: str) -> dict[str, tuple[int, int, str]]:
+        """Plan instalments the depot booked itself (auto-confirm) and the broker's execution then
+        replaced: ``savings:<plan>:<month>`` -> (year, month, instrument).
+
+        The money stays the simulated ``Deposit``; the purchase is the broker's. So a shadow is
+        paid the instalment, but places no order of its own for it: the unchanged depot copies the
+        broker's purchase and every other shadow buys with it, once. Also after the execution is
+        cancelled: the depot does not get its simulated purchase back.
+        """
+        raw = self.ledger.events(source, raw=True)
+        by_sequence = {e.sequence: e for e in raw}
+        out: dict[str, tuple[int, int, str]] = {}
+        for i, e in enumerate(raw):
+            if not isinstance(e, Reversal) or e.source != SOURCE_REAL:
+                continue
+            gone = by_sequence[e.reverses]
+            cause = gone.causation_id or ""
+            if not (isinstance(gone, Buy) and gone.source == SOURCE_SIM
+                    and cause.startswith("savings:") and cause.count(":") == 2):  # fmt: skip
+                continue
+            booked = next((x for x in raw[i + 1 :] if isinstance(x, Buy | Sell)), None)
+            if booked is not None and booked.causation_id == SAVINGS_PLAN_CAUSE:
+                day = gone.event_time.date()
+                out[cause] = (day.year, day.month, gone.instrument_id)
         return out
 
     def last_day(self, portfolio_id: str) -> date | None:
@@ -580,6 +674,10 @@ class Simulator:
         history = self.ledger.events(portfolio_id)
         plan_versions = list_plan_versions(self.db, portfolio_id)
         later = plan_instruments(plan_versions)
+        mirrored = self.mirrored_flows(portfolio_id)
+        if taken := self._taken_instruments(portfolio_id, mirrored, cfg):  # they join the shadow
+            cfg = replace(cfg, instruments=(*cfg.instruments, *taken))
+            later = {**taken, **later}
         if self.replay_prices is None and dividend_expected.reverse_estimates(self, portfolio_id):
             history = self.ledger.events(portfolio_id)
         instruments = self._instruments(portfolio_id, cfg, history, later)
@@ -599,7 +697,27 @@ class Simulator:
             (v.strategy.get("crisis") or {}).get("portfolio_drawdown") for v in versions
         )
         book = self.action_book(portfolio_id, self.reads)
-        mirrored = self.mirrored_flows(portfolio_id)
+        source = self.shadow_source(portfolio_id)
+        followed = self.followed.get(portfolio_id)
+        # The unchanged depot as an alternative takes income and debits from the depot.
+        keep_of = None
+        if (
+            source is not None
+            and source[1] == "keep"
+            and admin.kind_of(self.db, source[0]) == "real"
+        ):
+            keep_of = source[0]
+        unfunded = None if source is None else self.unfunded_instalments(source[0])
+        replaced: Mapping[str, tuple[int, int, str]] = (
+            {} if source is None else self.replaced_instalments(source[0])
+        )
+        redirect: Mapping[str, Any] | None = None
+        if cfg.strategy.get("kind") == "switch":
+            redirect = cfg.strategy["weights"]
+        if followed is not None:
+            unfunded, redirect = followed.unfunded, followed.weights
+            replaced = followed.replaced
+        debited = keep_of is not None or admin.kind_of(self.db, portfolio_id) == "real"
 
         def tax_state(events: list[LedgerEvent], until: date | None) -> TaxEngine:
             """Rebuild by replay with the prices now readable; its outputs are already booked."""
@@ -612,7 +730,7 @@ class Simulator:
                 rules_from,
                 credit_from,
                 events,
-                broker_debits_vorab=admin.kind_of(self.db, portfolio_id) == "real",
+                broker_debits_vorab=debited,
             )
             for e in events:
                 if not isinstance(e, TAX_BOOKINGS):
@@ -626,7 +744,9 @@ class Simulator:
         # A real depot's dividends wait for the broker; its alternatives keep them as cash too.
         shadow_of = admin.shadow_of(self.db, portfolio_id)
         real = admin.kind_of(self.db, portfolio_id) == "real"
-        expect_dividends = real and shadow_of is None and not self.cash_dividends
+        expect_dividends = keep_of is not None or (
+            real and shadow_of is None and not self.cash_dividends
+        )
         keep_cash = self.cash_dividends or (
             shadow_of is not None and admin.kind_of(self.db, shadow_of) == "real"
         )
@@ -636,9 +756,15 @@ class Simulator:
             if isinstance(e, Deposit | Withdrawal | TransferIn) and e.causation_id is not None
         }
         done |= expectations.keys(self.db, portfolio_id)
+        done |= {r for e in history if (r := e.data_ref or "").startswith(MIRROR)}
         if self.withdrawal_shortfall(portfolio_id):
             done.add(WITHDRAWAL_STOPPED)
         recorded_before = list_decisions(self.db, portfolio_id)
+        done |= {
+            str(d.payload["key"])
+            for d in recorded_before
+            if d.kind != "withdrawal" and str(d.payload.get("key", "")).startswith(MIRROR)
+        }
         # A withdrawal of 0.00 (empty percent base) is settled without a ``Withdrawal`` event.
         done.update(
             str(d.payload["key"])
@@ -680,7 +806,8 @@ class Simulator:
             return _Day(self, portfolio, vcfg, strategy, instruments, working, tax, done, day, prev,
                         v.version, crisis, rules, bases, day >= split_orders_from,
                         book, plans, day >= sales_from, expect, mirrored,
-                        expect_dividends, keep_cash)  # fmt: skip
+                        expect_dividends, keep_cash, keep_of, unfunded, redirect,
+                        replaced)  # fmt: skip
 
         day = clock.next_day(prev, working.positions())
         # What this run can read, stored before its first day is (crash-safe).
@@ -772,15 +899,27 @@ MIRROR = "mirror:"  # causation prefix of a real cashflow copied into a shadow (
 
 
 @dataclass(frozen=True, slots=True)
+class Followed:
+    """The depot's cashflows a benchmark of the comparison report receives, as a shadow does."""
+
+    flows: list[MirroredFlow]
+    unfunded: Callable[[str], bool]
+    weights: Mapping[str, Any]
+    replaced: Mapping[str, tuple[int, int, str]]
+
+
+@dataclass(frozen=True, slots=True)
 class MirroredFlow:
-    """A real deposit or withdrawal of the source depot that a shadow takes over."""
+    """A real booking of the source depot that a shadow takes over."""
 
     key: str
     day: date
-    event: Deposit | Withdrawal
+    event: LedgerEvent
+    linked: tuple[LedgerEvent, ...] = ()  # its order fee and the taxes the broker withheld
 
     @property
     def amount(self) -> Decimal:
+        assert isinstance(self.event, Deposit | Withdrawal)
         return self.event.amount.amount
 
 
@@ -935,9 +1074,20 @@ class _Day:
         mirrored: list[MirroredFlow] | None = None,
         expect_dividends: bool = False,
         keep_cash: bool = False,
+        keep_of: str | None = None,
+        unfunded: Callable[[str], bool] | None = None,
+        redirect: Mapping[str, Any] | None = None,
+        replaced: Mapping[str, tuple[int, int, str]] | None = None,
     ) -> None:
         self.plans = plans
-        self.mirrored = mirrored or []  # a shadow's copy of the depot's real cashflows (#392)
+        self.mirrored = mirrored or []  # what a shadow takes over of the depot (#392, #402)
+        # ``keep_of``: the depot this shadow is the unchanged copy of. ``unfunded``: the plan
+        # instalments a shadow leaves to the depot's confirmed executions.
+        self.keep_of, self.unfunded = keep_of, unfunded
+        self.redirect = redirect  # weights the depot's executions are bought with instead
+        self.replaced = replaced or {}  # :meth:`Simulator.replaced_instalments` of the depot
+        # The depot's confirmed executions booked today, to be bought by this shadow.
+        self.copied_orders: list[tuple[str, Decimal, str]] = []
         # A real depot without auto-confirm: instalments wait for the broker (#381).
         self.expect_plans = expect_plans
         self.expectations: list[Expectation] = []
@@ -1077,11 +1227,15 @@ class _Day:
         reduce its Vorabpauschale (§ 18 Abs. 1 Satz 2 InvStG), as booked ones do."""
         if not self.expect_dividends or self.prev.year >= self.day.year:
             return
-        for e in dividend_expected.listing(self.sim.db, self.pid, dividend_expected.EXPECTED):
+        for e in dividend_expected.listing(self.sim.db, self.keep_of or self.pid):
+            # A shadow reads the depot's: also what the depot counted and confirmed later.
+            if e.status != dividend_expected.EXPECTED and not (self.keep_of and e.in_vorab):
+                continue
             inst = self.instruments.get(e.instrument_id)
             if inst and inst.type is InstrumentType.ETF and e.due.year == self.day.year - 1:
                 self.tax.add_expected_distribution(e.instrument_id, e.gross, e.due)
-                self.counted_in_vorab.append(e.key)
+                if not self.keep_of:
+                    self.counted_in_vorab.append(e.key)
 
     def cash(self) -> Decimal:
         return self.w.cash.get(self.base, Decimal(0))
@@ -1129,7 +1283,7 @@ class _Day:
         ctx = context()
         act = self._crisis(ctx, flow, unpriced_now)
         pause = act and self.rules is not None and self.rules.act != "rebalance"
-        if self.instalments:
+        if self.instalments or self.copied_orders:
             self._savings_orders(pause)
             values, _ = self.values()
             ctx = context()  # the strategy sees the portfolio after the plans bought
@@ -1162,7 +1316,7 @@ class _Day:
         def store(c: Connection) -> None:
             insert_decisions(c, self.decisions)
             expectations.insert(c, self.pid, self.expectations)
-            dividend_expected.insert(c, self.pid, self.expected_dividends)
+            dividend_expected.insert(c, self.pid, self._own_expectations())
             c.execute(
                 text("INSERT INTO valuation_snapshot VALUES (:p,:d,:c,:v,:t,:u)"),
                 {"p": self.pid, "d": self.day.isoformat(), "c": int(cash.scaleb(2)),
@@ -1180,6 +1334,9 @@ class _Day:
         self.crisis.index.commit(cash + positions, flow)
         return recorded
 
+    def _own_expectations(self) -> list[dividend_expected.DividendExpectation]:
+        return [] if self.keep_of else self.expected_dividends  # a shadow has no open items
+
     def close(self, batch: int, ordinal: int) -> list[LedgerEvent]:
         """Book late actions on an already simulated day; revalue it if anything moved."""
         self.batch, self.ordinal = batch, ordinal
@@ -1193,7 +1350,7 @@ class _Day:
 
         def store(c: Connection) -> None:
             insert_decisions(c, self.decisions)
-            dividend_expected.insert(c, self.pid, self.expected_dividends)
+            dividend_expected.insert(c, self.pid, self._own_expectations())
             if self.events:
                 c.execute(
                     text("UPDATE valuation_snapshot SET cash_cents=:c, positions_cents=:v, "
@@ -1373,12 +1530,6 @@ class _Day:
                 )  # fmt: skip
             )
         self.done.add(START_CAPITAL)
-        for f in self.mirrored:  # catching up like savings: a flow of a non-trading day comes next
-            if isinstance(f.event, Deposit) and f.key not in self.done and f.day <= self.day:
-                self.emit(Deposit(portfolio_id=self.pid, event_time=self.at,
-                                  amount=Money(f.amount, self.base),
-                                  causation_id=f.key))  # fmt: skip
-                self.done.add(f.key)  # not ``savings_today``: no savings-plan fee conditions
         if self.plans is not None:
             self._plan_deposits(self.plans)
         elif cfg.savings_amount > 0:
@@ -1398,7 +1549,99 @@ class _Day:
                     self.done.add(key)
                     savings_today += cfg.savings_amount
                 y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        # After the instalments: the depot's executions are paid from them.
+        for f in self.mirrored:  # catching up like savings: a flow of a non-trading day comes next
+            open_flow = f.day <= self.day and f.key not in self.done
+            if open_flow and not isinstance(f.event, Withdrawal):  # withdrawals: ``_withdrawals``
+                self._take_over(f)
+                self.done.add(f.key)  # not ``savings_today``: no savings-plan fee conditions
         return savings_today
+
+    def _copy(self, e: LedgerEvent, key: str) -> LedgerEvent:
+        return replace(e, portfolio_id=self.pid, event_time=self.at, sequence=0,
+                       causation_id=key, decision_id=None, source=SOURCE_SIM)  # fmt: skip
+
+    def _take_over(self, f: MirroredFlow) -> None:
+        """Book one real booking of the depot (:meth:`Simulator.mirrored_flows`); one the
+        shadow cannot follow (it lacks the cash or the units) is a rejected record."""
+        e = f.event
+        if isinstance(e, Buy):
+            fees = [x for x in f.linked if isinstance(x, Fee)]
+            total = round_cents(e.quantity * e.price) + sum(
+                (x.amount.amount for x in fees), Decimal(0)
+            )
+            info: dict[str, object] = {"instrument_id": e.instrument_id, "amount": str(total),
+                                       "key": f.key}  # fmt: skip
+            if self.keep_of is None:  # its own purchase, at its own price
+                if (f.day.year, f.day.month, e.instrument_id) in self.replaced.values():
+                    # it has that instalment's money, not the depot's spare cash for an extra fee
+                    total = min(total, self.cash() - self.reserved)
+                self.copied_orders.append((e.instrument_id, total, f.key))
+                self.reserved += total
+            elif total > self.cash():
+                self._record(self._decision_id(), "savings_plan", "rejected",
+                             "insufficient_cash", info)  # fmt: skip
+            else:
+                for x in (e, *fees):
+                    self.emit(self._copy(x, f.key))
+        elif isinstance(e, DividendPaid):
+            self._take_dividend(f, e)
+        elif isinstance(e, TaxPaid | TaxRefund):  # a recorded Vorabpauschale debit
+            year = int((e.causation_id or "").rpartition(":")[2])
+            tax = replace(e, portfolio_id=self.pid, event_time=self.at, sequence=0,
+                          causation_id=vorab_cause(self.pid, year), decision_id=None,
+                          data_ref=f.key)  # fmt: skip
+            # Without the cash (the depot had it from a trade of its own) it is paid in.
+            self._book_advance_tax([tax])
+        else:
+            try:
+                self.emit(self._copy(e, f.key))
+            except LedgerError:
+                self._record(self._decision_id(), "broker_booking", "rejected",
+                             "insufficient_cash", {"key": f.key})  # fmt: skip
+
+    def _take_dividend(self, f: MirroredFlow, e: DividendPaid) -> None:
+        """The depot's confirmed dividend for the units the shadow holds: the same booking with
+        the broker's taxes if they are the same units, else the amount per unit."""
+        assert self.keep_of is not None
+        found = parse_ref(e.data_ref)
+        ex_date = found[1] if found else f.day
+        theirs = self._units_before(self.sim.ledger.events(self.keep_of), e.instrument_id, ex_date)
+        mine = self._units_before(
+            [*self.sim.ledger.events(self.pid), *self.events], e.instrument_id, ex_date
+        )
+        if mine <= 0:
+            self._record(self._decision_id(), "dividend", "rejected", "not_held",
+                         {"instrument_id": e.instrument_id, "key": f.key})  # fmt: skip
+            return
+        paid = self._copy(e, f.key)
+        assert isinstance(paid, DividendPaid)
+        same = theirs <= 0 or theirs == mine
+        if not same:
+            gross = round_cents(e.gross.amount * mine / theirs)
+            held = round_cents(e.withholding.amount * gross / e.gross.amount)
+            paid = replace(paid, gross=Money(gross, self.base), withholding=Money(held, self.base),
+                           net=Money(gross - held, self.base))  # fmt: skip
+        paid = replace(paid, sequence=self.w.last_sequence + 1)
+        self.w.apply(paid)
+        self.events.append(paid)
+        real = [x for x in f.linked if isinstance(x, TaxPaid | TaxRefund)] if same else []
+        entered = {x.kind for x in real}
+        self._book(
+            [
+                t
+                for t in self.tax.process(paid)
+                if not (isinstance(t, TaxPaid | TaxRefund) and t.kind in entered)
+            ]
+        )
+        self._book([self._copy(x, f.key) for x in real])
+
+    def _units_before(self, events: list[LedgerEvent], iid: str, day: date) -> Decimal:
+        state = LedgerState(self.pid, allow_negative_cash=True)
+        for x in sorted(events, key=lambda x: (x.event_time, x.sequence)):
+            if x.event_time.date() < day and not isinstance(x, TaxPaid | TaxRefund):
+                state.apply(replace(x, portfolio_id=self.pid))
+        return state.position(iid)
 
     def _plan_deposits(self, version: PlanVersion) -> None:
         """Pay in every due instalment of the plans in force, catching up like ``savings_amount``.
@@ -1414,6 +1657,8 @@ class _Day:
                 due = savings_due_date(y, m, plan.day)
                 key = f"savings:{plan.id}:{y:04d}-{m:02d}"
                 open_month = key not in self.done and savings_key(due) not in self.done
+                if self.unfunded is not None and self.unfunded(self._depot_key(plan, y, m)):
+                    open_month = False  # the depot's confirmed execution brings the money
                 if since <= due <= self.day and open_month and plan.pays_in(y, m):
                     if self.expect_plans:
                         self.expectations.append(
@@ -1427,9 +1672,15 @@ class _Day:
                                       amount=Money(plan.amount, self.base),
                                       causation_id=key))  # fmt: skip
                     self.done.add(key)
-                    self.instalments.append((plan, key, due))
-                    self.reserved += plan.amount
+                    if self._depot_key(plan, y, m) not in self.replaced:  # else: the broker's
+                        self.instalments.append((plan, key, due))
+                        self.reserved += plan.amount
                 y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+    def _depot_key(self, plan: SavingsPlan, y: int, m: int) -> str:
+        """The depot's key of a shadow's instalment (a redirected plan carries a suffix)."""
+        split = self.redirect is not None and len(self.redirect) > 1
+        return f"savings:{plan.id[:-3] if split else plan.id}:{y:04d}-{m:02d}"
 
     def _savings_orders(self, pause: bool) -> None:
         """Buy each instalment's instrument under savings-plan fee conditions."""
@@ -1443,6 +1694,19 @@ class _Day:
                 extra={"savings_plan_id": plan.id, "month": f"{due.year:04d}-{due.month:02d}"},
                 cause=key,
             )  # fmt: skip
+        for iid, amount, key in self.copied_orders:
+            targets = [(0, iid, amount)]
+            if self.redirect is not None:  # redirected like its plans
+                targets = split_amount(amount, {k: Decimal(v) for k, v in self.redirect.items()})
+            for _, target, share in targets:
+                self._order(
+                    Proposal(target, Side.BUY, amount=share, rationale="savings plan",
+                             savings_plan=True),
+                    "savings_plan",
+                    blocked="crisis_pause" if pause else None,
+                    extra={"key": key},
+                    cause=key,
+                )  # fmt: skip
 
     # -- withdrawal plan -------------------------------------------------------
     def _mirrored_withdrawals(self) -> bool:

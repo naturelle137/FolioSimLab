@@ -639,6 +639,7 @@
       "price_missing": "Price missing",
       "price_stale": "Price stale",
       "insufficient_cash": "Insufficient cash",
+      "not_held": "Alternative does not hold the security",
       "amount_too_small": "Amount too small for an order",
       "invalid_order": "Invalid order",
       "instrument_not_in_universe": "Instrument not in the investment universe",
@@ -744,6 +745,7 @@
       "stock_merger": "Stock merger",
       "cash_merger": "Cash merger",
       "delisting": "Delisting",
+      "broker_booking": "Booking of the depot",
       "tax_shortfall": "Payment to cover tax",
       "savings_plan": "Savings-plan execution",
       "opening": "Taken over from existing depot",
@@ -1443,7 +1445,8 @@
       "export": "Export as Markdown and HTML",
       "noPortfolios": "No portfolios yet.",
       "noBenchmarks": "No benchmarks registered.",
-      "pickPortfolio": "Please choose at least one portfolio."
+      "pickPortfolio": "Please choose at least one portfolio.",
+      "alternativesHint": "Running alternatives of a real depot are part of the report automatically, together with the world ETF unless you choose benchmarks."
     },
     "exported": "Exported to {path}",
     "period": "Period",
@@ -1481,6 +1484,7 @@
       "data_missing": "data missing"
     },
     "kinds": {
+      "savings_plan": "Savings-plan execution",
       "split": "Stock split",
       "strategy": "Strategy",
       "proposal": "Order",
@@ -1494,6 +1498,7 @@
       "stock_merger": "Stock merger",
       "cash_merger": "Cash merger",
       "delisting": "Delisting",
+      "broker_booking": "Booking of the depot",
       "tax_shortfall": "Payment to cover tax",
       "opening": "Depot take-over"
     },
@@ -1519,6 +1524,7 @@
         "portfolio_unknown": "Portfolio unknown."
       }
     },
+    "leftOut": "Not in the report, because the simulation of these alternatives does not cover the whole period:",
     "openingAsCash": "Existing depot: the benchmark starts with the whole depot value in cash; it does not carry the latent gains and taxes of the positions taken over."
   },
   "knowledge": {
@@ -1918,13 +1924,13 @@
   },
   "alternatives": {
     "title": "Comparison with alternatives",
-    "intro": "Let alternatives run from the take-over day: you see whether your depot does better after taxes and fees than keeping it unchanged or switching into a world ETF. The alternatives take over the positions, deposits and savings plans of the depot.",
+    "intro": "Let alternatives run from the take-over day: you see whether your depot does better after taxes and fees than keeping it unchanged or switching into a world ETF. The alternatives take over the positions, deposits and confirmed savings-plan executions of your depot.",
     "start": "Let alternatives run",
     "pending": "The alternatives are being calculated and appear once they have reached the depot's last day.",
     "unavailable": "The comparison is not available right now.",
     "asOf": "Since the take-over on {takeover}, as of {date}.",
     "chart": "Value after tax if sold over time: your depot and the alternatives",
-    "note": "Simulation with the same deposits, fees and tax rules for all, not investment advice. Deposits and withdrawals booked on the depot later reach the alternatives on the same day; buys, sells, dividends, fees and taxes do not.",
+    "note": "Simulation with the same deposits, fees and tax rules for all, not investment advice. The alternatives get money only when your depot does: deposits, withdrawals and confirmed savings-plan executions on the same day, expected executions only once you confirm them. “Keep the depot unchanged” also takes over your depot's dividends, fees and taxes, but no sales and no purchases outside the savings plan.",
     "columns": {
       "name": "Holding",
       "value": "Value",
@@ -1934,7 +1940,8 @@
     "choose": "Which alternatives should run along? ({n} left)",
     "sample": {
       "mixed": "Strategy: chosen with hindsight up to {date} (in-sample), out-of-sample afterwards",
-      "out": "Strategy: out-of-sample from the take-over"
+      "out": "Strategy: out-of-sample from the take-over",
+      "undecided": "No decision of its own yet"
     },
     "names": {
       "keep": "Keep the depot unchanged",
@@ -1953,9 +1960,10 @@
     "sentence": {
       "better": "“{name}” would have yielded {amount} more than your depot since {date}, {basis}.",
       "worse": "“{name}” would have yielded {amount} less than your depot since {date}, {basis}.",
-      "equal": "“{name}” stands exactly where your depot does since {date}, {basis}.",
+      "equal": "“{name}” is level with your depot since {date}, {basis}.",
       "unavailable": "“{name}”: no comparison is possible because a price or a tax calculation is missing.",
-      "pending": "“{name}” is still being calculated."
+      "pending": "“{name}” is still being calculated.",
+      "undecided": "The strategy has not decided anything yet."
     },
     "errors": {
       "alternatives_exists": "This alternative is already running.",

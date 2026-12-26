@@ -8,6 +8,7 @@ const alt = { keep: 'keep', switch: 'switch:msci-world@1', rebalance: 'rebalance
 const shadow = (kind: 'keep' | 'switch' | 'rebalance' | 'hybrid', difference: string, value: string, net: string, verdict: string) => ({
   shadow_id: kind, alternative: alt[kind], kind, benchmark: kind === 'switch' || kind === 'hybrid' ? 'msci-world@1' : null,
   in_sample_until: kind === 'rebalance' ? '2025-01-06' : null,
+  decided: kind === 'keep' || kind === 'switch' ? null : kind === 'rebalance',
   last_day: '2025-01-07', status: 'ok', verdict, basis: 'net', difference, value, net_liquidation_value: net, fees: '2.00', taxes: '157.81',
   series: kind === 'keep' ? series(['3000', '3010', '3030', '3050'], ['2841.19', '2850', '2870', '2889']) : kind === 'switch' ? series(['2840.19', '2860', '2900', '2940'], ['2839.57', '2858', '2896', '2934']) : series(['3000', '3020', '3040', '3060'], ['2841.19', '2860', '2880', '2900']),
 })
@@ -58,7 +59,11 @@ for (const width of [1440, 390]) {
     await expect(panel.getByTestId('alternative-switch')).toContainText('+45,00')
     const sentences = panel.getByTestId('alternative-sentence')
     await expect(sentences).toHaveCount(4)
-    await expect(sentences.nth(1)).toContainText('hätte seit dem 02.01.2025 nach Steuern und Gebühren 45,00 € mehr ergeben als Ihr Depot')
+    await expect(sentences.nth(1)).toContainText('hätte seit dem 02.01.2025 nach Steuern und Gebühren 45,00 € mehr ergeben als dein Depot')
+    await expect(sentences.nth(0)).toContainText('gleichauf mit deinem Depot')
+    await expect(panel.getByTestId('alternative-hybrid').getByTestId('alternative-undecided')).toHaveText('Noch keine eigene Entscheidung')
+    await expect(sentences.nth(3)).toContainText('Die Strategie hat noch nichts entschieden.')
+    await expect(panel.getByTestId('alternative-rebalance').getByTestId('alternative-undecided')).toHaveCount(0)
     await expect(panel.getByTestId('alternative-rebalance')).toContainText('Rebalancing auf Zielgewichte')
     await expect(panel.getByTestId('alternative-rebalance').getByTestId('alternative-sample')).toContainText('bis 06.01.2025 im Nachhinein gewählt (in-sample), danach out-of-sample')
     await expect(panel.getByTestId('alternative-hybrid').getByTestId('alternative-sample')).toContainText('ab der Übernahme out-of-sample')

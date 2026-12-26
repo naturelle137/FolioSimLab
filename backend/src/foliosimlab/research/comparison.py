@@ -22,8 +22,9 @@ Per entry (period ``start`` .. ``end``):
   day (``sim.opening.StoredSplitCheck``), with the instruments. The figures stay as stored and
   are distorted; the key is absent without such a day.
 * adopted strategy variants whose new config version took effect within the period.
-* the counterfactual "do nothing" delta (``sim.counterfactual``, alternative ``hold``) from
-  ``counterfactual_from`` (default ``start``) to the portfolio's last simulated day; a portfolio
+* the counterfactual "do nothing" delta (``sim.counterfactual``, alternative ``hold``; not of an
+  alternative of a depot) from ``counterfactual_from`` (default ``start``) to the portfolio's last
+  simulated day; a portfolio
   forked on its first day therefore compares against never investing. If the replay is not
   possible the entry carries ``status = not_available`` and the reason key; nothing is estimated.
 
@@ -50,7 +51,9 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app.db import make_engine, run_migrations
+from foliosimlab.app.instrument_registry import ledger_instrument
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.shadows import list_shadows
 from foliosimlab.core.events import LedgerEvent
@@ -62,7 +65,13 @@ from foliosimlab.perf.compare import benchmark_config, portfolio_metrics, redire
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 from foliosimlab.sim.config import SimConfig
 from foliosimlab.sim.counterfactual import Alternative, CounterfactualError, run_counterfactual
-from foliosimlab.sim.engine import MAX_STALENESS_DAYS, Simulator, with_plans
+from foliosimlab.sim.engine import (
+    MAX_STALENESS_DAYS,
+    Followed,
+    MirroredFlow,
+    Simulator,
+    with_plans,
+)
 from foliosimlab.sim.received import announced_instruments
 from foliosimlab.sim.versions import (
     PlanVersion,
@@ -208,7 +217,7 @@ def _entry(
 def _benchmark_entry(
     engine: Engine, store: MarketStore, registry: BenchmarkRegistry, ref: BenchmarkRef,
     base: SimConfig, plans: list[PlanVersion], capital: Decimal, win: _Window,
-    risk_free: Decimal, now: datetime,
+    risk_free: Decimal, now: datetime, followed: tuple[list[MirroredFlow], Any, Any] | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     cfg, reg = benchmark_config(registry, ref, now, base)
     cfg = SimConfig.from_dict({**cfg.to_dict(), "start_date": win.start.isoformat(),
@@ -219,12 +228,24 @@ def _benchmark_entry(
         try:
             run_migrations(scratch)
             ledger = LedgerService(scratch)
+            master = InstrumentMaster(engine)
             for iid in cfg.instruments:
-                ledger.add_instrument(source.get_instrument(iid))
+                try:
+                    instrument = source.get_instrument(iid)
+                except LedgerError:
+                    if (found := master.get(iid)) is None:  # no data of it at all: say so
+                        return _no_data_benchmark(ref, reg, cfg)
+                    instrument = ledger_instrument(found)
+                ledger.add_instrument(instrument)
             for iid in announced_instruments(store, cfg.instruments):
                 with suppress(LedgerError):  # unknown: the run rejects the action visibly
                     ledger.add_instrument(source.get_instrument(iid))
-            sim = Simulator(ledger, store, scratch, master=InstrumentMaster(engine))
+            sim = Simulator(ledger, store, scratch, master=master)
+            if followed is not None:
+                flows, unfunded, replaced = followed
+                sim.followed["benchmark"] = Followed(
+                    flows, unfunded, reg.definition.weights, replaced
+                )
             sim.create("benchmark", str(ref), cfg, now, kind="simulation")
             for v in plans:  # later changes of the reference's plans: the same cashflows
                 add_plan_version(scratch, "benchmark", v.effective_from, v.reason,
@@ -246,6 +267,17 @@ def _benchmark_entry(
     return entry
 
 
+def _no_data_benchmark(ref: BenchmarkRef, reg: Any, cfg: SimConfig) -> dict[str, Any]:
+    empty = _Window(date.max, date.max, date.max)
+    return {
+        "status": "data_missing", "metrics": None, "start_value": None, "final_value": None,
+        "decisions": _decision_summary([], empty), "crisis": _crisis_summary([], empty),
+        "kind": "benchmark", "id": str(ref), "name": reg.definition.id,
+        "strategy_kind": cfg.strategy["kind"], "version": ref.version,
+        "content_hash": reg.content_hash,
+    }  # fmt: skip
+
+
 def build_comparison(
     engine: Engine,
     store: MarketStore,
@@ -257,11 +289,15 @@ def build_comparison(
     risk_free: Decimal = Decimal(0),
     counterfactual_from: date | None = None,
     now: datetime | None = None,
+    alternatives: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Build the comparison of ``portfolio_ids`` and ``benchmarks`` over ``start`` .. ``end``.
 
     Defaults to the period all portfolios cover. Raises ``KeyError`` for an unknown portfolio and
     ``ComparisonError`` for an impossible request. The portfolios are only read.
+
+    ``alternatives``: shadows the report adds by itself. They never change the period: one that
+    does not cover it is listed in ``left_out`` with the days it has.
     """
     now = now or datetime.now(UTC)
     if not portfolio_ids or len(set(portfolio_ids)) != len(portfolio_ids):
@@ -279,6 +315,17 @@ def build_comparison(
     end = end or min(e for _, e in spans.values())
     if not start < end or any(not s <= start or not end <= e for s, e in spans.values()):
         raise ComparisonError("comparison.period_not_covered")
+    chosen, left_out = list(portfolio_ids), []
+    for p in alternatives:
+        snaps = _snapshots(engine, p)
+        first, last = date.fromisoformat(snaps[0].day), date.fromisoformat(snaps[-1].day)
+        if first <= start and end <= last:
+            chosen.append(p)
+            configs[p], spans[p] = sim.base_config(p), (first, last)
+        else:
+            name = ledger.get_portfolio(p).name
+            left_out.append({"id": p, "name": name, "first_day": first, "last_day": last})
+    portfolio_ids = chosen
     fork = counterfactual_from or start
     ref_id = portfolio_ids[0]
     ref_cfg = configs[ref_id]
@@ -312,10 +359,13 @@ def build_comparison(
             kind="portfolio", id=p, name=ledger.get_portfolio(p).name,
             strategy_kind=strategy.get("kind"),
             variants=_adopted_variants(engine, p, win),
-            counterfactual=_counterfactual(engine, store, p, fork, end, risk_free),
         )  # fmt: skip
+        # An alternative takes its money from its depot, which a replay of it alone does not
+        # have (#402): it gets no "do nothing" delta.
+        if not admin.is_shadow(engine, p):
+            entry["counterfactual"] = _counterfactual(engine, store, p, fork, end, risk_free)
         # The "do nothing" delta compares the values of the last simulated day.
-        compared = entry["counterfactual"].get("as_of")
+        compared = entry.get("counterfactual", {}).get("as_of")
         if split := [
             d
             for d in split_reader.split_closed_days(p)
@@ -327,12 +377,20 @@ def build_comparison(
     if opening and benchmarks and not agents[0]["start_value"]:
         raise ComparisonError("comparison.no_history")  # no opening value to start from
     # An existing depot: the benchmark starts with its whole value, not only the added cash.
-    capital = (agents[0]["start_value"]
-               if agents[0]["start_value"] and (opening or start != ref_cfg.start_date)
-               else ref_cfg.start_capital)  # fmt: skip
+    from_value = bool(agents[0]["start_value"]) and (opening or start != ref_cfg.start_date)
+    capital = agents[0]["start_value"] if from_value else ref_cfg.start_capital
+    followed = None
+    if benchmarks and admin.kind_of(engine, ref_id) == "real":
+        # The benchmark is paid what the depot is paid (#402). A start value holds that day's.
+        since = start + timedelta(days=1) if from_value else start
+        followed = (
+            sim.depot_flows(ref_id, since),
+            sim.unfunded_instalments(ref_id),
+            sim.replaced_instalments(ref_id),
+        )
     bench = [
         _benchmark_entry(engine, store, registry, ref, ref_cfg, plan_versions[ref_id], capital,
-                         _Window(start, end, start), risk_free, now)
+                         _Window(start, end, start), risk_free, now, followed)
         for ref in benchmarks
     ]  # fmt: skip
     entries = [*agents, *bench]
@@ -357,6 +415,7 @@ def build_comparison(
         },
         "agents": agents,
         "benchmarks": bench,
+        **({"left_out": left_out} if left_out else {}),
         "disclaimer": DISCLAIMER,
     })  # fmt: skip
     return out
@@ -454,6 +513,18 @@ def _split_notes(report: dict[str, Any], lang: str) -> list[str]:
     ]  # fmt: skip
 
 
+def _left_out_notes(report: dict[str, Any], lang: str) -> list[str]:
+    """One line per alternative that does not cover the period; empty without any."""
+
+    def day(value: str) -> str:
+        return value if _lang(lang) == "en" else f"{date.fromisoformat(value):%d.%m.%Y}"
+
+    return [
+        f"{e['name']}: {day(e['first_day'])} – {day(e['last_day'])}"
+        for e in report.get("left_out", [])
+    ]
+
+
 def render_markdown(report: dict[str, Any], lang: str = "de") -> str:
     labels = _labels(lang)
 
@@ -470,6 +541,8 @@ def render_markdown(report: dict[str, Any], lang: str = "de") -> str:
          labels["splitClosedDay"]["effect"], ""]
         if split else []
     )  # fmt: skip
+    if left := _left_out_notes(report, lang):
+        notice += [labels["leftOut"], "", *(f"- {n}" for n in left), ""]
     parts = [
         f"# {labels['title']}", "",
         f"{labels['period']}: {p['start']} – {p['end']}  ", f"{labels['disclaimer']}", "",
@@ -511,6 +584,10 @@ def render_html(report: dict[str, Any], lang: str = "de") -> str:
             f"<section><p><strong>{esc(labels['splitClosedDay']['title'])}</strong></p>"
             f"<ul>{items}</ul><p>{esc(labels['splitClosedDay']['effect'])}</p></section>"
         )
+    left_notice = ""
+    if left := _left_out_notes(report, lang):
+        items = "".join(f"<li>{esc(n)}</li>" for n in left)
+        left_notice = f"<section><p>{esc(labels['leftOut'])}</p><ul>{items}</ul></section>"
     style = (
         "body{margin:0;background:var(--color-bg);color:var(--color-text);"
         "font-family:var(--font-family);line-height:var(--line-height)}"
@@ -537,6 +614,7 @@ def render_html(report: dict[str, Any], lang: str = "de") -> str:
         f"<p>{esc(labels['period'])}: {esc(p['start'])} – {esc(p['end'])}</p>"
         f"<p>{esc(labels['disclaimer'])}</p>"
         + split_notice
+        + left_notice
         + section(labels["metrics"], tbl(*_table(report, labels)))
         + section(labels["decisions"], tbl(*_decision_rows(report, labels)))
         + section(labels["decisionTypes"], tbl(*_type_rows(report, labels)))

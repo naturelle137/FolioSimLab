@@ -25,14 +25,20 @@ from foliosimlab.app.language import get_language
 from foliosimlab.app.ledger_service import LedgerService, encode_event
 from foliosimlab.app.notifications import load_settings, save_settings
 from foliosimlab.app.real_booking import (
-    SAVINGS_PLAN_CAUSE,
     RealBooking,
     RealBookingError,
     RealBookings,
 )
 from foliosimlab.app.reconcile import Reconciler
 from foliosimlab.app.stop_reasons import stop_reason
-from foliosimlab.core.events import SOURCE_REAL, Deposit, Reversal, TransferIn, Vorabpauschale
+from foliosimlab.core.events import (
+    SAVINGS_PLAN_CAUSE,
+    SOURCE_REAL,
+    Deposit,
+    Reversal,
+    TransferIn,
+    Vorabpauschale,
+)
 from foliosimlab.core.instruments import InstrumentType, simulatable
 from foliosimlab.core.ledger import LedgerError
 from foliosimlab.core.money import round_cents

@@ -21,6 +21,7 @@ from foliosimlab.api.portfolios import JobOut, _sim, _start, _sync_instruments
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import shadows
 from foliosimlab.data.store import MarketStore
+from foliosimlab.decisions.records import list_decisions
 from foliosimlab.perf.depot_summary import AlternativeDiff, VsAlternatives
 from foliosimlab.research.benchmarks import BenchmarkRef, BenchmarkRegistry
 
@@ -217,6 +218,7 @@ def get_alternatives(request: Request, pid: str) -> dict[str, Any]:
             "benchmark": s.benchmark,
             "last_day": _day(sim.last_day(s.shadow_id)),
             "in_sample_until": s.in_sample_until(cfg.start_date),
+            "decided": _decided(engine, s),
         }
         if s.shadow_id in ready:
             alt = _entry(perfs[s.shadow_id], as_of)
@@ -225,6 +227,16 @@ def get_alternatives(request: Request, pid: str) -> dict[str, Any]:
             row |= {"status": "pending", "verdict": "pending", "basis": None, "difference": None}
         out["alternatives"].append(row)
     return out
+
+
+def _decided(engine: Any, s: shadows.Shadow) -> bool | None:
+    """Strategy shadows only: whether the strategy has traded on its own yet."""
+    if s.kind not in shadows.STRATEGY_KINDS:
+        return None
+    return any(
+        d.kind == "proposal" and d.outcome == "executed"
+        for d in list_decisions(engine, s.shadow_id)
+    )
 
 
 def _day(d: date | None) -> str | None:
