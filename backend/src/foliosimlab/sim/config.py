@@ -257,6 +257,9 @@ class SimConfig:
     church_tax_rate: Decimal = Decimal("0")
     joint: bool = False
     freistellungsauftrag_share: Decimal = Decimal("1")
+    # Confirmed Freistellungsauftrag per year (``app.allowance``); kept in the settings, not in
+    # the stored config (not part of ``to_dict``).
+    allowance_by_year: tuple[tuple[int, Decimal], ...] = ()
     execution: Execution = Execution.CLOSE
     strategy: dict[str, Any] = field(default_factory=lambda: {"kind": "hold"})
     # Hard guardrails, enforced by the engine on every order whatever the strategy proposes.
@@ -331,7 +334,12 @@ class SimConfig:
         return self.fee_profile or EXAMPLE_PROFILES[self.broker_profile]
 
     def tax_profile(self) -> TaxProfile:
-        return TaxProfile(self.church_tax_rate, self.joint, self.freistellungsauftrag_share)
+        return TaxProfile(
+            self.church_tax_rate,
+            self.joint,
+            self.freistellungsauftrag_share,
+            self.allowance_by_year,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -392,6 +400,7 @@ class SimConfig:
             withdrawal=None
             if d.get("withdrawal") is None
             else WithdrawalPlan.from_dict(d["withdrawal"]),
+            allowance_by_year=(),  # from the settings (``Simulator.config``)
             fee_profile=None
             if d.get("fee_profile") is None
             else FeeProfile.from_dict(d["fee_profile"]),

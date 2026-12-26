@@ -790,10 +790,17 @@ class RealBookings:
         return None
 
     # -- commit ----------------------------------------------------------------------
+    def resettle(self, pid: str, since: date) -> None:
+        """Settle the estimated taxes from ``since`` again (the tax profile changed, #405)."""
+        current = self.ledger.events(pid)
+        after_last = self.ledger.state(pid).last_sequence
+        self._commit(pid, [], [], current, since, after_last, cover=True)
+
     def _commit(
         self, pid: str, new: list[LedgerEvent], gone: list[LedgerEvent],
         current: list[LedgerEvent], day: date, last_sequence: int, reason: str | None = None,
         lead: int = 0, within: Callable[[Connection], None] | None = None,
+        cover: bool = False,
     ) -> Booked:  # fmt: skip
         """Reverse ``gone``, book ``new``, settle the taxes again, restate the valuations."""
         n = last_sequence
@@ -830,7 +837,7 @@ class RealBookings:
         tax_gone, tax_new = self._resettle(
             pid, after, min([day, *(e.event_time.date() for e in gone)])
         )
-        tax_gone, tax_new = self._cover_taxes(pid, after, tax_gone, tax_new, bool(gone))
+        tax_gone, tax_new = self._cover_taxes(pid, after, tax_gone, tax_new, cover or bool(gone))
         top = n + len(reversals) + len(sequenced)
         tax_reversals = [
             Reversal(portfolio_id=pid, event_time=e.event_time, reverses=e.sequence,

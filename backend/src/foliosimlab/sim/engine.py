@@ -48,6 +48,7 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine, text
 
+from foliosimlab.app import allowance
 from foliosimlab.app import dividend_expectations as dividend_expected
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import savings_expectations as expectations
@@ -234,7 +235,11 @@ class Simulator:
         base = self.base_config(portfolio_id)
         cfg = list_versions(self.db, portfolio_id)[-1].apply(base)
         plans = list_plan_versions(self.db, portfolio_id)
-        return with_plans(cfg, plans, plans[-1] if plans else None)
+        cfg = with_plans(cfg, plans, plans[-1] if plans else None)
+        # Confirmed per year by the investor (#405); a depot's alternatives follow it.
+        owner = admin.shadow_of(self.db, portfolio_id) or portfolio_id
+        confirmed = allowance.confirmed(self.db, owner)
+        return replace(cfg, allowance_by_year=confirmed) if confirmed else cfg
 
     def base_config(self, portfolio_id: str) -> SimConfig:
         """The creation config (version 1); versions override strategy and guardrails."""

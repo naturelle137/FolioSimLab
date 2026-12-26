@@ -34,6 +34,7 @@ from sqlalchemy import Engine, text
 
 from foliosimlab.app import dividend_expectations as dividend_expected
 from foliosimlab.app import savings_expectations as expectations
+from foliosimlab.app import tax_year, tax_year_text
 from foliosimlab.app import vorabpauschale_forecast as vorab
 from foliosimlab.app.dividend_expectations import DividendExpectation
 from foliosimlab.app.event_notices import LotView, Notice, collect, recent
@@ -926,16 +927,55 @@ def vorab_messages(
     return out
 
 
-def mark_vorab_sent(engine: Engine, key: str) -> None:
+TAX_YEAR_SENT = "tax_year_notified"  # setting: keys of the messages already sent
+
+
+def tax_year_messages(
+    engine: Engine, data_dir: Path, settings: NotificationSettings, today: date, lang: str
+) -> list[tuple[str, str]]:
+    """Unsent messages of the new year as (dedup key, text), in January at the first run that
+    finds them due (#405): the report of the closed year and, while the Freistellungsauftrag of
+    the new one is not confirmed, the reminder. Each once per depot and year."""
+    if "new_decision" not in settings.events or today.month != 1:
+        return []
+    with engine.connect() as c:
+        row = c.execute(text("SELECT value FROM setting WHERE key=:k"), {"k": TAX_YEAR_SENT})
+        sent = set(json.loads(row.scalar() or "[]"))
+    names = depot_names(engine)
+    store = MarketStore(data_dir)
+    sim = _simulator(engine, data_dir)
+    out: list[tuple[str, str]] = []
+    year = today.year - 1
+    for pid in active_ids(engine):
+        if settings.depots is not None and pid not in settings.depots:
+            continue
+        try:
+            keys = (f"{pid}:{year}:report", f"{pid}:{today.year}:reminder")
+            if all(k in sent for k in keys) or not tax_year.available(sim, pid, year, today):
+                continue
+            report = tax_year.build(engine, store, pid, year, today)
+            assert report is not None
+            if keys[0] not in sent:
+                out.append((keys[0], tax_year_text.message(report, lang)))
+            if keys[1] not in sent and tax_year.needs_reminder(sim, pid, today):
+                new = tax_year.new_year(sim, pid, today, report)
+                body = tax_year_text.reminder(names.get(pid, pid), new, lang)
+                out.append((keys[1], body))
+        except Exception:  # one depot must not silence the others
+            log.warning("tax year message failed for a depot", exc_info=True)
+    return out
+
+
+def mark_sent(engine: Engine, setting: str, key: str) -> None:
     with engine.begin() as c:
-        row = c.execute(text("SELECT value FROM setting WHERE key=:k"), {"k": VORAB_SENT}).scalar()
+        row = c.execute(text("SELECT value FROM setting WHERE key=:k"), {"k": setting}).scalar()
         keys = sorted({*(json.loads(row) if row else []), key})
         c.execute(
             text(
                 "INSERT INTO setting (key, value) VALUES (:k, :v) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
             ),
-            {"k": VORAB_SENT, "v": json.dumps(keys)},
+            {"k": setting, "v": json.dumps(keys)},
         )
 
 
@@ -1303,6 +1343,7 @@ def preview(
         for pid, items in notices.items():
             blocks += render_notice_blocks(names.get(pid, pid), items, lang)
         blocks += [body for _, body in vorab_messages(engine, data_dir, s, today, lang)]
+        blocks += [body for _, body in tax_year_messages(engine, data_dir, s, today, lang)]
     messages = chunk(blocks, m["footer"])
     if not messages:
         messages = [f"{m['nothing']}\n\n{m['footer']}"]
@@ -1383,7 +1424,13 @@ def notify_run(
         for key, body in vorab_messages(engine, data_dir, settings, today, lang):
             for message in chunk([body], m["footer"]):
                 notifier.send(message)
-            mark_vorab_sent(engine, key)
+            mark_sent(engine, VORAB_SENT, key)
+            sent = True
+        footer = tax_year_text.labels(lang)["footer"]
+        for key, body in tax_year_messages(engine, data_dir, settings, today, lang):
+            for message in chunk([body], footer):
+                notifier.send(message)
+            mark_sent(engine, TAX_YEAR_SENT, key)
             sent = True
         target = weekly_due(settings, today)
         if target is not None:

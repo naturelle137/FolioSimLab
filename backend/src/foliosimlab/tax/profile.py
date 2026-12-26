@@ -13,6 +13,9 @@ class TaxProfile:
     freistellungsauftrag_share: Decimal = Decimal(
         "1"
     )  # share of the allowance given to this broker
+    # Freistellungsauftrag here in EUR, confirmed for a year (#405): (year, amount). It holds from
+    # that year on until the next entry (§ 44a Abs. 2 EStG: valid until revoked or changed).
+    allowance_by_year: tuple[tuple[int, Decimal], ...] = ()
 
     def __post_init__(self) -> None:
         if self.church_tax_rate not in CHURCH_TAX_RATES:

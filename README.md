@@ -20,6 +20,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 - Bestehendes Depot übernehmen (ISIN, Anzahl, Durchschnittskosten; Formular, CSV, API, MCP), auch mit nicht handelbaren Positionen
 - Eigene Instrumente per ISIN anlegen, ohne Marktdaten mit manuellen Kursen; US-Aktien des Startuniversums in EUR
 - Deutsche Abgeltungsteuer, Sparer-Pauschbetrag, Verlusttöpfe, Teilfreistellung, Brokergebühren (Sparpläne für ETFs und Aktien getrennt), Vorabpauschale und ausländische Quellensteuer
+- Steuerjahres-Bericht für das Echtdepot (ab Januar, HTML/CSV, keine Steuerberatung)
 - Kennzahlen wie TWR, XIRR, CAGR, maximaler Drawdown, Sharpe
 - Automatischer Tageslauf (Datenupdate und Fortführung), Datensicherung und Wiederherstellung, optionale Telegram-Benachrichtigungen
 - Optionale Update-Prüfung (standardmäßig aus): höchstens einmal täglich eine anonyme Anfrage an die GitHub-Releases-API (`api.github.com`), zeigt „Version X verfügbar“; Installieren nur per Klick (Prüfsumme, Datensicherung, Zurück-Funktion) oder, falls erlaubt, automatisch

@@ -357,12 +357,15 @@ class Telegram:
 
 
 def notify(app: App, day: date, bot: Telegram) -> list[str]:
-    """The messages of one run that advanced nothing: only the Vorabpauschale ones can show."""
+    """The Vorabpauschale messages of one run that advanced nothing (the tax-year ones of
+    January are tested in ``test_tax_year``)."""
     before = len(bot.texts)
     notifications.notify_run(
         app.engine, app.store.data_dir, {"portfolios": []}, "ok", day.isoformat(), bot
     )
-    return bot.texts[before:]
+    return [
+        t for t in bot.texts[before:] if "Steuerjahr" not in t and "noch nicht bestätigt" not in t
+    ]
 
 
 def opt_in(app: App) -> None:

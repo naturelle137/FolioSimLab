@@ -66,6 +66,10 @@ are not advanced by the daily run.
 the Vorabpauschale (0: nothing). `get_portfolio` returns forecast and expected debit under
 `vorabpauschale`.
 
+`tax_year_report(portfolio_id, year)` returns what a closed tax year of a real depot came to
+(gains and losses by pot, dividends, taxes withheld, foreign withholding, allowance, loss pots,
+Vorabpauschalen), each figure marked `broker` or `estimate`. Not tax advice.
+
 `record_real_transaction(portfolio_id, kind, day, …)` records what the broker actually did on a real
 depot (`kind`: `buy`, `sell`, `savings_plan`, `dividend`, `fee`, `deposit`, `withdrawal`; `day` up to the
 last calculated day, also in the past). Trades take `instrument_id`, `quantity`, `price`, `fee`; a
