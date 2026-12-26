@@ -345,3 +345,21 @@ def test_retry_does_not_repeat_the_request_for_a_rate_that_arrived(tmp_path: Pat
     asked.clear()
     update_all(app.state.engine, store, market, Fx(), today, only={usd}, skip={"EUR/USD"})
     assert market.asked == [usd] and asked == []
+
+
+def test_outage_notice_is_held_back_while_a_retry_is_still_to_come(tmp_path: Path) -> None:
+    e, bot = setup(tmp_path, at(5, 18))
+    propose_once(e)
+    e.provider.fail = bot.down = True
+    e.sched.tick()
+    bot.down = False  # Telegram is back first, the provider is not yet
+    e.clock.now += timedelta(minutes=2)
+    e.sched.tick()
+    early = "\n".join(bot.texts)
+    assert PROPOSAL in early and "Datenproblem" not in early
+    assert all(t.endswith("keine Anlageberatung.") for t in bot.texts)
+    assert e.sched.runs()[0]["detail"]["notification"]["delivered_at"]
+    e.provider.fail = False
+    pass_time(e, 30)
+    assert "Datenproblem" not in "\n".join(bot.texts)
+    assert outbox.load(e.engine)["entries"] == []

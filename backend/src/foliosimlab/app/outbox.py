@@ -140,7 +140,7 @@ def deliver(
             i += 1
             continue
         held = [b for b in entry["blocks"] if b not in going]
-        last = not held and all(x["group"] != entry["group"] for x in entries[i + 1 :])
+        last = all(x["group"] != entry["group"] for x in entries[i + 1 :])
         try:
             send(render(entry, going, last))
         except error as raised:
@@ -169,7 +169,8 @@ def deliver(
             if b.get("mark"):
                 mark(*b["mark"])
         run_id = entry["run"]
-        if late and run_id is not None and all(x["run"] != run_id for x in entries):
+        waiting = [b for x in entries if x["run"] == run_id for b in x["blocks"]]
+        if late and run_id is not None and all(b["key"] == OUTAGE for b in waiting):
             record_run(engine, run_id, {"delivered_at": now.isoformat(timespec="seconds")})
     return sent, None
 
