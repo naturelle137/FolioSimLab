@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from foliosimlab.app import notifications as n
+from foliosimlab.app import outbox
 from foliosimlab.app.event_notices import recent
 from foliosimlab.app.portfolio_admin import active_ids, kind_of
 
@@ -102,6 +103,10 @@ def put_notifications(body: NotificationsIn, request: Request) -> NotificationsO
             n.load_settings(engine).weekly_last,
         ),
     )
+    if body.enabled:
+        outbox.unblock(engine)  # a corrected token or chat gets what still waits
+    else:
+        outbox.clear(engine)
     return _out(request)
 
 
@@ -128,6 +133,7 @@ def send_test(request: Request, kind: PreviewKind = "daily") -> dict[str, str]:
             notifier.send(message)
     except n.NotificationError as exc:
         raise HTTPException(502, exc.key) from None
+    outbox.unblock(request.app.state.engine)
     return {"status": "sent"}
 
 

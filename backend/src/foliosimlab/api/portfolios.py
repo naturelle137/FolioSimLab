@@ -1284,6 +1284,7 @@ def evaluate_year_end(request: Request, pid: str) -> dict[str, Any]:
             "ok",
             today.isoformat(),
             request.app.state.scheduler.notify_transport,
+            request.app.state.scheduler.clock(),
         )
     return result
 
@@ -1340,6 +1341,7 @@ def evaluate_concentration(request: Request, pid: str) -> dict[str, Any]:
             "ok",
             today.isoformat(),
             request.app.state.scheduler.notify_transport,
+            request.app.state.scheduler.clock(),
         )  # fmt: skip
     return result
 
@@ -1394,6 +1396,7 @@ def evaluate_market_watch(request: Request, pid: str) -> dict[str, Any]:
             "ok",
             today.isoformat(),
             request.app.state.scheduler.notify_transport,
+            request.app.state.scheduler.clock(),
         )  # fmt: skip
     return result
 

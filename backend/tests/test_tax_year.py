@@ -371,6 +371,8 @@ def test_one_report_and_one_reminder_at_the_first_run_in_january(app: App) -> No
     assert notify(app, date(2027, 1, 19), bot) == []
     bot.status = 200
     report, reminder = notify(app, date(2027, 1, 20), bot)  # any day in January
+    head, _, report = report.partition("\n\n")  # sent late: names the day of its run (#417)
+    assert head == "Nachträglich zugestellt: Meldung zum Lauf vom 19.01.2027."
     assert report.startswith("Steuerjahr 2026 abgeschlossen – Depot „Echt“")
     assert "- Kapitalertragsteuer: 260,14 € (Schätzung)" in report
     assert "- Dividenden brutto: 300,00 € (vom Broker)" in report
