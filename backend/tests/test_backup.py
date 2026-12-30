@@ -437,7 +437,7 @@ def test_real_depot_written_by_v1_4_0_opens_and_is_corrected(tmp_path: Path) -> 
     d = tmp_path / "d"
     days = [date(2021, 3, 1), *(date(2021, m, 2) for m in range(3, 9))]
     store = MarketStore(d)  # prices live outside the database: the same ones v1.4.0 read
-    for iid, close in (("STK", "20"), ("WORLD", "50")):
+    for iid, close in (("STK", "20"), ("IE00B4L5Y983", "50")):
         store.write_bars(
             [Bar(iid, day, D(close), D(1), None, "t", f"t:{day}") for day in days], NOW
         )
@@ -471,6 +471,10 @@ def test_real_depot_written_by_v1_4_0_opens_and_is_corrected(tmp_path: Path) -> 
             engine, d, lambda: (FixtureProvider([]), _no_fx()), app.app.state.update_progress,
             Clock(datetime(2021, 8, 2, 18, 5)),
         ).run("manual")  # fmt: skip
+        last = max(app.client.get("/api/scheduler/runs").json(), key=lambda r: r["id"])
+        errors = {e["message_key"] for e in last["detail"]["data_errors"]}
+        assert "scheduler.data_update_failed" not in errors
+        assert {p["status"] for p in last["detail"]["portfolios"]} == {"ok"}
 
     def check() -> None:
         out = app.get(f"{pid}/alternatives")
