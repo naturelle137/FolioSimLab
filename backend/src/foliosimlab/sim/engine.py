@@ -673,10 +673,20 @@ class Simulator:
         versions = list_versions(self.db, portfolio_id)
         last = self.last_day(portfolio_id)
         # Market data may have changed since the previous call: a new view for every run.
-        self.reads = self.replay_prices or self.store.cached()
+        current = self.store.cached()
         self.bar_cache = {}
-        if self.replay_prices is not None:
-            self.replay_prices.set_day((last or cfg.start_date) + timedelta(days=bool(last)))
+        first = (last or cfg.start_date) + timedelta(days=bool(last))
+        # A shadow reads what the depot's runs read, up to the depot's last day (#422).
+        view, depot, until = self.replay_prices, None, None
+        if (
+            view is None
+            and (depot := admin.shadow_of(self.db, portfolio_id))
+            and (until := self.last_day(depot))
+        ):
+            view = price_basis.follow(self.db, portfolio_id, depot, current, until, first)
+        self.reads = view or current
+        if view is not None:
+            view.set_day(first)
         portfolio = self.ledger.get_portfolio(portfolio_id)
         history = self.ledger.events(portfolio_id)
         plan_versions = list_plan_versions(self.db, portfolio_id)
@@ -728,7 +738,7 @@ class Simulator:
 
         def tax_state(events: list[LedgerEvent], until: date | None) -> TaxEngine:
             """Rebuild by replay with the prices now readable; its outputs are already booked."""
-            basis = self.replay_prices.basis if self.replay_prices else None
+            basis = view.basis if view else None
             tax = TaxEngine(
                 portfolio_id,
                 instruments,
@@ -821,9 +831,11 @@ class Simulator:
         basis = price_basis.load(self.db, portfolio_id)
         if day is not None and self.replay_prices is None:
             ids = {*instruments, *basis}
-            price_basis.observe(self.db, portfolio_id, self.reads, ids, basis, day)
+            price_basis.observe(self.db, portfolio_id, current, ids, basis, day)
+            if view is not None:
+                view.rebase(basis)
         while day is not None:
-            restarted = self.replay_prices is not None and self.replay_prices.set_day(day)
+            restarted = view is not None and view.set_day(day)
             if restarted:
                 # The original started a run here: it rebuilt the tax state with new prices.
                 self.bar_cache = {}
@@ -839,7 +851,7 @@ class Simulator:
             n_events += len(recorded)
             ordinal, flow = len(step.decisions), step._net_flow()
             for batch in book.closing_batches(day):
-                if self.replay_prices is not None and self.replay_prices.set_day(day, batch):
+                if view is not None and view.set_day(day, batch):
                     self.bar_cache = {}
                     tax = tax_state(self.ledger.events(portfolio_id), day)
                 late = open_day(day, day)
@@ -862,21 +874,26 @@ class Simulator:
             raise SimNotModelled(f"sim.opening_no_trading_day:{cfg.start_date}")
         if n_days and self.replay_prices is None:  # first read during the run (received shares)
             unseen = self.reads.read_instruments() - basis.keys()
-            price_basis.observe(self.db, portfolio_id, self.reads, unseen, basis, prev)
+            price_basis.observe(self.db, portfolio_id, current, unseen, basis, prev)
         # An update can bring a late action without a new clock day (same-day retry, weekend):
         # it is booked on the last simulated day instead of waiting for the next one.
         if not n_days and last and (to is None or to >= last) and self.action_days is None:
             recorded_today = list_decisions(self.db, portfolio_id, last)
             batch = 1 + max((d.payload.get("after_close", 0) for d in recorded_today), default=0)
+            if depot is not None and until is not None:
+                price_basis.follow(self.db, portfolio_id, depot, current, until, last, batch)
             basis = price_basis.load(self.db, portfolio_id)  # this run's prices, per batch
             price_basis.observe(
-                self.db, portfolio_id, self.reads, {*instruments, *basis}, basis, last, batch
+                self.db, portfolio_id, current, {*instruments, *basis}, basis, last, batch
             )
+            if view is not None and depot is not None:
+                view.rebase(basis)
+                view.set_day(last, batch)
             late = open_day(last, last)
             booked = late.close(batch, len(recorded_today))
             n_events += len(booked)
             unseen = self.reads.read_instruments() - basis.keys()
-            price_basis.observe(self.db, portfolio_id, self.reads, unseen, basis, last, batch)
+            price_basis.observe(self.db, portfolio_id, current, unseen, basis, last, batch)
         return AdvanceResult(n_days, prev if n_days else last, n_events)
 
     def backtest(

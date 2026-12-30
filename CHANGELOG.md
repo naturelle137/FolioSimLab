@@ -19,6 +19,9 @@ Minor release. Schema unchanged at 0024: v1.4.0 data opens unchanged and no ledg
 - A single holding's drawdown reaches the review level at most (#403); "Handeln" exists only for the configured depot and market crisis levels.
 - Depot page (#403): a real depot starts with value, today's change and unrealised gain, followed by a compact proposal list (title, trigger, tax effect, accept/dismiss; details on demand). No schema change.
 
+### Fixed
+- Alternatives value every day with the closes the depot's own run of that day had (#422): a close that reached the app or was corrected after the depot simulated a day made "keep the depot" differ from the depot on that day. Alternatives already affected are simulated again by the next daily run. No schema change.
+
 ## [1.4.0] - 2026-12-25
 
 Minor release. Schema 0024 (0023: expected savings-plan executions; 0024: expected dividends); v1.3.0 data (0022) migrates after a backup, and estimated dividends a real depot had booked are cancelled and listed as expected. Simulation only, not investment advice.
