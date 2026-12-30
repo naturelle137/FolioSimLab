@@ -1,6 +1,6 @@
 BEGIN TRANSACTION;
 CREATE TABLE alembic_version (
-	version_num VARCHAR(32) NOT NULL, 
+	version_num VARCHAR(32) NOT NULL,
 	CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
 );
 INSERT INTO "alembic_version" VALUES('0024');
@@ -88,20 +88,20 @@ CREATE TABLE instrument (
 INSERT INTO "instrument" VALUES('WORLD','IE00B4L5Y983',NULL,'etf','EUR','equity',NULL);
 INSERT INTO "instrument" VALUES('STK','DE000SYNTH02',NULL,'stock','EUR',NULL,NULL);
 CREATE TABLE instrument_tickers (
-	instrument_id VARCHAR NOT NULL, 
-	provider VARCHAR NOT NULL, 
-	ticker VARCHAR NOT NULL, 
-	PRIMARY KEY (instrument_id, provider), 
+	instrument_id VARCHAR NOT NULL,
+	provider VARCHAR NOT NULL,
+	ticker VARCHAR NOT NULL,
+	PRIMARY KEY (instrument_id, provider),
 	FOREIGN KEY(instrument_id) REFERENCES instruments (id)
 );
 CREATE TABLE instruments (
-	id VARCHAR NOT NULL, 
-	isin VARCHAR, 
-	name VARCHAR NOT NULL, 
-	currency VARCHAR(3) NOT NULL, 
-	type VARCHAR NOT NULL, 
-	fund_tax_type VARCHAR, dividend_country TEXT, data_from TEXT, user_added INTEGER NOT NULL DEFAULT 0, 
-	PRIMARY KEY (id), 
+	id VARCHAR NOT NULL,
+	isin VARCHAR,
+	name VARCHAR NOT NULL,
+	currency VARCHAR(3) NOT NULL,
+	type VARCHAR NOT NULL,
+	fund_tax_type VARCHAR, dividend_country TEXT, data_from TEXT, user_added INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (id),
 	UNIQUE (isin)
 );
 INSERT INTO "instruments" VALUES('STK','DE000SYNTH02','Synthetic STK','EUR','equity',NULL,NULL,NULL,0);
@@ -198,12 +198,12 @@ CREATE TABLE portfolio_shadow (
             UNIQUE (source_id, alternative));
 INSERT INTO "portfolio_shadow" VALUES('c4dc687c29244e56a4780feb84e02f2f','4186f2e463f94a57bf8c665b583c75ff','keep','2026-12-30T03:57:41.847407+00:00');
 CREATE TABLE provider_errors (
-	id INTEGER NOT NULL, 
-	provider VARCHAR NOT NULL, 
-	instrument_id VARCHAR, 
-	occurred_at VARCHAR NOT NULL, 
-	message_key VARCHAR NOT NULL, 
-	detail VARCHAR DEFAULT '' NOT NULL, 
+	id INTEGER NOT NULL,
+	provider VARCHAR NOT NULL,
+	instrument_id VARCHAR,
+	occurred_at VARCHAR NOT NULL,
+	message_key VARCHAR NOT NULL,
+	detail VARCHAR DEFAULT '' NOT NULL,
 	PRIMARY KEY (id)
 );
 CREATE TABLE savings_expectation (
