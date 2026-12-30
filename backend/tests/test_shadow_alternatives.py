@@ -213,7 +213,8 @@ FIFTY = "world-allworld-50-50"  # a second benchmark: another key, so not a dupl
 
 def two_funds(tmp_path: Path, later: str = "100") -> tuple[App, str]:
     """100 FND (cost 10, 2019) and 100 BND (cost 20): 3000 + 2000 at the take-over, weights
-    0.6 / 0.4. From the second day FND closes at ``later`` (default 100: 10000 + 2000, FND weight 0.8333)."""
+    0.6 / 0.4. From the second day FND closes at ``later``; default 100: 10000 + 2000, FND
+    weight 0.8333."""
     a = App(tmp_path)
     a.instrument("FND", FUND_ISIN, DataType.ETF)
     a.instrument("BND", BOND_ISIN, DataType.ETF)
