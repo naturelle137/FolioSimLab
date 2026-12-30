@@ -12,10 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 
-from foliosimlab.app import backup
+from foliosimlab.app import backup, tax_year
 from foliosimlab.app.cli import main
 from foliosimlab.app.db import db_path, make_engine, run_migrations
 from foliosimlab.app.ledger_service import LedgerService
+from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.app.server import create_app
 from foliosimlab.core.events import Deposit
 from foliosimlab.core.instruments import Portfolio
@@ -24,7 +25,9 @@ from foliosimlab.data.observations import ObservationStore
 from foliosimlab.data.ports import Bar, CorporateAction, CorporateActionKind, Observation
 from foliosimlab.data.store import MarketStore
 from foliosimlab.knowledge import KnowledgeStore
+from test_opening import App as OpeningApp
 from test_real_booking import NOW, App
+from test_scheduler import Clock, FixtureProvider, _no_fx
 
 
 def _engine(data_dir: Path) -> Engine:
@@ -337,6 +340,7 @@ def test_cli(
         ("v1.2.8", "0020"),
         ("v1.2.9", "0020"),
         ("v1.3.0", "0022"),
+        ("v1.4.0", "0024"),
         ("main-after-359", "0021"),  # unreleased main with the portfolio type
         ("main-after-367", "0022"),  # unreleased main with shadow alternatives
         ("main-after-381", "0023"),  # unreleased main with savings expectations
@@ -419,6 +423,76 @@ def test_real_depot_written_by_v1_3_0_upgrades(tmp_path: Path) -> None:
     check(again)
     assert len(again.journal(pid)) == events
     again.engine.dispose()
+
+
+def test_real_depot_written_by_v1_4_0_opens_and_is_corrected(tmp_path: Path) -> None:
+    """The fixture is the database the code of tag v1.4.0 wrote: a real depot with 40 WORLD (an
+    MSCI World ETF) and 100 STK (closes 50.00 and 20.00), a plan of 100.00 into WORLD from March
+    to August 2021 with the first four of six executions confirmed (2 units each), one real
+    dividend of 200.00 with KapESt 49.00 and Soli 2.69, a hold shadow and two concentration
+    proposals. Schema 0024 is unchanged since.
+
+    Depot: 48 x 50.00 + 100 x 20.00 + 200.00 - 49.00 - 2.69 = 4548.31.
+    """
+    d = tmp_path / "d"
+    days = [date(2021, 3, 1), *(date(2021, m, 2) for m in range(3, 9))]
+    store = MarketStore(d)  # prices live outside the database: the same ones v1.4.0 read
+    for iid, close in (("STK", "20"), ("WORLD", "50")):
+        store.write_bars(
+            [Bar(iid, day, D(close), D(1), None, "t", f"t:{day}") for day in days], NOW
+        )
+    sql = Path(__file__).parent / "fixtures" / "upgrade" / "v1.4.0_real_depot.sql"
+    with closing(sqlite3.connect(db_path(d))) as con:
+        con.executescript(sql.read_text(encoding="utf-8"))
+        ((pid,),) = con.execute(
+            "SELECT id FROM portfolio WHERE kind='real' AND id NOT IN "
+            "(SELECT shadow_id FROM portfolio_shadow)"
+        ).fetchall()
+    assert backup._db_revision(db_path(d)) == "0024" == backup.head_revision()
+
+    app = OpeningApp(d)
+    engine = app.app.state.engine
+    assert backup.list_backups(d) == []  # nothing to migrate
+    before = app.get(f"{pid}/alternatives")
+    assert before["depot"]["value"] == "4548.31"
+    assert [a["value"] for a in before["alternatives"]] == ["5000.00"]  # the v1.4.0 figure
+
+    # The world ETF is no concentrated position any more (#403); the decision records stay.
+    listed = app.get(f"{pid}/concentration")["items"]
+    assert [i["proposal"]["payload"]["key"] for i in listed] == ["DE000SYNTH02"]
+    with engine.connect() as c:
+        kept = c.execute(
+            text("SELECT COUNT(*) FROM decision WHERE kind='concentration_proposal'")
+        ).scalar_one()
+    assert kept == 2
+
+    def daily_run() -> None:
+        Scheduler(
+            engine, d, lambda: (FixtureProvider([]), _no_fx()), app.app.state.update_progress,
+            Clock(datetime(2021, 8, 2, 18, 5)),
+        ).run("manual")  # fmt: skip
+
+    def check() -> None:
+        out = app.get(f"{pid}/alternatives")
+        (keep,) = out["alternatives"]
+        assert (keep["value"], keep["difference"], keep["verdict"]) == ("4548.31", "0.00", "equal")
+        assert keep["net_liquidation_value"] == out["depot"]["net_liquidation_value"]
+        assert keep["series"] == out["depot"]["series"]
+
+        report = tax_year.build(engine, store, pid, 2021, date(2022, 1, 3))
+        assert report is not None and report.captured_from == date(2021, 3, 1)
+        rows = {r.key: (r.amount, r.source) for s in report.sections for r in s.rows}
+        assert rows["dividends_gross"] == (D("200.00"), "broker")
+        assert rows["kapest"] == (D("49.00"), "broker")
+        assert rows["soli"] == (D("2.69"), "broker")
+
+    daily_run()
+    check()
+    events = len(app.ledger.events(pid))
+    daily_run()  # stable
+    check()
+    assert len(app.ledger.events(pid)) == events
+    engine.dispose()
 
 
 def _journal_mode(data_dir: Path, mode: str) -> None:

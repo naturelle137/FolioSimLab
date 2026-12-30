@@ -5,11 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-30
+
+Minor release. Schema unchanged at 0024: v1.4.0 data opens unchanged and no ledger event of a depot is rewritten; alternatives of a real depot are simulated again by the first daily run. Simulation only, not investment advice.
+
 ### Added
 - A short internet outage no longer costs a depot message (#417): a run whose data providers were unreachable is retried the same day (after 5, 15, 45 and 120 minutes, only for what was missing); a Telegram message that could not be delivered is kept, also across a restart, and sent later naming its day. Proposals, notices and new decisions are never lost. The data page shows the recent runs, retries and late deliveries. No schema change.
 - Tax year closed (#405): from 1 January a real depot shows the report of the closed year (gains and losses by pot, dividends, taxes withheld, foreign withholding by country, allowance, loss pots, Vorabpauschale of the year before), each figure marked "vom Broker" or "Schätzung", saved as HTML or CSV; sent once in Telegram in January. A reminder asks for the new year's Freistellungsauftrag at the broker; the confirmed amount applies to estimates from that year on. No schema change. Not tax advice.
 
 ### Changed
+- Alternatives of a real depot run on identical cashflows (#402): they receive money only when the depot does, so an expected savings-plan execution reaches them once you confirm it, at the broker's price. **Keep the depot unchanged** also takes over the depot's confirmed dividends with the tax withheld, fees, position corrections and recorded Vorabpauschale debits; without sales and purchases of your own outside the savings plan it equals the depot to the cent. The comparison report of a real depot includes its running alternatives and, if no benchmark is chosen, the world ETF, and names alternatives it has to leave out. A strategy that has not decided yet says so.
 - Concentration hints (#403): a broad index fund without imported look-through holdings (MSCI World, ACWI, FTSE All-World and similar) is no concentrated position; narrow funds and single stocks are flagged as before; a fund with unknown index is only named as not assessed. Stored proposals on such funds are no longer listed (the decision records stay).
 - A single holding's drawdown reaches the review level at most (#403); "Handeln" exists only for the configured depot and market crisis levels.
 - Depot page (#403): a real depot starts with value, today's change and unrealised gain, followed by a compact proposal list (title, trigger, tax effect, accept/dismiss; details on demand). No schema change.
