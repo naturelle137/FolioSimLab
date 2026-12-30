@@ -211,14 +211,15 @@ STOCK_ISIN = "DE000SYNTH03"
 FIFTY = "world-allworld-50-50"  # a second benchmark: another key, so not a duplicate
 
 
-def two_funds(tmp_path: Path) -> tuple[App, str]:
+def two_funds(tmp_path: Path, later: str = "100") -> tuple[App, str]:
     """100 FND (cost 10, 2019) and 100 BND (cost 20): 3000 + 2000 at the take-over, weights
-    0.6 / 0.4. On the second day FND closes at 100: 10000 + 2000, FND weight 0.8333."""
+    0.6 / 0.4. From the second day FND closes at ``later``; default 100: 10000 + 2000, FND
+    weight 0.8333."""
     a = App(tmp_path)
     a.instrument("FND", FUND_ISIN, DataType.ETF)
     a.instrument("BND", BOND_ISIN, DataType.ETF)
     a.instrument(WORLD, WORLD, DataType.ETF)
-    a.bars("FND", {DAYS[0]: "30", DAYS[1]: "100", DAYS[2]: "100"})
+    a.bars("FND", {DAYS[0]: "30", DAYS[1]: later, DAYS[2]: later})
     a.bars("BND", {d: "20" for d in DAYS})
     a.bars(WORLD, {d: "50" for d in DAYS})
     pos = [position(FUND_ISIN, "100", "10", acquired="2019-01-01"),
@@ -258,8 +259,7 @@ def test_rebalance_shadow_sells_the_excess_and_pays_fee_and_tax(tmp_path: Path) 
 
 
 def test_rebalance_within_the_band_sells_nothing(tmp_path: Path) -> None:
-    a, pid = two_funds(tmp_path)
-    a.bars("FND", {DAYS[1]: "31", DAYS[2]: "31"})  # 3100 / 5100 = 0.608: within 0.05 of 0.6
+    a, pid = two_funds(tmp_path, later="31")  # 3100 / 5100 = 0.608: within 0.05 of 0.6
     sid = shadow(a, alternatives(a, pid, {"alternatives": [{"kind": "rebalance"}]}), "rebalance")
     assert not [e for e in a.ledger.events(sid) if isinstance(e, Sell)]
 

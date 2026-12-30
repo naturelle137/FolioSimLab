@@ -58,6 +58,7 @@ from foliosimlab.core.instruments import InstrumentType
 from foliosimlab.decisions.records import list_decisions
 from foliosimlab.perf.compare import redirect_plans
 from foliosimlab.research.benchmarks import BenchmarkError, BenchmarkRef, BenchmarkRegistry
+from foliosimlab.sim import basis as price_basis
 from foliosimlab.sim.config import GUARDRAIL_FIELDS, SimConfig
 from foliosimlab.sim.engine import MIRROR, Simulator
 from foliosimlab.sim.versions import add_plan_version, list_plan_versions, plan_instruments
@@ -374,7 +375,8 @@ def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> lis
         stale = booked - wanted.keys()  # reversed after it was copied
         missing = {k for k, d in wanted.items() if k not in booked and d <= last}
         twice = _copied_twice(sim, sid)
-        if stale or missing or twice or _booked_by_itself(sim, source_id, sid):
+        other = _read_other_closes(sim, source_id, sid)
+        if stale or missing or twice or other or _booked_by_itself(sim, source_id, sid):
             admin.reset_run(sim.db, sid)
             reset.append(sid)
     if advance:
@@ -384,6 +386,19 @@ def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> lis
             except Exception:  # the daily run tries again and shows the stop
                 log.exception("shadow %s could not be advanced after a cashflow change", sid)
     return reset
+
+
+def _read_other_closes(sim: Simulator, source_id: str, shadow_id: str) -> bool:
+    """Whether the run valued a day with a close the depot's run of that day did not have, or
+    with another one (#422: alternatives simulated by earlier versions, or ahead of the depot)."""
+    depot_last, last = sim.last_day(source_id), sim.last_day(shadow_id)
+    if depot_last is None or last is None:
+        return False
+    return price_basis.read_other_closes(
+        price_basis.load(sim.db, shadow_id),
+        price_basis.load(sim.db, source_id),
+        min(depot_last, last),
+    )
 
 
 def _booked_by_itself(sim: Simulator, source_id: str, shadow_id: str) -> bool:
