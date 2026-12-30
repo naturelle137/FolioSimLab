@@ -216,7 +216,8 @@ debit is forecast per fund with a cash check (#404). See `CHANGELOG.md`.
 
 ## v1.5.0 — Proposals and alternatives that read right
 Released 2026-12-30 (schema unchanged at 0024; v1.4.0 data opens unchanged). A hold shadow equals
-the held depot to the cent and running alternatives are in the comparison report (#402); no
+the held depot to the cent in its latest value (without own trades outside the savings plan;
+earlier days can differ, #422) and running alternatives are in the comparison report (#402); no
 concentration noise from broad world ETFs, single-stock drawdowns at review level, compact
 proposal list (#403); yearly tax report of the closed year, on the depot, in Telegram and as
 HTML/CSV (#405); an internet outage no longer costs a depot message (#417). See `CHANGELOG.md`.
