@@ -383,9 +383,12 @@ def test_the_world_etf_buys_a_replaced_instalment_once(app: App) -> None:
 LATER = [date(2021, 9, 2), date(2021, 10, 4), date(2021, 11, 2)]
 
 
-def book_broker_entries(app: App, pid: str) -> None:
+def book_broker_entries(app: App, pid: str, auto: bool = False) -> None:
     """A dividend with tax, a fee without a trade, a position correction and a confirmed
     execution, each through the form the app has for it."""
+    if auto:  # the depot booked April itself; the broker's execution replaces the purchase
+        book(app, pid, kind="savings_plan", day="2021-04-02", instrument_id="FND",
+             quantity="3.2", price="31.00", fee="0.80")  # fmt: skip
     book(app, pid, kind="dividend", day="2021-06-02", instrument_id="STK",
          gross="200.00", kapest="49.00", soli="2.69")  # fmt: skip
     book(app, pid, kind="fee", day="2021-07-02", amount="3.00")
@@ -395,7 +398,8 @@ def book_broker_entries(app: App, pid: str) -> None:
         json={"csv": csv, "isins": [FUND_ISIN], "as_of": "2021-07-02"},
     )
     assert r.status_code == 201, r.text
-    confirm(app, pid, expected(app, pid)[0])
+    if not auto:
+        confirm(app, pid, expected(app, pid)[0])
 
 
 def later_runs(app: App, pids: list[str]) -> None:
@@ -412,12 +416,12 @@ def copies(app: App, pid: str) -> dict[type[LedgerEvent], int]:
     return {k: sum(isinstance(e, k) for e in found) for k in kinds}
 
 
-def broker_depot(app: App) -> str:
+def broker_depot(app: App, auto: bool = False) -> str:
     held = [
         position(FUND_ISIN, "100", "10", acquired="2019-01-01"),
         position(STOCK_ISIN, "100", "10", acquired="2019-01-01"),
     ]
-    pid = depot(app, held, savings_plans=[PLAN], freistellungsauftrag_share="0")
+    pid = depot(app, held, savings_plans=[PLAN], freistellungsauftrag_share="0", auto_confirm=auto)
     book(app, pid, kind="deposit", day="2021-03-02", amount="500.00")  # spare cash
     return pid
 
@@ -426,10 +430,11 @@ def broker_depot(app: App) -> str:
 ONCE = {Buy: 1, Fee: 2, DividendPaid: 1, PositionCorrection: 1, TaxPaid: 2}
 
 
-def test_later_runs_book_each_broker_entry_once(app: App) -> None:
-    pid = broker_depot(app)
+@pytest.mark.parametrize("auto", [False, True])
+def test_later_runs_book_each_broker_entry_once(app: App, auto: bool) -> None:
+    pid = broker_depot(app, auto)
     ids = alternatives(app, pid, "keep", "switch", "rebalance", "hybrid")
-    book_broker_entries(app, pid)
+    book_broker_entries(app, pid, auto)
     assert copies(app, ids["keep"]) == ONCE
     others = [sid for kind, sid in ids.items() if kind != "keep"]
     taken = [copies(app, sid) for sid in others]  # they buy with the confirmed execution
@@ -439,7 +444,9 @@ def test_later_runs_book_each_broker_entry_once(app: App) -> None:
     assert copies(app, ids["keep"]) == ONCE
     assert_keep_equals_depot(app, pid, ids["keep"])
     # FND 101 + 3.2 units at 30, STK 100 at 20; 500.00 + 200.00 - 51.69 - 3.00 cash
-    assert compare(app, pid)["depot"]["value"] == "5771.31"
+    # auto-confirm: the correction sets 101 units on 2 July, then August to October buy
+    # 3 x 3.333333 more: 110.999999 units at 30
+    assert compare(app, pid)["depot"]["value"] == ("5975.31" if auto else "5771.31")
     sim = Simulator(app.ledger, app.store, app.app.state.engine)
     assert shadows.sync_cashflows(sim, pid, advance=True) == []  # stable
 

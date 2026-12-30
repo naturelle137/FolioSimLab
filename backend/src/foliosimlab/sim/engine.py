@@ -1088,6 +1088,7 @@ class _Day:
     ) -> None:
         self.plans = plans
         self.mirrored = mirrored or []  # what a shadow takes over of the depot (#392, #402)
+        self.corrections: list[MirroredFlow] = []  # of this day, booked after its orders
         # ``keep_of``: the depot this shadow is the unchanged copy of. ``unfunded``: the plan
         # instalments a shadow leaves to the depot's confirmed executions.
         self.keep_of, self.unfunded = keep_of, unfunded
@@ -1316,6 +1317,8 @@ class _Day:
             if p.side is not Side.HOLD:
                 self._order(p, "proposal", parent,
                             "crisis_pause" if pause and p.side is Side.BUY else None)  # fmt: skip
+        for f in self.corrections:
+            self._take_over(f)
         values, unpriced = self.values()
         positions = sum(values.values(), Decimal(0))
         cash = self.cash()
@@ -1560,7 +1563,11 @@ class _Day:
         for f in self.mirrored:  # catching up like savings: a flow of a non-trading day comes next
             open_flow = f.day <= self.day and f.key not in self.done
             if open_flow and not isinstance(f.event, Withdrawal):  # withdrawals: ``_withdrawals``
-                self._take_over(f)
+                if isinstance(f.event, PositionCorrection) and f.day == self.day:
+                    # it corrects the holdings at the end of its day: after that day's orders
+                    self.corrections.append(f)
+                else:
+                    self._take_over(f)
                 self.done.add(f.key)  # not ``savings_today``: no savings-plan fee conditions
         return savings_today
 

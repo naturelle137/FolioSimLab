@@ -903,7 +903,8 @@ reach a shadow as `causation_id = mirror:<source sequence>` (`Simulator.mirrored
   a trade, position corrections and recorded Vorabpauschale debits. Like the depot it books no
   expected dividend and no Vorabpauschale tax itself. Sales and other purchases are never copied.
 
-A later run takes nothing over twice: what a shadow already holds is read from `causation_id` or
+A position correction is taken over after that day's orders, since it corrects the holdings at the
+end of its day. A later run takes nothing over twice: what a shadow already holds is read from `causation_id` or
 `data_ref` of its events (`Simulator.mirrored_keys`) and from its decision records.
 
 A booking changed on a day a shadow already simulated resets its run (events, decisions,
