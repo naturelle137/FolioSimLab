@@ -10,6 +10,9 @@ A close is keyed ``"<provider>|<day>"`` and holds ``[from, close]`` pairs; an em
 means "there since the instrument was first observed". Late actions booked without a new
 clock day are runs of their own: their ``from`` is ``"<day>#<batch>"``, which sorts after the
 day's regular run and before the next day.
+
+A shadow alternative reads what its depot's runs read, up to the depot's last day (:func:`follow`):
+otherwise it would value an earlier day with a close the depot did not have yet (#422).
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ import json
 from bisect import bisect_right
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from functools import cached_property
 from pathlib import Path
@@ -76,6 +79,10 @@ def observe(
                 dirty = True
         if dirty:
             changed[iid] = json.dumps(closes, separators=(",", ":"))
+    _save(engine, portfolio_id, changed)
+
+
+def _save(engine: Engine, portfolio_id: str, changed: Mapping[str, str]) -> None:
     if not changed:
         return
     with engine.begin() as c:
@@ -89,6 +96,81 @@ def observe(
             )
 
 
+def follow(
+    engine: Engine,
+    portfolio_id: str,
+    source_id: str,
+    store: CachedMarketStore,
+    until: date,
+    day: date,
+    batch: int = 0,
+) -> ReplayStore:
+    """The view of a shadow's run that starts on ``day``; ``until``: the depot's last day.
+
+    Up to ``until`` the shadow's basis is the depot's. Closes the depot's runs have not seen
+    are recorded as found after it (and after what the shadow simulated already). ``store``:
+    the current cache.
+    """
+    own = load(engine, portfolio_id)
+    theirs = load(engine, source_id)
+    end = _last_run(until)
+    basis = dict(own)
+    for iid, closes in theirs.items():
+        mine = own.get(iid, {})
+        merged = {
+            key: sorted(
+                [*closes.get(key, []), *(x for x in mine.get(key, []) if x[0] > end)],
+                key=lambda x: x[0],
+            )
+            for key in sorted(closes.keys() | mine.keys())
+        }
+        basis[iid] = {key: seen for key, seen in merged.items() if seen}
+    changed = {
+        iid: json.dumps(basis[iid], separators=(",", ":"))
+        for iid in theirs
+        if basis[iid] != own.get(iid)
+    }
+    _save(engine, portfolio_id, changed)
+    if day <= until:
+        day, batch = until + timedelta(days=1), 0
+    observe(engine, portfolio_id, store, theirs, basis, day, batch)
+    view = ReplayStore(store.data_dir, basis)
+    view.share_rows(store)
+    return view
+
+
+def _last_run(day: date) -> str:
+    """Sorts after every run of ``day``, late bookings included."""
+    return f"{day.isoformat()}#~"
+
+
+def _value(seen: Sequence[list[str]], run: str) -> Decimal | None:
+    """The close ``run`` knew, or ``None``."""
+    value = None
+    for since, close in seen:
+        if since <= run:
+            value = Decimal(close)
+    return value
+
+
+def read_other_closes(own: Basis, source: Basis, until: date) -> bool:
+    """Whether a run of a shadow up to ``until`` read another close than the depot's run."""
+    end = _last_run(until)
+    for iid, theirs in source.items():
+        mine = own.get(iid)
+        if mine is None:
+            continue  # the shadow never read this instrument
+        for key in theirs.keys() | mine.keys():
+            day = key.partition("|")[2]
+            if day > until.isoformat():
+                continue
+            a, b = theirs.get(key, []), mine.get(key, [])
+            runs = {day, *(since for since, _ in [*a, *b] if day < since <= end)}
+            if any(_value(a, run) != _value(b, run) for run in runs):
+                return True
+    return False
+
+
 class ReplayStore(CachedMarketStore):
     """The market data as the recorded runs saw it on the day set by :meth:`set_day`.
 
@@ -99,12 +181,18 @@ class ReplayStore(CachedMarketStore):
 
     def __init__(self, data_dir: Path, basis: Basis) -> None:
         super().__init__(data_dir)
-        self.basis = basis
         self.run = _run(date.min, 0)
+        self._views: dict[str, list[tuple[Bar, int]]] = {}
+        self.rebase(basis)
+
+    def rebase(self, basis: Basis) -> None:
+        """Read ``basis`` from now on (it gained entries)."""
+        self.basis = basis
         self._changes = sorted(
             {f for closes in basis.values() for seen in closes.values() for f, _ in seen if f}
         )
-        self._views: dict[str, list[tuple[Bar, int]]] = {}
+        self._views.clear()
+        self._daily.clear()
 
     def set_day(self, day: date, batch: int = 0) -> bool:
         """Show the data of that run; True if it differs from the previous one's."""
@@ -128,10 +216,7 @@ class ReplayStore(CachedMarketStore):
 
     def _known(self, bar: Bar, closes: dict[str, list[list[str]]], run: str) -> Bar | None:
         """``bar`` as known in ``run``, or ``None`` if no run had found it by then."""
-        value = None
-        for since, close in closes.get(f"{bar.provider}|{bar.day.isoformat()}", ()):
-            if since <= run:
-                value = Decimal(close)
+        value = _value(closes.get(f"{bar.provider}|{bar.day.isoformat()}", []), run)
         if value is None:
             return None
         return bar if value == bar.close else replace(bar, close=value)

@@ -885,6 +885,13 @@ depot's shadows with `conditions.identical = true` (a switch's redirected instal
 same cashflows). Creation refuses a switch whose target has no price on the take-over day
 (`alternatives.prices_missing:<id>`).
 
+**Identical prices** (#422): up to the depot's last day a shadow's run reads the depot's price
+basis (`sim.basis.follow`): a close that arrived or was corrected after the depot simulated a day
+does not reach the shadow's value of that day. Closes the depot's runs have not seen are recorded
+as found after its last day; later days read the current cache. A shadow that read another close
+than the depot (simulated by an earlier version, or ahead of the depot) is reset by
+`sync_cashflows` (`sim.basis.read_other_closes`).
+
 **Identical cashflows** (#392, #402): a shadow receives money only when the depot does. Bookings
 reach a shadow as `causation_id = mirror:<source sequence>` (`Simulator.mirrored_flows`):
 
