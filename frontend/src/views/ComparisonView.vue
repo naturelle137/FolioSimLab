@@ -22,6 +22,7 @@ interface Report {
   period: { start: string; end: string }
   conditions: { benchmark_opening_as_cash?: boolean; identical: boolean; differences: { portfolio_id: string; field: string }[] }
   agents: Entry[]; benchmarks: Entry[]
+  left_out?: { id: string; name: string; first_day: string; last_day: string }[]
 }
 interface Result { report: Report; files: Record<string, string> | null }
 
@@ -158,6 +159,9 @@ onMounted(async () => {
             >
             {{ `${b.id} v${b.version}` }}
           </label>
+          <p class="muted">
+            {{ $t('comparison.form.alternativesHint') }}
+          </p>
         </fieldset>
         <div class="dates">
           <label>
@@ -221,6 +225,21 @@ onMounted(async () => {
         >
           {{ $t('comparison.exported', { path: result.files.html }) }}
         </p>
+        <div
+          v-if="result.report.left_out"
+          class="left-out"
+          role="note"
+        >
+          <p>{{ $t('comparison.leftOut') }}</p>
+          <ul>
+            <li
+              v-for="a in result.report.left_out"
+              :key="a.id"
+            >
+              {{ `${a.name}: ${fmt.day(a.first_day)} – ${fmt.day(a.last_day)}` }}
+            </li>
+          </ul>
+        </div>
         <SplitClosedDayNotice
           :title="$t('comparison.splitClosedDay.title')"
           :lines="splitLines"
@@ -454,6 +473,9 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+}
+.left-out {
+  overflow-wrap: anywhere;
 }
 .sr-only {
   position: absolute;

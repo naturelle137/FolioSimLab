@@ -99,3 +99,23 @@ test('comparison view shows a backend error as a message', async ({ page }) => {
   await page.getByRole('button', { name: 'Bericht erstellen' }).click()
   await expect(page.getByRole('alert')).toHaveText('Der Zeitraum wird nicht von allen Depots abgedeckt.')
 })
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  test(`comparison view names alternatives that do not cover the period (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await mockApi(page)
+    await page.route('**/api/comparison', (r) => r.fulfill({ json: { files: null, report: {
+      ...report,
+      left_out: [{ id: 'keep', name: 'Synthetisches Depot – Alternative: Depot beibehalten', first_day: '2021-03-01', last_day: '2021-04-01' }],
+    } } }))
+    await page.goto('/vergleich')
+    await page.getByLabel('Aktiver Anleger').check()
+    await page.getByRole('button', { name: 'Bericht erstellen' }).click()
+    const note = page.getByRole('note').filter({ hasText: 'Nicht im Bericht' })
+    await expect(note.getByRole('listitem')).toHaveText('Synthetisches Depot – Alternative: Depot beibehalten: 01.03.2021 – 01.04.2021')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    const box = (await note.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    await page.screenshot({ path: shotPath(`comparison-left-out-${width}.png`), fullPage: true })
+  })
+}

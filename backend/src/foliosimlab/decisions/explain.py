@@ -101,6 +101,7 @@ KINDS = {
     "withdrawal": "Entnahme", "withdrawal_sale": "Verkauf zur Entnahme",
     "withdrawal_base": "Bezugswert der Entnahme", "split": "Aktiensplit",
     "tax_shortfall": "Nachschuss für die Steuer",
+    "broker_booking": "Buchung aus dem Depot",
     "opening": "Übernahme aus Bestandsdepot",
 }  # fmt: skip
 OUTCOMES = {
@@ -161,6 +162,7 @@ REASONS = {
     "crisis_disabled": "Krisenregeln deaktiviert",
     "price_stale": "Kurs veraltet", "price_missing": "Kurs fehlt",
     "insufficient_cash": "Zahlungsmittel reichen nicht",
+    "not_held": "Alternative hält das Wertpapier nicht",
     "amount_too_small": "Betrag zu klein für eine Order",
     "guardrail_max_position_weight": "Leitplanke: Obergrenze je Position überschritten",
     "guardrail_max_stock_weight": "Leitplanke: Obergrenze je Einzelaktie überschritten",
@@ -333,6 +335,7 @@ _EN = {
         "delisting": "Delisting", "cash_merger": "Cash merger", "stock_merger": "Stock merger",
         "split": "Stock split", "opening": "Taken over from existing depot",
         "tax_shortfall": "Payment to cover tax",
+        "broker_booking": "Booking of the depot",
     },
     "OUTCOMES": {
         "hold": "Hold", "decided": "Decided", "executed": "Executed", "rejected": "Rejected",
@@ -394,6 +397,7 @@ _EN = {
         "crisis_disabled": "Crisis rules disabled",
         "price_stale": "Price stale", "price_missing": "Price missing",
         "insufficient_cash": "Insufficient cash",
+        "not_held": "Alternative does not hold the security",
         "guardrail_no_short": "Guardrail: no short selling",
         "guardrail_min_cash": "Guardrail: minimum cash undercut",
         "guardrail_max_stock_allocation": "Guardrail: single-stock cap exceeded",

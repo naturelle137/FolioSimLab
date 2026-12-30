@@ -40,6 +40,10 @@ class LedgerEvent:
     source: str = SOURCE_SIM
 
 
+# ``causation_id`` of a real purchase that is a savings-plan execution (#381).
+SAVINGS_PLAN_CAUSE = "real:savings_plan"
+
+
 def effective_day(e: LedgerEvent) -> date:
     """The day an event counts for: the ex-date of a corporate action, however late it was
     booked; else the day it was booked."""

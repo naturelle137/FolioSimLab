@@ -16,8 +16,9 @@ else on the depot stays what the simulation estimated and is shown as such.
   (``_resettle``): the engine's cumulative liability moves with the new events, so estimated taxes
   after the booking day are corrected, real ones never.
 * A real deposit or withdrawal (also its reversal) reaches the depot's shadow alternatives as the
-  same cashflow on the same day (``shadows.sync_cashflows``, #392); trades, dividends, fees and
-  taxes never do.
+  same cashflow on the same day, and so does a confirmed savings-plan execution; dividends, fees
+  and taxes reach only the unchanged-depot alternative, other trades none
+  (``shadows.sync_cashflows``, #392, #402).
 * A cancellation can leave too little cash for an estimated tax that stays booked: the missing
   amount is booked as paid in (``_cover_taxes``).
 * Cases the replay cannot reproduce raise :class:`RealBookingError` (a message key), never an
@@ -44,6 +45,7 @@ from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import shadows
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.core.events import (
+    SAVINGS_PLAN_CAUSE,
     SOURCE_REAL,
     SOURCE_SIM,
     TAX_BOOKINGS,
@@ -82,7 +84,6 @@ from foliosimlab.tax.rules import rules_for
 Kind = Literal["buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal"]
 KINDS: tuple[str, ...] = ("buy", "sell", "savings_plan", "dividend", "fee", "deposit", "withdrawal")
 TAX_KINDS = ("kapest", "soli", "kist")  # kinds of the tax events of the engine
-SAVINGS_PLAN_CAUSE = "real:savings_plan"
 # Decisions of the advisory proposals (#366, #378, #379), their answers, and the booking record.
 PROPOSAL_KINDS = (
     "year_end_proposal", "concentration_proposal", "crisis_proposal", "opportunity_proposal",
@@ -163,7 +164,7 @@ class RealBookings:
         self.sim, self.store = sim, store
         self.engine = sim.db
         self.ledger: LedgerService = sim.ledger
-        self._deferred: list[tuple[date, bool]] | None = None  # see :meth:`batch`
+        self._deferred: list[date] | None = None  # see :meth:`batch`
 
     @contextmanager
     def batch(self, pid: str) -> Iterator[None]:
@@ -175,13 +176,14 @@ class RealBookings:
         finally:
             changed, self._deferred = self._deferred, None
             if changed:
-                self._follow(pid, min(d for d, _ in changed), any(c for _, c in changed))
+                self._follow(pid, min(changed))
 
-    def _follow(self, pid: str, first: date, cashflow: bool) -> None:
+    def _follow(self, pid: str, first: date) -> None:
         """What follows a change of the ledger from ``first`` on."""
         self.restate(pid, first)
-        if cashflow:  # external money in or out reaches the depot's alternatives, only that (#392)
-            shadows.sync_cashflows(self.sim, pid, advance=True)
+        # What the depot's alternatives take over of its real bookings changed with it (#392,
+        # #402); they are only simulated again if it did.
+        shadows.sync_cashflows(self.sim, pid, advance=True)
 
     # -- entry points ----------------------------------------------------------------
     def record(
@@ -867,11 +869,10 @@ class RealBookings:
         if within is None:  # reversed estimates are sized by ``_for_held_units``
             self._resize_expected(pid, current, after)
         first = min([day, *(e.event_time.date() for e in events)])
-        cashflow = any(isinstance(e, Deposit | Withdrawal) for e in (*new, *gone))
         if self._deferred is None:
-            self._follow(pid, first, cashflow)
+            self._follow(pid, first)
         else:
-            self._deferred.append((first, cashflow))
+            self._deferred.append(first)
         return Booked(
             [e.sequence for e in sequenced],
             [e.reverses for e in (*reversals, *tax_reversals)],

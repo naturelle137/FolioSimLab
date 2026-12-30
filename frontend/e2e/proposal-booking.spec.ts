@@ -116,7 +116,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await form.getByTestId('real-price').fill('112,40') // the user edits to the broker's figure
     await form.getByTestId('real-submit').click()
     await expect(form.getByTestId('real-done')).toBeVisible()
-    expect(calls).toHaveLength(1)
+    await expect.poll(() => calls.length).toBe(1)
     expect(calls[0]!.body).toEqual({ kind: 'sell', day: '2026-03-16', instrument_id: 'SYN1', quantity: '10', price: '112.40', fee: '1.00', proposal_id: 'dec-c' })
     await page.getByRole('tab', { name: 'Entscheidungen' }).click()
     await expect(page.getByTestId('proposal-booked')).toContainText('Gebucht als Buchung Nr. 7')
@@ -161,7 +161,7 @@ test('accepting the year-end proposal pre-fills the sale, then the re-buy', asyn
   await expect(form.getByTestId('real-kind')).toHaveValue('buy')
   await expect(form.getByTestId('real-fee')).toHaveValue('2,00')
   await form.getByTestId('real-submit').click()
-  expect(calls.map((c) => [c.body.kind, c.body.proposal_id])).toEqual([['sell', 'dec-y'], ['buy', 'dec-y']])
+  await expect.poll(() => calls.map((c) => [c.body.kind, c.body.proposal_id])).toEqual([['sell', 'dec-y'], ['buy', 'dec-y']])
 })
 
 test('accepting a concentration proposal with a redirect shows the plan change and books nothing', async ({ page }) => {

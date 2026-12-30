@@ -9,6 +9,7 @@ Nothing here writes; descriptive data of simulations, not investment advice.
 from __future__ import annotations
 
 import json
+from contextlib import suppress
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -16,7 +17,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from foliosimlab.research.benchmarks import BenchmarkRegistry
+from foliosimlab.app import shadows
+from foliosimlab.research.benchmarks import BenchmarkError, BenchmarkRegistry
 from foliosimlab.research.forecast import FORECASTS_DIR
 from foliosimlab.research.models import ModelRecord, ModelRegistry, RegistryError
 
@@ -109,8 +111,13 @@ def get_model(model_id: str, version: int, request: Request) -> ModelDetailOut:
 
 @router.get("/api/research/benchmarks")
 def list_benchmarks(request: Request) -> list[BenchmarkOut]:
+    engine = request.app.state.engine
+    registry = BenchmarkRegistry(engine)
+    if shadows.any_shadow(engine):  # alternatives run: the shipped benchmarks are in use (#402)
+        with suppress(BenchmarkError):  # a changed definition: list what is registered
+            registry.register()
     out = []
-    for r in BenchmarkRegistry(request.app.state.engine).list():
+    for r in registry.list():
         d = r.definition.to_dict()
         out.append(BenchmarkOut(**d, content_hash=r.content_hash, registered_at=r.registered_at))
     return out

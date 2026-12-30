@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from foliosimlab.app import notifications
+from foliosimlab.app import notifications, shadows
 from foliosimlab.app import portfolio_admin as admin
 from foliosimlab.app import vorabpauschale_forecast as forecast
 from foliosimlab.core.events import Deposit, Sell, TaxPaid, Vorabpauschale
@@ -439,20 +439,36 @@ def test_the_update_fills_the_year_of_a_history_that_began_with_a_typed_price(ap
     assert asked == [date(2026, 1, 1), date(2026, 12, 15)]
 
 
-def test_the_covering_deposit_does_not_reach_the_alternatives(app: App) -> None:
-    """A shadow pays its own tax on the Vorabpauschale; mirroring the depot's payment for it
-    would give the shadow the money twice."""
+def test_the_recorded_debit_reaches_only_the_unchanged_depot(app: App) -> None:
+    """The unchanged depot is debited like the depot, with its payment (#402). Another shadow
+    pays its own tax; the depot's payment for it would give it the money twice."""
     pid = app.depot(cash="10.00")
     r = app.client.post(
-        f"/api/portfolios/{pid}/alternatives", json={"alternatives": [{"kind": "keep"}]}
+        f"/api/portfolios/{pid}/alternatives",
+        json={"alternatives": [{"kind": "keep"}, {"kind": "rebalance"}]},
     )
     assert r.status_code == 201, r.text
-    (sid,) = admin.shadow_ids_of(app.engine, pid)
+    ids = {s.kind: s.shadow_id for s in shadows.list_shadows(app.engine, pid)}
+    keep, other = ids["keep"], ids["rebalance"]
     app.turn(pid)
-    app.run(sid, NEXT)
+    app.run(keep, NEXT)
+    app.run(other, NEXT)
     assert app.record(pid, "42.20").status_code == 201
     sim = Simulator(app.ledger, app.store, app.engine)
-    assert [f.amount for f in sim.mirrored_flows(sid)] == [D("10.00")]
+    flows = [f.event for f in sim.mirrored_flows(other)]
+    assert [e.amount.amount for e in flows if isinstance(e, Deposit)] == [D("10.00")]
+    assert not [e for e in flows if isinstance(e, TaxPaid)]
+    paid = [e.amount.amount for e in (f.event for f in sim.mirrored_flows(keep))
+            if isinstance(e, Deposit)]  # fmt: skip
+    assert paid == [D("10.00"), D("32.20")]  # 42.20 debited, 10.00 cash
+    app.run(keep, NEXT)
+    assert app.ledger.state(keep).cash == app.ledger.state(pid).cash
+    out = app.client.get(f"/api/portfolios/{pid}/alternatives").json()
+    (row,) = [a for a in out["alternatives"] if a["kind"] == "keep"]
+    assert out["as_of"] == NEXT.isoformat()  # across the turn of the year
+    assert (row["value"], row["net_liquidation_value"], row["difference"]) == (
+        out["depot"]["value"], out["depot"]["net_liquidation_value"], "0.00",
+    )  # fmt: skip
 
 
 def test_the_expected_debit_is_an_open_item_until_recorded(app: App) -> None:
@@ -483,3 +499,26 @@ def test_an_unconfirmed_distribution_counts_as_at_the_booking(app: App) -> None:
     assert (item.funds[0].distributions, item.funds[0].vorabpauschale) == (
         D("100.00"), D("124.00"),
     )  # fmt: skip
+
+
+def test_the_unchanged_depot_pays_in_a_debit_it_has_no_cash_for(app: App) -> None:
+    """The depot paid the debit from the proceeds of a sale the unchanged depot did not make:
+    there the investor pays it in (§ 44 Abs. 1 Satz 7, Abs. 1b EStG), and the run goes on."""
+    pid = app.depot(cash="0.01")
+    r = app.client.post(
+        f"/api/portfolios/{pid}/alternatives", json={"alternatives": [{"kind": "keep"}]}
+    )
+    assert r.status_code == 201, r.text
+    (keep,) = admin.shadow_ids_of(app.engine, pid)
+    app.turn(pid)
+    r = app.client.post(
+        f"/api/portfolios/{pid}/real-bookings",
+        json={"kind": "sell", "day": NEXT.isoformat(), "instrument_id": "BD",
+              "quantity": "10", "price": "100"},
+    )  # fmt: skip
+    assert r.status_code == 201, r.text
+    assert app.record(pid, "42.20").status_code == 201
+    app.run(keep, NEXT)
+    assert app.ledger.state(keep).cash.get("EUR", D(0)) == D("0")
+    paid = [e for e in app.ledger.events(keep) if isinstance(e, Deposit)]
+    assert sum((e.amount.amount for e in paid), D(0)) == D("42.20")
