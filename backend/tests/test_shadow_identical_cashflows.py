@@ -13,7 +13,15 @@ from typing import Any
 import pytest
 
 from foliosimlab.app import shadows
-from foliosimlab.core.events import Buy, Deposit, DividendPaid, TaxPaid
+from foliosimlab.core.events import (
+    Buy,
+    Deposit,
+    DividendPaid,
+    Fee,
+    LedgerEvent,
+    PositionCorrection,
+    TaxPaid,
+)
 from foliosimlab.data.ports import CorporateActionKind
 from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.decisions.records import list_decisions
@@ -370,3 +378,102 @@ def test_the_world_etf_buys_a_replaced_instalment_once(app: App) -> None:
     # 3000.00 less the 1.00 order fee of the first purchase, + 6 x 100.00 at the free plan fee.
     assert bench["final_value"] == "3599.00"
     assert not [t for t in bench["decisions"]["by_type"] if t["outcome"] == "rejected"]
+
+
+LATER = [date(2021, 9, 2), date(2021, 10, 4), date(2021, 11, 2)]
+
+
+def book_broker_entries(app: App, pid: str) -> None:
+    """A dividend with tax, a fee without a trade, a position correction and a confirmed
+    execution, each through the form the app has for it."""
+    book(app, pid, kind="dividend", day="2021-06-02", instrument_id="STK",
+         gross="200.00", kapest="49.00", soli="2.69")  # fmt: skip
+    book(app, pid, kind="fee", day="2021-07-02", amount="3.00")
+    csv = f"isin,quantity,avg_cost\n{FUND_ISIN},101,10.00\n{STOCK_ISIN},100,10.00\n"
+    r = app.client.post(
+        f"/api/portfolios/{pid}/reconcile/book",
+        json={"csv": csv, "isins": [FUND_ISIN], "as_of": "2021-07-02"},
+    )
+    assert r.status_code == 201, r.text
+    confirm(app, pid, expected(app, pid)[0])
+
+
+def later_runs(app: App, pids: list[str]) -> None:
+    for day in LATER[:2]:
+        for iid, close in (("FND", "30"), ("STK", "20"), (WORLD, "50")):
+            app.bars(iid, {day: close})
+        for p in pids:
+            app.run(p)
+
+
+def copies(app: App, pid: str) -> dict[type[LedgerEvent], int]:
+    kinds = (Buy, Fee, DividendPaid, PositionCorrection, TaxPaid)
+    found = [e for e in app.ledger.events(pid) if (e.causation_id or "").startswith("mirror:")]
+    return {k: sum(isinstance(e, k) for e in found) for k in kinds}
+
+
+def broker_depot(app: App) -> str:
+    held = [
+        position(FUND_ISIN, "100", "10", acquired="2019-01-01"),
+        position(STOCK_ISIN, "100", "10", acquired="2019-01-01"),
+    ]
+    pid = depot(app, held, savings_plans=[PLAN], freistellungsauftrag_share="0")
+    book(app, pid, kind="deposit", day="2021-03-02", amount="500.00")  # spare cash
+    return pid
+
+
+# Buy and its fee, the fee without a trade, the dividend with KapESt and Soli, the correction.
+ONCE = {Buy: 1, Fee: 2, DividendPaid: 1, PositionCorrection: 1, TaxPaid: 2}
+
+
+def test_later_runs_book_each_broker_entry_once(app: App) -> None:
+    pid = broker_depot(app)
+    ids = alternatives(app, pid, "keep", "switch", "rebalance", "hybrid")
+    book_broker_entries(app, pid)
+    assert copies(app, ids["keep"]) == ONCE
+    others = [sid for kind, sid in ids.items() if kind != "keep"]
+    taken = [copies(app, sid) for sid in others]  # they buy with the confirmed execution
+    assert all(t[Buy] == 1 for t in taken)
+    later_runs(app, [pid, *ids.values()])
+    assert [copies(app, sid) for sid in others] == taken
+    assert copies(app, ids["keep"]) == ONCE
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    # FND 101 + 3.2 units at 30, STK 100 at 20; 500.00 + 200.00 - 51.69 - 3.00 cash
+    assert compare(app, pid)["depot"]["value"] == "5771.31"
+    sim = Simulator(app.ledger, app.store, app.app.state.engine)
+    assert shadows.sync_cashflows(sim, pid, advance=True) == []  # stable
+
+
+@pytest.mark.parametrize("spare", [True, False])
+def test_a_shadow_holding_a_copy_twice_is_simulated_again(
+    app: App, monkeypatch: pytest.MonkeyPatch, spare: bool
+) -> None:
+    """A run that took the copies over again is thrown away by the next sync; without spare
+    cash the repeated purchase only left a rejected record, which counts too."""
+    pid = broker_depot(app) if spare else depot(app, savings_plans=[PLAN])
+    ids = alternatives(app, pid, "keep")
+    if spare:
+        book_broker_entries(app, pid)
+    else:
+        confirm(app, pid, expected(app, pid)[0])
+    with monkeypatch.context() as m:  # the rule before the fix: only ``data_ref`` counted
+        m.setattr(
+            Simulator,
+            "mirrored_keys",
+            staticmethod(lambda events: {e.data_ref for e in events if e.data_ref}),
+        )
+        later_runs(app, [pid, ids["keep"]])
+
+    def rejected() -> list[str]:
+        records = list_decisions(app.app.state.engine, ids["keep"])
+        return [str(d.reason_key) for d in records if d.outcome == "rejected"]
+
+    if spare:
+        assert copies(app, ids["keep"])[DividendPaid] == 3
+    else:
+        assert copies(app, ids["keep"])[Buy] == 1 and rejected()
+    sim = Simulator(app.ledger, app.store, app.app.state.engine)
+    assert shadows.sync_cashflows(sim, pid, advance=True) == [ids["keep"]]
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    assert not rejected()
+    assert shadows.sync_cashflows(sim, pid, advance=True) == []

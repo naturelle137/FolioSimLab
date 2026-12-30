@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -48,6 +49,8 @@ from foliosimlab.core.events import (
     Buy,
     Deposit,
     DividendPaid,
+    Fee,
+    PositionCorrection,
     TaxPaid,
     TaxRefund,
 )
@@ -370,7 +373,8 @@ def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> lis
         booked = _booked_keys(sim, sid)
         stale = booked - wanted.keys()  # reversed after it was copied
         missing = {k for k, d in wanted.items() if k not in booked and d <= last}
-        if stale or missing or _booked_by_itself(sim, source_id, sid):
+        twice = _copied_twice(sim, sid)
+        if stale or missing or twice or _booked_by_itself(sim, source_id, sid):
             admin.reset_run(sim.db, sid)
             reset.append(sid)
     if advance:
@@ -412,14 +416,31 @@ def _booked_by_itself(sim: Simulator, source_id: str, shadow_id: str) -> bool:
     return False
 
 
+def _copied_twice(sim: Simulator, shadow_id: str) -> bool:
+    """Whether a later run of the unchanged depot took a copied booking over again (#402):
+    the same copy booked twice, or rejected although it is booked."""
+    found = sim.shadow_source(shadow_id)
+    assert found is not None
+    if found[1] != KEEP:  # only ``keep`` books copies directly
+        return False
+    copies = Counter(
+        (type(e), getattr(e, "kind", None), getattr(e, "instrument_id", None), e.causation_id)
+        for e in sim.ledger.events(shadow_id)
+        if isinstance(e, Buy | Fee | DividendPaid | PositionCorrection)
+        and (e.causation_id or "").startswith(MIRROR)
+    )
+    if any(n > 1 for n in copies.values()):
+        return True
+    booked = {key for *_, key in copies}
+    return any(
+        d.outcome == "rejected" and d.kind != "withdrawal" and d.payload.get("key") in booked
+        for d in list_decisions(sim.db, shadow_id)
+    )
+
+
 def _booked_keys(sim: Simulator, shadow_id: str) -> set[str]:
     """The mirrored bookings a shadow has dealt with: booked events and settled records."""
-    keys = {
-        ref
-        for e in sim.ledger.events(shadow_id)
-        for ref in (e.causation_id, e.data_ref)
-        if ref and ref.startswith(MIRROR)
-    }
+    keys = sim.mirrored_keys(sim.ledger.events(shadow_id))
     keys |= {
         str(d.payload["key"])
         for d in list_decisions(sim.db, shadow_id)

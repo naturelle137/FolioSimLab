@@ -903,10 +903,14 @@ reach a shadow as `causation_id = mirror:<source sequence>` (`Simulator.mirrored
   a trade, position corrections and recorded Vorabpauschale debits. Like the depot it books no
   expected dividend and no Vorabpauschale tax itself. Sales and other purchases are never copied.
 
+A later run takes nothing over twice: what a shadow already holds is read from `causation_id` or
+`data_ref` of its events (`Simulator.mirrored_keys`) and from its decision records.
+
 A booking changed on a day a shadow already simulated resets its run (events, decisions,
 valuations; `portfolio_admin.reset_run`) and simulates it again from its start day
 (`shadows.sync_cashflows`, after each real booking and before the daily run). The same reset heals
-runs that booked money or income by themselves (from before #402). A booking a shadow cannot follow
+runs that booked money or income by themselves (from before #402), and runs of the unchanged depot
+that hold a copy twice or rejected a booking they already hold (`shadows._copied_twice`). A booking a shadow cannot follow
 (cash or units missing) is a `rejected` decision record, never a silent difference.
 
 **Comparison report:** `POST /api/comparison` adds the running shadows of each chosen depot and,

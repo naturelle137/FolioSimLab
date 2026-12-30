@@ -471,6 +471,13 @@ class Simulator:
             ).first()
         return None if row is None else (row[0], row[1])
 
+    @staticmethod
+    def mirrored_keys(events: list[LedgerEvent]) -> set[str]:
+        """The mirrored bookings ``events`` already hold. A direct copy names its booking in
+        ``causation_id``, a recorded Vorabpauschale debit in ``data_ref``."""
+        refs = (r for e in events for r in (e.causation_id, e.data_ref))
+        return {r for r in refs if r and r.startswith(MIRROR)}
+
     def mirrored_flows(self, portfolio_id: str) -> list[MirroredFlow]:
         """What the shadow of a depot takes over from the depot's real bookings (#392, #402).
 
@@ -756,7 +763,7 @@ class Simulator:
             if isinstance(e, Deposit | Withdrawal | TransferIn) and e.causation_id is not None
         }
         done |= expectations.keys(self.db, portfolio_id)
-        done |= {r for e in history if (r := e.data_ref or "").startswith(MIRROR)}
+        done |= self.mirrored_keys(history)
         if self.withdrawal_shortfall(portfolio_id):
             done.add(WITHDRAWAL_STOPPED)
         recorded_before = list_decisions(self.db, portfolio_id)
