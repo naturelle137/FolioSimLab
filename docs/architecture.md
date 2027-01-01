@@ -885,6 +885,10 @@ depot's shadows with `conditions.identical = true` (a switch's redirected instal
 same cashflows). Creation refuses a switch whose target has no price on the take-over day
 (`alternatives.prices_missing:<id>`).
 
+**One Simulator per job** (#432): a run keeps its price view on the `Simulator` instance, so
+every background job builds its own. `shadows.rebuild_once` discards the stored runs of all
+alternatives once, because a run stored before does not show whether it read another job's view.
+
 **Identical prices** (#422): up to the depot's last day a shadow's run reads the depot's price
 basis (`sim.basis.follow`): a close that arrived or was corrected after the depot simulated a day
 does not reach the shadow's value of that day. Closes the depot's runs have not seen are recorded

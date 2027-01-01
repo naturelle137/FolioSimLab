@@ -5,7 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
-## [1.5.0] - 2026-12-30
+## [1.5.1] - 2027-01-01
+
+Patch release. Schema unchanged at 0024. Simulation only, not investment advice.
+
+### Fixed
+- Alternatives started together (the default: keep the depot and switch into a world ETF) could take over each other's prices (#432): "keep the depot unchanged" then differed from the depot or had no value on some days. Each alternative is now simulated on its own; existing alternatives are simulated again by the first daily run. No schema change.
+
+## [1.5.0] - 2027-01-01
 
 Minor release. Schema unchanged at 0024: v1.4.0 data opens unchanged and no ledger event of a depot is rewritten; alternatives of a real depot are simulated again by the first daily run. Simulation only, not investment advice.
 

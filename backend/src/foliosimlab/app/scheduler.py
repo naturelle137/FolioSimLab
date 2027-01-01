@@ -398,6 +398,7 @@ class Scheduler:
 
     def _advance_all(self, detail: dict[str, Any]) -> None:
         sim = self._simulator()
+        shadows.rebuild_once(self.engine)  # runs that may hold another run's values (#432)
         for pid in self._portfolio_ids():
             if not admin.is_shadow(self.engine, pid):  # real deposits/withdrawals reach shadows
                 try:
