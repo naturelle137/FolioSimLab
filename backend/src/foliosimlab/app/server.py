@@ -41,6 +41,7 @@ from foliosimlab.app.dividend_expectations import reverse_all
 from foliosimlab.app.ledger_service import LedgerService
 from foliosimlab.app.paths import bundled_static_dir, resolve_data_dir
 from foliosimlab.app.scheduler import Scheduler
+from foliosimlab.app.shadows import rebuild_once
 from foliosimlab.app.updater import Updater, confirm_started
 from foliosimlab.data.listings import Lookup
 from foliosimlab.data.store import MarketStore
@@ -96,6 +97,7 @@ def create_app(
     migrate_with_backup(engine, data_dir)
     # Estimated dividends a real depot booked before #401 become expected ones.
     reverse_all(Simulator(LedgerService(engine), MarketStore(data_dir), engine))
+    rebuild_once(engine)  # alternatives that may hold values of another run (#432)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

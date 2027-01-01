@@ -285,7 +285,9 @@ def _not_simulatable(ledger: LedgerService, ids: list[str]) -> list[str]:
     return out
 
 
-def _start(request: Request, sim: Simulator, pid: str, to: date | None) -> JobOut:
+def _start(request: Request, pid: str, to: date | None) -> JobOut:
+    # One Simulator per job: a run keeps its price view on the instance (#432).
+    sim = _sim(request)
     jobs: Jobs = request.app.state.jobs
     with jobs.lock:
         if any(j.portfolio_id == pid and j.state == "running" for j in jobs.by_id.values()):
@@ -411,7 +413,7 @@ def create_portfolio(request: Request, body: PortfolioIn) -> dict[str, str]:
 @router.post("/api/backtests", status_code=202)
 def run_backtest(request: Request, body: BacktestIn) -> JobOut:
     pid = _create(request, body)
-    return _start(request, _sim(request), pid, body.end)
+    return _start(request, pid, body.end)
 
 
 @router.post("/api/portfolios/{pid}/advance", status_code=202)
@@ -423,7 +425,7 @@ def advance(request: Request, pid: str, body: AdvanceIn) -> JobOut:
         raise HTTPException(404, "sim.portfolio_unknown") from None
     if admin.is_archived(request.app.state.engine, pid):
         raise HTTPException(409, "portfolio.archived")
-    return _start(request, sim, pid, body.to)
+    return _start(request, pid, body.to)
 
 
 @router.get("/api/jobs/{job_id}")

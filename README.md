@@ -13,7 +13,7 @@ wird begründet; „Nichts tun" ist eine vollwertige Option.
 > **Keine Anlageberatung.** FolioSimLab ist ein Simulations- und Lernwerkzeug.
 > Es führt niemals echte Orders aus.
 
-## Eigenschaften (v1.5.0)
+## Eigenschaften (v1.5.1)
 - Lokal, ohne Konto und ohne Cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **und** portable Version, bringt alle Abhängigkeiten mit
 - Mehrere persistente virtuelle Depots, Backtest ab historischem Startdatum und Fortführung bis heute

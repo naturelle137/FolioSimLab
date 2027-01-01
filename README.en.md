@@ -13,7 +13,7 @@ explained; "do nothing" is a first-class option.
 > **Not investment advice.** FolioSimLab is a simulation and learning tool.
 > It never places real orders.
 
-## Features (v1.5.0)
+## Features (v1.5.1)
 - Local, no account, no cloud; Windows 11 (x64), macOS (Apple Silicon), Linux (x64)
 - Installer **and** portable build, ships all its dependencies
 - Multiple persistent virtual portfolios, backtest from a historical start date and continuation to today

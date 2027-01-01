@@ -84,7 +84,7 @@ def create_alternatives(request: Request, pid: str, body: AlternativesIn) -> Cre
                 lambda ids: _sync_instruments(request, ids), entered.get(kind),
             )  # fmt: skip
             out.append(ShadowOut(shadow_id=sid, alternative=shadows.alternative_key(kind, ref),
-                                 job=_start(request, sim, sid, last)))  # fmt: skip
+                                 job=_start(request, sid, last)))  # fmt: skip
     except shadows.ShadowError as exc:
         raise HTTPException(exc.status, str(exc)) from None
     return CreatedOut(shadows=out)

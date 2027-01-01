@@ -222,6 +222,10 @@ concentration noise from broad world ETFs, single-stock drawdowns at review leve
 proposal list (#403); yearly tax report of the closed year, on the depot, in Telegram and as
 HTML/CSV (#405); an internet outage no longer costs a depot message (#417). See `CHANGELOG.md`.
 
+## v1.5.1 — Alternatives started together
+Patch release (schema 0024): alternatives started together are simulated independently and
+existing ones are simulated again (#432). See `CHANGELOG.md`.
+
 ## v1.6.0 — Tax figures match the broker, answers from Telegram
 Scope (open milestone):
 - tax state from the broker: allowance used, loss pots, taxed Vorabpauschale (#406)

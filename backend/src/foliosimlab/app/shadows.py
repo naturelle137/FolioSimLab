@@ -355,6 +355,28 @@ def check_source(engine: Engine, portfolio_id: str) -> None:
         raise ShadowError("alternatives.not_a_real_depot")
 
 
+REBUILT = "alternatives.rebuilt_426"
+
+
+def rebuild_once(engine: Engine) -> list[str]:
+    """Throw away the runs of all alternatives once, so the next daily run simulates them again.
+
+    Before #432 alternatives started together shared one price view and could store wrong
+    values. A stored run does not show whether it happened. Returns the shadows reset.
+    """
+    with engine.connect() as c:
+        if c.execute(text("SELECT 1 FROM setting WHERE key=:k"), {"k": REBUILT}).first():
+            return []
+        ids = [r[0] for r in c.execute(text("SELECT shadow_id FROM portfolio_shadow"))]
+    for sid in ids:
+        admin.reset_run(engine, sid)
+    with engine.begin() as c:  # last: a start cut short does it again
+        c.execute(
+            text("INSERT OR IGNORE INTO setting (key, value) VALUES (:k, '1')"), {"k": REBUILT}
+        )
+    return ids
+
+
 def sync_cashflows(sim: Simulator, source_id: str, advance: bool = False) -> list[str]:
     """Make the shadows of a depot carry its real bookings (#392, #402).
 
