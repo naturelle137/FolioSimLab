@@ -5,7 +5,7 @@ of 100.00 per month on the 2nd from March to August 2021: six instalments. The b
 at 31.00 (3.2 units = 99.20, fee 0.80), not at the close the simulation would use.
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal as D
 from pathlib import Path
 from typing import Any
@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from foliosimlab.app import shadows
+from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.core.events import (
     Buy,
     Deposit,
@@ -22,11 +23,13 @@ from foliosimlab.core.events import (
     PositionCorrection,
     TaxPaid,
 )
+from foliosimlab.core.ledger import LedgerError
 from foliosimlab.data.ports import CorporateActionKind
 from foliosimlab.data.ports import InstrumentType as DataType
 from foliosimlab.decisions.records import list_decisions
-from foliosimlab.sim.engine import Simulator
+from foliosimlab.sim.engine import Simulator, _Day
 from test_opening import START, App, position
+from test_scheduler import Clock, FixtureProvider, _no_fx
 
 FUND_ISIN, STOCK_ISIN = "DE000SYNTH01", "DE000SYNTH02"
 WORLD = "IE00B4L5Y983"
@@ -173,6 +176,77 @@ def test_hold_shadow_takes_dividends_taxes_and_fees_only_when_the_depot_does(app
     assert [(t.kind, t.amount.amount) for t in taxes] == [
         ("kapest", D("49.00")), ("soli", D("2.69")),
     ]  # fmt: skip
+
+
+ZERO_TAXES = [
+    {"kapest": "0"},
+    {"soli": "0"},
+    {"kist": "0.00"},
+    {"kapest": "0", "soli": "0", "kist": "0"},
+]
+
+
+@pytest.mark.parametrize("running", [False, True])
+@pytest.mark.parametrize("taxes", ZERO_TAXES)
+def test_a_dividend_tax_of_zero_replaces_the_estimate_in_the_hold_shadow(
+    app: App, taxes: dict[str, str], running: bool
+) -> None:
+    """A typed 0 means the broker withheld nothing; a blank field keeps the estimate."""
+    held = [position(STOCK_ISIN, "100", "10", acquired="2019-01-01")]
+    app.action("STK", date(2021, 5, 2), CorporateActionKind.DIVIDEND, "2.00")
+    pid = depot(app, held, freistellungsauftrag_share="0", church_tax_rate="0.09")
+    ids = alternatives(app, pid, "keep") if running else {}
+    book(app, pid, kind="dividend", day="2021-06-02", instrument_id="STK", gross="200.00", **taxes)
+    ids = ids or alternatives(app, pid, "keep")
+    app.run(ids["keep"])
+    assert_keep_equals_depot(app, pid, ids["keep"])
+    booked = [e for e in app.ledger.events(ids["keep"]) if isinstance(e, TaxPaid)]
+    assert sorted((t.kind, t.amount.amount) for t in booked) == sorted(
+        (e.kind, e.amount.amount)
+        for e in app.ledger.events(pid)
+        if isinstance(e, TaxPaid) and e.amount.amount
+    )
+    assert not {t.kind for t in booked} & taxes.keys()
+
+
+@pytest.mark.parametrize("units", ["fewer", "more"])
+def test_a_dividend_tax_of_zero_with_other_units_than_the_depot(app: App, units: str) -> None:
+    held = [position(STOCK_ISIN, "100", "10", acquired="2019-01-01")]
+    app.action("STK", date(2021, 5, 2), CorporateActionKind.DIVIDEND, "2.00")
+    pid = depot(app, held, freistellungsauftrag_share="1")
+    book(app, pid, kind="deposit", day="2021-03-02", amount="1000.00")
+    ids = alternatives(app, pid, "keep")
+    # An own trade before the ex-date is not copied: the depot holds 150 or 50, unchanged 100.
+    side = "buy" if units == "fewer" else "sell"
+    book(app, pid, kind=side, day="2021-04-02", instrument_id="STK", quantity="50", price="20")
+    book(app, pid, kind="dividend", day="2021-06-02", instrument_id="STK", gross="150.00",
+         kapest="0", soli="0", kist="0")  # fmt: skip
+    app.run(ids["keep"])
+    (paid,) = [e for e in app.ledger.events(ids["keep"]) if isinstance(e, DividendPaid)]
+    assert paid.gross.amount == D("100.00" if units == "fewer" else "300.00")
+
+
+def test_a_failed_hold_shadow_recovers_on_the_next_daily_run(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = [position(STOCK_ISIN, "100", "10", acquired="2019-01-01")]
+    app.action("STK", date(2021, 5, 2), CorporateActionKind.DIVIDEND, "2.00")
+    pid = depot(app, held, freistellungsauftrag_share="0")
+    ids = alternatives(app, pid, "keep")
+
+    def fail(self: _Day, *args: object) -> None:
+        raise LedgerError("amount must be positive")
+
+    with monkeypatch.context() as m:  # the run stops at the dividend, as it did before the fix
+        m.setattr(_Day, "_take_dividend", fail)
+        book(app, pid, kind="dividend", day="2021-06-02", instrument_id="STK", gross="200.00",
+             kapest="0", soli="0")  # fmt: skip
+        assert app.advance(ids["keep"])["state"] == "failed"
+    Scheduler(
+        app.app.state.engine, app.store.data_dir, lambda: (FixtureProvider([]), _no_fx()),
+        app.app.state.update_progress, Clock(datetime(2021, 8, 2, 18, 5)),
+    ).run("manual")  # fmt: skip
+    assert_keep_equals_depot(app, pid, ids["keep"])
 
 
 def test_the_hold_shadow_does_not_sell_and_keeps_the_dividend_of_all_its_units(app: App) -> None:

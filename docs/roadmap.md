@@ -215,12 +215,15 @@ form (#393); deposits and withdrawals reach the alternatives (#392); the January
 debit is forecast per fund with a cash check (#404). See `CHANGELOG.md`.
 
 ## v1.5.0 — Proposals and alternatives that read right
-Goal: the figures and proposals of a real depot can be acted on without the desktop app.
+Released 2026-12-30 (schema unchanged at 0024; v1.4.0 data opens unchanged). A hold shadow equals
+the held depot to the cent (without own trades outside the savings plan; #402, #422) and
+running alternatives are in the comparison report; no
+concentration noise from broad world ETFs, single-stock drawdowns at review level, compact
+proposal list (#403); yearly tax report of the closed year, on the depot, in Telegram and as
+HTML/CSV (#405); an internet outage no longer costs a depot message (#417). See `CHANGELOG.md`.
+
+## v1.6.0 — Tax figures match the broker, answers from Telegram
 Scope (open milestone):
-- alternatives under identical cashflows: a hold shadow equals the held depot to the cent (#402)
-- proposals without concentration noise from world ETFs; single-stock crisis at review level;
-  compact list above the value (#403)
-- tax year closed: yearly tax report on the depot and in Telegram, HTML/CSV export (#405)
 - tax state from the broker: allowance used, loss pots, taxed Vorabpauschale (#406)
 - answers from Telegram: confirm executions and dividends, accept or dismiss proposals (#407)
 - real purchase lots from the broker's transaction history (#408)

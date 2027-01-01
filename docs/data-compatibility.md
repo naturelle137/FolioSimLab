@@ -80,6 +80,14 @@ a real depot are then cancelled by `Reversal` events at startup: the events stay
 the dividends are listed as expected (#401). The upgrade matrix includes v1.3.0, with a real depot
 written by the v1.3.0 code that has booked estimated dividends.
 
+v1.5.0 keeps schema 0024 (v1.4.0 is a tested matrix entry, with a real depot written by the v1.4.0
+code that has open savings-plan executions, a hold shadow and concentration proposals), so a v1.4.0
+data directory opens unchanged, without a migration or an automatic backup: keep your own backup
+(`foliosimlab backup create`). No ledger event of a depot is rewritten. The first daily run simulates
+alternatives that received money or income the depot did not (#402) again from their start day;
+stored concentration proposals on broad or unassessed funds are no longer listed, their decision
+records stay (#403). Downgrading is not supported.
+
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves
 the original database untouched and the backup available. An unknown revision

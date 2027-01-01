@@ -1665,7 +1665,8 @@ class _Day:
                 if not (isinstance(t, TaxPaid | TaxRefund) and t.kind in entered)
             ]
         )
-        self._book([self._copy(x, f.key) for x in real])
+        # An entered 0 ("the broker withheld nothing") has only replaced the estimate above.
+        self._book([self._copy(x, f.key) for x in real if x.amount.amount != 0])
 
     def _units_before(self, events: list[LedgerEvent], iid: str, day: date) -> Decimal:
         state = LedgerState(self.pid, allow_negative_cash=True)
