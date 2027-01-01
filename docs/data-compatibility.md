@@ -88,8 +88,8 @@ alternatives that received money or income the depot did not (#402) again from t
 stored concentration proposals on broad or unassessed funds are no longer listed, their decision
 records stay (#403). Downgrading is not supported.
 
-v1.5.1 keeps schema 0024. The first start discards the runs of all alternatives once (they are
-derived data) and the first daily run simulates them again (#432).
+v1.5.1 keeps schema 0024. The first daily run discards the runs of all alternatives once (they are
+derived data) and simulates them again (#432).
 
 Before upgrading, the application creates a consistent SQLite archive under
 `<data_dir>/backups/`. Migrations run on a copy of that backup; a failure leaves

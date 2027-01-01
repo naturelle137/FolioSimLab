@@ -8,17 +8,17 @@ depot ends at 100 * 35.00 + 10 * 20.00 = 3700.00 and "keep the depot" must show 
 
 import threading
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy import text
 
-from foliosimlab.app import shadows
-from foliosimlab.app.server import create_app
+from foliosimlab.app.scheduler import Scheduler
 from foliosimlab.sim.engine import Simulator
 from test_opening import START, App
+from test_scheduler import Clock, FixtureProvider, _no_fx
 from test_shadow_identical_cashflows import WORLD, alternatives
 from test_shadow_price_basis import DAYS, app, depot, feed, values  # noqa: F401
 
@@ -72,6 +72,13 @@ def test_keep_equals_the_depot_when_started_together_with_switch(
     assert values(app, ids["keep"]) == values(app, pid)
 
 
+def daily_run(app: App, data_dir: Path) -> None:
+    Scheduler(
+        app.app.state.engine, data_dir, lambda: (FixtureProvider([]), _no_fx()),
+        app.app.state.update_progress, Clock(datetime(2021, 3, 8, 18, 5)),
+    ).run("manual")  # fmt: skip
+
+
 def snapshot(app: App, pid: str, day: date, cents: int | None = None) -> None:
     """Store a wrong value of one day, as a run before #432 could."""
     with app.app.state.engine.begin() as c:
@@ -87,15 +94,9 @@ def test_alternatives_stored_before_are_simulated_again_once(app: App, tmp_path:
     sid = alternatives(app, pid, "keep")["keep"]
     right = values(app, sid)
     snapshot(app, sid, DAYS[-1], 1)
-    with app.app.state.engine.begin() as c:  # the state of an installation before the update
-        c.execute(text("DELETE FROM setting WHERE key=:k"), {"k": shadows.REBUILT})
-
-    create_app(tmp_path)  # the first start of the fixed version
-    assert values(app, sid) == {}
-    reader = Simulator(app.ledger, app.store, app.app.state.engine)
-    reader.advance(sid)  # what the daily run does
+    daily_run(app, tmp_path)  # the first daily run of the fixed version
     assert values(app, sid) == right
 
     snapshot(app, sid, DAYS[-1], 1)
-    create_app(tmp_path)  # later starts leave the runs alone
+    daily_run(app, tmp_path)  # later runs leave the stored days alone
     assert values(app, sid)[DAYS[-1].isoformat()] == "0.01"

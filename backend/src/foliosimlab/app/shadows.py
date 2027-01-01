@@ -359,7 +359,7 @@ REBUILT = "alternatives.rebuilt_426"
 
 
 def rebuild_once(engine: Engine) -> list[str]:
-    """Throw away the runs of all alternatives once, so the next daily run simulates them again.
+    """Throw away the runs of all alternatives once, right before the daily run simulates them.
 
     Before #432 alternatives started together shared one price view and could store wrong
     values. A stored run does not show whether it happened. Returns the shadows reset.
@@ -370,7 +370,7 @@ def rebuild_once(engine: Engine) -> list[str]:
         ids = [r[0] for r in c.execute(text("SELECT shadow_id FROM portfolio_shadow"))]
     for sid in ids:
         admin.reset_run(engine, sid)
-    with engine.begin() as c:  # last: a start cut short does it again
+    with engine.begin() as c:  # last: a run cut short does it again
         c.execute(
             text("INSERT OR IGNORE INTO setting (key, value) VALUES (:k, '1')"), {"k": REBUILT}
         )
