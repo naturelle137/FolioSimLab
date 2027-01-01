@@ -215,7 +215,7 @@ form (#393); deposits and withdrawals reach the alternatives (#392); the January
 debit is forecast per fund with a cash check (#404). See `CHANGELOG.md`.
 
 ## v1.5.0 — Proposals and alternatives that read right
-Released 2026-12-30 (schema unchanged at 0024; v1.4.0 data opens unchanged). A hold shadow equals
+Released 2027-01-01 (schema unchanged at 0024; v1.4.0 data opens unchanged). A hold shadow equals
 the held depot to the cent (without own trades outside the savings plan; #402, #422) and
 running alternatives are in the comparison report; no
 concentration noise from broad world ETFs, single-stock drawdowns at review level, compact

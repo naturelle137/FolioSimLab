@@ -5,7 +5,7 @@ versions follow [Semantic Versioning](https://semver.org/) (pre-release below 0.
 
 ## [Unreleased]
 
-## [1.5.0] - 2026-12-30
+## [1.5.0] - 2027-01-01
 
 Minor release. Schema unchanged at 0024: v1.4.0 data opens unchanged and no ledger event of a depot is rewritten; alternatives of a real depot are simulated again by the first daily run. Simulation only, not investment advice.
 
